@@ -1,0 +1,31 @@
+{
+  "name": "bobbyfilm",
+  "description": "The open source AI video agent: films as web pages, and skills that teach your coding agent to make them.",
+  "author": {
+    "name": "BobbyFilm",
+    "url": "https://github.com/bobbyfilm"
+  },
+  "homepage": "http://127.0.0.1:4510",
+  "repository": "https://github.com/bobbyfilm/bobbyfilm",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "motion-graphics",
+    "agents",
+    "animation"
+  ],
+  "skills": [
+    "./plugins/film/skills/",
+    "./plugins/media/skills/"
+  ],
+  "interface": {
+    "displayName": "BobbyFilm",
+    "shortDescription": "Open source AI video agent for coding agents.",
+    "category": "Coding",
+    "developerName": "BobbyFilm",
+    "websiteUrl": "http://127.0.0.1:4510",
+    "privacyPolicyUrl": "http://127.0.0.1:4510/privacy/",
+    "termsOfServiceUrl": "http://127.0.0.1:4510/terms/",
+    "logo": "./.claude-plugin/icon.png"
+  }
+}

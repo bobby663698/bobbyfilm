@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>2D 场景</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#141414;color:#f0f0f0;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.accent{color:#00bec8}
+.warm{color:#f5a623}
+.muted{color:#8f8f8f}
+
+.stage{background:linear-gradient(#12222b 0%,#1d3a44 55%,#0f1a1f 100%)}
+.sun{position:absolute;width:220px;height:220px;border-radius:50%;
+  background:radial-gradient(circle at 40% 40%,#ffe9a8,#f5a623 60%,rgba(245,166,35,0) 72%)}
+.hill{position:absolute;left:-10%;right:-10%;bottom:0;height:38%;background:#0b1417;border-radius:50% 50% 0 0}
+.hill.b{bottom:-6%;height:30%;background:#0e1b1f}
+.cloud{position:absolute;height:26px;border-radius:999px;background:rgba(240,240,240,.14)}
+.caption{position:absolute;left:120px;bottom:150px;font:700 96px/1.1 inherit;letter-spacing:-.02em}
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="sun" id="sun"></div>
+  <div class="cloud" id="c1" style="width:260px"></div>
+  <div class="cloud" id="c2" style="width:180px"></div>
+  <div class="hill"></div><div class="hill b"></div>
+  <div class="caption" id="cap">清晨</div>
+</div>
+
+<script>
+const api = {
+  duration: 3,
+  frame(t) {
+
+    const k = Math.min(1, t / 3);
+    const sun = document.getElementById('sun');
+    sun.style.left = (46 + k * 6).toFixed(2) + '%';
+    sun.style.top = (58 - k * 22).toFixed(2) + '%';
+    sun.style.opacity = String(0.65 + 0.35 * k);
+    const c1 = document.getElementById('c1'), c2 = document.getElementById('c2');
+    c1.style.left = (10 + t * 7).toFixed(1) + '%'; c1.style.top = '26%';
+    c2.style.left = (70 - t * 5).toFixed(1) + '%'; c2.style.top = '16%';
+    document.getElementById('cap').style.opacity = String(Math.min(1, t / 0.8));
+
+  },
+};
+api.draw = api.frame;
+window.film = api;
+window.bobby = api;
+</script>
+</body>
+</html>

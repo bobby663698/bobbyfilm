@@ -1,0 +1,32 @@
+{
+  "name": "bobbyfilm-monorepo",
+  "private": true,
+  "description": "BobbyFilm: the open source AI video agent. The `bobbyfilm` package (the format, the CLI and Editor), the desktop app, and what the clients share with the BobbyFilm service.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "pnpm --filter bobbyfilm dev",
+    "dev:desktop": "pnpm --filter @bobbyfilm/desktop start",
+    "build": "pnpm --filter bobbyfilm build:ui && pnpm --filter @bobbyfilm/desktop build:shell",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck && node packages/bobbyfilm/node_modules/typescript/bin/tsc -p plugins",
+    "audit:public": "node scripts/audit-public.mjs",
+    "check:pack": "node scripts/check-pack.mjs",
+    "changeset": "changeset"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "0.5.2",
+    "@changesets/cli": "2.31.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "zod@>=4 <4.6.6": "^4.6.6",
+      "undici@>=8 <8.12.2": "^8.12.2",
+      "minimatch@>=7 <11.0.1": "^11.0.1"
+    }
+  }
+}

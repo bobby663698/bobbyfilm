@@ -1,0 +1,38 @@
+# bobbyfilm
+
+The open source AI video agent: films as web pages, the manual that teaches your coding agent to make them, the
+`bobbyfilm` command, and Editor, the editor to change anything in them.
+
+Ask Codex, Claude Code or any coding agent to make a film. It writes the film as web pages (`bobbyfilm.html` cuts them
+together with footage, pictures and sound), and Editor, a local editor in your browser (Chrome or Edge: films are drawn with Chromium), shows it taking shape. Then
+change anything you like, by hand or by asking.
+
+## Install
+
+Requires Node 22.2+ and ffmpeg, on macOS, Windows or Linux; the first run downloads a headless Chromium.
+
+```sh
+npx skills add bobbyfilm/bobbyfilm
+```
+
+Then ask your agent for a film. If your agent has no skills, tell it: "Run `npx -y bobbyfilm@latest` and follow the
+manual it prints."
+
+## Commands
+
+```sh
+bobbyfilm                          # the manual, and the skills it names: all an agent needs to know
+bobbyfilm open   [folder | url]    # show a film in Editor (a GitHub address fetches it first)
+bobbyfilm look   [what] [t | a-b]  # check the film, a page or a media file
+bobbyfilm render [a-b]             # the MP4; --4k, --blur, --alpha
+bobbyfilm get    [what]            # voice-over, music, sound effects, transcripts, images, video, from your services
+bobbyfilm doctor                   # what this computer has for BobbyFilm, to paste into an issue
+```
+
+`SYSTEM_PROMPT.md` (in this package) is what `bobbyfilm` tells your agent, and `SPEC.md` is the film format, for anyone
+building a player, renderer or editor. Settings, how it works and the source:
+[github.com/bobbyfilm/bobbyfilm](https://github.com/bobbyfilm/bobbyfilm).
+
+## License
+
+[MIT](LICENSE). The BobbyFilm name and logo are trademarks: see [TRADEMARK.md](TRADEMARK.md).

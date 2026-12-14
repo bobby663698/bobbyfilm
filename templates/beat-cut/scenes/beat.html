@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1080, height=1920">
+<title>卡点</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#141414;color:#f0f0f0;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.accent{color:#00bec8}
+.warm{color:#f5a623}
+.muted{color:#8f8f8f}
+
+.stage{background:#000}
+.block{position:absolute;inset:0;display:grid;place-items:center;font:800 120px/1 inherit;opacity:0}
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="block" id="b1" style="background:#00bec8;color:#00262a">01</div>
+  <div class="block" id="b2" style="background:#f5a623;color:#241503">02</div>
+  <div class="block" id="b3" style="background:#f0f0f0;color:#141414">03</div>
+  <div class="block" id="b4" style="background:#008a92;color:#eaffff">04</div>
+</div>
+
+<script>
+const api = {
+  duration: 3,
+  frame(t) {
+
+    const ids = ['b1','b2','b3','b4'], step = 0.5;
+    ids.forEach((id, i) => {
+      const on = t >= i * step && t < (i + 1) * step;
+      const el = document.getElementById(id);
+      el.style.opacity = on ? '1' : '0';
+      const local = Math.max(0, Math.min(1, (t - i * step) / 0.12));
+      el.style.transform = 'scale(' + (0.96 + 0.04 * local).toFixed(3) + ')';
+    });
+    if (t >= 2) {
+      const last = document.getElementById('b4');
+      const k = Math.min(1, (t - 2) / 0.4);
+      last.style.opacity = '1';
+      last.style.transform = 'scale(' + (1 + 0.03 * k).toFixed(3) + ')';
+    }
+
+  },
+};
+api.draw = api.frame;
+window.film = api;
+window.bobby = api;
+</script>
+</body>
+</html>

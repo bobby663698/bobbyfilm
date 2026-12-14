@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>bobbyfilm</title>
+  <link rel="icon" href="/icons/icon.ico">
+  <link rel="stylesheet" href="/src/styles/tokens.css">
+  <link rel="stylesheet" href="/src/styles/shell.css">
+</head>
+<body>
+  <div id="bf-root" class="bf-app">
+    <header class="bf-topbar">
+      <div class="bf-brand"><span class="bf-brand-mark">b</span>bobby<span>film</span></div>
+      <div class="bf-topbar-divider"></div>
+      <div class="bf-project-title" id="bf-project-title">未命名</div>
+      <div class="bf-timecode" id="bf-timecode">00:00:00:00</div>
+      <div class="bf-agent-dot" id="bf-agent-dot" title="智能体 · 离线"></div>
+      <div class="bf-topbar-spacer"></div>
+      <button class="bf-btn" id="bf-chat-toggle" title="显示 / 隐藏对话栏">对话</button>
+      <button class="bf-btn" id="bf-open">打开项目</button>
+      <button class="bf-btn" id="bf-settings">设置</button>
+      <button class="bf-btn bf-btn--primary" id="bf-export">导出</button>
+    </header>
+
+    <div class="bf-workspace">
+      <nav class="bf-nav bf-scroll" id="bf-nav">
+        <div class="bf-nav-items" id="bf-nav-items">
+          <button class="bf-nav-row" data-view="editor"><i class="bf-ico">▤</i>编辑器</button>
+          <button class="bf-nav-row" data-view="projects"><i class="bf-ico">▦</i>项目</button>
+          <button class="bf-nav-row" data-view="templates"><i class="bf-ico">◇</i>模板</button>
+          <button class="bf-nav-row" data-view="assets"><i class="bf-ico">▣</i>资源库</button>
+          <button class="bf-nav-row" data-view="community"><i class="bf-ico">◈</i>社区</button>
+        </div>
+        <div class="bf-nav-heading">最近项目</div>
+        <div class="bf-nav-projects" id="bf-nav-projects"></div>
+        <div class="bf-nav-foot">
+          <div class="bf-account"><span class="bf-avatar">L</span><span>本地账户</span></div>
+          <div class="bf-version">bobbyfilm 1.0.0</div>
+        </div>
+      </nav>
+
+      <main class="bf-center">
+        <section class="bf-home bf-scroll" id="bf-home" hidden>
+          <div class="bf-home-head"><h1 id="bf-home-title">项目</h1><p id="bf-home-sub"></p></div>
+          <div class="bf-home-actions" id="bf-home-actions"></div>
+          <div class="bf-card-grid" id="bf-card-grid"></div>
+        </section>
+
+        <div class="bf-editor-row" id="bf-editor-row">
+          <aside class="bf-chat" id="bf-chat">
+            <div class="bf-chat-top">
+              <button class="bf-chat-project" id="bf-chat-project" title="切换会话">未命名</button>
+              <span class="bf-chat-top-spacer"></span>
+              <button class="bf-icon-btn" id="bf-chat-history" title="会话历史">☰</button>
+              <button class="bf-icon-btn" id="bf-chat-new" title="新建对话">＋</button>
+              <button class="bf-icon-btn" id="bf-chat-more" title="更多">⋯</button>
+            </div>
+
+            <div class="bf-chat-thread bf-scroll" id="bf-chat-thread">
+              <div class="bf-chat-blank" id="bf-chat-blank">
+                <h2>你想做什么？</h2>
+                <p>描述你想要的影片，智能体来做；也可以先放素材。</p>
+                <div class="bf-chat-blank-pills">
+                  <button data-blank="community">◈ 社区</button>
+                  <button data-blank="assets">▣ 素材</button>
+                </div>
+              </div>
+              <div class="bf-chat-turns" id="bf-chat-turns"></div>
+            </div>
+
+            <button class="bf-jump-latest" id="bf-jump-latest" hidden>跳到最新 ↓</button>
+
+            <div class="bf-composer-wrap">
+              <div class="bf-composer-cards" id="bf-composer-cards"></div>
+              <div class="bf-composer" id="bf-composer">
+                <textarea id="bf-chat-input" rows="1" placeholder="说说要改什么，/ 选技能，@ 引用文件或片段"></textarea>
+                <div class="bf-composer-row">
+                  <button class="bf-composer-tool" id="bf-add" title="添加文件、素材或技能">＋</button>
+                  <button class="bf-composer-tool" id="bf-mention" title="引用镜头或文件">@</button>
+                  <button class="bf-composer-tool" id="bf-skill" title="选技能">/</button>
+                  <span class="bf-composer-spacer"></span>
+                  <button class="bf-composer-model" id="bf-model">
+                    <span class="bf-model-dot"></span><span id="bf-model-name">bobbyfilm 本地智能体</span><span class="bf-caret">⌄</span>
+                  </button>
+                  <button class="bf-send" id="bf-chat-send" title="发送">↑</button>
+                </div>
+              </div>
+              <div class="bf-composer-hint" id="bf-chat-hint">Enter 发送 · Shift+Enter 换行 · Esc 停止</div>
+            </div>
+          </aside>
+
+          <div class="bf-editor-left">
+            <aside class="bf-library bf-scroll" id="bf-library">
+              <div class="bf-section">镜头</div>
+              <div id="bf-library-list"></div>
+              <div class="bf-section">素材</div>
+              <div id="bf-asset-list"></div>
+              <button class="bf-import" id="bf-import">＋ 导入素材</button>
+            </aside>
+            <section class="bf-stage">
+              <div class="bf-stage-bar" id="bf-stage-bar">
+                <span id="bf-stage-label">舞台</span>
+                <span class="bf-stage-meta" id="bf-stage-meta"></span>
+              </div>
+              <div class="bf-stage-inner"><div class="bf-canvas" id="bf-canvas"></div></div>
+              <div class="bf-transport">
+                <button class="bf-icon-btn" id="bf-play">▶</button>
+                <button class="bf-icon-btn" id="bf-prev">◀|</button>
+                <button class="bf-icon-btn" id="bf-next">|▶</button>
+                <span class="bf-transport-code" id="bf-transport-code">00:00:00:00</span>
+                <span class="bf-transport-spacer"></span>
+                <span class="bf-transport-meta" id="bf-transport-meta">30 fps · 1080p</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <section class="bf-timeline" id="bf-timeline">
+          <div class="bf-timeline-bar">
+            <span class="bf-section-inline">时间轴</span>
+            <span class="bf-timeline-tools" id="bf-timeline-tools"></span>
+            <span class="bf-topbar-spacer"></span>
+            <span class="bf-zoom-label" id="bf-zoom-label">100%</span>
+          </div>
+          <div class="bf-timeline-body">
+            <div class="bf-trackhead bf-scroll" id="bf-trackhead">
+              <div class="bf-trackhead-title">轨道</div>
+              <div id="bf-trackhead-list"></div>
+            </div>
+            <div class="bf-tracks" id="bf-tracks">
+              <div class="bf-ruler" id="bf-ruler"></div>
+              <div id="bf-tracks-body"></div>
+              <div class="bf-playhead" id="bf-playhead" style="left:0"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="bf-inspector bf-scroll" id="bf-inspector">
+        <div id="bf-inspector-body"></div>
+      </aside>
+    </div>
+
+    <div class="bf-agent-strip" id="bf-agent-strip">
+      <span class="bf-agent-bar"><div id="bf-agent-bar-fill"></div></span>
+      <span id="bf-agent-status">智能体 · 离线</span>
+      <span class="bf-topbar-spacer"></span>
+      <span id="bf-agent-rev">rev 0</span>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "产品片",
+  "fps": 30,
+  "resolution": "1080p",
+  "aspect": "16:9",
+  "duration_seconds": 9,
+  "shots": [
+    {
+      "id": "main",
+      "in": 0,
+      "out": 9,
+      "track": "video-1"
+    }
+  ]
+}

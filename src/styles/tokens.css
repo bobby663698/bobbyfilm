@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+
+  /* 与原编辑器同一套中性色阶、字号密度和圆角规范 */
+  --bg-app:      #141414;
+  --bg-titlebar: #202020;
+  --bg-panel:    #191919;
+  --bg-raised:   #202020;
+  --bg-overlay:  #252525;
+  --bg-viewer:   #191919;
+  --bg-field:    rgba(255, 255, 255, .08);
+  --bg-hover:    rgba(255, 255, 255, .06);
+  --bg-pressed:  rgba(255, 255, 255, .12);
+  --frame-line:  #353535;
+  --border:      rgba(240, 240, 255, .075);
+  --border-strong: rgba(240, 240, 255, .15);
+
+  --text:        #f0f0f0;
+  --text-muted:  #a3a3a3;
+  --text-faint:  #717177;
+  --on-primary:  #0a0a0c;
+  --ok:          #4cc27a;
+  --warn:        #f0b03c;
+  --err:         #f2665f;
+
+  /* 与原编辑器一致的强调色 */
+  --accent:      #00bec8;
+  --accent-soft: rgba(0, 190, 200, .14);
+  --on-accent:   #00262a;
+  --switch-on:   #009aa4;
+
+  /* 对话栏 */
+  --chat-composer-bg: #2b2b2b;
+  --chat-message-bg:  #252525;
+  --chat-column:      760px;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.3);
+  --shadow-lg: 0 16px 40px rgba(0,0,0,.5), 0 4px 10px rgba(0,0,0,.3);
+  --menu-bg:     #303030;
+  --menu-border: #383838;
+  --menu-shadow: 0 4px 14px rgba(0,0,0,.48);
+  --nav-hover:    rgb(49,51,52);
+  --nav-selected: rgb(66,67,68);
+
+  /* 片段类型色板 */
+  --clip-video:   #354f6a;
+  --clip-image:   #2e5363;
+  --clip-page:    #504472;
+  --clip-text:    #7f4d28;
+  --clip-sticker: #24603e;
+  --clip-effect:  #74365f;
+  --clip-audio:   #1c5757;
+
+  --tl-lane:     #151518;
+  --tl-row:      #1d1d1d;
+  --tl-head:     #1e1e1e;
+  --tl-playhead: #ffffff;
+
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system,
+               'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --radius-lg:   16px;
+  --radius:      12px;
+  --radius-sm:   7px;
+  --menu-radius: 12px;
+  --menu-row-h:  28px;
+
+  --topbar:    48px;
+  --nav:       220px;
+  --chat:      420px;
+  --inspector: 288px;
+  --timeline:  232px;
+  --trackhead: 132px;
+  --strip:     26px;
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --t-fast: 140ms;
+}

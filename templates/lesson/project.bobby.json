@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "教学图表",
+  "fps": 30,
+  "resolution": "1080p",
+  "aspect": "16:9",
+  "duration_seconds": 3,
+  "shots": [
+    {
+      "id": "main",
+      "in": 0,
+      "out": 3,
+      "track": "video-1"
+    }
+  ]
+}

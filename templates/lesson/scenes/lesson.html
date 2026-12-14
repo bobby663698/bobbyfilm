@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>课程要点</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#141414;color:#f0f0f0;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.accent{color:#00bec8}
+.warm{color:#f5a623}
+.muted{color:#8f8f8f}
+
+.stage{justify-items:start;padding:0 150px;background:linear-gradient(120deg,#101010 0%,#141a1b 100%)}
+h1{margin:0;font:700 104px/1.1 inherit;letter-spacing:-.02em}
+h1 span{color:#00bec8}
+ul{margin:56px 0 0;padding:0;list-style:none}
+li{display:flex;gap:26px;margin:30px 0;font:400 54px/1.3 inherit;color:#cfcfcf;opacity:0}
+.dot{width:16px;height:16px;margin-top:22px;border-radius:50%;background:#00bec8;flex:none}
+</style>
+</head>
+<body>
+
+<div class="stage"><div>
+  <h1>第一课：<span>时间轴</span></h1>
+  <ul>
+    <li id="a"><span class="dot"></span>片段决定画面何时出现</li>
+    <li id="b"><span class="dot"></span>入点与出点决定长度</li>
+    <li id="c"><span class="dot"></span>帧是渲染的最小单位</li>
+  </ul>
+</div></div>
+
+<script>
+const api = {
+  duration: 3,
+  frame(t) {
+
+    ['a','b','c'].forEach((id, i) => {
+      const p = Math.min(1, Math.max(0, (t - 0.5 - i * 0.5) / 0.6)), e = 1 - Math.pow(1 - p, 3);
+      const el = document.getElementById(id);
+      el.style.opacity = String(e);
+      el.style.transform = 'translateX(' + ((1 - e) * -28).toFixed(2) + 'px)';
+    });
+
+  },
+};
+api.draw = api.frame;
+window.film = api;
+window.bobby = api;
+</script>
+</body>
+</html>

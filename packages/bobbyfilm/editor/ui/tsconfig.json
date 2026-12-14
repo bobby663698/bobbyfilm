@@ -1,0 +1,55 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": [
+      "vite/client"
+    ],
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "src/*"
+      ],
+      "bobbyfilm/editor": [
+        "src/editor/index.ts"
+      ],
+      "bobbyfilm/editor/base": [
+        "src/editor/base.ts"
+      ],
+      "bobbyfilm/editor/react": [
+        "src/editor/react.ts"
+      ],
+      "bobbyfilm/color": [
+        "../../src/color/index.mjs"
+      ],
+      "bobbyfilm/make": [
+        "./src/lib/make.ts"
+      ],
+      "bobbyfilm/editor/ui": [
+        "src/editor/ui.ts"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "vite.config.ts",
+    "workbenches.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
+}

@@ -1,0 +1,8 @@
+bobbyfilm
+Copyright (c) 2026 bobbyfilm
+
+本项目包含来自开源项目的代码，其许可证文本见 LICENSE，第三方依赖声明见
+THIRD_PARTY_NOTICES.md。各上游组件与第三方依赖保留各自的版权与许可声明。
+
+本地优先：影片是磁盘上的文件夹，编辑与渲染均在本机完成；生成配音、音乐、
+图片与视频时使用用户在 models.json 中自行填写的服务商密钥。

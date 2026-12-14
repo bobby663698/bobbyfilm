@@ -1,0 +1,16 @@
+{
+  "name": "@bobbyfilm/e2e",
+  "private": true,
+  "type": "module",
+  "description": "BobbyFilm's own tests as it comes: Editor with the plugins it ships with (packages/bobbyfilm's own tests hold Editor alone; each plugin's, the plugin).",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-timeout=600000 src/*.test.mjs src/color/*.test.mjs editor/server/*.test.mjs editor/*.test.mjs"
+  },
+  "devDependencies": {
+    "@bobbyfilm/canvas": "workspace:*",
+    "@bobbyfilm/cut": "workspace:*",
+    "@bobbyfilm/film": "workspace:*",
+    "bobbyfilm": "workspace:*",
+    "playwright-core": "1.64.1"
+  }
+}

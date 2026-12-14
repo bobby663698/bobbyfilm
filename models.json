@@ -1,0 +1,11 @@
+{
+  "elevenlabs_key": "",
+  "openai_key": "",
+  "google_key": "",
+  "image_provider": "",
+  "tts_voice": "",
+  "music_provider": "",
+  "bridge_url": "ws://127.0.0.1:4510/bridge",
+  "render_workers": 8,
+  "note": "空值即禁用对应能力；所有请求从本机直连服务商，不经过任何账号或中转服务。"
+}

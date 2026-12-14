@@ -1,0 +1,46 @@
+=== 交付验证 ===
+安装包: bobbyfilm-Setup-x64.exe  408.1 MB
+位置  : D:\bobbyfilm\apps\desktop\.release\win-x64\out\bobbyfilm-Setup-x64.exe
+
+--- 1. CLI doctor ---
+  ✓ BobbyFilm   0.5.2 (npm; run as bobbyfilm)
+  ✓ System      Windows 11 Pro 10.0.22631 (win32, x64)
+  ✓ Node        v24.22.3 (D:\bobbyfilm\apps\desktop\.release\win-x64\out\win-unpacked\resources\runtime\node\node.exe)
+  ✓ Run by      Claude Code, CodeBuddy (CLAUDE_PROJECT_DIR, CLAUDE_SESSION_ID, CODEBUDDY_A2A_DISCOVERY_TTL_MS, CODEBUDDY_A2A_OUTBOUND_ENABLED and 59 more)
+  ✓ Editor      0.5.2 at http://127.0.0.1:4747 (the desktop app's)
+  ✓ ffmpeg      N-92722-gf22fcd4483
+  ✓ ffprobe     2023-02-13-git-2296078397-essentials_build-www.gyan.dev
+  ✓ Hardware    ffmpeg encodes with h264_qsv; decodes with d3d11va
+  ✓ Browser     Chromium 159.0.8154.6; WebGL ANGLE (Intel, Vulkan 1.4.323 (Intel(R) UHD Graphics 730 (0x00004682)), Intel Corporation); video decoded by the processor
+  ✓ Data        ~\.bobbyfilm
+  ✓ Projects    ~\Videos\BobbyFilm\Projects, 4.9 GB free
+  ✓ Film files  28 kB in 9 projects' .bobbyfilm folders (cache, history and logs)
+  ✗ Network     npm not reachable
+  退出码 1
+
+--- 2. 种子项目 ---
+  项目库: C:\Users\JIKU\Videos\BobbyFilm\Projects | 新增 0 套，保留 8 套
+  退出码 0
+
+--- 3. 渲染一套模板（0-2 秒）---
+  → D:\bobbyfilm\templates\product\.bobbyfilm\cache\render\product-0-2.mp4
+  30 frames · 2s at 15 fps · 1920×1080 · 1 worker · h264_qsv · 8.8 s
+  rendering 30 frames with 1 browser…
+  3/30 frames · about 2 s left
+  6/30 frames · about 2 s left
+  9/30 frames · about 2 s left
+  12/30 frames · about 1 s left
+  15/30 frames · about 1 s left
+  18/30 frames · about 1 s left
+  21/30 frames · about 1 s left
+  24/30 frames · about 1 s left
+  27/30 frames · about 1 s left
+  ffprobe: h264,1920,1080 | 2.000000,21319
+  退出码 0
+
+--- 4. 两套验收 ---
+  verify_features.py: 合计 44 项：通过 44，失败 0 (退出 0)
+  verify_app.py: 合计 21 项：通过 21，失败 0 (退出 0)
+
+=== 结论 ===
+全部命令可执行；交付文件、证据路径见 docs/BUILD.md 与 docs/EXPORT.md

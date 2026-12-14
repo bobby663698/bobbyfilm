@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>产品名</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#141414;color:#f0f0f0;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.accent{color:#00bec8}
+.warm{color:#f5a623}
+.muted{color:#8f8f8f}
+
+.stage{background:radial-gradient(120% 90% at 50% 30%,#1b1b1b 0%,#101010 70%)}
+.kicker{font:600 26px/1 inherit;letter-spacing:.24em;color:#00bec8;text-transform:uppercase}
+h1{margin:22px 0 0;font:700 132px/1.05 inherit;letter-spacing:-.02em}
+p{margin:26px 0 0;font:400 40px/1.5 inherit;color:#a9a9a9}
+</style>
+</head>
+<body>
+
+<div class="stage"><div style="text-align:center">
+  <div class="kicker" id="k">NEW · 2026</div>
+  <h1 id="t">bobbyfilm</h1>
+  <p id="s">把想法写成片子</p>
+</div></div>
+
+<script>
+const api = {
+  duration: 3,
+  frame(t) {
+
+    const p = Math.min(1, t / 1.1), e = 1 - Math.pow(1 - p, 3);
+    const k = document.getElementById('k'), el = document.getElementById('t'), s = document.getElementById('s');
+    k.style.opacity = String(Math.min(1, t / 0.5));
+    el.style.opacity = String(e);
+    el.style.transform = 'translateY(' + ((1 - e) * 26).toFixed(2) + 'px)';
+    s.style.opacity = String(Math.max(0, (t - 0.7) / 0.8));
+
+  },
+};
+api.draw = api.frame;
+window.film = api;
+window.bobby = api;
+</script>
+</body>
+</html>

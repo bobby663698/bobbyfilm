@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>马赛克揭示</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#141414;color:#f0f0f0;
+  font-family:Inter,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.accent{color:#00bec8}
+.warm{color:#f5a623}
+.muted{color:#8f8f8f}
+
+.stage{background:#0f0f0f}
+.grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);
+  grid-template-rows:repeat(5,1fr)}
+.grid i{background:#1a1a1a;display:block;will-change:transform,opacity}
+.title{position:absolute;inset:0;display:grid;place-items:center;font:700 150px/1 inherit;letter-spacing:-.03em}
+.title span{color:#00bec8}
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="grid"><i data-i="0" style="grid-column:1;grid-row:1"></i>
+<i data-i="1" style="grid-column:2;grid-row:1"></i>
+<i data-i="2" style="grid-column:3;grid-row:1"></i>
+<i data-i="3" style="grid-column:4;grid-row:1"></i>
+<i data-i="4" style="grid-column:5;grid-row:1"></i>
+<i data-i="5" style="grid-column:6;grid-row:1"></i>
+<i data-i="6" style="grid-column:7;grid-row:1"></i>
+<i data-i="7" style="grid-column:8;grid-row:1"></i>
+<i data-i="8" style="grid-column:1;grid-row:2"></i>
+<i data-i="9" style="grid-column:2;grid-row:2"></i>
+<i data-i="10" style="grid-column:3;grid-row:2"></i>
+<i data-i="11" style="grid-column:4;grid-row:2"></i>
+<i data-i="12" style="grid-column:5;grid-row:2"></i>
+<i data-i="13" style="grid-column:6;grid-row:2"></i>
+<i data-i="14" style="grid-column:7;grid-row:2"></i>
+<i data-i="15" style="grid-column:8;grid-row:2"></i>
+<i data-i="16" style="grid-column:1;grid-row:3"></i>
+<i data-i="17" style="grid-column:2;grid-row:3"></i>
+<i data-i="18" style="grid-column:3;grid-row:3"></i>
+<i data-i="19" style="grid-column:4;grid-row:3"></i>
+<i data-i="20" style="grid-column:5;grid-row:3"></i>
+<i data-i="21" style="grid-column:6;grid-row:3"></i>
+<i data-i="22" style="grid-column:7;grid-row:3"></i>
+<i data-i="23" style="grid-column:8;grid-row:3"></i>
+<i data-i="24" style="grid-column:1;grid-row:4"></i>
+<i data-i="25" style="grid-column:2;grid-row:4"></i>
+<i data-i="26" style="grid-column:3;grid-row:4"></i>
+<i data-i="27" style="grid-column:4;grid-row:4"></i>
+<i data-i="28" style="grid-column:5;grid-row:4"></i>
+<i data-i="29" style="grid-column:6;grid-row:4"></i>
+<i data-i="30" style="grid-column:7;grid-row:4"></i>
+<i data-i="31" style="grid-column:8;grid-row:4"></i>
+<i data-i="32" style="grid-column:1;grid-row:5"></i>
+<i data-i="33" style="grid-column:2;grid-row:5"></i>
+<i data-i="34" style="grid-column:3;grid-row:5"></i>
+<i data-i="35" style="grid-column:4;grid-row:5"></i>
+<i data-i="36" style="grid-column:5;grid-row:5"></i>
+<i data-i="37" style="grid-column:6;grid-row:5"></i>
+<i data-i="38" style="grid-column:7;grid-row:5"></i>
+<i data-i="39" style="grid-column:8;grid-row:5"></i></div>
+  <div class="title">bobby<span>film</span></div>
+</div>
+
+<script>
+const api = {
+  duration: 3,
+  frame(t) {
+
+    const order = (i) => (i % 8) * 0.06 + Math.floor(i / 8) * 0.09;
+    for (const el of document.querySelectorAll('.grid i')) {
+      const d = order(Number(el.dataset.i));
+      const p = Math.min(1, Math.max(0, (t - d) / 0.5));
+      const e = 1 - Math.pow(1 - p, 3);
+      el.style.opacity = String(1 - e);
+      el.style.transform = 'scale(' + (1 - 0.35 * e).toFixed(3) + ')';
+    }
+
+  },
+};
+api.draw = api.frame;
+window.film = api;
+window.bobby = api;
+</script>
+</body>
+</html>

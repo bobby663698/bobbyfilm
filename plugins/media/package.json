@@ -1,0 +1,11 @@
+{
+  "name": "@bobbyfilm/media",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "bobbyfilm": "workspace:*"
+  },
+  "devDependencies": {
+    "bobbyfilm": "workspace:*"
+  }
+}
