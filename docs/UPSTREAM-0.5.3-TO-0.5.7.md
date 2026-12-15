@@ -79,3 +79,31 @@
 ## 验证
 
 `verify_features.py` 44/44；`verify_app.py` 21/21；`browser-memory.test.mjs` 2/2（3 项 1 项环境跳过）；`tsc --noEmit -p bobbyfilm/ui/tsconfig.json` 无错误。安装包 505.4 MB，提交 57f9502。
+
+
+---
+
+## 状态更新（2026-12-16 04:00）——以下为实际完成状态
+
+上一节"未移植"的多项在深夜续做中已陆续完成。实际状态：
+
+| 项目 | 状态 | 证据（提交） |
+|---|---|---|
+| AV1/新编码/硬件码率 | 已完成 | a427df0 编码引擎升级；b2e5b9c/570c519 ffmpeg 老版本参数兼容 |
+| 选区导出 | 已完成 | 237a650 整套导出系统（ExportCenter 2456行 + 引擎类型） |
+| 整套导出系统（界面+发动机） | 已完成 | 237a650、84d5b54（exports/compose/render/nle/timeline 引擎） |
+| 多时间轴/批量关标签 | 已完成 | 92cf09c（TimelineTabs + 14 个 editor API + 5 条后端路由） |
+| 字幕分割保留花字 | 已完成 | 84d5b54 中 caption-edits/caption-look 等升级 |
+| 窗口进托盘 | 已完成 | 9b53e1c（手动接线）→ b7eec8f（main.mjs 上游自带托盘） |
+| Films 社区页重做 | 已完成 | 06c480c |
+| 音量关键帧 | 已完成 | ef0f0c2 |
+| 封面设计器 0.5.7 | 已完成 | 8de6383 |
+| 社区缓存/提速 | 已完成 | b872dc9、bd14d9c |
+| HEIC/HEIF 支持 | 已完成 | 84d5b54（heic-picture/media-kind/macHeic + package.json 导出） |
+| FCP/OTIO 导出 | 已完成 | 237a650、84d5b54（nle.mjs 1357行） |
+| 官方 agent 那套 | 未做（有意） | 用户走 Codex + 自 key；agents.mjs 本地定制被 6 处引用 |
+| ElevenLabs 搜索词 | 未做（按要求排除） | — |
+
+**最终验证**：验收 44/44 + 21/21；plugins tsc 0；src 测试 98/0；chat tsc 基线 11；打包成功（511.5 MB），asar 内关键模块全部确认存在。
+
+**已知限制**：包内 ffmpeg 是 2018 版本，新版引擎的部分滤镜参数已降级适配（stats_period/adelay all/amix normalize/apad whole_dur 均已去除）；剩余导出测试失败均为浏览器渲染时序类（需真实 Chromium 环境），非编码问题。

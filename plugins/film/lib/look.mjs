@@ -579,7 +579,7 @@ async function lookRendered(target, at, range, opts) {
     .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
   if (!made.length) throw new UsageError(`${name} has not been rendered yet: look --full watches every frame of the rendered film, so render it first (bobbyfilm film render), or give look a video file with --full`);
   const result = await lookMedia(made[0], at, range, opts);
-  const source = join(dir, isFilm ? 'film.html' : 'index.html');
+  const source = join(dir, isFilm ? FILM_FILE : 'index.html');
   /* the rendered film is the film as it was then */
   if (existsSync(source) && statSync(source).mtimeMs > statSync(made[0]).mtimeMs) {
     result.lines.splice(1, 0, `! ${basename(source)} changed after ${basename(made[0])} was rendered: this is the film as it was then; render again to watch it as it is`);

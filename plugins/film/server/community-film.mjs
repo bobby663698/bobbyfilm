@@ -12,7 +12,7 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { filmPlayback, playbackMade, playbackMaking, probe } from './community-playback.mjs';
 import { filmClosure, folderView } from './closure.mjs';
-import { kindOf, readFilmFile } from '../lib/film-doc.mjs';
+import { FILM_FILE, kindOf, readFilmFile } from '../lib/film-doc.mjs';
 import { cuePlain, readVtt } from '../lib/captions.mjs';
 import { MARKERS_FILE, parseMarkers } from '../markers.mjs';
 import { projectFiles } from './exports.mjs';
@@ -337,7 +337,7 @@ export async function filmParts(root) {
   /** @type {Map<string, string | null>} path → its part, or null when it is not shared */
   const partOf = new Map(files.map((file) => {
     const plugin = theirs.get(file.name);
-    return [file.name, file.name === 'film.html' || played.has(file.name) || described.has(file.name) || ownState.has(file.name) || isRender(file.name) ? 'edit'
+    return [file.name, file.name === FILM_FILE || played.has(file.name) || described.has(file.name) || ownState.has(file.name) || isRender(file.name) ? 'edit'
       : plugin && out.parts[plugin] ? plugin
         : file.name.startsWith('.bobbyfilm/') ? null : 'media'];
   }));
@@ -389,7 +389,7 @@ export async function filmChapters(root, seconds) {
   const named = markers.filter((m) => !m.clip && m.name?.trim() && m.t >= 0 && m.t < seconds).sort((a, b) => a.t - b.t);
   if (named.length >= 2) starts = named.map((m) => ({ title: /** @type {string} */ (m.name).trim(), from: m.t }));
   else {
-    const film = /** @type {{ tracks?: Array<{ hidden?: boolean, clips?: Array<Record<string, any>> }> }} */ (readFilmFile(await readFile(join(root, 'film.html'), 'utf8')).value ?? {});
+    const film = /** @type {{ tracks?: Array<{ hidden?: boolean, clips?: Array<Record<string, any>> }> }} */ (readFilmFile(await readFile(join(root, FILM_FILE), 'utf8')).value ?? {});
     const pictures = (film.tracks ?? []).filter((t) => !t.hidden).map((t) => (t.clips ?? []).filter((c) => !c.disabled && ['page', 'video', 'still'].includes(kindOf(c) ?? '')));
     const track = pictures.reduce((best, clips) => (clips.length > best.length ? clips : best), /** @type {Array<Record<string, any>>} */ ([]));
     starts = track.map((c) => {
@@ -436,7 +436,7 @@ const subtitleWords = (text) => {
  */
 export async function filmSubtitles(root, files) {
   const read = (/** @type {string} */ file) => stat(file).then((s) => (s.size <= 4 * MIB ? readFile(file, 'utf8') : ''), () => '').then(subtitleWords, () => '');
-  const film = /** @type {{ tracks?: Array<{ hidden?: boolean, captions?: { src?: unknown } }> }} */ (readFilmFile(await readFile(join(root, 'film.html'), 'utf8').catch(() => '')).value ?? {});
+  const film = /** @type {{ tracks?: Array<{ hidden?: boolean, captions?: { src?: unknown } }> }} */ (readFilmFile(await readFile(join(root, FILM_FILE), 'utf8').catch(() => '')).value ?? {});
   const tracks = (film.tracks ?? []).filter((t) => typeof t.captions?.src === 'string');
   for (const track of [...tracks.filter((t) => !t.hidden), ...tracks.filter((t) => t.hidden)]) {
     let file;
@@ -510,7 +510,7 @@ export async function filmShareable(root, /** @type {number | null | undefined} 
   /** @type {{ parts: { id: string, files: number, bytes: number, always?: true }[], limits: typeof FILM_LIMITS, left: { path: string, why: string, part: string }[], render: { name: string, bytes: number, at: string, stale: boolean } | null, shared: { name: string, owner?: string, at?: string, changed: boolean } | null, chapters: { title: string, from: number, to: number }[], subtitles?: string, duration?: number, problem?: string, file?: string }} */
   const out = { parts: held, limits: FILM_LIMITS, left, render, shared, chapters, ...(subtitles ? { subtitles } : {}), ...(length ? { duration: length } : {}) };
   /* a film.html alone plays nothing: what it plays is what is shared */
-  if (!parts.edit.some((file) => file.name === 'film.html') || parts.edit.filter((file) => !file.name.startsWith('.bobbyfilm/')).length < 2) return { ...out, problem: 'no-film' };
+  if (!parts.edit.some((file) => file.name === FILM_FILE) || parts.edit.filter((file) => !file.name.startsWith('.bobbyfilm/')).length < 2) return { ...out, problem: 'no-film' };
   /* a file the film plays that cannot go (empty, a name the Community does not take, too large): shared without it,
      the film would not play, so it is said before anything is sent, with the file */
   const played = left.find((file) => file.part === 'edit');
@@ -728,7 +728,7 @@ export async function startFilmShare(root, raw, { fetch: get = fetch, poster, du
     /* in the parts' own order, whatever order they were asked in */
     const order = Object.keys(parts).filter((part) => asked.parts.includes(part));
     const chosen = order.flatMap((part) => parts[part] ?? []);
-    if (!chosen.some((file) => file.name === 'film.html')) throw new HttpError(422, 'There is no film here to share.', { code: 'no-film' });
+    if (!chosen.some((file) => file.name === FILM_FILE)) throw new HttpError(422, 'There is no film here to share.', { code: 'no-film' });
     /* its render, held apart: the film its Community page plays, cut there for streaming */
     const rendered = chosen.find((file) => isRenderOf(root, file.name)) ?? null;
     const bytes = chosen.reduce((n, file) => n + file.size, 0) - (rendered?.size ?? 0);
