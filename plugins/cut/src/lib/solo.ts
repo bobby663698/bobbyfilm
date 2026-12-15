@@ -1,5 +1,5 @@
 /**
- * Solo: listen to some tracks alone. The editor's own, for now (not in bobbyfilm.html, not kept): the other tracks are
+ * Solo: listen to some tracks alone. The editor's own, for now (not in film.html, not kept): the other tracks are
  * silent in Editor's playback only; exports and the film are as they are.
  */
 import { placeSaved, type ClipsOf } from './timeline-nav.ts';
@@ -12,7 +12,7 @@ export function placeSolo(before: ClipsOf, after: ClipsOf, solo: ReadonlySet<num
   return new Set(placeSaved(byClips, after).values());
 }
 
-/** The clips heard while `solo` tracks (bobbyfilm.html indexes) are soloed: theirs alone; null when none is (all are). */
+/** The clips heard while `solo` tracks (film.html indexes) are soloed: theirs alone; null when none is (all are). */
 export function heardClips(tracks: readonly { clips: readonly { id: string }[] }[], solo: ReadonlySet<number>): Set<string> | null {
   if (!solo.size) return null;
   return new Set(tracks.flatMap((tr, i) => (solo.has(i) ? tr.clips.map((c) => c.id) : [])));

@@ -1,18 +1,22 @@
 /**
- * The person's changes inside pages (bobbyfilm.html `overrides`) that a write from outside Editor left out.
+ * The person's changes inside pages (film.html `overrides`) that a write from outside Editor left out.
  *
- * Agents rewrite bobbyfilm.html whole. One that never read the `overrides` a person made in Editor writes the file back
+ * Agents rewrite film.html whole. One that never read the `overrides` a person made in Editor writes the file back
  * without them, and the edits vanish with no word (version history still has them, but nobody looks there). When
- * bobbyfilm.html changes on disk from outside, Editor compares the clips that are still there: an override whose target
+ * film.html changes on disk from outside, Editor compares the clips that are still there: an override whose target
  * (`at` + `n`) is gone entirely was dropped; one the writer changed was meant, and stays as written.
  *
  * A clip is the same clip when its name matches: its `id`, or, without one, the name the format gives it (its file's
  * name, see clipIdFor). So an agent that leaves out an id Editor wrote still means the same clip.
+ *
+ * Agents write overrides too (a clip's fades: the film skill says so), so only the overrides of clips the person
+ * changed them on in Editor are theirs (`mine`, see overridesSetBy): an agent taking back a fade of its own undid
+ * nothing of the person's, and was said to ("Edits undone: 1", bench 2026-12-07).
  */
 import { clipIdFor, filmDocLoc, type FilmClip, type FilmDoc, type FilmOverride } from '@bobbyfilm/film/page';
 
 export interface DroppedEdits {
-  /** the clip as it is now: `bobbyfilm.html#<track>.<clip>` */
+  /** the clip as it is now: `film.html#<track>.<clip>` */
   loc: string;
   src: string;
   /** what was dropped, in its old order */
@@ -37,18 +41,37 @@ function clipKeys(doc: FilmDoc): Map<string, { clip: FilmClip; loc: string }> {
   return keys;
 }
 
-export function droppedOverrides(before: FilmDoc | null | undefined, after: FilmDoc | null | undefined): DroppedEdits[] {
+export function droppedOverrides(before: FilmDoc | null | undefined, after: FilmDoc | null | undefined, mine?: ReadonlySet<string>): DroppedEdits[] {
   if (!before?.tracks || !after?.tracks) return [];
   const now = clipKeys(after);
   const out: DroppedEdits[] = [];
   for (const [key, { clip: was }] of clipKeys(before)) {
-    if (!was.overrides?.length) continue;
+    if (!was.overrides?.length || (mine && !mine.has(key))) continue;
     const still = now.get(key);
     if (!still || still.clip.src !== was.src) continue; /* the clip itself went: removing it was the point */
     const kept = new Set((still.clip.overrides ?? []).map(overrideTarget));
     const dropped = was.overrides.filter((o) => !kept.has(overrideTarget(o)));
     if (!dropped.length) continue;
     out.push({ loc: still.loc, src: still.clip.src, dropped, restored: [...(still.clip.overrides ?? []), ...dropped] });
+  }
+  return out;
+}
+
+/** The props of an edit that write a clip's overrides: them whole, its fades and its volume over time (its own entry), its motion. */
+const OVERRIDE_PROPS = new Set(['overrides', 'fade', 'volumeKeys', 'motion']);
+
+/**
+ * The clips, by name, whose overrides the person changed in Editor: those the edits of `steps` (the person's, as the
+ * editor keeps them to undo) wrote them on.
+ */
+export function overridesSetBy(steps: readonly { redo: readonly unknown[] }[]): Set<string> {
+  const out = new Set<string>();
+  for (const step of steps) {
+    for (const raw of step.redo) {
+      const op = raw as { op?: string; clip?: string; field?: string; fields?: Record<string, unknown>; edits?: { clip?: string; prop?: string }[] };
+      if (op.op === 'props') for (const e of op.edits ?? []) { if (e.clip && e.prop && OVERRIDE_PROPS.has(e.prop)) out.add(e.clip); }
+      else if (op.clip && ((op.op === 'set' && op.field === 'overrides') || (op.op === 'fields' && op.fields && 'overrides' in op.fields))) out.add(op.clip);
+    }
   }
   return out;
 }
@@ -60,7 +83,7 @@ export interface PersonEdit {
   value: unknown;
 }
 
-/** A clip field as bobbyfilm.html holds it, for a prop the editor sends (`start` and `end` are the two ends of `time`). */
+/** A clip field as film.html holds it, for a prop the editor sends (`start` and `end` are the two ends of `time`). */
 function fieldOf(clip: FilmClip, prop: string): unknown {
   const raw = clip as unknown as Record<string, unknown>;
   const time = Array.isArray(raw.time) ? (raw.time as number[]) : [];
@@ -83,7 +106,7 @@ function editValueOf(e: PersonEdit): unknown {
 }
 
 /**
- * Two field values alike as bobbyfilm.html means them: key order and rounding aside (`{ x, y }` is `{ y, x }`; bobbyfilm.html
+ * Two field values alike as film.html means them: key order and rounding aside (`{ x, y }` is `{ y, x }`; film.html
  * writes times to the millisecond, and 1.2 written back as 1.2000000001 is 1.2), so a writer that only reformats
  * changes nothing.
  */
@@ -102,7 +125,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The person's own edits that a write from outside changed: an agent that wrote bobbyfilm.html back from what it read
+ * The person's own edits that a write from outside changed: an agent that wrote film.html back from what it read
  * before sets the fields the person changed back to what they were, with no word.
  *
  * `edits` are every field edit the person has made (their undo history, oldest first); only the latest of each clip

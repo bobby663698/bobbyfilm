@@ -93,8 +93,12 @@ const TEXT_IN_PROJECT = `saved/${BUILT_IN}/${TEXT_COMPONENT.replace('/', '-')}/`
  * under `saved/bobbyfilm/`): one thing on the picture, picked and moved whole, never by the parts its page is made of.
  */
 export const isLibraryClip = (src: string | undefined): boolean => Boolean(src?.split('#')[0]?.startsWith(`saved/${BUILT_IN}/`));
-/** Whether a clip is one of the library's stickers: drawn on the timeline by its picture. */
-export const isLibrarySticker = (src: string | undefined): boolean => Boolean(src?.split('#')[0]?.startsWith(`saved/${BUILT_IN}/stickers-`));
+/**
+ * Whether a clip is one of the library's stickers: drawn on the timeline by its picture. One of the Community's
+ * (`saved/bobbyfilm/community-v1-sticker-…`, every sticker since 0.5.0) as well as BobbyFilm's own of before
+ * (`saved/bobbyfilm/stickers-…`): only those were, and a sticker on a cover was a "Layer".
+ */
+export const isLibrarySticker = (src: string | undefined): boolean => /^saved\/bobbyfilm\/(?:stickers-|community-v\d+-sticker-)/.test(src?.split('#')[0] ?? '');
 
 /**
  * A filter of the library on a track of its own: its see-through page, taken into the project under the filter's name
@@ -106,8 +110,15 @@ export const isFilterLayer = (src: string | undefined): boolean => /^saved\/bobb
 /** An effect of the library (its page laid over the whole picture). */
 export const isLibraryEffect = (src: string | undefined): boolean => Boolean(src?.split('#')[0]?.startsWith(`saved/${BUILT_IN}/effects-`));
 
-/** Whether a clip is the text component, which a text style or motion goes on. */
-export const isTextClip = (src: string | undefined): boolean => Boolean(src?.split('#')[0]?.startsWith(TEXT_IN_PROJECT));
+/**
+ * Whether a clip is the text component, which a text style or motion goes on: the project's copy, or one that came in
+ * with a thing of Saved (a preset: `saved/<its place>/saved/bobbyfilm/text-text/…`) or that a compound clip's film names
+ * from its folder (`../../saved/…`).
+ */
+export const isTextClip = (src: string | undefined): boolean => {
+  const path = src?.split('#')[0] ?? '';
+  return path.startsWith(TEXT_IN_PROJECT) || path.includes(`/${TEXT_IN_PROJECT}`);
+};
 
 /** A clip's overrides with `vars` set in its `:root` entry (the page's CSS variables), the rest as they were. */
 export function withRootVars(overrides: readonly unknown[] | undefined, vars: Record<string, string>): Record<string, unknown>[] {

@@ -6,7 +6,7 @@ type Block = Pick<TimelineBlock, 'src' | 'kind' | 'off' | 'disabled' | 'noLength
 type Track = Pick<TimelineTrack, 'main' | 'hidden'> & { blocks: readonly Block[] };
 export type StripPreview = (ms: number, from: number, to: number) => string | undefined;
 
-/** Temporary main-track shots for the overview only. The bobbyfilm can hold an earlier file's
+/** Temporary main-track shots for the overview only. The editor can hold an earlier file's
  * thumbnails during a reload. Only borrow already loaded pictures of this project and version. */
 export function stripPreview(project: string, tracks: readonly Track[], versions: ReadonlyMap<string, number>,
   strips: ReadonlyMap<string, ThumbStrip>, loaded: ReadonlyMap<string, string>, unavailable: ReadonlyMap<string, unknown>,

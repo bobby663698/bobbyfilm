@@ -14,7 +14,7 @@ import { clipKeys, keyLevelAt, volumeKeysEdits, volumeOf, volumeText, withKeyAt,
 import type { ClipEdit } from '../lib/film-clip-edits';
 import { dbToVolume, volumeToDb } from '../lib/loudness';
 import { useSteppedPlaybackTime, type PlaybackClock } from './LiveTime';
-import { KeyNav } from './KeyNav';
+import { KeyNav } from './KeyframesSection';
 import { Section } from './inspector-fields';
 
 type T = ReturnType<typeof useT>;

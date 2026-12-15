@@ -16,7 +16,7 @@ export type PlaybackSettings = {
 
 /**
  * The viewer's playback settings: the current speed and, when on, the loop icon are visible on the button.
- * Drawn as the popup menu (globals.css .bf-menu): a line each, its icon before it; the loop a switch at its end, the
+ * Drawn as the popup menu (globals.css .of-menu): a line each, its icon before it; the loop a switch at its end, the
  * speed one segmented control under its line. Nothing here takes focus on click: the next Space still plays.
  */
 export function PlaybackMenu({ size, disabled, settings }: {
@@ -57,7 +57,7 @@ export function PlaybackMenu({ size, disabled, settings }: {
   const { loop, ranged, onLoop, speed, onSpeed } = settings;
   const loopLabel = t(ranged ? 'plugin.cut.viewer.loopRange' : 'plugin.cut.viewer.loopFilm');
   const keep = (e: React.MouseEvent) => e.preventDefault();
-  const icon = (Icon: typeof Repeat) => <span className="bf-menu-icon"><Icon aria-hidden /></span>;
+  const icon = (Icon: typeof Repeat) => <span className="of-menu-icon"><Icon aria-hidden /></span>;
 
   return <>
     <Tooltip label={t('plugin.cut.viewer.playback')}>
@@ -74,14 +74,14 @@ export function PlaybackMenu({ size, disabled, settings }: {
         <SpeedFace speed={speed} />
       </button>
     </Tooltip>
-    {/* the popup menu (globals.css .bf-menu) */}
+    {/* the popup menu (globals.css .of-menu) */}
     {anchor && createPortal(<div ref={panel} id={id} role="dialog" aria-label={t('plugin.cut.viewer.playback')}
-      style={anchor} className="bf-menu fixed z-[110] w-60">
-      <div className="bf-menu-header">{t('plugin.cut.viewer.playback')}</div>
-      <button type="button" role="switch" aria-checked={loop} onClick={onLoop} onMouseDown={keep} data-playback="loop" className="bf-menu-item">
+      style={anchor} className="of-menu fixed z-[110] w-60">
+      <div className="of-menu-header">{t('plugin.cut.viewer.playback')}</div>
+      <button type="button" role="switch" aria-checked={loop} onClick={onLoop} onMouseDown={keep} data-playback="loop" className="of-menu-item">
         {icon(Repeat)}
         <span className="min-w-0 flex-1 truncate">{loopLabel}</span>
-        {keyHint('loop') ? <span className="bf-menu-hint">{keyHint('loop')}</span> : null}
+        {keyHint('loop') ? <span className="of-menu-hint">{keyHint('loop')}</span> : null}
         {/* the menu's switch: a 29 × 16 track, a 12 px knob 2 px in */}
         <span aria-hidden className={`relative h-4 w-[29px] shrink-0 rounded-[8px] transition-colors ${loop ? 'bg-[var(--switch-on)]' : 'bg-[var(--menu-switch-off)]'}`}>
           <span className={`absolute top-[2px] h-3 w-3 rounded-full bg-white transition-all ${loop ? 'left-[15px]' : 'left-[2px]'}`} />

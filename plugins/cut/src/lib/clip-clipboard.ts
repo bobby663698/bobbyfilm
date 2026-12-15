@@ -1,7 +1,7 @@
 /**
  * What was copied on the timeline (⌘C, the menus), one clipboard for the page: a project's timelines are pages kept in
- * the window together (bobbyfilm/editor keepPages), each with its own bobbyfilm, and a copy on one is pasted on another,
- * as an bobbyfilm's sequences take each other's clips. Each bobbyfilm kept its own before, so a paste on the timeline shown
+ * the window together (bobbyfilm/editor keepPages), each with its own editor, and a copy on one is pasted on another,
+ * as an editor's sequences take each other's clips. Each editor kept its own before, so a paste on the timeline shown
  * next said there was nothing to paste.
  *
  * A paste on the film it was copied from finds the clips by their id there (lib/timeline-clipboard), as before. On

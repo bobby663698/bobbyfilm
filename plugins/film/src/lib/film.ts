@@ -1,5 +1,5 @@
 /**
- * bobbyfilm.html as the editor sees it: the format's own helpers (plugins/film/lib/film-doc.mjs, shared with the CLI) and the few the
+ * film.html as the editor sees it: the format's own helpers (plugins/film/lib/film-doc.mjs, shared with the CLI) and the few the
  * editor adds — Editor's track kinds and badges, clip locations, volume in dB.
  */
 import { rowBadges, trackKind } from '../../server/track-layout.mjs';
@@ -9,10 +9,10 @@ import { beforeMark } from '../../lib/text-scan.mjs';
 
 export type { FilmBox, FilmClip, FilmDoc, FilmOverride, FilmSrcKind, FilmTrack };
 
-export const FILM_DOC_FILE = 'bobbyfilm.html';
+export const FILM_DOC_FILE = 'film.html';
 export const FILM_SPEED_MIN = SPEED_MIN;
 export const FILM_SPEED_MAX = SPEED_MAX;
-/** The stage of a bobbyfilm.html that says none. */
+/** The stage of a film.html that says none. */
 export const FILM_DEFAULT_STAGE = DEFAULT_STAGE;
 
 export const filmSrcIsStill: (src: string) => boolean = isStill;
@@ -22,7 +22,7 @@ export const filmSrcIsStill: (src: string) => boolean = isStill;
  */
 export const filmSrcIsLibrary = (src: string | undefined): boolean => Boolean(src?.split('#')[0]?.startsWith('saved/bobbyfilm/'));
 export const filmSrcIsPage: (src: string) => boolean = isPage;
-/** What a clip is, as bobbyfilm.html says it (a page, a video, a still, a sound). */
+/** What a clip is, as film.html says it (a page, a video, a still, a sound). */
 export const filmSrcKind = clipKind;
 
 /** Editor's three kinds of clip: a page (mg), a picture (video or still) and a sound. */
@@ -39,11 +39,11 @@ export const filmTrackKind = trackKind;
 
 /**
  * A file's name without its folder or extension (`assets/intro.html` → `intro`); a film in a folder of its own (a
- * compound clip's) is called by its folder (`parts/intro/bobbyfilm.html` → `intro`).
+ * compound clip's) is called by its folder (`parts/intro/film.html` → `intro`).
  */
 export function fileStem(path: string): string {
   const parts = beforeMark(path, '#?').split('/');
-  if (parts.length > 1 && parts[parts.length - 1] === 'bobbyfilm.html') return parts[parts.length - 2]!;
+  if (parts.length > 1 && parts[parts.length - 1] === 'film.html') return parts[parts.length - 2]!;
   const base = path.split('/').pop() ?? path;
   return base.replace(/\.[a-z0-9]{1,5}$/i, '') || base;
 }
@@ -68,7 +68,7 @@ export function filmAudioRoleOf(src: string): FilmAudioRole {
   return soundRole(src);
 }
 
-/** A clip's place in bobbyfilm.html, `bobbyfilm.html#<track>.<clip>`: what the timeline's blocks carry as `loc`. */
+/** A clip's place in film.html, `film.html#<track>.<clip>`: what the timeline's blocks carry as `loc`. */
 export function filmDocLoc(track: number, clip: number): string {
   return `${FILM_DOC_FILE}#${track}.${clip}`;
 }

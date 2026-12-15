@@ -14,8 +14,8 @@ import { lookup, references, type Reference, type ReferenceCard, type ReferenceI
 import { filmLinkOfCommand, type FilmCommand } from './film-links.ts';
 
 /**
- * Something the person points at in the film. Times are seconds of the film; `id`s are bobbyfilm.html clip ids; `loc` is a
- * clip's place (`bobbyfilm.html#<track>.<clip>`); `track` is bobbyfilm.html's track index (0 = the top one).
+ * Something the person points at in the film. Times are seconds of the film; `id`s are film.html clip ids; `loc` is a
+ * clip's place (`film.html#<track>.<clip>`); `track` is film.html's track index (0 = the top one).
  *
  *   · clip     a clip on the timeline: its file, its span on the film, its trim (`in`, source seconds) and `speed`
  *   · layer    an element inside a page clip: its words and tag, where it is on the picture at `time` (`box`), and
@@ -56,7 +56,7 @@ const clipped = (text: string, max: number) => {
   return all.length > max ? `${all.slice(0, max - 1).trimEnd()}…` : all;
 };
 const boxText = (box: StageBox) => `x=${Math.round(box.x)} y=${Math.round(box.y)} w=${Math.round(box.w)} h=${Math.round(box.h)}`;
-/* the agent's numbers: seconds to the millisecond, as bobbyfilm.html writes them */
+/* the agent's numbers: seconds to the millisecond, as film.html writes them */
 const sec = (t: number) => `${t.toFixed(3)} s`;
 const quote = (text: string, max: number) => JSON.stringify(words(text, max));
 

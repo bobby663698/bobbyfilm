@@ -16,7 +16,7 @@ import { pivotCenter, resizedFrame, type FramePivot, type StageFrame } from './s
 
 /** What the inspector hands the stage while "Edit on picture" is on: the mask of the thing in hand and how to write it. */
 export interface MaskSession {
-  /** Whose mask: a whole clip (its bobbyfilm.html loc), or a layer inside one (its loc). */
+  /** Whose mask: a whole clip (its film.html loc), or a layer inside one (its loc). */
   target: { kind: 'clip'; clipLoc: string } | { kind: 'layer'; loc: string; clipLoc?: string };
   mask: Mask;
   /** Shows a mask on the picture, nothing written. */

@@ -13,8 +13,8 @@
  * tab is the project's own film, so it is the project's cover: another one dragged to the first place swaps films
  * with it (never while an agent's turn runs in the project, which may be writing either film).
  *
- * The tabs are told to BobbyFilm (bobbyfilm/editor setPartTabs), which the app's chat reads too: a turn's footer says which
- * ones it changed. The tabs say what the chat's turns do, from BobbyFilm's journal of who wrote what (River, 2026-12-04:
+ * The tabs are told to Editor (bobbyfilm/editor setPartTabs), which the app's chat reads too: a turn's footer says which
+ * ones it changed. The tabs say what the chat's turns do, from Editor's journal of who wrote what (River, 2026-12-04:
  * marks and actions right on the timeline tabs, then "build all of it"):
  *   · every tab keeps one place for a mark, so none changes its width as the person switches (its name as wide as in
  *     bold too); hovered, a card with every agent there (River, 2026-12-04: tabs changing width as one
@@ -57,7 +57,7 @@ export const timelineLabel = (t: (key: string) => string, timeline: Pick<FilmTim
   (timeline.main && !timeline.name ? numbered(t('plugin.cut.timelines.defaultName'), 1) : timeline.name);
 
 /**
- * A timeline about to be shown (its tab under the pointer): BobbyFilm reads it now, so what it works out of it as it opens
+ * A timeline about to be shown (its tab under the pointer): Editor reads it now, so what it works out of it as it opens
  * (its film settled, its files listed) is done before the tab is pressed. Once a minute at most.
  */
 const warmed = new Map<string, number>();
@@ -146,7 +146,7 @@ function MarkCard({ label, children, card }: { label: string; children: React.Re
  */
 const groups = new Map<string, FilmTimeline[]>();
 const groupsTold = new Set<() => void>();
-/** Closed tabs, shared by the project's views for this bobbyfilm session. */
+/** Closed tabs, shared by the project's views for this editor session. */
 const closedByGroup = new Map<string, ReadonlySet<string>>();
 function setClosedTabs(group: string, closed: ReadonlySet<string>) {
   if (closed.size) closedByGroup.set(group, closed);
@@ -180,7 +180,7 @@ export function freeTimelineName(pattern: string, taken: readonly string[], from
 /** A timeline as a file of the media pane, for the timeline to take (a drag, Insert). */
 export type TimelineItem = ResourceDragItem & { dir: string; size: number; mtimeMs: number };
 
-/** What the bobbyfilm has of the project's timelines (useTimelines). */
+/** What the editor has of the project's timelines (useTimelines). */
 export interface Timelines {
   /** the toolbar's `+`, with its menu and the delete's confirmation */
   plus: React.ReactNode;
@@ -192,7 +192,7 @@ export interface Timelines {
   all: ReadonlyArray<{ id: string; label: string }>;
 }
 
-/** The project's timelines for the bobbyfilm. */
+/** The project's timelines for the editor. */
 export function useTimelines(projectId: string, onError: (message: string) => void): Timelines {
   const t = useT();
   /* the group's list, shared by its pages (keepGroup); null until this page's first read */
@@ -200,7 +200,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
     const group = groupOf.get(projectId);
     return group ? groups.get(group) ?? null : null;
   });
-  /* the project's own film first, whatever order an older BobbyFilm kept: it is the project's cover */
+  /* the project's own film first, whatever order an older Editor kept: it is the project's cover */
   const list = React.useMemo(() => (kept && kept[0] && !kept[0].main ? [...kept.filter((x) => x.main), ...kept.filter((x) => !x.main)] : kept), [kept]);
   const setList = React.useCallback((next: FilmTimeline[] | null) => { if (next) keepGroup(next); }, []);
   const [menu, setMenu] = React.useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(null);
@@ -220,7 +220,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
   const shown = list ? list.find((x) => x.id === projectId) ?? main : null;
   const closed = React.useSyncExternalStore(subscribeGroups, () => main ? closedByGroup.get(main.id) : undefined);
   const visible = React.useMemo(() => list?.filter((x) => x.id === shown?.id || !closed?.has(x.id)) ?? [], [list, closed, shown]);
-  /* one made or deleted outside the bobbyfilm (an agent's), or one put in another: the project's own folder says so */
+  /* one made or deleted outside the editor (an agent's), or one put in another: the project's own folder says so */
   React.useEffect(() => (main ? projectEvents(main.id, (e) => {
     if (e.type === 'files' && (!e.paths || e.paths.some((path) => path.startsWith('timelines/') || path === 'film.html'))) load();
   }) : undefined), [main?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -264,8 +264,8 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
   }, [inFront]);
   /* brought to the front: read again, for what changed while it was behind (an agent's timeline) */
   React.useEffect(() => { if (inFront) load(); }, [inFront, load]);
-  /* the tabs told to BobbyFilm by the page in front (the chat reads them: which one a message changes), and what an
-     agent's turns do to each, as BobbyFilm sees the files change */
+  /* the tabs told to Editor by the page in front (the chat reads them: which one a message changes), and what an
+     agent's turns do to each, as Editor sees the files change */
   const [partToken] = React.useState(() => ({}));
   React.useEffect(() => {
     if (!inFront || !list || !main) return;
@@ -280,7 +280,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
   const ours = Boolean(parts && main && parts.owner === main.id);
   const partOf = (timeline: FilmTimeline): PartTabShown | undefined => (ours ? parts!.tabs.find((x) => x.id === timeline.id) : undefined);
   const working = Boolean(ours && parts!.working);
-  /* the chat takes a tab's asks (in the app; BobbyFilm in a browser has none) */
+  /* the chat takes a tab's asks (in the app; Editor in a browser has none) */
   const chat = Boolean(ours && parts!.chat);
   /* the agent of the conversation in the chat, at the tabs marked `aim` */
   const aimBy = ours ? parts!.aimBy : undefined;
@@ -312,7 +312,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
   }, [ids, inFront]);
   /** Whether a timeline can go into the one shown: not it, nor one that holds it. */
   const nestable = React.useCallback((timeline: FilmTimeline) => Boolean(list && shown) && !holdsTimeline(list!, timeline.folder, shown!.folder), [list, shown]);
-  /* the lengths of those that can go in, asked once each list (BobbyFilm keeps a page's facts) */
+  /* the lengths of those that can go in, asked once each list (Editor keeps a page's facts) */
   React.useEffect(() => {
     if (!list || !shown || list.length < 2) return;
     let live = true;

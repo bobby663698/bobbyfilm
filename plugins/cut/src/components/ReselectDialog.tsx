@@ -5,7 +5,7 @@
  * the button. OK writes it (lib/clip-reselect: the slip edit, one step to undo); Cancel or its × leaves the clip as
  * it was. The clip keeps its place and its length on the film.
  *
- * It closes by its × and Cancel only, as BobbyFilm's dialogs do since 2026-12-02 (River: "以后就叉掉才关闭"): a click on
+ * It closes by its × and Cancel only, as Editor's dialogs do since 2026-12-02 (River: "以后就叉掉才关闭"): a click on
  * the backdrop does nothing (a drag of the window let go outside the dialog ends in a click there), and Esc closes it
  * only while no other part is picked.
  *
@@ -189,7 +189,7 @@ export function ReselectDialog({ block, window: w, bounds, file, sources, strip,
   };
 
   /*
-   * The dialog's keys come first, and none reaches the bobbyfilm behind it while it is up (Space would play the film,
+   * The dialog's keys come first, and none reaches the editor behind it while it is up (Space would play the film,
    * Delete take the clip away, ⌘Z undo there). A button or the zoom slider in focus keeps its own Enter, Space and
    * arrows.
    */

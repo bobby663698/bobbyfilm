@@ -1,8 +1,8 @@
 /**
  * A caption track's cues as clips of the timeline (SPEC §1 Captions): each cue a block on its track's row, selected,
  * boxed, moved, trimmed, split, deleted, rippled and carried by linkage as any clip is, by the same edits
- * (lib/timeline-edit). bobbyfilm.html has no clip for a cue: an edit's operations that name one are taken out of what
- * bobbyfilm.html is sent, and made what they do to the cues of the caption files instead (cueEditOf).
+ * (lib/timeline-edit). film.html has no clip for a cue: an edit's operations that name one are taken out of what
+ * film.html is sent, and made what they do to the cues of the caption files instead (cueEditOf).
  *
  * How: the film is worked out with each caption track holding its cues as stand-in clips (stills, a cue's length) and
  * the edit's operations applied to it as the server applies them (ops.mjs); where each stand-in ends up is where its
@@ -27,7 +27,7 @@ export const cueStandIn = (clipId: string, durMs: number) => ({ src: STAND_IN, t
 /** A cue's clip id on the timeline. */
 export const cueClipId = (src: string, id: string): string => `${PREFIX}${src}#${id}`;
 export const isCueClip = (clipId: string | undefined): boolean => Boolean(clipId?.startsWith(PREFIX));
-/** The file and id of a cue's clip id; null for a clip of bobbyfilm.html. */
+/** The file and id of a cue's clip id; null for a clip of film.html. */
 export function cueOf(clipId: string | undefined): { src: string; id: string } | null {
   if (!clipId?.startsWith(PREFIX)) return null;
   const rest = clipId.slice(PREFIX.length);
@@ -47,7 +47,7 @@ export function withCueBlocks(tracks: readonly TimelineTrack[], vttOf: (src: str
       const words = cuePlain(c.text).replace(/\s+/g, ' ').trim();
       const id = cueClipId(src, c.id);
       return {
-        /* its place is its id: no clip of bobbyfilm.html has one like it, and a block with a place is edited as a clip is */
+        /* its place is its id: no clip of film.html has one like it, and a block with a place is edited as a clip is */
         id, clipId: id, loc: id, title: words, words, kind: 'caption', startMs: ms(c.start), endMs: ms(c.end),
         /* moved by its start, trimmed by its end, any length: as a still is */
         anchor: { move: 'at', resize: 'end', still: true, parentStartMs: 0 },
@@ -61,7 +61,7 @@ export function withCueBlocks(tracks: readonly TimelineTrack[], vttOf: (src: str
 type FilmTrack = { clips: { id: string; src: string; at?: number; time?: number[]; attrs?: Record<string, string> }[]; captions?: { src: string } };
 type FilmValue = { tracks: FilmTrack[] };
 
-/** What an edit is, once its cues are taken out: what bobbyfilm.html is sent, and the caption files it changes. */
+/** What an edit is, once its cues are taken out: what film.html is sent, and the caption files it changes. */
 export type CueEdit = {
   ops: Op[];
   files: { src: string; next: Vtt }[];
@@ -86,7 +86,7 @@ function carryRegion(from: Vtt | null, into: Vtt, settings: string): { vtt: Vtt;
 }
 
 /**
- * An edit of the timeline's clips, cues among them, as bobbyfilm.html's operations and the caption files' new versions.
+ * An edit of the timeline's clips, cues among them, as film.html's operations and the caption files' new versions.
  * `vttOf`: each caption track's cues as held (with their ids); `kept`: cues no file has any more that the edit puts back
  * (cueStandIn), by their clip id. Null: the edit puts a cue where only clips go, or a clip onto a caption track; it is
  * not made.
@@ -114,7 +114,7 @@ export function cueEditOf(film: FilmValue, ops: readonly Op[], vttOf: (src: stri
     for (const c of t.clips) if (Boolean(t.captions) !== (c.src === STAND_IN)) return null;
   }
 
-  /* bobbyfilm.html's operations: the edit's, without what it does to cues */
+  /* film.html's operations: the edit's, without what it does to cues */
   const own: Op[] = [];
   for (const op of ops) {
     if (op.op === 'props') {

@@ -4,7 +4,7 @@
  * together; and after them on every menu, Show… / Unlock… for the layers that cannot be clicked any more. Items that
  * cannot run stay, grayed, with the reason.
  *
- * Layer changes are overrides (the editor writes bobbyfilm.html), a delete too (lib/layer-delete); a copy of layers is
+ * Layer changes are overrides (the editor writes film.html), a delete too (lib/layer-delete); a copy of layers is
  * pasted as new elements of a page (lib/layer-clipboard); the clip's actions are the editor's, passed in.
  */
 import type * as React from 'react';

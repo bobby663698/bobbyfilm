@@ -163,7 +163,7 @@ export function rowsBetween(lines: readonly LayerLine[], a: LayerLine, b: LayerL
   return span.filter((l) => !inside(l));
 }
 
-/** A caption shown now: its cue's clip id (lib/caption-blocks), its caption track's place in bobbyfilm.html, picked or not. */
+/** A caption shown now: its cue's clip id (lib/caption-blocks), its caption track's place in film.html, picked or not. */
 export interface LayerCaption {
   clip: string;
   track: number;
@@ -171,7 +171,7 @@ export interface LayerCaption {
 }
 
 /**
- * The clips with the captions shown now among them, each where its track is drawn: a track earlier in bobbyfilm.html is
+ * The clips with the captions shown now among them, each where its track is drawn: a track earlier in film.html is
  * drawn over the later ones, so a caption goes above the first clip of a track after its own. A clip whose track is not
  * known stays where it is.
  */

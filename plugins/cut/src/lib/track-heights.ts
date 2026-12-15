@@ -45,7 +45,7 @@ export function sizeOf(height: number, kind: TimelineLaneKind): TrackSize | null
   return (Object.keys(TRACK_SIZES) as TrackSize[]).find((s) => TRACK_SIZES[s][kind] === height) ?? null;
 }
 
-/** The heights kept, by bobbyfilm.html track index now. */
+/** The heights kept, by film.html track index now. */
 export function trackHeightsOf(saved: readonly SavedTrackHeight[], tracks: ClipsOf): Map<number, number> {
   return new Map([...placeSaved(saved, tracks)].map(([entry, i]) => [i, clampTrackHeight(entry.height)]));
 }

@@ -95,7 +95,7 @@ export function snapTargetsFor(
   return edgeMs == null ? out : out.filter((t) => Math.abs(t.ms - edgeMs) >= 1);
 }
 
-/** Neighbors' time merged into ranges that do not overlap (bobbyfilm.html may already hold overlaps). */
+/** Neighbors' time merged into ranges that do not overlap (film.html may already hold overlaps). */
 function busyRanges(
   blocks: readonly { startMs: number; endMs: number }[],
 ): { startMs: number; endMs: number }[] {
@@ -276,7 +276,7 @@ export interface TrimFence {
 /**
  * Clips on one track do not overlap (SPEC), so a trimmed edge stops at its neighbor — as a moved clip that would
  * overlap goes to a track of its own. `others` is what else is on the clip's track. A neighbor already overlapping
- * (bobbyfilm.html written that way) holds the edge where it is: the trim can shorten the clip, not grow the overlap.
+ * (film.html written that way) holds the edge where it is: the trim can shorten the clip, not grow the overlap.
  */
 export function trimFence(
   block: { startMs: number; endMs: number },
@@ -297,7 +297,7 @@ export function trimFence(
 }
 
 /**
- * What a drag writes back to bobbyfilm.html: only what changed (a plain move must not leave an unchanged end behind — the
+ * What a drag writes back to film.html: only what changed (a plain move must not leave an unchanged end behind — the
  * agent reads that diff).
  *
  * A position is written relative to the parent window (that is what `at` means), so the parent's start is taken off;
@@ -343,7 +343,7 @@ function editsForOne(opts: DragEdit): { loc: string; prop: string; value: number
   const { parentStartMs } = anchor;
   const out: { loc: string; prop: string; value: number; from: number }[] = [];
   const sec = (ms: number): number => Math.round(ms) / 1000;
-  /* compared as bobbyfilm.html writes them, to the millisecond: a move computes its end as start + length, and float noise
+  /* compared as film.html writes them, to the millisecond: a move computes its end as start + length, and float noise
      in that sum (4000 → 3999.9999999995) would read as a trim and write a `time` the clip never had */
   const same = (a: number, b: number): boolean => Math.round(a) === Math.round(b);
   /* written where it landed: applyDrag already put a free edge on a frame, and kept a snapped one on its edge */
@@ -465,7 +465,7 @@ export interface DropLane {
   sound?: boolean;
   /** Caption cues move only between caption tracks. */
   captions?: boolean;
-  /** What is taken on this bobbyfilm.html track besides the clips being dragged. Rows of one track share a docIndex. */
+  /** What is taken on this film.html track besides the clips being dragged. Rows of one track share a docIndex. */
   occupied?: readonly { startMs: number; endMs: number }[];
 }
 
@@ -485,7 +485,7 @@ export function rangeOverlaps(
 }
 
 /**
- * Where a track opened beside a taken one goes (bobbyfilm.html place): away from V1 and A1, the way the badges count
+ * Where a track opened beside a taken one goes (film.html place): away from V1 and A1, the way the badges count
  * (filmTrackBadges). A picture or page track opens right above it, so what is put there shows over what it was put
  * on; a sound track right below it. Either way the track pointed at keeps its badge.
  */
@@ -540,7 +540,7 @@ export function moveDestFor(
 /** One clip of a selection moving up or down together. Times are after the horizontal move. */
 export interface GroupMember {
   id: string;
-  /** The row it is drawn on. Rows spread by overlap share a bobbyfilm.html index, so a row is not a track. */
+  /** The row it is drawn on. Rows spread by overlap share a film.html index, so a row is not a track. */
   laneIndex: number;
   startMs: number;
   endMs: number;
@@ -556,7 +556,7 @@ export interface GroupLaneShift {
   ok: boolean;
   /** Rows the whole group moves by. 0 = nobody changes track. Meaningless when not `ok`. */
   delta: number;
-  /** The clips that really change track → bobbyfilm.html index. */
+  /** The clips that really change track → film.html index. */
   moves: { id: string; trackIndex: number }[];
 }
 

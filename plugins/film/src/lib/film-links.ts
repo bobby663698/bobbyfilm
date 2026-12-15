@@ -1,5 +1,5 @@
 /**
- * Links to the film (`bobbyfilm.html#…`, lib/links in the editor): the app's command a link stands for (`filmCommandOf`: a
+ * Links to the film (`film.html#…`, lib/links in the editor): the app's command a link stands for (`filmCommandOf`: a
  * moment sought, a stretch lit, a part of the picture shown, a clip selected), the link a command of the film's stands
  * for (`filmLinkOfCommand`, which the film library gives the editor: editor/parts `link.ofCommand`), and what the chat
  * names a link to the film by (`filmRefOfLink`).
@@ -9,7 +9,7 @@ import type { FilmRef } from './film-references.ts';
 
 /**
  * What the edit is asked to show of the film (a link to it opened, a reference to one of its things pressed in the
- * chat): a clip selected (by its bobbyfilm.html id, or its place), a moment, a stretch briefly lit, a box on the picture shown
+ * chat): a clip selected (by its film.html id, or its place), a moment, a stretch briefly lit, a box on the picture shown
  * at its moment, a track, a subtitle line (its span marked, the subtitle panel open on it).
  */
 export type FilmCommand =

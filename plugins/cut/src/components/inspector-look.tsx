@@ -5,7 +5,7 @@
  * Each section works on a `Look`: one or more things, each read and written as standard CSS properties (see
  * lib/clip-look). A control turns what it is given into the properties to write for each thing (`LookEdit`), from
  * that thing's own values — so `+10` on several opacities raises each. What the properties are stored in (a clip's
- * `style` in bobbyfilm.html, a layer's override) is the panel's business, not the section's.
+ * `style` in film.html, a layer's override) is the panel's business, not the section's.
  */
 import * as React from 'react';
 import {
@@ -73,6 +73,8 @@ const round = (n: number, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
 
 const RATIOS: { id: string; ratio?: number }[] = [
   { id: 'free' }, { id: 'original' }, { id: '16:9', ratio: 16 / 9 }, { id: '9:16', ratio: 9 / 16 }, { id: '1:1', ratio: 1 }, { id: '4:3', ratio: 4 / 3 },
+  /* portrait 3:4, the feeds' picture (Xiaohongshu's, Instagram's), asked for by people (2026-12-02) */
+  { id: '3:4', ratio: 3 / 4 },
 ];
 
 /**
@@ -609,7 +611,13 @@ function usePreviewed(look: Look) {
   return { before, remember, restore, preview, commit };
 }
 
-export function AppearanceSection({ look, t, children, radius = false, aside }: { look: Look; t: T; children?: React.ReactNode; radius?: boolean; aside?: React.ReactNode }) {
+/**
+ * A clip's opacity keyframes (Cut's: KeyframesSection): its value at the playhead, a value set there as a keyframe
+ * once it moves, and its diamond beside the slider.
+ */
+export interface OpacityKey { value: number; moving: boolean; set: (n: number) => void; nav: React.ReactNode }
+
+export function AppearanceSection({ look, t, children, radius = false, aside, opacityKey }: { look: Look; t: T; children?: React.ReactNode; radius?: boolean; aside?: React.ReactNode; opacityKey?: OpacityKey }) {
   const previewed = usePreviewed(look);
   const opacity = look.common((read) => {
     const v = Number(read('opacity') ?? 1);
@@ -621,19 +629,39 @@ export function AppearanceSection({ look, t, children, radius = false, aside }: 
     const n = Math.max(0, Math.min(100, apply(Number.isFinite(now) ? now * 100 : 100)));
     return { opacity: n >= 100 ? null : String(Math.round(n * 10) / 1000) };
   };
+  const opacitySlider = (
+    <SliderField
+      label={t('plugin.cut.inspector.opacity')}
+      value={opacity}
+      min={0}
+      max={100}
+      neutral={100}
+      unit="%"
+      onPreview={(_, apply) => look.preview(opacityEdit(apply))}
+      onCommit={(_, apply) => look.commit(opacityEdit(apply))}
+      onRevert={() => look.revert()}
+    />
+  );
   return (
     <Section id="appearance" title={t('plugin.cut.inspector.appearance')} {...(aside ? { aside } : {})}>
-      <SliderField
-        label={t('plugin.cut.inspector.opacity')}
-        value={opacity}
-        min={0}
-        max={100}
-        neutral={100}
-        unit="%"
-        onPreview={(_, apply) => look.preview(opacityEdit(apply))}
-        onCommit={(_, apply) => look.commit(opacityEdit(apply))}
-        onRevert={() => look.revert()}
-      />
+      {opacityKey ? (
+        <div className="flex items-center gap-0.5" data-key-row="opacity">
+          <div className="min-w-0 flex-1">
+            {opacityKey.moving ? (
+              <SliderField
+                label={t('plugin.cut.inspector.opacity')}
+                value={Math.round(opacityKey.value)}
+                min={0}
+                max={100}
+                neutral={100}
+                unit="%"
+                onCommit={(_, apply) => opacityKey.set(Math.max(0, Math.min(100, apply(opacityKey.value))))}
+              />
+            ) : opacitySlider}
+          </div>
+          {opacityKey.nav}
+        </div>
+      ) : opacitySlider}
       {radius ? <RadiusField look={look} t={t} /> : null}
       <SelectField
         label={t('plugin.cut.inspector.blend')}
@@ -1029,14 +1057,14 @@ export function EffectsSection({ look, t, inner = false }: { look: Look; t: T; i
             </button>
           )}
         >
-          {/* the popup menu (globals.css .bf-menu) */}
-          <div className="bf-menu min-w-[140px]">
+          {/* the popup menu (globals.css .of-menu) */}
+          <div className="of-menu min-w-[140px]">
             {missing.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => add(m.id)}
-                className="bf-menu-item"
+                className="of-menu-item"
               >
                 {m.label}
               </button>
@@ -1361,8 +1389,8 @@ function FontSizeMenu({ t, onPick, onPreview, onRevert }: { t: T; onPick: (n: nu
         role="listbox"
         aria-label={t('plugin.cut.inspector.fontSizes')}
         onMouseLeave={() => show(null)}
-        /* the popup menu (globals.css .bf-menu): a short column of numbers swept through with the pointer */
-        className="bf-menu w-[72px] overflow-y-auto"
+        /* the popup menu (globals.css .of-menu): a short column of numbers swept through with the pointer */
+        className="of-menu w-[72px] overflow-y-auto"
         style={{ maxHeight: 'min(320px, var(--popover-max-h, 320px))' }}
       >
         {FONT_SIZES.map((n) => (
@@ -1373,7 +1401,7 @@ function FontSizeMenu({ t, onPick, onPreview, onRevert }: { t: T; onPick: (n: nu
             aria-selected={false}
             onMouseEnter={() => show(n)}
             onClick={() => { previewing.current = false; setOpen(false); onPick(n); }}
-            className="bf-menu-item tabular-nums"
+            className="of-menu-item tabular-nums"
           >
             {n}
           </button>

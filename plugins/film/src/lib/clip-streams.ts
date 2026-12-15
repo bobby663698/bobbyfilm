@@ -1,7 +1,7 @@
 /**
  * A file's several sounds. A recording may hold more than one, kept apart (OBS's tracks: the microphone on one, the
  * computer's sound on another). A video's own sound is its file's first; each of the others is a sound clip of its own,
- * `<audio src="rec.mp4#track=2">` in bobbyfilm.html, on a sound track under the picture and linked to it (`data-link`):
+ * `<audio src="rec.mp4#track=2">` in film.html, on a sound track under the picture and linked to it (`data-link`):
  * as Premiere and Resolve put each stream of a clip on an audio track of its own, linked to the picture, and Final Cut
  * shows each of a clip's audio components. They move, trim, split and delete together; each is muted, turned up or
  * down, faded and cut on its own, and a one-sound video is as it always was.
@@ -19,7 +19,7 @@ import { trimEnds } from '../../lib/text-scan.mjs';
 /** What probing a file told of its sounds (workspace-resources MediaFacts): how many, and its length. */
 export type FileSounds = (src: string) => { sounds?: number | undefined; durationMs?: number | undefined } | undefined;
 
-/** The numbers of a file's sounds after its first (bobbyfilm.html's #track=): none for a file of one sound or none. */
+/** The numbers of a file's sounds after its first (film.html's #track=): none for a file of one sound or none. */
 export function otherStreams(sounds: number | undefined): number[] {
   return sounds && sounds > 1 ? Array.from({ length: sounds - 1 }, (_, i) => i + 2) : [];
 }

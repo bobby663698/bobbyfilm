@@ -3,16 +3,19 @@ import React from 'react';
 
 import { Popover } from 'bobbyfilm/editor/ui';
 
-import { useT } from 'bobbyfilm/editor/react';
+import { usePageInFront, useT } from 'bobbyfilm/editor/react';
 import { appHost as editorHost, projectEvents, editorConnection } from 'bobbyfilm/editor';
 import {
   basenameOf, cancelExport, endedHeadline, formatBytes, formatDuration, jobIsActive, listExports, openExport,
   revealExport, type ExportJob,
 } from '@bobbyfilm/film/page';
+import { capCutDraftHints } from '../../lib/nle-settings';
 
 /* A card stays until the person closes it: a finished export is found where it was left, its file one click away.
-   Closed ones stay closed while Editor runs, the project or the page opened again or not (its exports are this
-   launch's): kept in the tab's session storage, which may refuse (a private window), then for as long as the page. */
+   Closed, the tray is gone until the next export, under whose card the earlier ones are listed (kept by the film
+   library, server/export-history.mjs); a project with only earlier exports shows none. It stayed as "Export history"
+   (River, 2026-12-12: "I closed the export history, how is it still there", then "closing makes it go").
+   Session storage remembers which current cards were dismissed when the project tab is reopened. */
 const closedByProject = new Map<string, Set<string>>();
 const CLOSED_KEY = 'bobbyfilm.exportTray.closed';
 function closedOf(projectId: string): Set<string> {
@@ -36,9 +39,11 @@ export interface ExportTrayHandle {
 /**
  * `onError`: a finished export that could not be opened or shown (its file moved or deleted since), in a sentence.
  */
-export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onError?: (message: string) => void }>(function ExportTray({ projectId, onError }, ref) {
+export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onError?: (message: string) => void; follows?: readonly string[] }>(function ExportTray({ projectId, onError, follows }, ref) {
   const t = useT();
-  const fileAction = (run: Promise<void>) => { void run.catch(() => onError?.(t('plugin.cut.exportTray.fileGone'))); };
+  const fileAction = (run: Promise<void>) => {
+    void run.catch((error) => onError?.(t(error?.code === 'export-open-failed' ? 'plugin.cut.exportTray.openFailed' : 'plugin.cut.exportTray.fileGone')));
+  };
   const [jobs, setJobs] = React.useState<ExportJob[]>([]);
   const [open, setOpen] = React.useState(false);
   const id = React.useId();
@@ -50,7 +55,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   const cancelling = (job: ExportJob) => jobIsActive(job) && (job.cancelling || cancelAsked.has(job.id));
   const cancel = (job: ExportJob) => {
     setCancelAsked((s) => new Set(s).add(job.id));
-    void cancelExport(projectId, job.id).catch(() => setCancelAsked((s) => { const next = new Set(s); next.delete(job.id); return next; }));
+    void cancelExport(job.project || projectId, job.id).catch(() => setCancelAsked((s) => { const next = new Set(s); next.delete(job.id); return next; }));
   };
 
   /* in an app with tabs: this project's tab shows how far its exports have got (none running: nothing) */
@@ -60,11 +65,15 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   /* the export's one bar, from its start to its end (not a step's own) */
   const pct = current ? overallPercent(current) : null;
   const currentPhase = current ? phaseLabel(current, t) : '';
+  /* The desktop tab rounds the fraction to a whole percent unless it is given a label. */
   const exportStage = pct == null && running.length
-    ? currentPhase || t(running.some(cancelling) ? 'plugin.cut.exportTray.cancelling' : 'plugin.cut.exportTray.queued') : null;
+    ? currentPhase || t(running.some(cancelling) ? 'plugin.cut.exportTray.cancelling' : 'plugin.cut.exportTray.queued')
+    : pct != null && !Number.isInteger(pct) ? `${pct}%` : null;
+  /* told by the page in front only, of those kept in the window (bobbyfilm/editor keepPages) */
+  const inFront = usePageInFront(projectId);
   React.useEffect(() => {
-    editorHost?.tabs?.report({ exporting: pct == null ? share : pct / 100, exportStage });
-  }, [share, pct, exportStage]);
+    if (inFront) editorHost?.tabs?.report({ exporting: pct == null ? share : pct / 100, exportStage });
+  }, [share, pct, exportStage, inFront]);
 
   const merge = React.useCallback((incoming: readonly ExportJob[], seed = false) => {
     setJobs((prev) => {
@@ -93,7 +102,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
     setDismissed(closedOf(projectId));
     setCancelAsked(new Set());
     let live = true;
-    void listExports(projectId).then((r) => {
+    void listExports(projectId, true).then((r) => {
       if (!live) return;
       setJobs((prev) => {
         const known = new Set(prev.map((j) => j.id));
@@ -109,6 +118,19 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
     });
     return () => { live = false; stop(); };
   }, [projectId, merge]);
+  /* the project's other timelines, whose exports were queued from here (Export's timelines): followed too */
+  const followed = (follows ?? []).join('\n');
+  React.useEffect(() => {
+    if (!followed) return undefined;
+    const stops = followed.split('\n').map((id) => projectEvents(id, (event) => {
+      if (event.type !== 'plugin' || event.plugin !== 'film') return;
+      const said = event.data as { type?: string; job?: ExportJob } | null;
+      if (said?.type !== 'export' || !said.job || said.job.project !== id) return;
+      /* only one this tray shows already (queued from here): another page's exports are its own */
+      setJobs((prev) => (prev.some((j) => j.id === said.job!.id) ? prev.map((j) => (j.id === said.job!.id ? said.job! : j)) : prev));
+    }));
+    return () => { for (const stop of stops) stop(); };
+  }, [followed]);
 
   /* Editor back after it was away: what it says now, and an export it no longer knows (it stopped while that ran, and
      its exports went with it) ended, said so, instead of "preparing" for ever */
@@ -122,7 +144,8 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
       void listExports(projectId).then((r) => {
         const there = new Map(r.exports.map((j) => [j.id, j]));
         setJobs((prev) => prev.map((j) => {
-          if (!jobIsActive(j)) return j;
+          /* another timeline's (queued from here) is in that one's list, not this one's */
+          if (!jobIsActive(j) || (j.project && j.project !== projectId)) return j;
           const known = there.get(j.id);
           if (known) return known;
           return { ...j, status: 'failed', phase: null, etaMs: null, cancelling: false, error: t('plugin.cut.exportTray.editorStopped'), finishedAt: Date.now() };
@@ -131,21 +154,28 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
     });
   }, [projectId, t]);
 
-  const visible = jobs.filter((j) => !dismissed.has(j.id));
+  const visible = jobs.filter((job) => !job.previousSession && !dismissed.has(job.id));
   if (!visible.length) return null;
-
+  const historical = jobs.filter((job) => job.previousSession || dismissed.has(job.id));
   const active = visible.filter(jobIsActive);
   const stopping = active.filter(cancelling).length;
   const ended = active.length ? null : endedHeadline(visible, t);
 
-  const headline = ended ? ended.text
-    : stopping === active.length ? t('plugin.cut.exportTray.cancelling')
-      : t('plugin.cut.exportTray.running').replace('{n}', String(active.length - stopping));
-  const badge = pct != null ? `${pct}%` : exportStage || visible.length;
+  const waiting = active.filter((job) => job.status === 'waiting' && !cancelling(job)).length;
+  const executing = active.length - waiting - stopping;
+  const depthWarning = visible.some(j => j.status === 'done' && j.hevcMasterDepth !== undefined && (j.hevcMasterDepth === null || j.hevcMasterDepth < 10));
+  const headline = ended ? [ended.text, depthWarning && t('plugin.cut.exportTray.masterDepthCheck')].filter(Boolean).join(' · ') : [
+    executing > 0 && t('plugin.cut.exportTray.running').replace('{n}', String(executing)),
+    waiting > 0 && t('plugin.cut.exportTray.waitingCount').replace('{n}', String(waiting)),
+    stopping > 0 && t('plugin.cut.exportTray.cancelling'),
+  ].filter(Boolean).join(' · ');
+  const badge = ended?.tone === 'ok' && depthWarning ? t('plugin.cut.exportTray.masterDepthCheck')
+    : pct != null ? `${pct}%` : exportStage || visible.length;
   const detail = currentPhase || exportStage;
   const statusLabel = [headline, detail === headline ? '' : detail, pct != null ? `${pct}%` : ''].filter(Boolean).join(' · ');
   const icon = !ended ? <Loader2 size={14} className="shrink-0 animate-spin text-[var(--accent)]" />
     : ended.tone === 'err' ? <CircleAlert size={14} className="shrink-0 text-[var(--err)]" />
+      : depthWarning ? <CircleAlert size={14} className="shrink-0 text-[var(--warn)]" />
       : ended.tone === 'muted' ? <Ban size={14} className="shrink-0 text-[var(--text-faint)]" />
         : <Check size={14} className="shrink-0 text-[var(--ok)]" />;
 
@@ -178,7 +208,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
           )}
         </div>
         <ul className="min-h-0 max-h-[320px] overflow-y-auto">
-          {visible.map((job) => (
+          {[...visible, ...historical].map((job) => (
             <li key={job.id} className="border-b border-[var(--border)] px-3.5 py-2.5 last:border-b-0">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[var(--text)]">{job.label || job.kind}</span>
@@ -195,7 +225,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                   <span className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
-                      onClick={() => fileAction(openExport(projectId, job.id))}
+                      onClick={() => fileAction(openExport(job.project || projectId, job.id))}
                       title={t('plugin.cut.exportTray.open')}
                       aria-label={t('plugin.cut.exportTray.open')}
                       className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
@@ -204,7 +234,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                     </button>
                     <button
                       type="button"
-                      onClick={() => fileAction(revealExport(projectId, job.id))}
+                      onClick={() => fileAction(revealExport(job.project || projectId, job.id))}
                       title={t('exportTray.reveal')}
                       aria-label={t('exportTray.reveal')}
                       className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
@@ -223,12 +253,29 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   );
 });
 
-const phaseLabel = (job: ExportJob, t: (key: string) => string) => t(`plugin.cut.exportTray.phase.${job.phase ?? 'preparing'}`);
+/* The render worker reports preparation separately from the whole export. Before the first report the queue
+   may still be opening the destination or waiting for its tools, so it has no measured progress to show. */
+function preparationOf(job: ExportJob) {
+  const k = job.phaseProgress;
+  return job.phase === 'preparing' && typeof k === 'number' && k >= 0 && k <= 1 ? k : null;
+}
 
-/** The whole export's progress, 0 to 99 while it runs (100 is done). */
+function phaseLabel(job: ExportJob, t: (key: string) => string) {
+  if (job.kind === 'nle' && job.phase === 'encoding') {
+    return t(job.phaseProgress != null ? 'plugin.cut.exportTray.processingLayers' : 'plugin.cut.exportTray.processingMedia');
+  }
+  const k = preparationOf(job);
+  if (k == null) return t(`plugin.cut.exportTray.phase.${job.phase ?? 'preparing'}`);
+  const step = k < 0.2 ? 'reading' : k < 0.5 ? 'planning' : k < 0.8 ? 'media' : 'starting';
+  return t(`plugin.cut.exportTray.preparation.${step}`);
+}
+
+/** Keep tenths during preparation and when many layers share a small part of the bar. */
 function overallPercent(job: ExportJob) {
-  const value = job.progress;
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(99, Math.floor(value * 100))) : 0;
+  const value = Number.isFinite(job.progress) ? Math.max(0, job.progress) : 0;
+  if (job.phase === 'preparing' || job.phase == null) return Math.min(99, Math.floor(value * 1000) / 10) || null;
+  if (job.kind === 'nle') return Math.min(99.9, Math.floor(value * 1000) / 10);
+  return Math.min(99, Math.floor(value * 100));
 }
 
 /** How long the progress may stand still before the person is told the export is still working. */
@@ -243,7 +290,8 @@ function useRunningClock(job: ExportJob) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  return { elapsed: Math.max(0, now - (job.startedAt ?? job.at)), stalled: now - moved.current.at > STALLED_MS };
+  const lastChange = job.progressAt ?? moved.current.at;
+  return { elapsed: Math.max(0, now - (job.startedAt ?? job.at)), stalled: now - lastChange > STALLED_MS };
 }
 
 /**
@@ -254,14 +302,22 @@ function useRunningClock(job: ExportJob) {
 function RunningLine({ job, t }: { job: ExportJob; t: (k: string) => string }) {
   const { elapsed, stalled } = useRunningClock(job);
   const pct = overallPercent(job);
+  const prepared = preparationOf(job);
   const drawing = job.framesTotal > 0 && job.framesDone > 0 && job.framesDone < job.framesTotal;
   const preparing = !job.framesDone && (job.phase == null || job.phase === 'preparing');
   const finishing = job.framesTotal > 0 && job.framesDone >= job.framesTotal;
-  const status = stalled ? t('plugin.cut.exportTray.stalled')
-    : preparing ? phaseLabel(job, t)
+  const status = job.phase === 'destination' && job.openingFolder
+    ? t('plugin.cut.exportTray.volumeAccess').replace('{folder}', job.openingFolder)
+    : job.packageFolder && job.kind === 'project' && job.phase === 'packaging'
+    ? t('plugin.cut.exportTray.openingDestination').replace('{folder}', job.packageFolder)
+    : job.packageFile && job.kind === 'project' && job.phase === 'packaging'
+    ? t(stalled ? 'plugin.cut.exportTray.waitingForSource' : 'plugin.cut.exportTray.packingSource').replace('{file}', job.packageFile)
+    : stalled ? t('plugin.cut.exportTray.stalled').replace('{stage}', phaseLabel(job, t))
+    : preparing || job.kind === 'nle' ? phaseLabel(job, t)
       : finishing ? t('plugin.cut.exportTray.almostDone')
         : t('plugin.cut.exportTray.exporting');
-  const left = drawing ? (job.etaMs != null ? t('plugin.cut.exportTray.remaining').replace('{time}', formatDuration(job.etaMs)) : t('plugin.cut.exportTray.estimating')) : '';
+  const left = prepared != null && prepared > 0 ? t('plugin.cut.exportTray.preparation.progress').replace('{n}', String(Math.floor(prepared * 100)))
+    : drawing && !stalled ? (job.etaMs != null ? t('plugin.cut.exportTray.remaining').replace('{time}', formatDuration(Math.max(1000, job.etaMs))) : t('plugin.cut.exportTray.estimating')) : '';
   const details = [
     job.framesTotal ? `${job.framesDone}/${job.framesTotal}` : '',
     job.rate ? `${job.rate.toFixed(job.rate < 10 ? 1 : 0)} fps` : '',
@@ -271,13 +327,14 @@ function RunningLine({ job, t }: { job: ExportJob; t: (k: string) => string }) {
   return (
     <div className="mt-2" title={details || undefined}>
       {job.software ? <p className="mb-1.5 text-[11.5px] leading-snug text-[var(--warn)]">{t('plugin.cut.exportTray.software')}</p> : null}
-      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+      {pct != null && <div className="flex items-baseline justify-between gap-2 tabular-nums">
         <span className="text-[20px] font-semibold leading-none text-[var(--text)]">{pct}%</span>
         <span className="text-[11.5px] text-[var(--text-muted)]">{left}</span>
-      </div>
-      <div role="progressbar" aria-label={status} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+      </div>}
+      <div role="progressbar" aria-label={status} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}
         className="mt-2 h-[4px] overflow-hidden rounded-full bg-[var(--bg-field)]">
-        <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-[600ms] ease-linear motion-reduce:transition-none" style={{ width: `${Math.max(pct, 1)}%` }} />
+        {pct == null ? <div className="h-full bg-[var(--accent)]/30 motion-safe:animate-pulse" />
+          : <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-[600ms] ease-linear motion-reduce:transition-none" style={{ width: `${pct}%` }} />}
       </div>
       <div className="mt-1.5 flex items-baseline justify-between gap-2 text-[11px] tabular-nums">
         <span role="status" data-export-phase={job.phase ?? 'preparing'} className={stalled ? 'text-[var(--warn)]' : 'text-[var(--text-faint)]'}>{status}</span>
@@ -300,12 +357,24 @@ function JobLine({ job, cancelling, t }: { job: ExportJob; cancelling: boolean; 
     const took = job.startedAt && job.finishedAt ? formatDuration(job.finishedAt - job.startedAt) : '';
     /* a transparent export with nothing see-through: the file is fine, the element paints its own background */
     const opaque = job.alpha != null && !job.alpha.any;
+    const refused = job.draftsRefused;
+    const hints = refused && job.kind === 'nle' ? capCutDraftHints(job.ask?.format, editorHost != null) : null;
+    const depth = job.hevcMasterDepth;
+    const depthNotice = depth === null ? t('plugin.cut.exportTray.masterDepthUnknown')
+      : depth !== undefined && depth < 10 ? t('plugin.cut.exportTray.masterDepthReduced').replace('{n}', String(depth)) : null;
     return (
       <>
+        {depthNotice && <p data-export-master-depth={depth ?? 'unknown'} className="mt-0.5 text-[11.5px] leading-snug text-[var(--warn)]">{depthNotice}</p>}
         {opaque && <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--warn)]">{t('plugin.cut.exportTray.notTransparent')}</p>}
-        {job.draftsRefused ? <p className="mt-0.5 break-words text-[11.5px] leading-snug text-[var(--warn)]">{t('plugin.cut.exportTray.draftsRefused').replace('{folder}', job.draftsRefused)}</p> : null}
+        {refused ? (
+          <p className="mt-0.5 break-words text-[11.5px] leading-snug text-[var(--warn)]">
+            {hints ? t(hints.refused).replace('{folder}', () => refused)
+              : t('plugin.cut.exportTray.draftsRefused').replace('{folder}', refused)}
+          </p>
+        ) : null}
         <p className="mt-0.5 truncate text-[11.5px] text-[var(--text-faint)]" title={job.outputs.join('\n')}>
           {[job.outputs.length === 1 ? basenameOf(job.outputs[0]!) : t('plugin.cut.exportTray.files').replace('{n}', String(job.outputs.length)),
+            depth != null && depth >= 10 ? t('plugin.cut.exportTray.masterDepth').replace('{n}', String(depth)) : '',
             job.bytes ? formatBytes(job.bytes) : '', took ? t('plugin.cut.exportTray.took').replace('{time}', took) : ''].filter(Boolean).join(' · ')}
         </p>
       </>
@@ -315,18 +384,44 @@ function JobLine({ job, cancelling, t }: { job: ExportJob; cancelling: boolean; 
     return <p className="mt-0.5 text-[11.5px] text-[var(--text-faint)]">{t('plugin.cut.exportTray.cancelled')}</p>;
   }
   /* a long failure is cut to three lines: a click (or the pointer resting on it) shows all of it */
-  const error = job.diskFull ? t('plugin.cut.exportTray.diskFull') : job.error || t('plugin.cut.exportTray.failed');
+  const track = job.missingAudioTrack;
+  const media = job.unavailableMedia;
+  const caption = job.captionSourceFailure;
+  const page = job.pageReadyFailure;
+  const frame = job.pageFrameFailure;
+  const interrupted = job.rendererClipFailure;
+  const error = job.diskFull ? t('plugin.cut.exportTray.diskFull')
+    : job.destinationAccess ? [t(`plugin.cut.exportTray.destinationAccess.${job.destinationAccess}`), job.error].filter(Boolean).join('\n')
+    : job.missingProjectFiles?.length ? [t('plugin.cut.exportTray.missingProjectFiles'), ...job.missingProjectFiles].join('\n')
+    : job.timelineFailure ? t(`plugin.cut.exportTray.timelineFailure.${job.timelineFailure}`)
+    : track ? t('plugin.cut.exportTray.missingAudioTrack').replace(/\{(clip|source|requested|available)\}/g,
+      (_, key: keyof typeof track) => String(track[key]))
+    : caption ? t(`plugin.cut.exportTray.captionSourceFailure.${caption.reason}`).replace(/\{(track|source)\}/g,
+      (_, key: 'track' | 'source') => String(caption[key]))
+    : media ? t(`plugin.cut.exportTray.mediaError.${media.reason}`).replace(/\{(clip|source)\}/g,
+      (_, key: 'clip' | 'source') => media[key])
+    : interrupted?.renderTime !== undefined ? [t('plugin.cut.exportTray.clipFrameFailure').replace(/\{(clip|source|time)\}/g,
+      (_, key: 'clip' | 'source' | 'time') => String(key === 'time' ? Number(interrupted.renderTime?.toFixed(3)) : interrupted[key])), job.error].filter(Boolean).join('\n')
+    : interrupted ? [t('plugin.cut.exportTray.rendererClipFailure').replace(/\{(clip|source)\}/g,
+      (_, key: 'clip' | 'source') => interrupted[key]), job.error].filter(Boolean).join('\n')
+    : page ? [t('plugin.cut.exportTray.pageReadyFailure').replace(/\{(clip|source)\}/g,
+      (_, key: 'clip' | 'source') => page[key]), job.error].filter(Boolean).join('\n')
+    : frame ? [t('plugin.cut.exportTray.pageFrameFailure').replace(/\{(clip|source|time)\}/g,
+      (_, key: keyof typeof frame) => String(key === 'time' ? Number(frame.time.toFixed(3)) : frame[key])), job.error].filter(Boolean).join('\n')
+    : job.error ? null : t('plugin.cut.exportTray.failed');
+  const summary = error ?? t('plugin.cut.exportTray.showFailureDetails');
+  const details = error ?? summary + '\n' + job.error;
   return (
     <p
       role="button"
       tabIndex={0}
       aria-expanded={whole}
-      title={whole ? undefined : error}
+      title={whole ? undefined : details}
       onClick={() => { if (!window.getSelection()?.toString()) setWhole((w) => !w); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setWhole((w) => !w); } }}
       className={`mt-0.5 cursor-pointer whitespace-pre-wrap break-words text-[11.5px] leading-snug text-[var(--err)] ${whole ? 'select-text' : 'line-clamp-3'}`}
     >
-      {error}
+      {whole ? details : summary}
     </p>
   );
 }

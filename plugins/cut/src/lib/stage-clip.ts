@@ -1,5 +1,5 @@
 /**
- * A picture clip's box between bobbyfilm.html (`{ x, y, w, h, r }`, its style's left, top, width, height, rotate) and the
+ * A picture clip's box between film.html (`{ x, y, w, h, r }`, its style's left, top, width, height, rotate) and the
  * stage's five numbers (see mg-transform). The stage holds the clip as it is drawn (film-doc's pictureRect): its top
  * left, and its size over its picture's own size. A page is never stretched; a video or still is its box, whose
  * proportions may be its own (the film's CSS fits the picture in it, or crops it to it): what Editor writes is the
@@ -23,7 +23,7 @@ const round = (n: number, digits: number) => {
 };
 
 /**
- * Back to bobbyfilm.html's box for a picture of `own` px: its width only when it is not the picture's own, and its height
+ * Back to film.html's box for a picture of `own` px: its width only when it is not the picture's own, and its height
  * only when it does not follow from the width (a box of its own proportions). In whole pixels (a tenth of a pixel
  * shows nowhere, and `width: 1436.7px` reads as noise in the file); the turn to a tenth of a degree.
  */
@@ -58,8 +58,8 @@ export function clipFieldPart(field: 'x' | 'y' | 'w' | 'h', n: number, box: MgBo
 }
 
 /**
- * Whether a look the inspector shows on a clip, not kept yet (`live`: its clip, and bobbyfilm.html's style it was shown
- * over), still stands: bobbyfilm.html's style for the clip is still that one. Once it is another (the look kept, then maybe
+ * Whether a look the inspector shows on a clip, not kept yet (`live`: its clip, and film.html's style it was shown
+ * over), still stands: film.html's style for the clip is still that one. Once it is another (the look kept, then maybe
  * undone back to the same style), the look shown is over, and is never shown again, on another load of the film either.
  */
 export function liveLookStands(doc: FilmDoc, live: { clipLoc: string; written: string }): boolean {

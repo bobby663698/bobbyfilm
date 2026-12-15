@@ -5,21 +5,23 @@
  * here; the edits go through the page's own edit, one write and one undo step each.
  */
 import * as React from 'react';
-import { AudioLines, HardDriveUpload, Replace, Snowflake, Speech } from 'lucide-react';
+import { AudioLines, GalleryHorizontal, HardDriveUpload, Replace, Rewind, Snowflake, Speech } from 'lucide-react';
 
 import { useKeyHint, useT } from 'bobbyfilm/editor/react';
 import { canReplace, familyOfClip, replaceClip, type ReplaceFamily, type ReplaceFile } from '../lib/clip-replace';
+import { reselectable } from '../lib/clip-reselect';
 import { freezeSourceMs, planFreeze } from '../lib/freeze-frame';
 import { LOUDNESS_TARGETS, measuredSpan, normalizeVolume } from '../lib/loudness';
 import { canChangeVoice } from '../lib/voice-change';
 import {
-  addMarker, changeMarker, markerClip, nextMarker, parseMarkers, placeMarkers, removeMarker, type Marker, type PlacedMarker,
+  addMarker, changeMarker, markerClip, mergeMarkers, nextMarker, parseMarkers, placeMarkers, removeMarker, type Marker,
+  type PlacedMarker,
 } from '../lib/markers';
 import type { ClipEdit } from '../lib/film-clip-edits';
 import { retimeMarkers } from '../lib/clip-retime';
 import { historyMoved, projectEvents, type ActionId, type MediaListing } from 'bobbyfilm/editor';
 import { heardClips, placeSolo, toggleSolo } from '../lib/solo';
-import { filmApi, type EditModel, type Player, type TimelineBlock, type TimelineTrack } from '@bobbyfilm/film/page';
+import { filmApi, linkedIds, parseFilmDocLoc, type EditModel, type Player, type TimelineBlock, type TimelineTrack } from '@bobbyfilm/film/page';
 import { type Clip, type Film, type Op, type ProjectSettings } from '@bobbyfilm/film/page';
 import { readTimelinePrefs, switchesOf } from '../lib/timeline-prefs';
 import { ownTrackHeight, sizeOf, withTrackHeight, TRACK_SIZES, type TrackSize } from '../lib/track-heights';
@@ -42,7 +44,7 @@ const sounding = (b: TimelineBlock) => Boolean(b.clipId && b.loc && b.src) && (
 ) && b.volume !== 0;
 
 export function useEditorTools({
-  projectId, tracks, heights, film, settings, patchSettings, player, timeRef, seek, edit, record, editModel, selectedClipIds, listing, toast, pickFile, onChangeVoice,
+  projectId, tracks, heights, film, settings, patchSettings, player, timeRef, seek, edit, record, editModel, selectedClipIds, listing, toast, pickFile, onChangeVoice, onReselect,
 }: {
   projectId: string;
   tracks: readonly TimelineTrack[];
@@ -69,6 +71,8 @@ export function useEditorTools({
   pickFile?: (family: ReplaceFamily) => Promise<string | null>;
   /** A clip's sound spoken in another voice (lib/voice-change): its menu's Change voice opens the dialog for it. */
   onChangeVoice?: (block: TimelineBlock) => void;
+  /** Another part of its file for a clip, in place (lib/clip-reselect): its menu's Reselect part opens ReselectDialog. */
+  onReselect?: (block: TimelineBlock) => void;
 }) {
   const t = useT();
   const keyHint = useKeyHint();
@@ -82,31 +86,55 @@ export function useEditorTools({
   const filmRef = React.useRef(film);
   filmRef.current = film;
 
-  /* ── markers: read once per project and again when a version is restored, written whole on each change (one at a
-     time, in order), each change a step of the history (⌘Z puts the list back as it was) ── */
+  /* ── markers: read once per project and again when a version is restored, and taken as kept whenever any page
+     writes them (another workbench, a plugin's page). A change is written as what it did (the list it was made from,
+     and the list made), one at a time, in order, so markers written elsewhere meanwhile stay; each is a step of the
+     history, whose ⌘Z undoes that change alone ── */
   const [markers, setMarkers] = React.useState<Marker[]>([]);
   const markersRef = React.useRef(markers);
   markersRef.current = markers;
   const writes = React.useRef<Promise<unknown>>(Promise.resolve());
+  /* this project's writes not answered yet, and whether the markers were told meanwhile (read again once they are) */
+  const unanswered = React.useRef<{ count: number; missed: boolean }>({ count: 0, missed: false });
+  const readAgain = React.useRef(() => {});
+  const showMarkers = React.useCallback((next: Marker[]) => { markersRef.current = next; setMarkers(next); }, []);
   React.useEffect(() => {
     let live = true;
-    setMarkers([]);
-    const load = () => { void filmApi.markers(projectId).then((raw) => { if (live) setMarkers(parseMarkers(raw)); }, () => {}); };
+    const waiting: { count: number; missed: boolean } = { count: 0, missed: false };
+    unanswered.current = waiting;
+    showMarkers([]);
+    /* told while a write of ours is on its way, the list may be older or newer than it: read once it is answered */
+    const take = (raw: unknown) => { if (!live) return; if (waiting.count) waiting.missed = true; else showMarkers(parseMarkers(raw)); };
+    const load = () => { void filmApi.markers(projectId).then(take, () => {}); };
+    readAgain.current = load;
     load();
-    const stop = projectEvents(projectId, (event) => { if (historyMoved(event)) load(); });
-    return () => { live = false; stop(); };
-  }, [projectId]);
-  const writeMarkers = React.useCallback((next: Marker[]): Promise<string | null> => {
-    setMarkers(next);
-    markersRef.current = next;
-    const done = writes.current.then(() => filmApi.putMarkers(projectId, next)).then(() => null, (e: Error) => e.message);
+    const stopHistory = projectEvents(projectId, (event) => { if (historyMoved(event)) load(); });
+    const stopChanges = (filmApi as any).markerChanges(projectId, take);
+    return () => { live = false; stopHistory(); stopChanges(); };
+  }, [projectId, showMarkers]);
+  /** `base` made into `next`: shown at once on the markers as they are, written, then shown as the server kept them. */
+  const writeMarkers = React.useCallback((next: Marker[], base: Marker[]): Promise<string | null> => {
+    showMarkers(mergeMarkers(base, next, markersRef.current));
+    const waiting = unanswered.current;
+    waiting.count++;
+    const answered = (kept: unknown, failed: boolean) => {
+      waiting.count--;
+      if (waiting !== unanswered.current) return;
+      if (failed) waiting.missed = true;
+      if (waiting.count) return;
+      if (waiting.missed) { waiting.missed = false; readAgain.current(); } else showMarkers(parseMarkers(kept));
+    };
+    const done = writes.current.then(() => (filmApi.putMarkers as any)(projectId, next, base)).then(
+      (kept) => { answered(kept, false); return null; },
+      (e: Error) => { answered(null, true); return e.message; },
+    );
     writes.current = done;
     return done;
-  }, [projectId]);
+  }, [projectId, showMarkers]);
   const saveMarkers = React.useCallback((next: Marker[]) => {
     const was = markersRef.current;
-    void writeMarkers(next).then((err) => { if (err) toast.showError(err); });
-    record('plugin.cut.history.stepMarker', { undo: () => writeMarkers(was), redo: () => writeMarkers(next) });
+    void writeMarkers(next, was).then((err) => { if (err) toast.showError(err); });
+    record('plugin.cut.history.stepMarker', { undo: () => writeMarkers(was, next), redo: () => writeMarkers(next, was) });
   }, [writeMarkers, record, toast]);
   /**
    * The film's markers when the whole film is sped up `factor` times (lib/clip-retime): a step to make with that edit,
@@ -116,7 +144,7 @@ export function useEditorTools({
     const was = markersRef.current;
     if (!was.some((m) => !m.clip)) return null;
     const next = retimeMarkers(was, factor);
-    return { undo: () => writeMarkers(was), redo: () => writeMarkers(next) };
+    return { undo: () => writeMarkers(was, next), redo: () => writeMarkers(next, was) };
   }, [writeMarkers]);
   const placed = React.useMemo(() => placeMarkers(markers, tracks), [markers, tracks]);
   const [naming, setNaming] = React.useState<string | null>(null);
@@ -294,6 +322,16 @@ export function useEditorTools({
     if (failed) toast.showError(failed);
   }, [projectId, edit, editModel, timeRef, toast, t]);
 
+  /* ── reverse: a video plays from its end back to its start, the inspector's Timing switch from the clip's menu ── */
+  const reverse = React.useCallback(async (block: TimelineBlock) => {
+    if (!block.clipId) return;
+    if (tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === block.id))) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
+    const next = block.reverse !== true;
+    const failed = await edit([{ op: 'props', edits: [{ clip: block.clipId, prop: 'reverse', value: next ? true : null }] }],
+      `plugin.cut.history.${next ? 'stepReverse' : 'stepForward'}|${block.clipId}`);
+    if (failed) toast.showError(failed);
+  }, [edit, toast, t]);
+
   /* ── replace ── */
   const replace = React.useCallback(async (block: TimelineBlock, file: ReplaceFile) => {
     const clip: Clip | undefined = filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId);
@@ -358,10 +396,13 @@ export function useEditorTools({
     ];
   }, [media, replace, replaceFromComputer, pickFile, t]);
 
-  /** What the tools add to a clip's menu. */
-  const menuExtra = React.useCallback((blocks: readonly TimelineBlock[]): ContextMenuEntry[] => {
+  /** What the tools add to a clip's menu (`clicked`: the clip right-clicked, of those picked). */
+  const menuExtra = React.useCallback((blocks: readonly TimelineBlock[], clicked?: TimelineBlock): ContextMenuEntry[] => {
     const out: ContextMenuEntry[] = [];
     const one = blocks.length === 1 ? blocks[0]! : null;
+    /* a video and its sound taken off it are picked together: Reselect part is the clicked one's, its sound slipping along */
+    const linkedTo = clicked?.clipId ? linkedIds(editModel(), [clicked.clipId]) : [];
+    const lead = one ?? (clicked && blocks.every((b) => b.clipId && linkedTo.includes(b.clipId)) ? clicked : null);
     const atMs = timeRef.current;
     const anySound = blocks.some(sounding);
     out.push({
@@ -384,6 +425,13 @@ export function useEditorTools({
     if (one?.kind === 'video' && one.clipId && one.src && !/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(one.src)) {
       const inside = freezeSourceMs(one, atMs) != null;
       out.push({ id: 'freeze', label: t('plugin.cut.editorTools.freeze'), icon: <Snowflake size={14} />, disabled: !inside, hint: t('plugin.cut.editorTools.freezeOutside'), onSelect: () => { void freeze(one); } });
+      /* beside freeze frame, ticked while it plays backwards (as the inspector's switch: not a held picture, not a clip
+         inside another) */
+      if (!one.anchor?.still && parseFilmDocLoc(one.loc ?? '') != null) {
+        const locked = tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === one.id));
+        out.push({ id: 'reverse', label: t('plugin.cut.inspector.reverse'), icon: <Rewind size={14} />, checked: one.reverse === true,
+          disabled: locked, hint: t('plugin.cut.timeline.trackLocked'), onSelect: () => { void reverse(one); } });
+      }
     }
     if (one?.clipId) {
       const choices = replaceEntries(one);
@@ -398,8 +446,20 @@ export function useEditorTools({
       const on = atMs >= one.startMs && atMs < one.endMs;
       out.push({ id: 'clip-marker', label: t('plugin.cut.editorTools.markerAddClip'), icon: <MarkerGlyph size={14} />, shortcut: keyHint('add-marker'), disabled: !on, hint: t('plugin.cut.editorTools.freezeOutside'), onSelect: () => addMarkerHere(one) });
     }
+    /* another part of its file, in place and as long: a video's or a sound's, after Replace (beside freeze frame and
+       reverse); a clip that plays its whole file has nothing else to pick */
+    const can = onReselect && lead ? reselectable(lead) : null;
+    if (can && lead) {
+      const locked = tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === lead.id));
+      const entry: ContextMenuEntry = {
+        id: 'reselect', label: t('plugin.cut.reselect.menu'), icon: <GalleryHorizontal size={14} />, disabled: locked || can === 'whole',
+        hint: t(locked ? 'plugin.cut.timeline.trackLocked' : 'plugin.cut.reselect.wholeUsed'), onSelect: () => onReselect?.(lead),
+      };
+      const at = out.findIndex((e) => e.id === 'replace');
+      out.splice(at >= 0 ? at + 1 : out.length, 0, entry);
+    }
     return out;
-  }, [measuring, media, normalize, freeze, replaceEntries, addMarkerHere, onChangeVoice, timeRef, t, keyHint]);
+  }, [measuring, media, normalize, freeze, reverse, replaceEntries, addMarkerHere, onChangeVoice, onReselect, editModel, timeRef, t, keyHint]);
 
   /* ── what the timeline draws ── */
   const clipMarkersByTrack = React.useMemo(() => {

@@ -1,6 +1,6 @@
 /**
  * What is said in the film, for the timeline's button that makes captions of it (components/Timeline
- * AutoCaptionsButton): the lines its voices' transcripts give (from the server, worked out from bobbyfilm.html and the
+ * AutoCaptionsButton): the lines its voices' transcripts give (from the server, worked out from film.html and the
  * transcripts; asked again whenever the film or its files change), and the speech with no transcript yet, which
  * `transcribe` transcribes. The captions themselves are a caption track (lib/caption-tracks).
  */

@@ -8,9 +8,7 @@
  *
  * Pure: the timeline draws a drag's line from here while the hand is on it, and writes it on release.
  */
-import { backwardsEase, clipVolumeKeys, levelAt } from '../../../film/lib/film-doc.mjs';
-import { filmGainDbToVolume, filmSrcIsStill, filmVolumeToGainDb, parseFilmDocLoc } from '@bobbyfilm/film/page';
-type VolumeEase = string;
+import { backwardsEase, clipVolumeKeys, filmGainDbToVolume, filmSrcIsStill, filmVolumeToGainDb, levelAt, parseFilmDocLoc, type VolumeEase } from '@bobbyfilm/film/page';
 import type { ClipEdit } from './film-clip-edits.ts';
 import { dbToVolume, VOLUME_MAX, volumeToDb } from './loudness.ts';
 

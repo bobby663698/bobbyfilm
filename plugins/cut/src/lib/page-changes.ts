@@ -1,11 +1,11 @@
 /**
- * A page clip's "Changes inside the page" (the inspector's list of its bobbyfilm.html `overrides`), with the ones whose
+ * A page clip's "Changes inside the page" (the inspector's list of its film.html `overrides`), with the ones whose
  * element the page no longer has. Only the film's page can tell which those are (plugins/film/server/stage.js
  * `lostOverrides`); the editor keeps its last answer per clip.
  */
 import type { FilmOverride } from '@bobbyfilm/film/page';
 
-/** What of bobbyfilm.html this reads: each clip's id and changes. */
+/** What of film.html this reads: each clip's id and changes. */
 export type FilmParts = { tracks: readonly { clips: readonly { id?: string; overrides?: readonly unknown[] }[] }[] };
 
 /**
@@ -25,7 +25,7 @@ export function lostByClip(answer: unknown): Map<string, readonly string[]> {
 }
 
 /**
- * The changes of the clip at `loc` (`bobbyfilm.html#<track>.<clip>`) and the lost ones among them; null when it has none.
+ * The changes of the clip at `loc` (`film.html#<track>.<clip>`) and the lost ones among them; null when it has none.
  * A selector reported lost that the clip no longer has a change for (removed since) is dropped.
  */
 export function pageChangesAt(

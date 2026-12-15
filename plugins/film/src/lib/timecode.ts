@@ -104,7 +104,7 @@ export function frameMs(frame: number, fps = currentFps): number {
 
 /**
  * The frame nearest `ms`, in ms. What an edit on the timeline writes: a drag lands between frames (a second is 1998 ms
- * of pointer travel), and bobbyfilm.html should hold the moments a person sees on the frame grid.
+ * of pointer travel), and film.html should hold the moments a person sees on the frame grid.
  */
 export function snapToFrame(ms: number, fps = currentFps): number {
   return frameMs(frameAt(ms, fps), fps);

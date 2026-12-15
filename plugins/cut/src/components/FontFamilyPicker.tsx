@@ -36,6 +36,7 @@ export function FontFamilyPicker({
   value,
   sample,
   missing,
+  placeholder,
   onPreview,
   onRevert,
   onCommit,
@@ -43,6 +44,8 @@ export function FontFamilyPicker({
 }: {
   label: string;
   value: string;
+  /** Shown when there is no `value` (several families: "Mixed"). */
+  placeholder?: string;
   /** The selected layer's text: decides whether the CJK groups come first. */
   sample: string;
   /** The page cannot draw `value`: the field warns. */
@@ -175,7 +178,7 @@ export function FontFamilyPicker({
         onClick={() => pick(row.family)}
         /* a line of the popup menu, as tall as its face needs */
         data-active={i === active ? '' : undefined}
-        className="bf-menu-item py-1"
+        className="of-menu-item py-1"
       >
         <span
           className={`min-w-0 flex-1 truncate ${row.elsewhere ? 'text-[var(--menu-muted)]' : ''}`}
@@ -184,9 +187,9 @@ export function FontFamilyPicker({
           {row.family}
         </span>
         {gone ? <AlertTriangle size={11} className="shrink-0 text-[var(--warn)]" aria-label={t('plugin.cut.inspector.fontMissing')} /> : null}
-        {row.elsewhere ? <span className="bf-menu-hint">{t('plugin.cut.inspector.fontElsewhere')}</span> : null}
+        {row.elsewhere ? <span className="of-menu-hint">{t('plugin.cut.inspector.fontElsewhere')}</span> : null}
         {glyph ? (
-          <span aria-hidden className="bf-menu-hint" style={{ fontFamily: rowFontFamily(row) }}>{glyph}</span>
+          <span aria-hidden className="of-menu-hint" style={{ fontFamily: rowFontFamily(row) }}>{glyph}</span>
         ) : null}
         {/* the tick on the face in use; its room kept on the others, so the samples line up */}
         <Check aria-hidden className={current ? undefined : 'invisible'} />
@@ -211,10 +214,10 @@ export function FontFamilyPicker({
       >
         <span className="w-2 shrink-0" />
         <span
-          className={`min-w-0 flex-1 truncate text-[11px] ${missing ? 'text-[var(--text-muted)]' : 'text-[var(--text)]'}`}
+          className={`min-w-0 flex-1 truncate text-[11px] ${missing || (!value && placeholder) ? 'text-[var(--text-muted)]' : 'text-[var(--text)]'}`}
           style={value ? { fontFamily: rowFontFamily({ family: value, project: project.some((f) => f.family === value) }) } : undefined}
         >
-          {value || '—'}
+          {value || placeholder || '—'}
         </span>
         {missing ? (
           <Tooltip label={t('plugin.cut.inspector.fontMissing')}>
@@ -230,12 +233,12 @@ export function FontFamilyPicker({
            Esc here as "clicked elsewhere, drop the selection" */
         <div data-film-inspector="">
           <div className="fixed inset-0 z-[10150]" onPointerDown={close} aria-hidden />
-          {/* the popup menu (globals.css .bf-menu): the search across its top, the lines inset under it, each set in
+          {/* the popup menu (globals.css .of-menu): the search across its top, the lines inset under it, each set in
               its own face at its own height */}
           <div
             role="dialog"
             aria-label={label}
-            className="bf-menu fixed z-[10151] flex flex-col overflow-hidden p-0"
+            className="of-menu fixed z-[10151] flex flex-col overflow-hidden p-0"
             style={{ left: at.left, top: at.top, width: at.width, maxHeight: at.maxHeight }}
           >
             <input
@@ -261,16 +264,16 @@ export function FontFamilyPicker({
               onPointerLeave={() => show(undefined)}
             >
               {installed == null && !rows.length ? (
-                <p className="bf-menu-header">{t('plugin.cut.inspector.fontLoading')}</p>
+                <p className="of-menu-header">{t('plugin.cut.inspector.fontLoading')}</p>
               ) : null}
               {sections.map((s) => (
                 <div key={s.id} role="group" aria-label={t(SECTION_LABEL[s.id])}>
-                  <div className="bf-menu-header">{t(SECTION_LABEL[s.id])}</div>
+                  <div className="of-menu-header">{t(SECTION_LABEL[s.id])}</div>
                   {s.rows.map((row) => rowOf(row, s.id))}
                 </div>
               ))}
               {installed != null && !options.length ? (
-                <p className="bf-menu-header">{t('plugin.cut.inspector.fontNone')}</p>
+                <p className="of-menu-header">{t('plugin.cut.inspector.fontNone')}</p>
               ) : null}
             </div>
           </div>

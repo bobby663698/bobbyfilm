@@ -500,3 +500,9 @@ connectPartTabs({
   watch: (owner, wrote) => projectEvents(owner, (event: any) => { if (event.type === 'writes' && event.writes?.length) wrote(event.writes); }),
   say: (text, action) => frameStore.get()?.toast.show(text, action),
 });
+
+export { blockScope } from './blocks';
+export { presetsPack } from '@/lib/own-packs';
+export { revealInLibrary } from '@/lib/library-reveal';
+
+export { frameUrl } from '@/lib/file-refs';

@@ -1,9 +1,9 @@
 /**
  * The timeline pane's height until the person drags it, one for a project's timelines: each fits its tracks (not
  * taller than they need), and a project's timelines are pages kept in the window together (bobbyfilm/editor
- * keepPages), each with its own bobbyfilm. A new timeline, two tracks where the one before had five, came up with a
+ * keepPages), each with its own editor. A new timeline, two tracks where the one before had five, came up with a
  * shorter pane: the picture, the toolbar and the tracks all moved as it was shown, and moved back at the next tab.
- * Now the pages of one project's timelines take the tallest of their fits, so the bobbyfilm keeps its place from one
+ * Now the pages of one project's timelines take the tallest of their fits, so the editor keeps its place from one
  * to the other; a page let go no longer counts.
  */
 import * as React from 'react';

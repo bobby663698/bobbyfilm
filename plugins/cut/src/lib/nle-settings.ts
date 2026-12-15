@@ -5,7 +5,7 @@
  */
 
 /** The editing-program choices the export center offers: names are not translated; formats and help stay with their
- *  bobbyfilm. The name is the label of the "For" choice and of the job: an app when one app opens the format, the format
+ *  editor. The name is the label of the "For" choice and of the job: an app when one app opens the format, the format
  *  itself when several do. `unit: ''` for a format named by itself (OpenTimelineIO), so it does not read as two words. */
 export const NLE_APPS = {
   premiere: { name: 'Premiere Pro', format: 'xml', unit: 'XML' },
@@ -44,7 +44,7 @@ export function readSavedNle(saved: SavedNle): { app: 'auto' | 'draft' | keyof t
   return { app: savedApp(saved.app), media, mediaChosen: media === 'copy' || (saved.media === 'link' && saved.mediaChosen !== false) };
 }
 
-/** BobbyFilm writes absolute media paths even inside a CapCut draft. Keep other bobbyfilms' instructions unchanged. */
+/** BobbyFilm writes absolute media paths even inside a CapCut draft. Keep other editors' instructions unchanged. */
 export function capCutDraftHints(format: string | undefined, desktop: boolean, platform = typeof navigator === 'undefined' ? '' : navigator.platform) {
   if (!desktop || !/^Mac/i.test(platform) || format !== 'capcut') return null;
   return {

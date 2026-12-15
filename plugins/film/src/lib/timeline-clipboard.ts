@@ -1,9 +1,9 @@
 /**
  * Copy and paste on the timeline.
  *
- * The clipboard holds clips by their id in bobbyfilm.html, not by their place: a split, a delete or an undo renumbers the
- * places (`bobbyfilm.html#t.c`), and a place copied before then would paste whichever clip sits there now. A paste copies
- * the clip as bobbyfilm.html has it then; a clip that is gone by then is reported, not swapped for another.
+ * The clipboard holds clips by their id in film.html, not by their place: a split, a delete or an undo renumbers the
+ * places (`film.html#t.c`), and a place copied before then would paste whichever clip sits there now. A paste copies
+ * the clip as film.html has it then; a clip that is gone by then is reported, not swapped for another.
  *
  * Start times are kept so several clips keep their spacing; tracks are kept so clips copied from several tracks keep
  * their rows: back onto their own tracks, or moved together to the track the person points at.
@@ -17,7 +17,7 @@ import {
 import type { TimelineBlock, TimelineTrack } from './timeline-layout';
 
 export type TimelineClipboardItem = {
-  /** The clip's id in bobbyfilm.html. */
+  /** The clip's id in film.html. */
   clipId: string;
   startMs: number;
   /** The clip's length: a paste checks whether the spot is free. */
@@ -46,7 +46,7 @@ export function pasteLane(
   return { lane: pickedId ? laneOfBlock(tracks, pickedId) : null, pointed: false };
 }
 
-/** The row by name; when a spread row is gone, the same bobbyfilm.html track. */
+/** The row by name; when a spread row is gone, the same film.html track. */
 export function trackByLane(
   tracks: readonly TimelineTrack[],
   lane: string,
@@ -91,7 +91,7 @@ export function clipboardNow(
   return { items, missing: clipboard.length - items.length };
 }
 
-/** The bobbyfilm.html track a row belongs to (`doc-3#2` is a spread row of track 3). */
+/** The film.html track a row belongs to (`doc-3#2` is a spread row of track 3). */
 function docIndexOfLane(lane: string): number | null {
   const doc = /^doc-(\d+)/.exec(lane)?.[1];
   return doc == null ? null : Number(doc);
@@ -212,7 +212,9 @@ function placeCopies(
  * headed for the main track go in there at the insert point nearest `atMs`, what follows moving on (putCopies). An
  * insert makes room there instead,
  * pushing what follows on, on the tracks they go in on (with linkage, what rides on the main track along). Null when a
- * track it goes onto is locked or gone.
+ * track it goes onto is locked or gone. Copied in another film (`elsewhere`: another of the project's timelines), a
+ * track they name that this film has not (a new timeline has none) is opened past its last, in the order they were
+ * copied from.
  */
 export function pasteEdit(
   clipboard: readonly TimelineClipboardItem[],
@@ -220,7 +222,7 @@ export function pasteEdit(
   model: EditModel,
   atMs: number,
   forceLane: string | null,
-  opts: { mode: 'place' | 'insert'; pointed?: boolean } & Partial<Switches>,
+  opts: { mode: 'place' | 'insert'; pointed?: boolean; elsewhere?: boolean } & Partial<Switches>,
 ): Op[] | null {
   if (!clipboard.length) return [];
   const base = Math.min(...clipboard.map((item) => item.startMs));
@@ -235,8 +237,12 @@ export function pasteEdit(
     const own = trackByLane(tracks, force || item.lane);
     const doc = own?.docIndex == null ? undefined : own.docIndex + shift;
     const row = shift ? tracks.find((tr) => tr.docIndex === doc) : own;
-    const track: TrackDest | undefined = doc != null && doc >= count ? { insert: count } : row?.docIndex;
     const startMs = Math.round(Math.max(0, atMs) + (item.startMs - base));
+    if (!own && opts.elsewhere && opts.mode === 'place') {
+      /* a track of the film copied in: opened here, its place there kept among the others opened */
+      return { item, track: { insert: count } as TrackDest, source: docIndexOfLane(item.lane) ?? 0, locked: false, startMs, endMs: startMs + item.durMs };
+    }
+    const track: TrackDest | undefined = doc != null && doc >= count ? { insert: count } : row?.docIndex;
     return { item, track, source: own?.docIndex, locked: Boolean(row?.locked), startMs, endMs: startMs + item.durMs };
   });
   if (spans.some((s) => s.track == null || s.locked)) return null;

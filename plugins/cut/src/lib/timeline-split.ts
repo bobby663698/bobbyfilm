@@ -1,7 +1,7 @@
 /**
- * Where a split cuts a clip, as bobbyfilm.html writes its halves: the left one's trim end, the right one's trim and place.
+ * Where a split cuts a clip, as film.html writes its halves: the left one's trim end, the right one's trim and place.
  *
- * bobbyfilm.html writes moments to the millisecond (ops.mjs rounds them), and a clip's length on the film is its trim over
+ * film.html writes moments to the millisecond (ops.mjs rounds them), and a clip's length on the film is its trim over
  * its speed. So the cut is taken on a whole millisecond of the source, and the right half starts where that puts the
  * left one's end: worked out the other way round (the film moment rounded, the trim from it), a clip at speed 0.5
  * ends a millisecond past where the rest starts, and the two overlap.
@@ -15,7 +15,7 @@ export type SplitHalves = {
 export function splitHalves(
   block: { startMs: number; endMs: number; speed?: number; reverse?: boolean; sourceDurMs?: number; anchor?: { trimFrom?: number; parentStartMs: number } },
   atMs: number,
-  /** the clip's own trim end in bobbyfilm.html (source seconds), when it writes one */
+  /** the clip's own trim end in film.html (source seconds), when it writes one */
   sourceEnd?: number,
 ): SplitHalves | null {
   const k = block.speed && block.speed > 0 ? block.speed : 1;
@@ -38,7 +38,7 @@ export function splitHalves(
     };
   }
   const end = (fromMs + cut) / 1000;
-  /* the first half's length on the film, worked out as the timeline does from bobbyfilm.html (clipSpan's (to − from) /
+  /* the first half's length on the film, worked out as the timeline does from film.html (clipSpan's (to − from) /
      speed, to the ms): the rest starts there, not at its own rounding of the cut (450.5 ms is 450 one way, 451 the other) */
   const leftMs = Math.round(((end - fromMs / 1000) / k) * 1000);
   return {
@@ -47,4 +47,26 @@ export function splitHalves(
        the file's own length (10.010667 s → 10.011) and the film would refuse to play */
     right: { start: end, ...(ends ? { end: (fromMs + total) / 1000 } : {}), at: (startMs - parentMs + leftMs) / 1000 },
   };
+}
+
+
+/** The editor can place a cut on an exact frame even when its timestamp falls between milliseconds. */
+export function splitOnFrame(
+  clip: { at?: number; time?: number[]; speed?: number; reverse?: boolean },
+  frameSeconds: number,
+  sourceDurationMs?: number,
+): SplitHalves | null {
+  const start = clip.at ?? 0;
+  const from = clip.time?.[0] ?? 0;
+  const end = clip.time?.[1];
+  const to = end ?? (sourceDurationMs === undefined ? Infinity : sourceDurationMs / 1000);
+  const elapsed = (frameSeconds - start) * (clip.speed ?? 1);
+  if (!(elapsed > 0 && elapsed < to - from)) return null;
+  if (clip.reverse) {
+    if (!Number.isFinite(to)) return null;
+    const boundary = to - elapsed;
+    return { left: { start: boundary }, right: { start: from, end: boundary, at: frameSeconds } };
+  }
+  const boundary = from + elapsed;
+  return { left: { end: boundary }, right: { start: boundary, ...(end !== undefined ? { end } : {}), at: frameSeconds } };
 }
