@@ -47,8 +47,9 @@ export {
 export * from './lib/clip-look.ts';
 export * from './lib/grade.ts';
 export * from './lib/text-look.ts';
-// @ts-ignore film-doc and clip-motion both export EASES/eased with the same values
 export * from '../lib/clip-motion.mjs';
+/* resolve the shared EASES/eased names from film-doc and clip-motion (same values) */
+export { EASES, eased } from '../lib/film-doc.mjs';
 export * from './lib/clip-presets.ts';
 export type { Preset, PresetSlot } from './lib/clip-presets.ts';
 export * from './lib/transitions.ts';
