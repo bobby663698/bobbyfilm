@@ -492,4 +492,10 @@ export const es: Words = {
     revertTitle: '¿Deshacer lo que cambió este turno?',
     revertDescription: 'Los archivos que cambió este turno vuelven a como estaban antes de él; lo que cambió después (lo tuyo en Editor, otros turnos) se queda. El turno sigue en el chat.',
   },
+  parts: {
+    held: 'La de esta conversación',
+    shown: 'Delante',
+    writing: 'La IA la está editando',
+    unseen: 'Cambiada, sin ver',
+  },
 };

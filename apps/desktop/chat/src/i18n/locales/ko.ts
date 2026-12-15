@@ -488,4 +488,10 @@ export const ko: Words = {
     revertTitle: '이번 턴의 변경을 되돌릴까요?',
     revertDescription: '이번 턴이 바꾼 파일이 이번 턴 이전 상태로 돌아갑니다. 그 뒤의 변경(Editor에서 바꾼 내용, 이후 턴의 변경)은 남습니다. 이번 턴은 대화에 남습니다.',
   },
+  parts: {
+    held: '이 대화가 수정 중',
+    shown: '지금 보는 중',
+    writing: 'AI가 수정 중',
+    unseen: '바뀜, 아직 안 봄',
+  },
 };

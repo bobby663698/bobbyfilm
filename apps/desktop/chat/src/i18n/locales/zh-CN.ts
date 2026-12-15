@@ -492,4 +492,10 @@ export const zhCN: Words = {
     revertTitle: '撤销这一轮的改动？',
     revertDescription: '这一轮改过的文件会回到它之前的样子，之后的修改（你在 Editor 里的、后面几轮的）会保留。这一轮留在对话里。',
   },
+  parts: {
+    held: '这个对话在改',
+    shown: '眼前',
+    writing: 'AI 正在改',
+    unseen: '改过，还没看',
+  },
 };

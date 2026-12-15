@@ -492,4 +492,10 @@ export const ja: Words = {
     revertTitle: 'このターンの変更を元に戻しますか？',
     revertDescription: 'このターンが変えたファイルは、このターンの前の状態に戻ります。その後の変更（Editor でのあなたの変更や、後のターンの変更）は残ります。このターンはチャットに残ります。',
   },
+  parts: {
+    held: 'この会話で編集中',
+    shown: '表示中',
+    writing: 'AI が編集中',
+    unseen: '変更あり・未確認',
+  },
 };
