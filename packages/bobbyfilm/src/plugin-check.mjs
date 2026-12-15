@@ -1,12 +1,14 @@
 // @ts-check
 /**
  * A plugin or a skill checked by the one standard (bobbyfilm.schema.json, src/plugin-rules.mjs), the same for BobbyFilm's
- * own and anyone's: as it is installed (src/skills.mjs addSkills, editor/server/skill-catalog.mjs installSkill) and
+ * own and anyone's: as it is installed (src/skills.mjs addSkills, film/server/skill-catalog.mjs installSkill) and
  * before it is shared (`bobbyfilm publish`, src/publish-cli.mjs).
  *
  * - A plugin (`plugin.json`, Agent Plugins): its manifest read (its `$schema`, its name), its version, and BobbyFilm's part
  *   (`extensions["dev.bobbyfilm"]`) by the schema; each of its skills' SKILL.md named as its folder is.
  * - A skill (`SKILL.md`): its name, and its `bobbyfilm.json` by the same schema.
+ * - Each SKILL.md: what it tells an agent, as every agent reads it (src/skill-file.mjs: its description at most 1,024
+ *   characters, in front matter any YAML reader reads, with no tags); a plugin's skill has a description.
  * - Either: the BobbyFilm it needs (`engines.bobbyfilm`), met by this one; its MCP servers, as far as they read.
  *
  * `errors` keep it from being installed: it is no plugin or skill as written, it needs a later BobbyFilm, or what it may
@@ -20,6 +22,7 @@ import { checkJson } from './json-schema.mjs';
 import { readManifest, readMcpServers } from './plugin-manifest.mjs';
 import { atLeast, isName, isVersion } from './plugin-rules.mjs';
 import { serviceOf } from './service-manifest.mjs';
+import { parseSkillFile, skillFileProblems } from './skill-file.mjs';
 
 /** The standard: what BobbyFilm reads of a plugin or a skill. */
 export const PLUGIN_STANDARD = JSON.parse(readFileSync(new URL('../bobbyfilm.schema.json', import.meta.url), 'utf8'));
@@ -37,6 +40,19 @@ function skillName(file) {
 }
 
 /**
+ * What the SKILL.md at `file` tells an agent, as every agent reads it, said as `where`'s (src/skill-file.mjs), and
+ * when `described`, that it has a description. @param {string} file @param {string} where
+ * @param {{ warnings: string[] }} out @param {{ described?: boolean }} [options]
+ */
+function checkSkillFile(file, where, out, { described = false } = {}) {
+  let text;
+  try { text = readFileSync(file, 'utf8'); } catch { return; }
+  const { warnings } = skillFileProblems(text);
+  if (described && !parseSkillFile(text).fields.description?.trim()) out.warnings.push(`${where}: it has no description: an agent chooses a skill by it alone, so one without is never chosen`);
+  out.warnings.push(...warnings.map((w) => `${where}: ${w}`));
+}
+
+/**
  * BobbyFilm's part of a manifest, checked: by the schema, what the schema does not name (said, and left out), and the
  * BobbyFilm it needs. @param {unknown} part @param {string} where how it is named in what is said
  * @param {string} bobbyfilm @param {{ errors: string[], warnings: string[] }} out
@@ -46,13 +62,19 @@ function checkPart(part, where, bobbyfilm, out) {
   if (!part || typeof part !== 'object' || Array.isArray(part)) { out.warnings.push(`${where}: is not an object, and is left out`); return; }
   const fields = /** @type {Record<string, unknown>} */ (part);
   const known = PLUGIN_STANDARD.properties ?? {};
-  for (const key of Object.keys(fields)) if (!(key in known)) out.warnings.push(`${where}.${key}: BobbyFilm does not know it, and leaves it out`);
+  for (const key of Object.keys(fields)) if (!Object.hasOwn(known, key)) out.warnings.push(`${where}.${key}: BobbyFilm does not know it, and leaves it out`);
   for (const line of checkJson(fields, PLUGIN_STANDARD)) {
     const said = `${where}.${line}`;
     /* what it may reach is held to as it says: said wrong, it cannot be (its network permission; the service it brings,
        whose key the door sends to its hosts and nowhere else) */
     if (line.startsWith('permissions.network') || /^service\b/.test(line)) out.errors.push(said);
     else out.warnings.push(`${said} (left out)`);
+  }
+  /* a file it merges is one it may write (src/skills.mjs hooksOf): another is left out */
+  const merges = /** @type {{ merge?: unknown } | undefined} */ (fields.hooks)?.merge;
+  const writes = /** @type {any} */ (fields.permissions)?.files?.patterns;
+  for (const pattern of Array.isArray(merges) ? merges : []) {
+    if (typeof pattern === 'string' && !(Array.isArray(writes) && writes.includes(pattern))) out.warnings.push(`${where}.hooks.merge: ${pattern} is not one of permissions.files.patterns (the files it may write), and is left out`);
   }
   if (fields.service !== undefined) {
     const read = serviceOf(fields.service);
@@ -62,6 +84,9 @@ function checkPart(part, where, bobbyfilm, out) {
   const version = typeof least === 'string' ? /^>=\s*(.+)$/.exec(least)?.[1] : null;
   if (version && isVersion(version) && !atLeast(bobbyfilm, version)) out.errors.push(`${where}.engines.bobbyfilm: it needs BobbyFilm ${version} or later (this is ${bobbyfilm})`);
 }
+
+/** What a skill cannot bring (in its bobbyfilm.json): actions, a workbench, a tab of the library, blocks of a page. */
+export const SKILL_ONLY_NOT = Object.freeze(['actions', 'workbench', 'tab', 'blocks']);
 
 /**
  * The plugin or skill in `folder`, checked. `kind` null: it is neither.
@@ -78,9 +103,15 @@ export function checkPlugin(folder, { bobbyfilm = BOBBYFILM } = {}) {
     out.warnings.push(...read.problems.map((p) => `${p}`));
     if (manifest.version !== undefined && !isVersion(manifest.version)) out.warnings.push(`version: ${JSON.stringify(manifest.version)} is no version (1.2.3), and is left out`);
     checkPart(manifest.from === 'agent-plugins' ? manifest.bobbyfilm : undefined, 'extensions["dev.bobbyfilm"]', bobbyfilm, out);
+    /* an agent learns what a plugin does from its skill, never from tools (src/actions.mjs: its actions are commands) */
+    const actions = /** @type {any} */ (manifest.bobbyfilm)?.actions;
+    if (actions && typeof actions === 'object' && Object.keys(actions).length && !manifest.skills.length) {
+      out.errors.push('extensions["dev.bobbyfilm"].actions: a plugin with actions brings a skill that says when and how an agent runs them (`bobbyfilm <plugin> <action>`), in skills/<name>/SKILL.md');
+    }
     for (const skill of manifest.skills) {
       const said = skillName(join(folder, 'skills', skill, 'SKILL.md'));
       if (said !== skill) out.warnings.push(`skills/${skill}/SKILL.md: its name is ${said == null ? 'not said' : JSON.stringify(said)}, and is taken as ${JSON.stringify(skill)}, its folder's`);
+      checkSkillFile(join(folder, 'skills', skill, 'SKILL.md'), `skills/${skill}/SKILL.md`, out, { described: true });
     }
     mcpProblems(folder, out);
     return { kind: 'plugin', name: manifest.name, ...out };
@@ -89,10 +120,17 @@ export function checkPlugin(folder, { bobbyfilm = BOBBYFILM } = {}) {
   if (!existsSync(skillFile)) return { kind: null, name: null, errors: ['there is no plugin.json or SKILL.md: it is not a plugin or a skill'], warnings: [] };
   const name = skillName(skillFile);
   if (!isName(name)) out.warnings.push(`SKILL.md: its name is ${name == null ? 'not said' : JSON.stringify(name)}: a name is lowercase letters and digits, words joined by single hyphens (it is taken as its folder's, ${JSON.stringify(basename(folder))}, made one)`);
+  /* a description missing is said where it is required (src/publish-cli.mjs) */
+  checkSkillFile(skillFile, 'SKILL.md', out);
   if (existsSync(join(folder, 'bobbyfilm.json'))) {
     const json = readJson(join(folder, 'bobbyfilm.json'));
     if ('error' in json) out.warnings.push(`bobbyfilm.json: it does not read (${json.error}), and is left out`);
-    else checkPart(json.value, 'bobbyfilm.json', bobbyfilm, out);
+    else {
+      checkPart(json.value, 'bobbyfilm.json', bobbyfilm, out);
+      /* a skill is instructions and scripts: what has a face or does something for others is a plugin's */
+      const its = SKILL_ONLY_NOT.filter((key) => json.value && typeof json.value === 'object' && key in /** @type {object} */ (json.value));
+      if (its.length) out.errors.push(`bobbyfilm.json: ${its.join(', ')} ${its.length > 1 ? 'are' : 'is'} a plugin's, not a skill's: a skill is instructions and scripts only. Make it a plugin (plugin.json) that brings this skill`);
+    }
   }
   mcpProblems(folder, out);
   return { kind: 'skill', name, ...out };
