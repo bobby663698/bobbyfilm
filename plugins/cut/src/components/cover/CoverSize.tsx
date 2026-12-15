@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { ArrowLeftRight, Check, ChevronsUpDown, Plus, Star, Trash2 } from 'lucide-react';
-import { useT } from 'bobbyfilm/bobbyfilm/react';
-import { ContextMenu, Popover, Tooltip } from 'bobbyfilm/bobbyfilm/ui';
+import { useT } from 'bobbyfilm/editor/react';
+import { ContextMenu, Popover, Tooltip } from 'bobbyfilm/editor/ui';
 import { COVER_SIZES, coverRatio, coverSizeFits, coverSizeOf, coverSizeText, type CoverInfo, type CoverSize } from '@bobbyfilm/film/page';
 import { Segmented } from '../Segmented';
 

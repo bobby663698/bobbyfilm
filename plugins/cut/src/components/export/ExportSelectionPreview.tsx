@@ -1,5 +1,5 @@
 import React from 'react';
-import { useT } from 'bobbyfilm/bobbyfilm/react';
+import { useT } from 'bobbyfilm/editor/react';
 
 /** The requested range rendered at preview size, including its actual output framing and mix. */
 export function ExportSelectionPreview({ projectId, request, size }: {

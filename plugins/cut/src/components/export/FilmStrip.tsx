@@ -23,7 +23,7 @@ import { Loader2 } from 'lucide-react';
 import React from 'react';
 
 import { formatFilmTime, formatTimecode, snapToFrame, stepFrames, type FilmFrameBox } from '@bobbyfilm/film/page';
-import { useT } from 'bobbyfilm/bobbyfilm/react';
+import { useT } from 'bobbyfilm/editor/react';
 import { filmFrames, type StageFrame } from '../../lib/export-frames';
 import { stripOrder, type StripPreview } from '../../lib/export-strip-preview';
 import { parseStripCell, stripCellStyle } from '../../lib/thumb-strips';

@@ -126,3 +126,15 @@
 - **agent 组未做**：0.5.4 的 agent 大改是官方 agent 服务（用户走 Codex + 自 key），提示词不在本地可读配置中。
 - **托盘未做**：需 main.mjs 大段逻辑 + Tray import + regQuery + writePreferences。
 - 验证：verify 44/44+21/21；src 全套 105 项 98 pass/0 fail/7 skip（不设 PATH 的干净基线）；社区 24/24。
+
+
+### 剪辑界面组（2026-12-15 19:35）
+实测后做法：第1层已把上游依赖模块全复制进来，缺口不是文件缺失而是**本地旧版模块的 API 签名**。
+- 升级并保留（全部被现有代码引用、向后兼容、tsc 0 错误）：
+  - `plugins/cut/src/lib/`：font-menu.ts、export-range.ts、video-export-preset.ts（补 missingExportFaces / missingExportMedia / videoExportFps）
+  - `plugins/film/src/lib/`：covers.ts、film-frame.ts、cover-sizes.ts、export-jobs.ts（补 COVER_SIZES/coverRatio/coverSizeOf/stageRatioName/ExportCapabilities 新字段）
+- 修复：第1层复制的新组件里 `bobbyfilm/bobbyfilm` 错误路径 → `bobbyfilm/editor`（9 个文件）
+- 排除（依赖本地没有的整套后端：setPartTabs/holdPart/timelines.mjs/askChat）：TimelineTabs.tsx、VolumeKeysField.tsx、VolumeKeysLine.tsx 从 plugins/tsconfig.json exclude——它们没被引用、不参与打包
+- ExportCenter.tsx 尝试替换到上游版（2456 行）后剩 7 个"新 UI 字段 vs 旧引擎"类型错误（macHighAac/hardware/otio/field），意味着本地导出引擎不认识这些新能力，已回退到本地版，保住能用的导出。
+- 结论：剪辑界面里**导出增强的底层**已落地；需要整套后端的 UI（批量关标签、音量关键帧）和 ExportCenter 新界面未接。
+- 验证：tsc 0 错误；verify 44/44+21/21；src 105 项 98 pass/0 fail。

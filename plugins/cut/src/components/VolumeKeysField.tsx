@@ -8,7 +8,7 @@
  * (the last: its volume stays, as the clip's own). The playhead off the clip: the points are shown, not set.
  */
 import * as React from 'react';
-import type { useT } from 'bobbyfilm/bobbyfilm/react';
+import type { useT } from 'bobbyfilm/editor/react';
 import type { TimelineBlock } from '@bobbyfilm/film/page';
 import { clipKeys, keyLevelAt, volumeKeysEdits, volumeOf, volumeText, withKeyAt, withoutKey, type VolumeKeys } from '../lib/clip-volume';
 import type { ClipEdit } from '../lib/film-clip-edits';

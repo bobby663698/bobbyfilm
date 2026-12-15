@@ -1,6 +1,6 @@
 /**
  * A cover's size, by its pixels (lib/covers): the sizes offered, a size's ratio and words, whether a size can be one,
- * and where a cover's clips go when it is made another size. Nothing of BobbyFilm's in it, so it is tested as it is.
+ * and where a cover's clips go when it is made another size. Nothing of Editor's in it, so it is tested as it is.
  */
 
 /**

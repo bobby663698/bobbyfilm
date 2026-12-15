@@ -13,7 +13,7 @@
  * tab is the project's own film, so it is the project's cover: another one dragged to the first place swaps films
  * with it (never while an agent's turn runs in the project, which may be writing either film).
  *
- * The tabs are told to BobbyFilm (bobbyfilm/bobbyfilm setPartTabs), which the app's chat reads too: a turn's footer says which
+ * The tabs are told to BobbyFilm (bobbyfilm/editor setPartTabs), which the app's chat reads too: a turn's footer says which
  * ones it changed. The tabs say what the chat's turns do, from BobbyFilm's journal of who wrote what (River, 2026-12-04:
  * marks and actions right on the timeline tabs, then "build all of it"):
  *   · every tab keeps one place for a mark, so none changes its width as the person switches (its name as wide as in
@@ -40,9 +40,9 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { Menu as MenuIcon, Plus } from 'lucide-react';
 import { filmApi, srcInto, srcOutOf, type FilmTimeline } from '@bobbyfilm/film/page';
-import { askChat, holdPart, partsSwapped, clearResourceDrag, dragPicture, factsOfProbe, keepPages, projectEvents, setPartTabs, setResourceDragData, showProjectHere, toast, type PartAgentMark, type PartTabShown, type PartTurn, type ResourceDragItem } from 'bobbyfilm/bobbyfilm';
-import { usePageInFront, usePartTabs, useT } from 'bobbyfilm/bobbyfilm/react';
-import { BrandLogo, CardButton, ConfirmDialog, ContextMenu, POPOVER_CHROME, type ContextMenuEntry } from 'bobbyfilm/bobbyfilm/ui';
+import { askChat, holdPart, partsSwapped, clearResourceDrag, dragPicture, factsOfProbe, keepPages, projectEvents, setPartTabs, setResourceDragData, showProjectHere, toast, type PartAgentMark, type PartTabShown, type PartTurn, type ResourceDragItem } from 'bobbyfilm/editor';
+import { usePageInFront, usePartTabs, useT } from 'bobbyfilm/editor/react';
+import { BrandLogo, CardButton, ConfirmDialog, ContextMenu, POPOVER_CHROME, type ContextMenuEntry } from 'bobbyfilm/editor/ui';
 import { ToolButton } from './Timeline';
 import { filmOf, holdsTimeline } from '../lib/timeline-nesting';
 
@@ -140,7 +140,7 @@ function MarkCard({ label, children, card }: { label: string; children: React.Re
   );
 }
 /*
- * A project's timelines as every page of it has them: the pages of its timelines kept in the window (bobbyfilm/bobbyfilm
+ * A project's timelines as every page of it has them: the pages of its timelines kept in the window (bobbyfilm/editor
  * keepPages) each draw the tabs, and a page brought to the front shows them as the last change left them, in the same
  * order (River, 2026-12-02: "他们的位置怎么乱跑啊"). By the id of the project's own (main) timeline, which stays its own.
  */
@@ -234,7 +234,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
     const at = srcOutOf(path, shown.folder);
     return list.find((x) => filmOf(x.folder) === at && x.folder !== shown.folder) ?? null;
   }, [list, shown]);
-  /* the project's timelines kept in the window, each behind the one shown once laid out (bobbyfilm/bobbyfilm keepPages):
+  /* the project's timelines kept in the window, each behind the one shown once laid out (bobbyfilm/editor keepPages):
      going from one to another is instant, each as it was left (River, 2026-12-02: "不能保留状态吗实现秒切吗") */
   const ids = list ? list.map((x) => x.id).join('\n') : null;
   /* said by the page in front only, once its list is read (a page kept behind, or one still reading, says nothing) */

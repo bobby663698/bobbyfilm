@@ -7,7 +7,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Loader2, X } from 'lucide-react';
-import { useT } from 'bobbyfilm/bobbyfilm/react';
+import { useT } from 'bobbyfilm/editor/react';
 
 export function CoverLarge({ stage, draw, exporting = false, onExport, said, footer, onClose }: {
   stage: { w: number; h: number };
