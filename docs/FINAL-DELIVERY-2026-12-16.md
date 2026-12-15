@@ -2,6 +2,9 @@
 
 生成：2026-12-16 04:50。基线：0a7eaed。最终提交：21721f4。共 22 个提交。
 
+**最终包**：05:35 打包（含全部依赖补齐与修复），511.7 MB exe / 666.0 MB zip。
+生成：2026-12-16 04:50。基线：0a7eaed。最终提交：21721f4。共 22 个提交。
+
 ## 交付物
 
 | 文件 | 大小 | 时间 |
@@ -30,6 +33,7 @@
 **真实 bug 修复**
 - `ece9ac6`/`b2e5b9c`/`570c519` 导出引擎适配包内老 ffmpeg：去掉 `stats_period`、`adelay all=1`、`amix normalize=0`、`apad whole_dur/pad_dur`。修复前导出测试 7/20 通过，修复后 9/20（剩余为浏览器渲染时序类）。
 - `2ebbbc6` community-film/look 硬编码 `film.html` 改用 FILM_FILE 常量（本地约定 `bobbyfilm.html`），修复社区分享找不到文件的问题。
+- `45724c5` 补齐上游新增的 8 个 markdown 依赖（dompurify/gemoji/katex/marked-*），修复 i18n 重复 key（之前隐藏的错误）
 
 ## 验证结果
 
