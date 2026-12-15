@@ -1,18 +1,46 @@
 /**
  * The Community's first page (components/library/PluginsPane, its Featured place): the shelves a maintainer picked
- * (editor/server/examples.mjs readFeatured), each thing found among what bobbyfilm has read. What a shelf names and
- * is not there (taken back since, of a kind this bobbyfilm does not know, or not read yet) is left out, and so is a
+ * (editor/server/examples.mjs readFeatured), each thing found among what BobbyFilm has read. What a shelf names and
+ * is not there (taken back since, of a kind this BobbyFilm does not know, or not read yet) is left out, and so is a
  * shelf left with nothing. Kept apart from the window so it can be tested without one.
  */
 
-/** A thing on a shelf: its kind, and the id bobbyfilm knows it by (an asset's: its name in the Community, `<category>/<slug>`). */
+/** A thing on a shelf: its kind, and the id BobbyFilm knows it by (an asset's: its name in the Community, `<category>/<slug>`). */
 export type FeaturedItem = { kind: 'skill' | 'example' | 'pack' | 'asset'; id: string };
 export type FeaturedShelf = { id: string; title: Record<string, string>; text: Record<string, string>; items: FeaturedItem[] };
 /** The shelves, in the order a maintainer put them, and the makers put forward (their names in the Community). */
 /** `pins`: the posts pinned over the others, by their owner and name (`<owner>/<name>`); an older Editor says none. */
-export type Featured = { shelves: FeaturedShelf[]; makers: string[]; pins?: string[] };
+export type HomeItems = Partial<Record<'posts' | 'films' | 'plugins' | 'skills' | 'assets' | 'creators', string[]>>;
+export type Featured = { shelves: FeaturedShelf[]; makers: string[]; pins?: string[]; homeOrder?: string[]; homeItems?: HomeItems };
 
-/** What bobbyfilm has read of each kind: the catalog's plugins and skills, the examples, the library's packs and things. */
+/** Place the available homepage selections first, then fill from the existing order. */
+export function homeFirst<T>(fallback: readonly T[], key: (item: T) => string, ids?: readonly string[], extra: readonly T[] = []): T[] {
+  if (!ids?.length) return [...fallback];
+  const available = new Map<string, T>();
+  for (const item of [...fallback, ...extra]) {
+    const id = key(item);
+    if (!available.has(id)) available.set(id, item);
+  }
+  const out: T[] = [];
+  for (const id of ids) {
+    if (!available.has(id)) continue;
+    out.push(available.get(id)!);
+    available.delete(id);
+  }
+  for (const item of fallback) {
+    const id = key(item);
+    if (available.delete(id)) out.push(item);
+  }
+  return out;
+}
+
+/** Keep the published order for known sections and append new sections in their default order. */
+export function orderedHomeSections(defaults: readonly string[], order: readonly string[] = []): string[] {
+  const known = new Set(defaults);
+  return [...new Set([...order.filter((id) => known.has(id)), ...defaults])];
+}
+
+/** What BobbyFilm has read of each kind: the catalog's plugins and skills, the examples, the library's packs and things. */
 export type FeaturedHere<S, E, P, A> = { skills: readonly S[]; examples: readonly E[]; packs: readonly P[]; assets: readonly A[] };
 /** A shelf's thing, found: `key` is its own among everything on the page. */
 export type ShelfThing<S, E, P, A> =
@@ -36,7 +64,7 @@ export function assetNamed<A extends { id: string }>(assets: readonly A[], name:
   return assets.find((a) => a.id.startsWith(start) && VERSIONED.test(a.id.slice(start.length)));
 }
 
-/** A shelf's things in its order, those bobbyfilm has read; the rest are left out. */
+/** A shelf's things in its order, those BobbyFilm has read; the rest are left out. */
 export function shelfThings<S extends { uid: string }, E extends { id: string }, P extends { id: string }, A extends { id: string }>(
   shelf: FeaturedShelf, here: FeaturedHere<S, E, P, A>,
 ): ShelfThing<S, E, P, A>[] {
@@ -59,10 +87,6 @@ export function shelvesShown<S extends { uid: string }, E extends { id: string }
 }
 
 /**
- * The makers put forward, each with how many things of theirs bobbyfilm has read (their plugins and skills, their
- * examples, their packs and the things they listed alone); `owned`: whose each thing is, in lowercase.
- */
-/**
  * The things in the shelves' order first (the first shelf's, as a maintainer put them; a thing on two shelves where it
  * first is), then the rest in their own order: so the Community's first page lists its films, its packs and its skills.
  */
@@ -73,6 +97,10 @@ export function featuredFirst<T>(items: readonly T[], key: (item: T) => string, 
   return [...items].sort((a, b) => at(a) - at(b));
 }
 
+/**
+ * The makers put forward, each with how many things of theirs BobbyFilm has read (their plugins and skills, their
+ * examples, their packs and the things they listed alone); `owned`: whose each thing is, in lowercase.
+ */
 export function makersShown(featured: Featured | null, owned: readonly string[]): Array<{ name: string; count: number }> {
   const counts = new Map<string, number>();
   for (const owner of owned) counts.set(owner, (counts.get(owner) ?? 0) + 1);

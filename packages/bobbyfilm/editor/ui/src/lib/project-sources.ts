@@ -11,9 +11,12 @@
  *   GET  /api/skills?project=<id>   → { skills } (the project's, the person's own, the official ones)
  *   POST /api/projects/:id/locate { path } → { project }
  */
-import { refreshPlugins, type PluginTab, type Profile } from './plugins.ts';
+import { refreshPlugins, type PluginExample, type PluginTab, type Profile } from './plugins.ts';
 import type { Featured } from './community-featured.ts';
 import type { BlockDecl } from '../../../../src/plugin-blocks.mjs';
+import { heardTotals, withExtra } from './community-feed.ts';
+import { communityIndexEra } from './community-live.ts';
+import { preconnect, touchOrigin } from './film-stream.ts';
 
 /** A file a plugin keeps of an example (its board…): the plugin, its workbench, its path in the example, what it holds. */
 export interface ExampleKept { plugin: string; workbench: string; path: string; content: unknown }
@@ -46,12 +49,27 @@ export type FetchJob = {
   code?: string;
   project?: { id: string };
 };
-/** Whose a skill is: its uid's owner (`bobbyfilm` for bobbyfilm's own, else the account its repository is under). */
+/** Whose a skill is: its uid's owner (`bobbyfilm` for BobbyFilm's own, else the account its repository is under). */
 export const ownerOf = (skill: { uid: string }) => skill.uid.split('/')[0] ?? '';
+/**
+ * Whose work it is in the Community, the account its page and their page are under: who shared it (`by`, one from
+ * GitHub shared by another account than its repository's owner), else its uid's owner.
+ */
+export const authorOf = (skill: { uid: string; by?: string | undefined }) => skill.by ?? ownerOf(skill);
 /** Who made it, as they write their name: its repository's account (GitHub keeps its case there), else its uid's owner. */
 export const makerOf = (skill: { uid: string; repository?: string }) => /^https:\/\/github\.com\/([\w.-]+)\//i.exec(skill.repository ?? '')?.[1] ?? ownerOf(skill);
-/** One of Discover's, installed or not, made by someone other than bobbyfilm: the community's, under its owner's name. */
+/** One of Discover's, installed or not, made by someone other than BobbyFilm: the community's, under its owner's name. */
 export const communityOf = (skill: { uid: string; source: string; core?: true }) => skill.source === 'official' && !skill.core && ownerOf(skill) !== 'bobbyfilm';
+/**
+ * The person's own copy of one of Discover's they published themselves (`myName`, their @name in the Community), not
+ * installed from there: their own of the same name (made here, or added from a folder) is that work. The Community says
+ * it is here and does what is done with it (turn off, open, remove) to that copy, so the Library and the Community never
+ * disagree on it, and it is never got a second time. None when it is someone else's, or installed from Discover.
+ */
+export const ownCopyOf = (skill: SkillEntry, skills: readonly SkillEntry[], myName: string | null | undefined): SkillEntry | undefined =>
+  (skill.source === 'official' && !skill.core && skill.installed === false && myName && authorOf(skill).toLowerCase() === myName.toLowerCase()
+    ? skills.find((k) => k.source === 'mine' && k.name === skill.name)
+    : undefined);
 
 /** One of the person's own read as the community's review will (src/publish-cli.mjs publishCheck). */
 export type PublishCheck = {
@@ -68,7 +86,7 @@ export type SkillEntry = {
   name: string; description: string; source: 'project' | 'mine' | 'official'; scripts: number;
   /** the name agents are given it by: its own, or `owner-name` beside another of that name (none: turned off) */
   as?: string;
-  /** bobbyfilm's own (how a film is made, its media, its canvas): in every agent's hands, and only turned off */
+  /** BobbyFilm's own (how a film is made, its media, its canvas): in every agent's hands, and only turned off */
   core?: true;
   /** how people see it (its bobbyfilm.json): a title and a one-line summary, by language */
   shown?: { title: Record<string, string>; summary: Record<string, string>; details?: Record<string, string> };
@@ -80,6 +98,11 @@ export type SkillEntry = {
   profile?: Profile;
   /** addresses of its cover picture and preview video, when it has them */
   cover?: string; preview?: string;
+  /** its page as a plugin's (bobbyfilm.json `examples`, `showcase`): what to say to use it, its highlights by language, and
+   *  the addresses of a recording of it at work and of that recording's first picture */
+  examples?: Record<string, PluginExample[]>;
+  highlights?: Record<string, Array<{ icon: string; title: string; text: string }>>;
+  video?: { src: string; poster?: string };
   /** the address of its app icon (components/AppIcon), when its folder brings one */
   appIcon?: string;
   /** it has a surface (a page of its own), which makes it a plugin (lib/project-plugins): the page's address; listed
@@ -89,11 +112,11 @@ export type SkillEntry = {
   page?: true;
   /** the commands it brings (`bobbyfilm <its name> <command>`), which make it a plugin too */
   commands?: string[];
-  /** it brings a program that serves its surface (started by `startPlugin`); `runs`: the person lets it run */
+  /** it brings code of its own that runs on this computer (its server.mjs, in the plugin host); `runs`: the person lets it run */
   program?: true; runs?: true;
   /** it brings an element put in the editor's own page (`inApp`); `element`: where its module is, once the person lets it run */
   inApp?: true; element?: string;
-  /** bobbyfilm trusts it (its index's `trusted`): installed, it runs from the start, as bobbyfilm's own do, until the person turns it off */
+  /** BobbyFilm trusts it (its index's `trusted`): installed, it runs from the start, as BobbyFilm's own do, until the person turns it off */
   trusted?: true;
   /** its surface is a tab of the library instead of a workbench: its name and mark, its own where left out */
   tab?: PluginTab;
@@ -101,11 +124,19 @@ export type SkillEntry = {
   blocks?: string | readonly (BlockDecl | string)[];
   /** where the page has its workbench (src/plugins.mjs placingOf; lib/work-modes): the one a project opens on, a view of another's, one kept in a box of its own, one Editor in a browser offers too */
   start?: true; view?: string; kept?: true; web?: true; fixedLayout?: true; history?: true; extends?: readonly string[];
-  /** it brings a service its program runs (Settings › Services lists it): its program is no surface of its own then */
+  /** it brings a service its server code runs (Settings › Services lists it) */
   service?: true;
-  /** where its source can be read (a repository's address) */
+  /**
+   * it is a connector (bobbyfilm/src/connector-list.mjs): its id at the app's door, where the person signs in to it, and
+   * its server; listed with the connectors, not as a workbench
+   */
+  connector?: string;
+  mcpServers?: Record<string, { type: 'http'; url: string }>;
+  /** where its source can be read (a repository's address; one from GitHub, that repository's when it names none) */
   repository?: string;
-  /** what it needs beyond bobbyfilm, by language; the computers it runs on (none: every one), and whether this one is not among them */
+  /** one from GitHub that an account of the Community shared, not its repository's owner: that account (authorOf) */
+  by?: string;
+  /** what it needs beyond BobbyFilm, by language; the computers it runs on (none: every one), and whether this one is not among them */
   needs?: Record<string, string>; platforms?: Array<'macos' | 'windows' | 'linux'>; elsewhere?: true;
   /** the person's own: where it came from (a link, a folder), or made where it is */
   origin?: { from: 'link' | 'folder'; address: string } | { from: 'made' };
@@ -113,8 +144,13 @@ export type SkillEntry = {
   installed?: boolean;
   /** an installed one of Discover's: a newer version there, or no longer there at all (it still works here) */
   update?: { version: string; commit: string; adds?: { scripts?: number; network?: string[]; page?: true; program?: true; element?: true };
-    /** what changed, as its maker says; the bobbyfilm it needs, when this one is older (it cannot go in until then) */
+    /** what changed, as its maker says; the BobbyFilm it needs, when this one is older (it cannot go in until then) */
     notes?: string; needsbobbyfilm?: string }; retired?: true;
+  /** retired, and the Community says this listed one takes its place: what moving to it takes (each of these waits for
+   *  the person: it brings more, is not signed, needs a newer BobbyFilm, is another maker's, or this one was withdrawn),
+   *  and whether the person has it already */
+  replacedBy?: { uid: string; version: string; installed?: true; adds?: { scripts?: number; network?: string[]; page?: true; program?: true; element?: true };
+    unsigned?: true; needsbobbyfilm?: string; otherAuthor?: true; revoked?: true };
   /** turned off: offered to no agent until it is turned on again */
   off?: true;
   /** the hosts its page may reach (bobbyfilm.json `permissions.network`), and why; none: it reaches none */
@@ -123,23 +159,23 @@ export type SkillEntry = {
   filesWritten?: { patterns: string[]; why?: Record<string, string> };
   /** it spends money through the services the person connected (`permissions.spend`), asked each time, and why */
   spend?: { why?: Record<string, string> };
-  /** bobbyfilm withdrew it (its index's `revoked`): given to no agent, nothing of it runs; why, and where to read more */
+  /** BobbyFilm withdrew it (its index's `revoked`): given to no agent, nothing of it runs; why, and where to read more */
   revoked?: { reason: 'malware' | 'impersonation' | 'rights' | 'broken' | 'policy'; note?: string; advisory?: string };
-  /** listed by another community index the person added, not bobbyfilm's (its address): not reviewed by bobbyfilm */
+  /** listed by another community index the person added, not BobbyFilm's (its address): not reviewed by BobbyFilm */
   from?: string;
   /** a project's own the person has not allowed in it yet: offered to no agent, nothing of it shown or run (src/skills.mjs projectSkillAllowed) */
   waits?: true;
-  /** one of bobbyfilm's own, off because the plugin it goes with is off (lib/plugins): turned on, its plugin is too */
+  /** one of BobbyFilm's own, off because the plugin it goes with is off (lib/plugins): turned on, its plugin is too */
   plugin?: string;
 };
 /** an example film's part, as its index names it (`S2-Hook`), from and to in seconds */
 export type ExampleSegment = { title: string; from: number; to: number };
 export type Example = {
   id: string; title: string; description: string; poster: string | null; video: string | null; duration: number | null; url: string;
-  category: string | null; segments: ExampleSegment[];
-  /** its publisher in the Community (`bobbyfilm`: bobbyfilm's own) */
+  category: string | null; segments: ExampleSegment[]; at?: string;
+  /** its publisher in the Community (`bobbyfilm`: BobbyFilm's own) */
   owner?: string;
-  /** someone shared it from bobbyfilm: `owner` is their name in the Community, not a GitHub login */
+  /** someone shared it from BobbyFilm: `owner` is their name in the Community, not a GitHub login */
   shared?: true;
   /** its title and description in every language, as the Community translated them (lib/community-words) */
   words?: import('./community-words').Words;
@@ -154,10 +190,13 @@ export type News = {
 export class SourceError extends Error {
   readonly status: number;
   readonly code: string | null;
-  constructor(message: string, status: number, code: string | null) {
+  /** what Editor said beside its code (`needsbobbyfilm`…) */
+  readonly detail: Record<string, unknown>;
+  constructor(message: string, status: number, code: string | null, detail: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -168,19 +207,69 @@ async function call<T>(path: string, method = 'GET', json?: unknown, timeout?: n
     ...(json === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) }),
   });
   const body = await res.json().catch((error) => { if (timeout && res.ok) throw error; return {}; });
-  if (!res.ok) throw new SourceError(String(body.error ?? `Editor answered ${res.status}`), res.status, typeof body.code === 'string' ? body.code : null);
+  if (!res.ok) throw new SourceError(String(body.error ?? `Editor answered ${res.status}`), res.status, typeof body.code === 'string' ? body.code : null, body && typeof body === 'object' ? body : {});
   return body as T;
 }
 
+/*
+ * What the Community's first page is made of (its films, its shelves, the plugins and skills, how many use each), kept
+ * on this computer too: a new start shows the page as it was left, every card in its place, and what changed is put in
+ * place as each is read again, rather than the cards coming in one read at a time and moving as the next comes.
+ */
+const HOME_KEPT = 'bobbyfilm.community.home';
+interface HomeKept { examples?: Example[]; featured?: Featured; skills?: SkillEntry[]; catalog?: string; stats?: Record<string, { installs: number }> }
+const homeKept: HomeKept = (() => {
+  try { return typeof localStorage === 'undefined' ? {} : (JSON.parse(localStorage.getItem(HOME_KEPT) ?? 'null') as HomeKept | null) ?? {}; } catch { return {}; }
+})();
+let keeping = 0;
+function keepHome(part: HomeKept): void {
+  Object.assign(homeKept, part);
+  if (keeping || typeof window === 'undefined') return;
+  keeping = window.setTimeout(() => {
+    keeping = 0;
+    try { localStorage.setItem(HOME_KEPT, JSON.stringify(homeKept)); } catch { /* full: kept for this run */ }
+  }, 1000);
+}
+
 /* what the galleries read last: shown at once when one opens, and asked for again behind it */
-const seen: { examples: Example[] | null; featured: Featured | null; skills: Map<string, SkillEntry[]>; catalog: string | null } = { examples: null, featured: null, skills: new Map(), catalog: null };
+const seen: { examples: Example[] | null; featured: Featured | null; skills: Map<string, SkillEntry[]>; catalog: string | null; replaced: Record<string, string>; stats: Record<string, { installs: number }> | null } = {
+  examples: homeKept.examples ?? null, featured: homeKept.featured ?? null, skills: new Map(homeKept.skills ? [['', homeKept.skills]] : []),
+  catalog: homeKept.catalog ?? null, replaced: {}, stats: homeKept.stats ?? null,
+};
+/*
+ * The Community's films and shelves read once for all who ask at the same time (its page, its tabs, the window's
+ * menu open together), and that read's answer kept a while after: Editor reads them as it opens, and the Community
+ * opened a moment later shows them without asking again. What the Community lists changing (its index era) is read
+ * anew at once; a read that failed is not kept.
+ */
+export const LIST_FRESH_MS = 30_000;
+const listReads = new Map<string, { era: number; done: number | null; read: Promise<unknown> }>();
+function sharedList<T>(name: string, anew: boolean, read: (current: () => boolean) => Promise<T>, failed: () => T): Promise<T> {
+  const era = communityIndexEra(), was = listReads.get(name);
+  if (!anew && was && was.era === era && (was.done === null || Date.now() - was.done < LIST_FRESH_MS)) return was.read as Promise<T>;
+  const entry: { era: number; done: number | null; read: Promise<unknown> } = { era, done: null, read: Promise.resolve() };
+  const reading = read(() => listReads.get(name) === entry && era === communityIndexEra()).then(
+    (value) => { entry.done = Date.now(); return value; },
+    () => { if (listReads.get(name) === entry) listReads.delete(name); return failed(); },
+  );
+  entry.read = reading;
+  listReads.set(name, entry);
+  return reading;
+}
+/** What was read of the Community's lists is let go (tests). */
+export const forgetListReads = (): void => { listReads.clear(); };
+
 const skillReads = new Map<string, number>();
 /* the read of each list started last: one overtaken by a later read answers with that one's, never with what was seen before */
 const skillReading = new Map<string, Promise<SkillEntry[]>>();
 /** The examples read last, or null. */
 export const seenExamples = (): Example[] | null => seen.examples;
+/** What took the place of a retired skill, by its uid, as the skills read last say (none: nothing). */
+export const replacedWith = (uid: string): string | null => seen.replaced[uid] ?? seen.replaced[uid.toLowerCase()] ?? null;
 /** The Community's shelves read last, or null. */
 export const seenFeatured = (): Featured | null => seen.featured;
+/** How many use each community item, as read last (null: never). */
+export const seenStats = (): Record<string, { installs: number }> | null => seen.stats;
 /** When Discover's index was last read (ISO time), as the skills read last say; null: never. */
 export const seenCatalog = (): string | null => seen.catalog;
 /** The skills read last for a project (else for no project: the official ones and the person's own), or null. */
@@ -213,10 +302,13 @@ export interface SkillVersions {
   pinned: string | null;
   versions: Array<{ version: string; at: string; notes?: string; minbobbyfilm?: string; here: boolean; meets: boolean }>;
 }
-/** One that updated by itself: to which version, what changed, when. */
-export interface SelfUpdate { uid: string; version: string; notes?: string; at: string }
+/** One that updated by itself: to which version, what changed, when; `replaced`: it took the place of this one, retired. */
+export interface SelfUpdate { uid: string; version: string; notes?: string; at: string; replaced?: { uid: string; version: string | null } }
 
 export const sourcesApi = {
+  /** a plugin's program for a project, started when it is not running: the address its surface shows. */
+  startPlugin: async (uid: string, projectId: string): Promise<string> =>
+    (await call<{ url: string }>(`skills/${encodeURIComponent(uid)}/start?project=${encodeURIComponent(projectId)}`, 'POST')).url,
   browse: (path?: string | null) => call<BrowseListing>(`browse${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   /** opens the folder only when it holds a film: else a SourceError with code 'not-a-project' (or 'not-found') */
   openExisting: (path: string) => call<{ project: { id: string } }>('projects', 'POST', { path, create: false }).then((r) => r.project),
@@ -224,9 +316,25 @@ export const sourcesApi = {
   fetchJob: (id: string) => call<{ job: FetchJob }>(`projects/fetch/${encodeURIComponent(id)}`).then((r) => r.job),
   cancelFetch: (id: string) => call<object>(`projects/fetch/${encodeURIComponent(id)}`, 'DELETE'),
   news: () => call<{ news: News[] }>('news').then((r) => r.news, () => [] as News[]),
-  examples: () => call<{ examples: Example[] }>('examples').then((r) => (seen.examples = r.examples), () => seen.examples ?? []),
-  /** the shelves the Community opens on and the makers it puts forward (editor/server/examples.mjs listFeatured) */
-  featured: () => call<{ featured: Featured }>('community/featured').then((r) => (seen.featured = r.featured), () => seen.featured ?? { shelves: [], makers: [] }),
+  /** the films the Community lists, with those read past what its index carries (lib/community-feed); the read just
+   *  made shared (sharedList), unless `anew` (one of the person's own deleted here) */
+  examples: ({ anew = false }: { anew?: boolean } = {}) => sharedList('examples', anew,
+    (current) => call<{ examples: Example[]; more?: { films?: number; head?: number } }>('examples').then((r) => {
+      if (!current()) return seen.examples ?? [];
+      heardTotals('films', r.more);
+      seen.examples = withExtra('films', r.examples);
+      keepHome({ examples: r.examples });
+      return seen.examples;
+    }),
+    () => seen.examples ?? []),
+  /** the shelves the Community opens on and the makers it puts forward (editor/server/examples.mjs listFeatured), the read just made shared */
+  featured: () => sharedList('featured', false,
+    (current) => call<{ featured: Featured }>('community/featured').then((r) => {
+      if (!current()) return seen.featured ?? { shelves: [], makers: [] };
+      keepHome({ featured: r.featured });
+      return (seen.featured = r.featured);
+    }),
+    () => seen.featured ?? { shelves: [], makers: [] }),
   /** an example's folder on this computer, fetched when needed (for an agent to read how it is made) */
   exampleFolder: (id: string) => call<{ folder: string }>(`examples/${encodeURIComponent(id)}/folder`, 'POST').then((r) => r.folder),
   /** an example's canvas, the steps it was made with (null: it has none), fetched with its folder */
@@ -246,11 +354,13 @@ export const sourcesApi = {
   skills: (projectId?: string | null) => {
     const key = projectId ?? '', revision = (skillReads.get(key) ?? 0) + 1;
     skillReads.set(key, revision);
-    const read: Promise<SkillEntry[]> = call<{ skills: SkillEntry[]; catalog?: { read: string } | null }>(`skills${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`, 'GET', undefined, 10_000)
+    const read: Promise<SkillEntry[]> = call<{ skills: SkillEntry[]; catalog?: { read: string } | null; replaced?: Record<string, string> }>(`skills${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`, 'GET', undefined, 10_000)
       .then((r) => {
+        seen.replaced = r.replaced ?? {};
         if (r.catalog?.read && Number.isFinite(Date.parse(r.catalog.read)) && (!seen.catalog || Date.parse(r.catalog.read) >= Date.parse(seen.catalog))) seen.catalog = r.catalog.read;
         if (revision !== skillReads.get(key)) return skillReading.get(key) ?? r.skills;
         seen.skills.set(key, r.skills);
+        if (!key) keepHome({ skills: r.skills, ...(seen.catalog ? { catalog: seen.catalog } : {}) });
         return r.skills;
       }, () => seenSkills(projectId) ?? []);
     skillReading.set(key, read);
@@ -267,7 +377,7 @@ export const sourcesApi = {
   },
   /** an installed one's versions and how it updates (502: the Community could not be read) */
   skillVersions: (uid: string): Promise<SkillVersions> => call<SkillVersions>(`skills/${encodeURIComponent(uid)}/versions`),
-  /** an earlier version put back: it stays there, not updating by itself (409: it needs a newer bobbyfilm) */
+  /** an earlier version put back: it stays there, not updating by itself (409: it needs a newer BobbyFilm) */
   rollbackSkill: async (uid: string, version: string): Promise<void> => {
     await call<object>(`skills/${encodeURIComponent(uid)}/rollback`, 'POST', { version });
     window.dispatchEvent(new Event(SKILLS_CHANGED));
@@ -276,6 +386,12 @@ export const sourcesApi = {
   setAutoUpdate: async (uid: string, on: boolean): Promise<void> => { await call<object>(`skills/${encodeURIComponent(uid)}/auto-update`, 'PUT', { on }); },
   /** the plugins and skills that updated by themselves, the newest first */
   selfUpdates: async (): Promise<SelfUpdate[]> => (await call<{ updates: SelfUpdate[] }>('skills/updated')).updates,
+  /** a retired one moved to the one that takes its place (installed, the old one to the trash); whoever lists skills reads them again */
+  replaceSkill: async (uid: string): Promise<{ uid: string; version: string }> => {
+    const done = await call<{ uid: string; version: string }>(`skills/${encodeURIComponent(uid)}/replace`, 'POST');
+    window.dispatchEvent(new Event(SKILLS_CHANGED));
+    return done;
+  },
   /** an installed skill updated to the version Discover has; whoever lists skills reads them again */
   updateSkill: async (uid: string): Promise<void> => {
     await call<object>(`skills/${encodeURIComponent(uid)}/update`, 'POST');
@@ -304,23 +420,29 @@ export const sourcesApi = {
     await call<{ writes: boolean }>(`skills/${encodeURIComponent(uid)}/writes${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`, 'PUT', { on });
     window.dispatchEvent(new Event(SKILLS_CHANGED));
   },
-  /** a plugin with a program let run it on this computer, or no longer (kept as `writes` is); whoever lists skills reads them again */
+  /** a plugin with code of its own let run it on this computer, or no longer (kept as `writes` is); whoever lists skills reads them again */
   setPluginRuns: async (uid: string, on: boolean, projectId?: string | null): Promise<void> => {
     await call<{ runs: boolean }>(`skills/${encodeURIComponent(uid)}/runs${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`, 'PUT', { on });
     window.dispatchEvent(new Event(SKILLS_CHANGED));
   },
-  /** a plugin's program for a project, started when it is not running: the address its surface shows. A SourceError with status 403 until the person lets it run. */
-  startPlugin: async (uid: string, projectId: string): Promise<string> =>
-    (await call<{ url: string }>(`skills/${encodeURIComponent(uid)}/start?project=${encodeURIComponent(projectId)}`, 'POST')).url,
   /** one of Discover's installed (downloaded, at the version it shows) or uninstalled; whoever lists skills reads them again */
-  /** the other community indexes the person added, read after bobbyfilm's own (Discover is read again after a change) */
+  /** the other community indexes the person added, read after BobbyFilm's own (Discover is read again after a change) */
   communitySources: () => call<{ sources: string[] }>('community/sources').then((r) => r.sources),
   setCommunitySources: (sources: string[]) => call<{ sources: string[] }>('community/sources', 'PUT', { sources }).then((r) => r.sources),
   /** how many use each community item, by uid (none when unknown) */
-  communityStats: () => call<{ stats: Record<string, { installs: number }> }>('community/stats').then((r) => r.stats, () => ({} as Record<string, { installs: number }>)),
+  communityStats: () => call<{ stats: Record<string, { installs: number }> }>('community/stats').then((r) => { seen.stats = r.stats; keepHome({ stats: r.stats }); return r.stats; }, () => seen.stats ?? ({} as Record<string, { installs: number }>)),
   /** one of the person's own read as the community's review will */
   publishCheck: (uid: string) => call<PublishCheck>(`skills/${encodeURIComponent(uid)}/publish`, 'POST', {}),
   /** it read in their repository, compared with theirs here, and its listing made */
+  /** a skill's long description, the README.md at the top of its folder (null: it has none), in `language` when it was
+   *  written in it too (README.zh-CN.md), else its own; which languages it was written in */
+  skillReadmeIn: (uid: string, language: string | null, projectId?: string | null) => {
+    const asked = new URLSearchParams({ ...(language ? { lang: language } : {}), ...(projectId ? { project: projectId } : {}) }).toString();
+    return call<{ readme: { path: string; text: string; language?: string } | null; languages?: string[] }>(`skills/${encodeURIComponent(uid)}/readme${asked ? `?${asked}` : ''}`);
+  },
+  /** where a picture or recording a skill's README shows is fetched from here (a path in its folder) */
+  skillFileUrl: (uid: string, path: string, projectId?: string | null) =>
+    `/api/skills/${encodeURIComponent(uid)}/files/${path.split('/').map(encodeURIComponent).join('/')}${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`,
   /** a skill as a person reviews it before letting it in: its SKILL.md whole and its files */
   skillText: (uid: string, projectId?: string | null) =>
     call<{ text: string; files: Array<{ path: string; size: number }>; more: number }>(`skills/${encodeURIComponent(uid)}/text${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`),
@@ -329,6 +451,15 @@ export const sourcesApi = {
     await call<{ on: boolean }>(`skills/${encodeURIComponent(uid)}/allow?project=${encodeURIComponent(projectId)}`, 'PUT', { on });
     seen.skills.delete(projectId);
     window.dispatchEvent(new Event(SKILLS_CHANGED));
+  },
+  /** a project's own skill made the person's, there in every project (its folder moved to their skills folder,
+   *  src/skills.mjs moveToMine): the uid it has now. One of theirs it would replace refuses it (SourceError, code
+   *  `replaces`) unless `replace`; whoever lists skills, for any project, reads them again */
+  moveSkillToMine: async (uid: string, projectId: string, replace = false): Promise<string> => {
+    const moved = await call<{ uid: string }>(`skills/${encodeURIComponent(uid)}/mine?project=${encodeURIComponent(projectId)}`, 'POST', { replace });
+    seen.skills.clear();
+    window.dispatchEvent(new Event(SKILLS_CHANGED));
+    return moved.uid;
   },
   setSkillInstalled: async (uid: string, installed: boolean): Promise<void> => {
     await call<{ installed: boolean }>(`skills/${encodeURIComponent(uid)}/installed`, 'PUT', { installed });
@@ -339,10 +470,26 @@ export const sourcesApi = {
     await call<object>(`skills/${encodeURIComponent(uid)}${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`, 'DELETE');
     window.dispatchEvent(new Event(SKILLS_CHANGED));
   },
-  /** asked as Editor opens, so a gallery opened later shows its examples and skills at once */
-  preload: () => { void sourcesApi.examples(); void sourcesApi.featured(); void sourcesApi.skills(null); },
+  /** asked as Editor opens, so a gallery opened later shows its examples and skills at once; the connection to where
+   *  their posters and streams come from opened then too (warmCommunityMedia) */
+  preload: () => { warmCommunityMedia(); void sourcesApi.examples().then(() => warmCommunityMedia()); void sourcesApi.featured(); void sourcesApi.skills(null); },
   locate: (id: string, path: string) => call<{ project: { id: string } }>(`projects/${encodeURIComponent(id)}/locate`, 'POST', { path }).then((r) => r.project),
 };
+
+/**
+ * The connections to where the Community's films' posters, previews and streams come from (its CDN), opened now, both
+ * ways they are asked (a picture's, hls.js's), so the first poster a card shows does not wait for one: as Editor opens
+ * (from the films kept from the last run, then those read) and as the pointer comes to the Community's place. The one
+ * pictures use is used too (a film's master playlist, a few hundred bytes: touchOrigin), so it is still there when the
+ * Community is opened later. Opened only as the Community opened, its first posters waited 1.1–1.5 s more behind a
+ * proxy (2026-12-11).
+ */
+export function warmCommunityMedia(): void {
+  const master = (seen.examples ?? []).map((e) => (e as { playback?: { master?: string } }).playback?.master).find(Boolean);
+  touchOrigin(master);
+  preconnect(master, { pictures: true });
+  preconnect(master);
+}
 
 /** Whether what was pasted looks like a repository's address (the server checks it for real). */
 export function looksLikeRepoUrl(text: string): boolean {
