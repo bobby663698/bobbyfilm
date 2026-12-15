@@ -493,4 +493,11 @@ export const enUS = {
     revertTitle: 'Undo what this turn changed?',
     revertDescription: 'The files this turn changed go back to how they were before it; what changed since (yours in Editor, later turns\') stays. The turn stays in the chat.',
   },
+  parts: {
+    held: 'This conversation edits it',
+    shown: 'In front',
+    writing: 'AI is editing',
+    unseen: 'Changed, not seen',
+  },
+
 };
