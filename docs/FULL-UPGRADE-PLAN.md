@@ -158,3 +158,17 @@
 3. **窗口进托盘**（提交 9b53e1c）：main.mjs 加 Tray import、regQuery、showTray/chooseOnClose/toldOfTray 三函数，接线 keepWindowOnClose；升级 chat-ipc.mjs 补 writePreferences；13/13 测试过。
 4. **多时间轴**：editor/index.ts 追加 14 个 API 导出 + connectPartTabs 接线；升级 navigate/resource-drag/workspace-resources/page-front；filmApi 补 6 个 timelines 方法 + FilmTimeline 类型；compound.mjs 补 TIMELINES 常量；server.mjs 增量加 5 条 timelines 路由（未整体升级，避免 kernel 依赖链）；TimelineTabs 解除排除；ConfirmDialog 补 aside prop；plugins tsc 0。
 - 最终验证：tsc plugins 0；verify 44/44+21/21；src 105 项 98 pass/0 fail；desktop 24/24；关键模块加载正常。
+
+
+### 深夜批量升级（2026-12-16 02:00–03:20）— 引擎与工具层基本全量同步
+从 0a7eaed 起，逐组升级并每次验证（验收 44/44+21/21、tsc 0、关键模块加载）：
+- film 引擎：exports/compose/render/timeline/host/nle + 8 个依赖（84d5b54）
+- Cut 界面：CoverDesigner+cover/*（8de6383）、Timeline+3依赖（e9a4123）、ProjectView+cut/film deps（bac36f5）
+- 社区：community-film/playback/share（bd14d9c）
+- Desktop：connectors/browser（3420b4b）、bridge（cd79089）、main 含托盘（b7eec8f）
+- 批量：28 个 film/canvas 工具（1c46e04）、33 个 film/canvas/kernel 模块（74842f2）、34 个 chat 非定制组件（a4cc283）、2 个 cut hooks（79b0c32）、i18n parts（f3a6b27）
+- 打包 checkpoint 02:54 成功（511.5 MB），asar 内关键模块全部确认存在
+
+**刻意未升（本地定制，升级会破坏）**：agents.mjs（INSTRUCTIONS/acpServers/agentInstructions/withConnectorTitle 被6处引用）、chat 的 App.tsx/SpendAskCard/part-tabs/i18n locales、所有测试文件（测试与实现配套，单独升级导致 134 失败）、官方 agent/studio 那套（openfilm-agent.mjs 等，用户走 Codex）。
+**踩坑**：批量覆盖 apps/desktop/src 35 文件导致 bundleId/品牌/桌面测试 48 失败 → 整体回退；测试文件 71 个单独升级导致 film/lib 134 失败 → 回退；驼峰品牌名（installOpenfilmCommand/openFilmExport/skillsOpenfilm）与 STUDIO_* 标识符需逐个改名；FILM_FILE 本地约定 bobbyfilm.html 不可回退。
+**最终验证**：verify 44/44+21/21；src 98/0；plugins tsc 0；chat tsc 基线 11；打包成功；两个交付包（安装包 511.5 MB / zip 665.8 MB）同步到最新。

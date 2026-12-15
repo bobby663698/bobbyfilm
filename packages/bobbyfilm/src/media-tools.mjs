@@ -72,7 +72,7 @@ export async function renameWithRetry(part, out, signal, { rename = renameSync, 
     goes (its `-progress` report, about twice a second). */
 export function ffmpeg(args, { input = false, timeoutMs = 0, what = 'ffmpeg', cwd = undefined, signal = undefined, onFrames = undefined } = {}) {
   /* -nostdin: ffmpeg never reads keys from a terminal it was started in (an agent's shell is one) */
-  const progress = onFrames ? ['-progress', 'pipe:1', '-stats_period', '0.25'] : [];
+  const progress = onFrames ? ['-progress', 'pipe:1'] : [];
   const proc = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...progress, ...args], { stdio: [input ? 'pipe' : 'ignore', onFrames ? 'pipe' : 'inherit', 'pipe'], windowsHide: true, cwd });
   if (onFrames && proc.stdout) {
     let rest = '';
