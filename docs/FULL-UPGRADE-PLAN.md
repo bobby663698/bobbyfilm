@@ -1,0 +1,97 @@
+# 全做方案：把 0.5.3–0.5.7 全部更新加进本地
+
+生成：2026-12-15。本地基线 0.5.2，上游目标 v0.5.7（commit c36dffb）。ElevenLabs 搜索词一条按要求排除，其余全做。
+
+---
+
+## 一、现状（实测数据，决定方案）
+
+上游源码已完整拉到本地：`C:/Users/JIKU/AppData/Local/Temp/upgit057`（git 浅克隆 v0.5.7，3000 文件）。
+
+路径映射（上游 → 本地）：
+- `packages/openfilm/film/` → `packages/bobbyfilm/editor/`
+- `packages/openfilm/`（其余）→ `packages/bobbyfilm/`
+- `apps/`、`plugins/` → 同名
+
+排除测试/夹具/dist 后，逐文件比对（忽略品牌改名差异）：
+
+| 类别 | 数量 | 含义 |
+|---|---|---|
+| 与 0.5.7 相同 | 745 | 不用动 |
+| 本地有改动 | 881 | 本地定制/改名/旧版，覆盖会丢东西 |
+| 上游有、本地无 | 373 | 新增功能文件，可直接拿 |
+
+差异最大的四块：
+
+| 目录 | 相同 | 本地改 | 上游新增 |
+|---|---|---|---|
+| `packages/bobbyfilm`（核心+BobbyFilm） | 289 | 410 | 144 |
+| `plugins/film` | 32 | 127 | 47 |
+| `apps/desktop` | 74 | 132 | 42 |
+| `plugins/cut` | 46 | 121 | 31 |
+| `plugins/canvas` | 227 | 44 | 6 |
+
+**结论**：全做不是"覆盖文件"，是**逐目录合并**。881 个本地改动里混着三类东西——品牌改名（openfilm→bobbyfilm，无功能差异）、本会话定制（社区代理、内置模型、快捷键、6 项移植）、真正的旧版代码。直接整包覆盖会把定制和改名全冲掉，软件起不来。
+
+---
+
+## 二、方案总览：分层合并 + 定制重放
+
+分四层处理，从最安全到最复杂，每层独立提交、独立验证，任一层失败可单独回滚。
+
+### 第 1 层：直接新增（373 文件，零冲突）
+
+上游有、本地没有的文件——全部是新增功能，直接复制过来，套用路径映射和品牌改名。
+
+输入：上游 `packages/openfilm/`、`apps/`、`plugins/` 中本地缺失的文件。
+动作：按映射复制；文件内容做品牌替换（`openfilm`→`bobbyfilm`、`OpenFilm`→`BobbyFilm`、`OPENFILM`→`BOBBYFILM`）；测试文件、fixtures、dist 不复制。
+输出：新增约 373 个文件，含 0.5.4 的社区 Films 页、0.5.6 的 window-storage.mjs、0.5.7 的 tray.mjs、各连接器插件（Blender、达芬奇等 30+）。
+验证：`node --check` 全部新增 `.mjs`；`verify_features.py` / `verify_app.py`；确认新文件未覆盖任何本地文件。
+
+### 第 2 层：新增文件引用的调用方接线
+
+第 1 层的新文件不会自己生效——需要改调用方。按功能分组接线，每组一个提交：
+
+1. **导出/编码**（0.5.7 AV1、码率、硬件降级）：替换 `packages/bobbyfilm/src/encoders.mjs`（364→748 行）、`seekable.mjs`（819→2056 行）、`media-tools.mjs`（343→新增）。这三个是链式依赖，必须同批换。输入为上游 v0.5.7 对应文件，输出为替换后的本地文件。验证：`encoders.test.mjs`、`seekable*.test.mjs` 全套。
+2. **窗口/托盘**（0.5.7 关闭进托盘）：替换 `apps/desktop/src/window-lifecycle.mjs`，新增 `tray.mjs`，改 `main.mjs` 的 `quitAfterBobbyFilm` 调用（上游改名 `quitAfterBobbyFilm`，本地保留 BobbyFilm 命名只接功能）。验证：窗口开关手动测。
+3. **缓存/社区提速**（0.5.6）：本地 `cache-sweep.mjs` 已同款，跳过；社区页提速依赖第 1 层新文件 + `community-share.mjs` 升级（本地 1445 行 → 上游对应版本）。
+4. **Cut 功能**（0.5.4 预设、0.5.7 选区导出/批量关标签/字幕花字）：`plugins/cut/` 整体合并——本地改 121 文件、上游增 31，按"本地无则新增、本地有且仅品牌差异则用上游、本地有实质定制则保留本地并手工补功能"处理。验证：Cut 单测 + 导出实测。
+5. **agent 升级**（0.5.4）：`packages/bobbyfilm/editor/server/` 与 `apps/desktop/chat/` 的 agent 相关文件。你走 Codex + 自 key，官方 agent 链路大半用不上——**只接"中文回复"和"看图更清楚"两个纯提示词/分辨率改动，不接 agent 服务调度**。
+
+### 第 3 层：本地定制重放
+
+第 1、2 层会覆盖部分本地改动。重放清单（本会话做的，必须保住）：
+
+| 定制 | 文件 | 重放动作 |
+|---|---|---|
+| 官方社区代理 | `resources/community/community-proxy.mjs` + `community-auto.mjs` + `main.mjs` 的 `applyCommunityUrl`/`ensureCommunityService` | 合并后重新插入 `start()` 与 `will-quit`，保留代理逻辑 |
+| 快捷键键盘层 | `plugins/film/server/bridge.js` 末尾的 keydown 块 | 若 bridge.js 被上游覆盖，把 keydown 块重新追加 |
+| 内置 whisper-base | `packages/bobbyfilm/library/models/whisper-base/*` + `local-models.json` 条目 + `package.json` 的 `!library/models` 排除已去掉 | 保留 models 目录与清单；若上游清单覆盖，重新插入 whisper-base 条目 |
+| 已移植 6 项 | `browser-memory.mjs`、`community-featured.ts`、`page-presentation.mjs`、`derived.mjs`、`PluginsPane.tsx` | 这些文件上游版本已含同等或更新功能，用上游版即可，无需重放；仅 `derived.mjs` 的 `soundAhead` 若上游版签名不同需适配 |
+| 品牌改名 | 全仓 | 合并后跑一次全仓替换，再跑 `verify_features.py` 的"旧品牌名清零"确认 |
+
+### 第 4 层：验证与打包
+
+1. `node --check` 遍历所有改动的 `.mjs`。
+2. `verify_features.py`（44 项）、`verify_app.py`（21 项）全绿。
+3. `tsc --noEmit -p bobbyfilm/ui/tsconfig.json` 无错误。
+4. 关键单测：`encoders.test.mjs`、`seekable*.test.mjs`、`browser-memory.test.mjs`、`bridge.test.mjs`（注意：bridge 测试基线 9/9 失败，是脚手架过期，不算回归）。
+5. 冒烟：本机启动应用 → 官方社区面板有内容 → 时间轴播放 → 导出一个 5 秒 MP4 → 关窗进托盘 → 重开。
+6. `python scripts/release_win.py` 重打包。
+
+---
+
+## 三、顺序与回滚
+
+按 1→2→3→4 执行，每层完成后 `git add -A && git commit`（新提交，不 amend），记录该层文件清单。任一层出问题，`git revert <该层提交>` 单独撤回，不影响其他层。
+
+预计改动量：新增 373 文件，修改约 600 文件（881 本地改动中约 280 个是纯品牌差异可自动合并，其余手工）。耗时主要在 Cut 与 agent 两层的手工适配。
+
+---
+
+## 四、明确排除
+
+- ElevenLabs 搜索词计数修正（按要求）。
+- 官方 agent 服务调度（你不用官方账号；只接提示词/分辨率改动）。
+- Intel Mac 发布配置（只出 Windows 包）。
+- 葡语/西语字幕断句（0.5.3，你不做这些语言）。

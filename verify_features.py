@@ -15,6 +15,7 @@ EXCLUDES = [
     "--exclude=rebrand.py", "--exclude=localize.py", "--exclude=gen_templates.py",
     # model/tokenizer data: a vocabulary or a weight file is not product copy
     "--exclude-dir=models", "--exclude=tokenizer.json", "--exclude=*.onnx", "--exclude=*.wasm",
+    "--exclude=UPSTREAM-0.5.7-CHANGELOG.md", "--exclude=UPSTREAM-0.5.7-PORTED.md", "--exclude=FULL-UPGRADE-PLAN.md", "--exclude=UPSTREAM-0.5.3-TO-0.5.7.md",
     # an upstream changelog quotes historical product names verbatim
     "--exclude=UPSTREAM-0.5.7-CHANGELOG.md", "--exclude=UPSTREAM-0.5.7-PORTED.md",
 ]

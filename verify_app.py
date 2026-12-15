@@ -76,6 +76,7 @@ grep = subprocess.run(
     ["grep", "-rIiE", "openfilm|open-film", "--exclude-dir=.git", "--exclude-dir=node_modules",
      "--exclude-dir=release", "--exclude-dir=dist", "--exclude=LICENSE",
      "--exclude=verify_app.py", "--exclude=verify_features.py",
+    "--exclude=UPSTREAM-0.5.7-CHANGELOG.md", "--exclude=UPSTREAM-0.5.7-PORTED.md", "--exclude=FULL-UPGRADE-PLAN.md", "--exclude=UPSTREAM-0.5.3-TO-0.5.7.md",
     "--exclude=UPSTREAM-0.5.7-CHANGELOG.md", "--exclude=UPSTREAM-0.5.7-PORTED.md",
     "--exclude-dir=models", str(ROOT)],
     capture_output=True, text=True)
