@@ -118,3 +118,11 @@
 - verify_features 44/44、verify_app 21/21
 - src 全套测试 105 项：98 pass / 0 fail / 7 skip
 - 9 个关键模块（encoders/seekable/media-tools/sound-render/plugin-check/browser-memory/window-lifecycle/page-presentation/derived）全部可 import
+
+
+### 第 2 层续（2026-12-15 19:00）
+- **社区缓存索引（提交待生成）**：community-index.mjs 升级到 0.5.7 缓存机制（indexIs/indexTag/indexCurrent/indexRetryMs/forgetEntries/deletedHere + ETag 304 + 合并并发读 + 删除跟踪），保留本地社区地址 `http://127.0.0.1:4510`。修复第1层复制的新 community-feed.mjs 因缺 indexTag 导出而崩溃的问题。8 个社区模块全部可加载；community-share.test 24/24（设包内 ffmpeg PATH）；其余社区测试全过。
+- **Cut 组未做**：ExportCenter.tsx 本地 1686 行 vs 上游 2456 行，上游依赖 12+ 个本地缺失模块（Segmented/font-menu/nle-settings/video-sidecar/export-snapshot/ExportSelectionPreview 等）+ 不同的样式令牌，整体替换必编译失败；第1层已复制底层 export-media/export-frames/snapshot 等 lib，UI 未接。
+- **agent 组未做**：0.5.4 的 agent 大改是官方 agent 服务（用户走 Codex + 自 key），提示词不在本地可读配置中。
+- **托盘未做**：需 main.mjs 大段逻辑 + Tray import + regQuery + writePreferences。
+- 验证：verify 44/44+21/21；src 全套 105 项 98 pass/0 fail/7 skip（不设 PATH 的干净基线）；社区 24/24。
