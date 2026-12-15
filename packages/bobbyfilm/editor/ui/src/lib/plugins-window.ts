@@ -1,6 +1,6 @@
 /**
  * The Community window (components/PluginsWindow): whether it is open, on which place, and the page shown in it (a
- * skill's, by its uid or the name agents know it by, `plugin:<id>` one of bobbyfilm's own, `asset:<id>` one of the
+ * skill's, by its uid or the name agents know it by, `plugin:<id>` one of BobbyFilm's own, `asset:<id>` one of the
  * library's things, `pack:<id>` a pack), for whoever opens it: the workbench switch's menu, the app's chat (its
  * button, a skill named in a message), the library drawer, a link.
  */
@@ -8,6 +8,7 @@ import * as React from 'react';
 
 import type { FeatureKind } from '@/components/feature-kinds';
 import { editorHost } from './host';
+import { sideHistory } from './side-history';
 
 /**
  * A place in the window: Mine (the person's plugins and skills); Featured (the Community's first page: the shelves a
@@ -24,7 +25,7 @@ export type PluginsLine = 'mine' | 'featured' |
   /* an article being written (library/ArticleWritePage: Publish ▾ Article; `write:<owner>/<name>`, a listed one's next
      version); a film being published, by its project (library/FilmPublishPage) */
   | 'write' | `write:${string}` | `film-publish:${string}` | `code-publish:${string}`
-  /* the desktop page's own places: bobbyfilm's guides, the model leaderboard, the makers (library/CommunityHome) */
+  /* the desktop page's own places: BobbyFilm's guides, the model leaderboard, the makers (library/CommunityHome) */
   | 'tutorials' | 'benchmark' | 'creators';
 export interface PluginsWindowState { open: boolean; line: PluginsLine; page: string | null; query?: string; /** the place's sub-level (a kind of plugin, a category of skill) */ sub?: string | null }
 
@@ -63,6 +64,16 @@ export function openPlugins(how: { line?: PluginsLine | string; page?: string | 
   set({ open: true, line: how.line ? named(how.line) : how.page ? state.line : FIRST_LINE, page: how.page ?? null, ...(how.query ? { query: how.query } : {}), sub: how.sub ?? null });
 }
 export function closePlugins(): void { set({ ...state, open: false, page: null }); }
+/**
+ * The person's own skills (theirs, the projects', those waiting to be allowed), for the chat's Manage skills and the
+ * notice of a project's skills waiting: the Library's 插件和技能 › 技能 in the desktop app's window (editorHost
+ * .conversations: shell/top-bar draws it); else this window on the same list (in a browser, what the desktop app adds
+ * instead). Not the Community's skills, what there is to add.
+ */
+export function openYourSkills(): void {
+  if (editorHost?.conversations) sideHistory.open({ page: 'library', place: 'tools:skills', at: '' });
+  else openPlugins({ line: 'tools', sub: 'skills' });
+}
 export function showPluginsLine(line: PluginsLine | string, sub: string | null = null): void { set({ ...state, line: named(line), page: null, sub }); }
 export function showPluginsPage(page: string | null): void { set({ ...state, page }); }
 
@@ -73,6 +84,11 @@ export const EXAMPLE_PAGE = 'example:';
  * example films (library/ExamplePage), where it is watched, copied into a new project, or pointed at.
  */
 export function openExample(id: string): void { openPlugins({ line: 'examples', page: `${EXAMPLE_PAGE}${id}` }); }
+
+/** The page of a maker's collection of films: `collection:` and its id (library/FilmCollections CollectionPage). */
+export const COLLECTION_PAGE = 'collection:';
+/** A collection opened (its card, its name beside a film it holds): its page, among the films. */
+export function openCollection(id: string): void { openPlugins({ line: 'examples', page: `${COLLECTION_PAGE}${id}` }); }
 
 /**
  * A film's notes (作品说明, the Community's document naming it) opened on their own: read in the Tutorials place

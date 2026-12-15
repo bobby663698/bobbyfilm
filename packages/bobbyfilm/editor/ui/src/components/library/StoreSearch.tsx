@@ -55,7 +55,7 @@ export function StoreSearch({ asked, onAsk, placeholder, kind, local, projectId 
       <SidePageSearch value={typed} onChange={change} placeholder={placeholder} maxLength={120} inputRef={field} onKeyDown={keys}
         onFocus={() => { if (typed.trim()) setOpen(true); }} />
       {!open || !typed.trim() ? null : kind ? <QuickSearch anchor={anchor} results={results} projectId={projectId} only={kind} onSeeAll={ask}
-        onClose={() => setOpen(false)} />
+        onClose={(_picked) => setOpen(false)} />
         : local ? <CommunitySearchMenu anchor={anchor} term={typed.trim()} groups={[{ key: 'local', title: local.title, rows: local.rows(typed.trim()).slice(0, SHOWN) }]}
           pending={false} failed={false} retry={() => {}} onSeeAll={ask} onClose={() => setOpen(false)} /> : null}
     </>

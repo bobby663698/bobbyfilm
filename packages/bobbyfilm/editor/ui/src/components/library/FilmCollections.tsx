@@ -21,7 +21,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, ListVideo, Loader2, Pencil, Play, Plus, Repeat, Shuffle, Trash2, X } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
-import { byBobbyFilm, makerName } from '@/lib/library';
+import { bybobbyfilm, makerName } from '@/lib/library';
 import { usePublicMaker, useMyName } from '@/lib/community-profiles';
 import { wordIn } from '@/lib/community-words';
 import { showPluginsLine, openCollection } from '@/lib/plugins-window';
@@ -42,7 +42,7 @@ import styles from './FilmCollections.module.css';
 /** A maker's name as the Community's pages say it. */
 function useMakerShown(owner: string): string {
   const profile = usePublicMaker(owner);
-  return profile?.displayName || (byBobbyFilm(owner) ? 'BobbyFilm' : makerName(owner));
+  return profile?.displayName || (bybobbyfilm(owner) ? 'BobbyFilm' : makerName(owner));
 }
 
 /** The films a collection names, in an order, those the Community lists here. */

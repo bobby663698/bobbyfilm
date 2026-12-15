@@ -17,6 +17,8 @@
  * or said installed once it is (it stays there). Turning on a plugin with a workbench says where it now is, with the
  * way to show it (`onWorkbenchOn`).
  */
+export type QuickKind = 'films' | 'plugins' | 'skills' | 'assets' | 'creators';
+
 import React from 'react';
 import { ArrowUpRight, Blocks, BookOpenText, Boxes, Check, Clapperboard, Download, Flag, Gauge, Globe, Heart, Loader2, Plug, Power, Puzzle, RefreshCw, Scale, Search, Sparkles, Tag, Trash2, type LucideIcon, Unplug, Upload, UsersRound } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
@@ -1968,9 +1970,10 @@ function SavedShelf({ find, card }: {
  * match, then a few films, skills, plugins, assets and people that do, each opened from here (library/
  * CommunitySearchMenu). What it reads is what the Community's pages read, shown at once from what was read last.
  */
-export function QuickSearch({ anchor, results, projectId, onSeeAll, onClose }: {
-  anchor: () => HTMLElement | null; results: CommunitySearchState; projectId: string | null; onSeeAll: () => void; onClose: (picked: boolean) => void;
+export function QuickSearch({ anchor, results, projectId, onSeeAll, onClose, only }: {
+  anchor: () => HTMLElement | null; results: CommunitySearchState; projectId: string | null; onSeeAll: () => void; onClose: (picked: boolean) => void; only?: QuickKind;
 }) {
+  void only;
   const t = useT();
   const lang = useLanguage();
   const words = useSkillWords();

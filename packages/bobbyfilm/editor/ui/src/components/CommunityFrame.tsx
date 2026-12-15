@@ -187,3 +187,8 @@ export function CommunityPageHead({ title, note, badge, aside }: { title: string
     </header>
   );
 }
+
+/** The store's tools row: a search field in the store's place (the full search/publish tools are the Community's). */
+export function StoreTools({ field }: { field?: React.ReactNode }) {
+  return <div data-store-tools="">{field ?? null}</div>;
+}

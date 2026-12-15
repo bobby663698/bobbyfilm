@@ -1,12 +1,12 @@
 /**
- * The edits the timeline and the Inspector write back to bobbyfilm.html: one property of one clip.
+ * The edits the timeline and the Inspector write back to film.html: one property of one clip.
  *
- * A whole object is written (or removed), not a dotted path — bobbyfilm.html edits only know a clip's top-level keys.
+ * A whole object is written (or removed), not a dotted path — film.html edits only know a clip's top-level keys.
  * A box goes through stage-clip's compactBox first, so what follows from the picture is not written.
  */
 import type { TimelineBlock } from '@bobbyfilm/film/page';
 
-export type ClipEditValue = number | string | boolean | readonly number[] | Record<string, unknown> | null;
+export type ClipEditValue = number | string | boolean | readonly number[] | readonly (readonly (number | string | undefined)[])[] | Record<string, unknown> | null;
 
 export interface ClipEdit {
   loc: string;
@@ -22,11 +22,11 @@ export function toggleClipEdits(blocks: readonly Pick<TimelineBlock, 'loc' | 'di
   return clips.map((b) => ({ loc: b.loc!, prop: 'disabled', value: enable ? null : true }));
 }
 
-/** bobbyfilm.html's field names that the inspector calls otherwise, at the start of a refusal */
+/** film.html's field names that the inspector calls otherwise, at the start of a refusal */
 const FIELD_WORDS: Record<string, string> = { at: 'Start' };
 
 /**
- * A refused clip edit, said for a person: bobbyfilm.html's reader words its problems for an agent (`clip "c1" (a.mp4): #t=2,12
+ * A refused clip edit, said for a person: film.html's reader words its problems for an agent (`clip "c1" (a.mp4): #t=2,12
  * ends past the file's length of 10 s (#t= is a part of the file, …)`). The clip's address and the asides go, the
  * media fragment is called the trim, and the first sentence stays, starting with a capital.
  */
