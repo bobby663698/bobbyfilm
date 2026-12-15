@@ -40,6 +40,23 @@
 - editor/ui tsc：116（基线，未增加）
 - 打包：成功，asar 内关键模块（exports/compose/render/nle/community-film/timelines/main）全部确认存在
 - 关键模块 import：exports、community-film、covers、nle、render-worker、saved-clips、look、overrides 全部 OK
+- **端到端导出实测**：CLI render 对真实项目成功生成 MP4（10 帧、160×120、h264_qsv 硬件编码）
+- 一键验证：node scripts/verify-upgrade.mjs → 14/14 全过
+  [PASS] verify_app.py -> 合计 21 项：通过 21，失败 0
+  [PASS] plugins tsc = 0 -> 0 errors
+  [PASS] chat tsc <= baseline -> 0 errors
+  [PASS] marker plugins/film/server/exports.mjs
+  [PASS] marker plugins/film/server/community-film.mjs
+  [PASS] marker plugins/film/server/timelines.mjs
+  [PASS] marker plugins/cut/src/components/TimelineTabs.tsx
+  [PASS] marker apps/desktop/src/tray.mjs
+  [PASS] marker packages/bobbyfilm/src/encoders.mjs
+  [PASS] ffmpeg params compatible
+  [PASS] FILM_FILE convention
+  [PASS] deliverable bobbyfilm-Setup-x64.exe
+  [PASS] deliverable bobbyfilm-win-x64-v1.0.0.zip
+======================================================================
+  合计 14 项：通过 14，失败 0 → 14/14 全过
 
 ## 刻意未做（保护本地定制）
 
