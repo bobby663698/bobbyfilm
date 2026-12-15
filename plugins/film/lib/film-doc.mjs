@@ -19,7 +19,7 @@ import { clipKind } from './media-kind.mjs';
 /* what kind of media a file is: the kernel's (media-kind.mjs), given here as before */
 export { clipKind, hasPicture, isPage, isStill, soundOnly } from './media-kind.mjs';
 
-export const FILM_FILE = 'film.html';
+export const FILM_FILE = 'bobbyfilm.html';
 /** The stage of a film that says none. */
 export const DEFAULT_STAGE = Object.freeze({ w: 1920, h: 1080 });
 /** A video's, a sound's or a page's `speed`: 0.1× to 100×, the range people expect of an editor; the export plays any of it. */

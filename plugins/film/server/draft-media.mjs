@@ -12,23 +12,43 @@ import { exactRate, ffmpegRate } from '../lib/rate.mjs';
 import { signature } from '../lib/render-resume.mjs';
 import { cloneFile } from 'bobbyfilm/kernel/server/clone';
 const exec = promisify(execFile);
+/** The versions of 剪映 installed on this Mac (Apple silicon), as each app says its own. @returns {Promise<string[]>} */
+async function jianyingVersions() {
+  /** @type {string[]} */
+  const found = [];
+  for (const base of ['/Applications', join(homedir(), 'Applications')]) for (const name of ['VideoFusion-macOS.app', 'JianyingPro.app', '剪映专业版.app']) {
+    try {
+      const { stdout } = await exec('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(base, name, 'Contents', 'Info.plist')]);
+      if (stdout.trim()) found.push(stdout.trim());
+    } catch { /* not this installation */ }
+  }
+  return found;
+}
+
+/** Whether version `v` (dotted numbers) is `least` or later. @param {string} v @param {string} least */
+export const versionAtLeast = (v, least) => {
+  const a = v.split('.').map(Number), b = least.split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (!Number.isFinite(x)) return false;
+    if (x !== y) return x > y;
+  }
+  return true;
+};
+
 /** Only a target-editor build actually checked for RGB decode is allowed to use this profile.
  * @param {string | null} app @param {NodeJS.Platform} [platform] @param {string} [arch] */
 export async function draftRgbProfile(app, platform = process.platform, arch = process.arch) {
   if (platform !== 'darwin' || arch !== 'arm64' || app !== 'jianying') return null;
-  for (const base of ['/Applications', join(homedir(), 'Applications')]) for (const name of ['VideoFusion-macOS.app', 'JianyingPro.app', '剪映专业版.app']) {
-    try {
-      const { stdout } = await exec('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(base, name, 'Contents', 'Info.plist')]);
-      if (stdout.trim() === '11.8.0') return 'jianying-macos-11.8.0-rgb-tv2';
-    } catch { /* not this installation */ }
-  }
-  return null;
+  return (await jianyingVersions()).includes('11.8.0') ? 'jianying-macos-11.8.0-rgb-tv2' : null;
 }
 
-/** QuickTime Animation's RGBA path was separately checked by native editor readback.
+/** QuickTime Animation's RGBA path, checked by native editor readback in 剪映 11.8.0 for the Mac (Apple silicon) and
+ * taken by every later one: an editor plays a codec it once played (a later 剪映 that did not would be said here).
  * @param {string | null} app @param {NodeJS.Platform} [platform] @param {string} [arch] */
 export async function draftRleProfile(app, platform = process.platform, arch = process.arch) {
-  return await draftRgbProfile(app, platform, arch) ? 'jianying-macos-11.8.0-rle-v1' : null;
+  if (platform !== 'darwin' || arch !== 'arm64' || app !== 'jianying') return null;
+  return (await jianyingVersions()).some((v) => versionAtLeast(v, '11.8.0')) ? 'jianying-macos-11.8-rle-v2' : null;
 }
 
 /** Keep a single transparent material while reusing unchanged regions between frames. Never publish a larger
@@ -92,38 +112,6 @@ export function premultiplyFilter() {
     .then((marks) => `format=gbrap16le,premultiply=inplace=1,${marks ? 'setparams=alpha_mode=straight,' : ''}format=rgba`);
 }
 
-/**
- * A draft's transparent picture with its color multiplied by its alpha. 剪映 and CapCut draw a video's color as already
- * multiplied (associated alpha); PNG and QuickTime Animation can't say which theirs is, and the browser's frames are
- * straight, so every half-clear pixel came out as its full color added onto what is under it: a soft shadow a white
- * glow, an antialiased edge a light rim (a user's red sticker in a white and pink halo, 2026-11-28). Every frame and its
- * time kept, every pixel checked; opaque and clear pixels unchanged.
- * @param {string} file @param {{fps:number,signal:AbortSignal}} options */
-export async function premultiplyDraftPng(file, { fps, signal }) {
-  const temporary = `${file}.premultiplied.mov`;
-  const rate = exactRate(fps);
-  const filter = await premultiplyFilter();
-  const packets = async (/** @type {string} */ path) => JSON.stringify(JSON.parse((await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
-    '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', path], { signal, maxBuffer: 32 << 20, windowsHide: true })).stdout).packets ?? []);
-  const pixels = async (/** @type {string} */ path, /** @type {string} */ vf) => (await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-threads', '2', '-i', path,
-    '-map', '0:v:0', '-vf', vf, '-fps_mode', 'passthrough', '-f', 'hash', '-hash', 'sha256', '-'], { signal, windowsHide: true })).stdout.trim();
-  try {
-    await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-threads', '2', '-i', file,
-      '-map', '0:v:0', '-map', '0:a?', '-vf', filter, '-fps_mode', 'passthrough',
-      '-c:v', 'png', '-compression_level', '3', '-pred', 'sub', '-threads', '2', '-enc_time_base', `${rate.den}:${rate.num}`,
-      '-bsf:v', `setts=duration=1/((${ffmpegRate(rate)})*TB)`, '-c:a', 'copy', temporary], { signal, windowsHide: true });
-    if (await packets(temporary) !== await packets(file)) throw new Error('draft premultiply changed the frames\' timing');
-    if (await pixels(temporary, 'format=rgba') !== await pixels(file, filter)) throw new Error('draft premultiply did not keep the multiplied colors');
-    await replace(temporary, file, signal);
-  } finally { await rm(temporary, { force: true }); }
-}
-
-/** @param {string} file @param {AbortSignal} signal */
-export async function draftVideoCodec(file, signal) {
-  return (await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file],
-    { signal, windowsHide: true })).stdout.trim();
-}
-
 /** @typedef {{from:number,to:number,opaque:boolean,suffix:string}} DraftPart */
 /** @param {string} file @param {string} suffix */
 export const draftPartPath = (file, suffix) => file.replace(/\.mov$/i, `${suffix}.mov`);
@@ -175,19 +163,33 @@ export async function splitDraftPng(file, analysis, { fps, frames, signal }) {
 }
 
 /** @typedef {{ x: number, y: number, w: number, h: number }} Crop */
+/* a 4:2:0 picture wants even dimensions: a frame drawn at an odd size loses its last column or row (render's encode) */
+const EVEN = 'crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0';
 /** Scan exact alpha, never a downscaled estimate. @param {string} file @param {AbortSignal} signal @param {number} [fps] */
 export async function draftAlpha(file, signal, fps = 30) {
   const clock = exactRate(fps).fps;
-  const { stdout } = await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-threads', '2', '-i', file, '-map', '0:v:0',
-    '-vf', 'format=rgba,alphaextract,signalstats,bbox=min_val=0,metadata=print:file=-', '-f', 'null', '-'], { signal, maxBuffer: 256 << 20, windowsHide: true });
+  // Work on the gray mask alone on Windows. Measure alpha > 0 before inversion. Afterwards
+  // blackframe counts 255-alpha < 1 and truncates its percentage, so even one 254 prevents 100.
+  const scan = async (/** @type {boolean} */ mask) => {
+    const filters = mask ? 'bbox=min_val=0,negate,blackframe=amount=0:threshold=1' : 'signalstats,bbox=min_val=0';
+    const { stdout } = await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-threads', '2', '-i', file, '-map', '0:v:0',
+      ...(mask ? ['-filter_threads', '1'] : []), '-vf', `${EVEN},format=rgba,alphaextract,${filters},metadata=print:file=-`, '-f', 'null', '-'],
+      { signal, maxBuffer: 256 << 20, windowsHide: true });
+    return { stdout, metric: mask ? /lavfi\.blackframe\.pblack=(\d+)/ : /lavfi\.signalstats\.YMIN=(\d+)/, full: mask ? 100 : 255 };
+  };
+  const windows = process.platform === 'win32';
+  const { stdout, metric, full } = await scan(windows).catch((error) => {
+    if (!windows || signal.aborted || !/No such filter: ['"]?(negate|blackframe)\b/i.test(error.stderr)) throw error;
+    return scan(false);
+  });
   /** @type {{ opaque: boolean, from: number, to: number }[]} */
   const spans = [];
   let x1 = Infinity, y1 = Infinity, x2 = -1, y2 = -1, frames = 0;
   for (const block of stdout.split(/(?=frame:\d)/)) {
     if (!block.startsWith('frame:')) continue;
-    const min = /lavfi.signalstats.YMIN=(\d+)/.exec(block);
-    if (!min) throw new Error('draft alpha analysis missed a frame');
-    const opaque = Number(min[1]) === 255;
+    const value = metric.exec(block);
+    if (!value) throw new Error('draft alpha analysis missed a frame');
+    const opaque = Number(value[1]) === full;
     const time = /pts_time:([\d.e+-]+)/.exec(block);
     const at = time ? Math.round(Number(time[1]) * clock) : frames;
     const last = spans.at(-1);
@@ -205,35 +207,155 @@ export async function draftAlpha(file, signal, fps = 30) {
   return { frames, spans, crop: x2 >= x1 && y2 >= y1 ? { x: x1, y: y1, w: x2 - x1 + 1, h: y2 - y1 + 1 } : null };
 }
 
-/** Crop only when it removes most of the work; preserve all alpha and audio. Deduplicate the newly encoded PNG
- * before deciding whether a crop earns its bytes (the input may already use interframe compression).
- * @param {string} file @param {{w:number,h:number,frames?:number,fps?:number}} size @param {AbortSignal} signal
- * @param {(file:string,signal:AbortSignal)=>Promise<unknown>} [compact] */
-export async function cropDraftPng(file, size, signal, compact) {
-  const analysis = await draftAlpha(file, signal, size.fps);
-  if (size.frames && analysis.frames !== size.frames) return { ...analysis, crop: null };
-  let crop = analysis.crop;
-  // Keep even offsets: target editors often round half-pixel placement. Grow outwards, never inwards.
-  if (crop) {
-    const x = Math.floor(crop.x / 2) * 2, y = Math.floor(crop.y / 2) * 2;
-    const right = Math.min(size.w, Math.ceil((crop.x + crop.w) / 2) * 2);
-    const bottom = Math.min(size.h, Math.ceil((crop.y + crop.h) / 2) * 2);
-    crop = { x, y, w: right - x, h: bottom - y };
+/**
+ * The box a draft's picture is cut to (draftAlpha's `crop`, what any frame draws): grown outwards to even offsets
+ * and sizes (editors round a half-pixel placement), within the picture; null when it would keep more than 60% of it
+ * (cutting saves little then).
+ * @param {Crop | null} box @param {{ w: number, h: number }} size
+ * @returns {Crop | null}
+ */
+export function draftCrop(box, size) {
+  if (!box) return null;
+  const x = Math.floor(box.x / 2) * 2, y = Math.floor(box.y / 2) * 2;
+  const right = Math.min(size.w, Math.ceil((box.x + box.w) / 2) * 2);
+  const bottom = Math.min(size.h, Math.ceil((box.y + box.h) / 2) * 2);
+  const crop = { x, y, w: right - x, h: bottom - y };
+  return crop.w <= 0 || crop.h <= 0 || crop.w * crop.h > size.w * size.h * 0.6 ? null : crop;
+}
+
+/** The filters that make a draft's picture of a page drawn as the browser drew it: its even size, cut to `crop`,
+ * its color multiplied by its alpha where any frame lets anything through (premultiplyFilter), for `codec`.
+ * @param {{ crop: Crop | null, premultiply: boolean, codec: 'png' | 'qtrle' }} how */
+async function draftFilters({ crop, premultiply, codec }) {
+  let pixels = premultiply ? await premultiplyFilter() : 'format=rgba';
+  // Some FFmpeg builds round alpha 128 to 129 on the 16-bit round trip.
+  // Keep the browser's 8-bit mask and use the higher precision only for the colors.
+  if ((process.platform === 'win32' || process.platform === 'darwin') && premultiply) {
+    pixels = `format=rgba,split[color][mask];[mask]alphaextract[a];[color]${pixels}[rgb];[rgb][a]alphamerge,format=rgba`;
   }
-  if (!crop || crop.w * crop.h > size.w * size.h * 0.6) return { ...analysis, crop: null };
-  const part = `${file}.crop.mov`;
-  const rate = exactRate(size.fps ?? 30);
+  return [EVEN, ...(crop ? [`crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}:exact=1`] : []),
+    pixels, ...(codec === 'qtrle' ? ['format=argb'] : [])].join(',');
+}
+
+/** The encoder's options for a draft's transparent picture. @param {'png' | 'qtrle'} codec @param {number} fps */
+const draftEncoder = (codec, fps) => (codec === 'png' ? ['-c:v', 'png', '-compression_level', '3', '-pred', 'sub']
+  : ['-c:v', 'qtrle', '-g', String(Math.max(1, Math.round(fps * 10)))]);
+
+/**
+ * Which of QuickTime Animation and PNG keeps a draft's transparent picture in fewer bytes, from a run of its pictures
+ * (up to 30 in a row from its middle, `kept` in all) encoded both ways: Animation's first picture is whole and the
+ * rest only what changed, so it is counted once for every ten seconds of pictures. PNG only when it is a tenth smaller
+ * (Animation is the quicker to write and for the editor to read); PNG for fewer than 12 pictures.
+ * @param {string} file @param {number} kept @param {{ fps: number, crop: Crop | null, premultiply: boolean, signal: AbortSignal }} how
+ * @returns {Promise<'png' | 'qtrle'>}
+ */
+export async function draftCodec(file, kept, { fps, crop, premultiply, signal }) {
+  if (kept < 12) return 'png';
+  const take = Math.min(30, kept), from = Math.floor((kept - take) / 2);
+  const sizes = async (/** @type {'png' | 'qtrle'} */ codec) => {
+    const sample = `${file}.${codec}-sample.mov`;
+    try {
+      await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-threads', '2', '-i', file, '-map', '0:v:0', '-an',
+        '-vf', `trim=start_frame=${from}:end_frame=${from + take},setpts=PTS-STARTPTS,${await draftFilters({ crop, premultiply, codec })}`,
+        '-frames:v', String(take), '-fps_mode', 'passthrough', ...draftEncoder(codec, fps), '-threads', '2', sample], { signal, windowsHide: true });
+      const { stdout } = await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=size', '-of', 'csv=p=0', sample], { signal, windowsHide: true });
+      return stdout.split('\n').map(Number).filter((n) => n > 0);
+    } finally { await rm(sample, { force: true }); }
+  };
+  const [png, rle] = await Promise.all([sizes('png'), sizes('qtrle')]);
+  return smallerDraftCodec(kept, fps, png, rle);
+}
+
+/** @param {number} kept @param {number} fps @param {number[]} png @param {number[]} rle */
+function smallerDraftCodec(kept, fps, png, rle) {
+  if (!png.length || !rle.length) return 'png';
+  const keys = Math.ceil(kept / Math.max(1, Math.round(fps * 10)));
+  const changes = rle.length > 1 ? rle.slice(1).reduce((n, b) => n + b, 0) / (rle.length - 1) : rle[0];
+  const asRle = rle[0] * keys + changes * Math.max(0, kept - keys);
+  const asPng = (png.reduce((n, b) => n + b, 0) / png.length) * kept;
+  return asPng < asRle * 0.9 ? 'png' : 'qtrle';
+}
+
+/** @typedef {{ fps: number, crop: Crop | null, premultiply: boolean, signal: AbortSignal }} PictureOptions */
+
+/** @param {string} from @param {string} out @param {PictureOptions} how @param {'png' | 'qtrle'} codec */
+async function encodeDraftPicture(from, out, { fps, crop, premultiply, signal }, codec) {
+  const rate = exactRate(fps);
+  await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-threads', '2', '-i', from, '-map', '0:v:0',
+    '-vf', await draftFilters({ crop, premultiply, codec }), '-fps_mode', 'passthrough', ...draftEncoder(codec, fps), '-threads', '2',
+    '-enc_time_base', `${rate.den}:${rate.num}`, '-bsf:v', `setts=duration=1/((${ffmpegRate(rate)})*TB)`, out], { signal, windowsHide: true });
+}
+
+/**
+ * When the sample spans the whole layer, encode both candidates with the final
+ * clock instead of resetting PTS and encoding the winner a third time.
+ * @param {string} from @param {string} out @param {PictureOptions} how @param {number} kept
+ * @returns {Promise<'png' | 'qtrle' | null>}
+ */
+async function finishShortDraftPicture(from, out, how, kept) {
+  const { fps, signal } = how;
+  const files = { png: `${from}.png-sample.mov`, qtrle: `${from}.qtrle-sample.mov` };
+  /** @param {string} path */
+  const probe = async (path) => {
+    const { stdout } = await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries',
+      'packet=pts_time,duration_time,size', '-of', 'json', path], { signal, windowsHide: true });
+    /** @type {{ pts_time: string, duration_time: string, size: string }[]} */
+    const packets = JSON.parse(stdout).packets;
+    return packets.map((p) => ({ at: Number(p.pts_time), duration: Number(p.duration_time), size: Number(p.size) }));
+  };
+  /** @param {'png' | 'qtrle'} codec */
+  const candidate = async (codec) => {
+    await encodeDraftPicture(from, files[codec], how, codec);
+    return probe(files[codec]);
+  };
   try {
-    await exec('ffmpeg', ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-threads', '2', '-i', file,
-      '-map', '0:v:0', '-map', '0:a?', '-vf', `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}:exact=1,format=rgba`, '-fps_mode', 'passthrough',
-      '-c:v', 'png', '-compression_level', '3', '-pred', 'sub', '-threads', '2', '-enc_time_base', `${rate.den}:${rate.num}`,
-      '-bsf:v', `setts=duration=1/((${ffmpegRate(rate)})*TB)`, '-c:a', 'copy', part], { signal, windowsHide: true });
-    await compact?.(part, signal);
-    // A crop must also earn its disk space. A very compressible transparent border can cost fewer bytes than this.
-    if ((await stat(part)).size < (await stat(file)).size) await replace(part, file, signal);
-    else crop = null;
-  } finally { await rm(part, { force: true }); }
-  return { ...analysis, crop };
+    // Wait for both writers even on cancellation, before removing either file.
+    const [source, png, rle] = await Promise.allSettled([probe(from), candidate('png'), candidate('qtrle')]);
+    signal.throwIfAborted();
+    if (source.status !== 'fulfilled' || png.status !== 'fulfilled' || source.value.length !== kept) return null;
+    // Only compare complete, frame-identical clocks. An unavailable Animation
+    // encoder still leaves the independently verified PNG candidate usable.
+    for (const candidate of [png, rle]) {
+      if (candidate.status !== 'fulfilled') continue;
+      if (candidate.value.length !== kept || candidate.value.some((p, i) =>
+        p.at !== source.value[i].at || p.duration !== source.value[i].duration || !(p.duration > 0 && p.size > 0))) return null;
+    }
+    const codec = smallerDraftCodec(kept, fps, png.value.map((p) => p.size),
+      rle.status === 'fulfilled' ? rle.value.map((p) => p.size) : []);
+    await replace(files[codec], out, signal);
+    return codec;
+  } finally {
+    await Promise.all(Object.values(files).map((file) => rm(file, { force: true })));
+  }
+}
+
+/**
+ * A draft's transparent picture in one pass, from a page drawn as the browser drew it with each picture kept once
+ * (`from`: keepChanges' file, each picture lasting until the next): cut to `crop`, in `codec`, each picture at its
+ * time, and its color multiplied by its alpha where any frame lets anything through. 剪映 and CapCut draw a video's
+ * color as already multiplied (associated alpha); PNG and QuickTime Animation can't say which theirs is, and the
+ * browser's frames are straight, so every half-clear pixel came out as its full color added onto what is under it: a
+ * soft shadow a white glow, an antialiased edge a light rim (a user's red sticker in a white and pink halo,
+ * 2026-11-28). Opaque and clear pixels stay as they were. Every picture and its time kept (said so if not); pixels
+ * are not compared again here: the tests hold this pass to the pixels.
+ * @param {string} from @param {string} out
+ * @param {PictureOptions & ({ codec: 'png' | 'qtrle' } | { codec: 'auto', kept: number })} how
+ * @returns {Promise<'png' | 'qtrle'>}
+ */
+export async function finishDraftPicture(from, out, how) {
+  const { fps, signal } = how;
+  if (how.codec === 'auto' && how.kept >= 12 && how.kept <= 30) {
+    const reused = await finishShortDraftPicture(from, out, how, how.kept);
+    if (reused) return reused;
+  }
+  const codec = how.codec === 'auto' ? await draftCodec(from, how.kept, how) : how.codec;
+  const rate = exactRate(fps);
+  await encodeDraftPicture(from, out, how, codec);
+  const times = async (/** @type {string} */ path) => (await exec('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time',
+    '-of', 'csv=p=0', path], { signal, maxBuffer: 64 << 20, windowsHide: true })).stdout.split('\n').filter(Boolean).map((t) => Math.round(Number(t) * rate.fps));
+  const [a, b] = await Promise.all([times(from), times(out)]);
+  if (a.length !== b.length || a.some((f, i) => f !== b[i])) throw new Error(`a draft's picture lost its frames' times (${b.length} of ${a.length} pictures)`);
+  return codec;
 }
 
 /** Antivirus software can retain a just-closed MOV for a moment on Windows.
@@ -246,11 +368,30 @@ async function replace(from, to, signal) {
   }
 }
 
-/** Full content hashes, including large videos; timestamp-preserving replacements must invalidate. @param {string} path */
-async function digest(path) {
+/** Full content hashes, including large videos. @param {string} path @param {number} [bytes] */
+async function digest(path, bytes = 0) {
   const hash = createHash('sha256');
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  // Larger reads amortize Windows I/O on media. Keep the small buffer for concurrent dependency checks.
+  const options = process.platform === 'win32' && bytes >= (1 << 20) ? { highWaterMark: 512 << 10 } : undefined;
+  for await (const chunk of createReadStream(path, options)) hash.update(chunk);
   return hash.digest('hex');
+}
+
+/** Overlap Windows reads in bounded batches. Hash in the same order and stop at the same unreadable file.
+ * @template T,V @param {T[]} items @param {(item:T) => Promise<V>} read */
+async function* readInOrder(items, read) {
+  if (process.platform !== 'win32') {
+    for (const item of items) yield await read(item);
+    return;
+  }
+  const width = 8;
+  for (let i = 0; i < items.length; i += width) {
+    const batch = await Promise.allSettled(items.slice(i, i + width).map(read));
+    for (const result of batch) {
+      if (result.status === 'rejected') throw result.reason;
+      yield result.value;
+    }
+  }
 }
 
 /** The implementation itself is part of a persistent cache key, also in source checkouts without a version bump. */
@@ -261,9 +402,15 @@ export async function draftEngineVersion() {
   /* the film's own code and the kernel's it draws with (the bobbyfilm package's src/ and editor/server/) */
   const kernel = import.meta.resolve('bobbyfilm/package.json');
   for (const base of [new URL('../lib/', import.meta.url), new URL('./', import.meta.url), new URL('src/', kernel), new URL('editor/server/', kernel)]) {
-    for (const name of (await readdir(base)).filter((n) => /\.(mjs|js)$/.test(n) && !n.endsWith('.test.mjs')).sort()) {
-      hash.update(name); hash.update(await readFile(new URL(name, base)));
+    const names = (await readdir(base)).filter((n) => (/\.(mjs|js)$/.test(n) && !n.endsWith('.test.mjs'))
+      || (process.platform === 'darwin' && /^metal-(render|reader)\.swift$/.test(n))).sort();
+    for await (const { name, content } of readInOrder(names, async (name) => ({ name, content: await readFile(new URL(name, base)) }))) {
+      hash.update(name); hash.update(content);
     }
+  }
+  if (process.platform === 'darwin' && process.env.BOBBYFILM_INSTALL_DIR) {
+    const helper = join(process.env.BOBBYFILM_INSTALL_DIR, 'Contents', 'Resources', 'runtime', 'bobbyfilm-metal');
+    hash.update(await digest(helper).catch(() => 'missing-metal'));
   }
   // Bundled fonts can change without a JS or package version change.
   const fonts = new URL('library/text/fonts/', kernel);
@@ -274,10 +421,14 @@ export async function draftEngineVersion() {
       : ['/usr/share/fonts', join(homedir(), '.local/share/fonts'), join(homedir(), '.fonts')];
   const inspect = async (/** @type {string} */ path, depth = 0) => {
     try {
-      for (const name of (await readdir(path, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      const names = (await readdir(path, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+      const entries = readInOrder(names, async (name) => {
         const file = join(path, name.name);
+        return { name, file, s: name.isFile() ? await stat(file, { bigint: true }) : null };
+      });
+      for await (const { name, file, s } of entries) {
         if (name.isDirectory() && depth < 4) await inspect(file, depth + 1);
-        else if (name.isFile()) { const s = await stat(file, { bigint: true }); hash.update(`${file}:${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`); }
+        else if (s) hash.update(`${file}:${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`);
       }
     } catch { /* a font directory that is absent or not readable */ }
   };
@@ -319,13 +470,13 @@ export function draftCache(root, version) {
           if (typeof dep.path !== 'string' || typeof dep.hash !== 'string' || await hashed(dep.path) !== dep.hash) return null;
         }
         for (const media of value.media) {
-          if (typeof media.artifact !== 'string' || !/^(?:|\.part-\d+)$/.test(media.suffix) || (await stat(media.artifact)).size !== media.bytes || await digest(media.artifact) !== media.hash) return null;
+          if (typeof media.artifact !== 'string' || !/^(?:|\.part-\d+)$/.test(media.suffix) || (await stat(media.artifact)).size !== media.bytes || await digest(media.artifact, media.bytes) !== media.hash) return null;
         }
         for (const media of value.media) {
           const to = draftPartPath(destination, media.suffix);
           copied.push(to);
           await cloneFile(media.artifact, to);
-          if (await digest(to) !== media.hash) return null;
+          if (await digest(to, media.bytes) !== media.hash) return null;
         }
         restored = true;
         return value.result;
@@ -348,7 +499,10 @@ export function draftCache(root, version) {
         if (!unchanged()) return;
         const deps = await Promise.all(paths.map(async (path) => ({ path, hash: await hashed(path) })));
         await mkdir(entry, { recursive: true });
-        const media = await Promise.all(suffixes.map(async (suffix) => ({ suffix, artifact: draftPartPath(artifact, suffix), bytes: (await stat(draftPartPath(source, suffix))).size, hash: await digest(draftPartPath(source, suffix)) })));
+        const media = await Promise.all(suffixes.map(async (suffix) => {
+          const file = draftPartPath(source, suffix), bytes = (await stat(file)).size;
+          return { suffix, artifact: draftPartPath(artifact, suffix), bytes, hash: await digest(file, bytes) };
+        }));
         if (!unchanged()) return; // Never label pixels already drawn with the bytes of an edit made during export.
         await writeFile(temporary, JSON.stringify({ version, dependencies: deps, media, result }));
         await rename(temporary, join(entry, 'manifest.json'));

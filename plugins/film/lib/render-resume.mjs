@@ -4,7 +4,7 @@
 // are kept with what they were drawn from: the settings, and each file the film's pages asked for as it was when
 // asked; a render whose settings differ, or that finds one of those files changed or gone, starts again clean.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { HEADLESS_RASTER_VERSION } from 'bobbyfilm/engine';
 import { hash } from 'bobbyfilm/kernel/media-tools';
@@ -14,18 +14,31 @@ const VERSION = JSON.parse(readFileSync(new URL(import.meta.resolve('bobbyfilm/p
 
 /** Seconds of the film in a chunk at most: what a stopped render loses, for each browser drawing it. */
 export const CHUNK_SECONDS = 10;
+
+/** A graceful Editor shutdown can keep verified chunks for a resubmission to the same output. */
+export const EDITOR_SHUTDOWN = 'editor-shutdown';
 /** A film is cut in at least this many chunks (none shorter than a second), so the browsers sharing a short one each
  * have their share to draw. The cut depends on the frames alone, never on how many browsers draw them: a render resumed
  * with fewer browsers (less memory free than before) finds the chunks it left. */
 const CHUNKS = 16;
 /** A stopped render's chunks wait this long to be resumed; a later render in the project then removes them. */
 const KEPT_DAYS = 14;
-/** Files up to this size are known by what is in them (a bobbyfilm.html saved again unchanged is the same film); larger ones
+/** Files up to this size are known by what is in them (a film.html saved again unchanged is the same film); larger ones
  * (the footage) by their size, nanosecond time, inode and change time: an atomic replacement keeps the old size
  * and date, but not those. */
 const READ_UP_TO = 2 ** 20;
 const MANIFEST = 'resume.json';
 const OWNER = 'owner';
+const CHUNK_STAMPS = 'chunks.log';
+
+/** Identity of a finalized checkpoint on the destination volume. A same-size rewrite can restore mtime, but changes ctime. */
+function chunkStamp(/** @type {string} */ path) {
+  try {
+    const s = statSync(path, { bigint: true });
+    if (s.isFile() && s.size > 0n && s.ino && s.ctimeNs) return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+  } catch { /* missing or unreadable: redraw */ }
+  return null;
+}
 
 /** Folders a render in this process is drawing into now: a second render of the same file draws apart. */
 const held = new Set();
@@ -46,6 +59,39 @@ export function chunksOf(f0, f1, fps, least = 1) {
   const last = chunks.at(-1);
   if (least > 1 && chunks.length > 1 && last && last.b - last.a < least * second) chunks[chunks.length - 2].b = /** @type {{ b: number }} */ (chunks.pop()).b;
   return chunks;
+}
+
+/**
+ * Align neighboring rate-control windows with already validated composition runs. Preserve the number of encoders,
+ * the minimum VBV duration, and the existing maximum window size including a short tail.
+ * @param {{a:number, b:number}[]} windows @param {{a:number, b:number, composed:boolean}[]} runs
+ * @param {number} fps @param {number} least
+ */
+export function alignRateWindows(windows, runs, fps, least) {
+  // With more than two windows, maximizing native frames locally can serialize a long render:
+  // the page queue finishes early while composition is still busy. Preserve its original split.
+  if (windows.length !== 2) return windows;
+  const [left, right] = windows;
+  const second = Math.max(1, Math.round(fps));
+  const min = least * second;
+  const max = Math.max(CHUNK_SECONDS * second, min) + min - 1;
+  const first = runs.find(r => r.b > left.a);
+  const last = runs.find(r => r.b >= right.b);
+  const leftEnd = first?.composed && first.a <= left.a ? first.b : left.a;
+  const rightStart = last?.composed && last.b >= right.b ? last.a : right.b;
+  const lower = Math.max(left.a + min, right.b - max);
+  const upper = Math.min(right.b - min, left.a + max);
+  if (lower > upper) return windows;
+  const composed = (/** @type {number} */ at) => (at <= leftEnd ? at - left.a : 0) + (at >= rightStart ? right.b - at : 0);
+  const original = left.b;
+  let best = original;
+  for (const edge of [leftEnd, rightStart]) {
+    const at = Math.max(lower, Math.min(edge, upper));
+    const gain = composed(at) - composed(best);
+    if (gain > 0 || (gain === 0 && Math.abs(at - original) < Math.abs(best - original))) best = at;
+  }
+  left.b = right.a = best;
+  return windows;
 }
 
 /** A render's settings as kept with its chunks, with the BobbyFilm that drew them (another may draw differently). @param {Record<string, unknown>} settings */
@@ -113,7 +159,8 @@ export async function removeLetGo(path, options, { rm = rmSync, limit, every } =
 
 /**
  * The chunks of other renders in `renderDir` no one will resume: those stopped more than `KEPT_DAYS` ago, and the
- * parts folders of renders from before chunks (`.parts-<pid>`), left by a process that is gone.
+ * parts folders of renders from before chunks (`.parts-<pid>`) and the pages' pictures of composing (`.pages-<pid>-`,
+ * compose.mjs: one held past its render on Windows), left by a process that is gone.
  * @param {string} renderDir @param {number} [now]
  */
 export function sweep(renderDir, now = Date.now()) {
@@ -121,7 +168,7 @@ export function sweep(renderDir, now = Date.now()) {
   try { names = readdirSync(renderDir); } catch { return; }
   for (const name of names) {
     const folder = join(renderDir, name);
-    const parts = /^\.parts-(\d+)(-|$)/.exec(name);
+    const parts = /^\.(?:parts|pages)-(\d+)(-|$)/.exec(name);
     let old = false;
     if (parts) old = Number(parts[1]) !== process.pid && !running(Number(parts[1]));
     else if (name.startsWith('.chunks-') && ownerOf(folder) === null) {
@@ -147,13 +194,13 @@ export function sweep(renderDir, now = Date.now()) {
  * chunk where it was drawn, used from there, and the render goes on keeping nothing for a later one (2026-11-30: a
  * 剪映 draft's every export failed with "EBUSY: resource busy or locked, rename … resume.json.new -> … resume.json").
  * @param {string} renderDir @param {string} out @param {string} ext the chunks' container (`.mp4`)
- * @param {{ rename?: (from: string, to: string) => void, wait?: { limit?: number, every?: number } }} [o] the rename
+ * @param {{ ephemeral?: boolean, canReuse?: () => boolean, rename?: (from: string, to: string) => void, wait?: { limit?: number, every?: number } }} [o] the rename
  *   (for tests), and how long and how often a held file is tried again
  */
-export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = {}) {
-  sweep(renderDir);
+export function chunkStore(renderDir, out, ext, { ephemeral = false, canReuse = () => true, rename = renameSync, wait } = {}) {
+  if (!ephemeral) sweep(renderDir);
   const shared = chunkFolder(renderDir, out);
-  const busy = ownerOf(shared) !== null;
+  const busy = ephemeral || ownerOf(shared) !== null;
   const folder = busy ? join(renderDir, `.parts-${process.pid}-${hash(Buffer.from(`${Date.now()}:${Math.random()}`))}`) : shared;
   mkdirSync(folder, { recursive: true });
   held.add(folder);
@@ -167,6 +214,16 @@ export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = 
   }
   /** @type {Record<string, string>} */
   let files = manifest?.files ?? {};
+  /** @type {Map<string, string> | null} */
+  const stamps = process.platform === 'darwin' ? new Map() : null;
+  if (manifest && stamps) {
+    try {
+      for (const line of readFileSync(join(folder, CHUNK_STAMPS), 'utf8').split('\n')) {
+        const [key, stamp] = line.split('\t');
+        if (key && stamp) stamps.set(key, stamp);
+      }
+    } catch { /* older or incomplete checkpoint: redraw unrecorded chunks */ }
+  }
   let settings = '';
   /* the manifest could not be written: what this render draws is not kept for a later one, which could not know
      what it was drawn from */
@@ -183,7 +240,7 @@ export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = 
       const file = join(folder, MANIFEST);
       try {
         await whileHeld(() => writeFileSync(`${file}.new`, JSON.stringify({ settings, files })), wait);
-        await whileHeld(() => rename(`${file}.new`, file), wait);
+        await whileHeld(() => { if (!unkept) rename(`${file}.new`, file); }, wait);
       } catch {
         unkept = true;
         /* none left to be read as this render's: the chunks already in place were drawn from what it said */
@@ -203,7 +260,7 @@ export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = 
     kept: manifest?.settings ?? null,
     /** @param {string} next */
     async start(next) {
-      if (next !== manifest?.settings || busy) { await empty(); files = {}; }
+      if (next !== manifest?.settings || busy) { await empty(); files = {}; stamps?.clear(); }
       /* a chunk cut off as it was drawn (the process ended): drawn again */
       else for (const entry of readdirSync(folder)) if (entry.startsWith('drawing-')) await removeLetGo(join(folder, entry), { force: true }, wait);
       manifest = null;
@@ -211,12 +268,24 @@ export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = 
       await save();
     },
     /** @param {{ a: number, b: number }} c */
-    done: (c) => existsSync(join(folder, name(c))),
+    done: (c) => {
+      if (!canReuse()) return false;
+      const key = name(c), path = join(folder, key);
+      if (!stamps) return existsSync(path);
+      const expected = stamps.get(key);
+      return expected !== undefined && chunkStamp(path) === expected;
+    },
     /** @param {{ a: number, b: number }} c */
     file: (c) => left.get(name(c)) ?? join(folder, name(c)),
     drawing,
     /** @param {{ a: number, b: number }} c @param {Map<string, string>} used */
     async finished(c, used) {
+      // Outside inputs have no persistent identity. The finished part still belongs in this movie,
+      // but a process killed before cleanup must never leave it registered for the next export.
+      if (!canReuse()) {
+        left.set(name(c), drawing(c));
+        return;
+      }
       /* the files it was drawn from first, then the chunk: a process ending between the two leaves no chunk whose
          files are not known. The manifest is written again only for a file it did not name yet (most chunks use the
          files the first ones did), and waited for either way: one being written may be the one naming this chunk's */
@@ -226,9 +295,27 @@ export function chunkStore(renderDir, out, ext, { rename = renameSync, wait } = 
       await saving;
       const from = drawing(c);
       if (!unkept) {
-        try { await whileHeld(() => rename(from, join(folder, name(c))), wait); return; } catch { /* still held: used where it is */ }
+        const key = name(c), path = join(folder, key);
+        try {
+          await whileHeld(() => rename(from, path), wait);
+        } catch { left.set(key, from); return; }
+        if (stamps && !busy) {
+          const stamp = chunkStamp(path);
+          if (stamp) {
+            try {
+              // Append after the rename. An interrupted append cannot register a partially written chunk.
+              appendFileSync(join(folder, CHUNK_STAMPS), `\n${key}\t${stamp}\n`);
+              stamps.set(key, stamp);
+            } catch { /* usable in this run; unverified on resume */ }
+          }
+        }
+        return;
       }
       left.set(name(c), from);
+    },
+    discard() {
+      unkept = true;
+      if (!busy) try { rmSync(join(folder, MANIFEST), { force: true }); } catch { /* close also removes it */ }
     },
     /** @param {boolean} ok */
     close(ok) {

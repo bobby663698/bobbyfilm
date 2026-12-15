@@ -90,7 +90,12 @@
     "./kernel/server/providers/bobbyfilm": "./editor/server/providers/bobbyfilm.mjs",
     "./testing/fake-community": "./editor/fake-community.mjs",
     "./testing/show-workbench": "./editor/show-workbench.mjs",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./connectors": "./src/connector-list.mjs",
+    "./user-config": "./src/user-config.mjs",
+    "./page-module": "./src/page-module.mjs",
+    "./kernel/heic-picture": "./src/heic-picture.mjs",
+    "./kernel/macos-metal": "./src/macos-metal.mjs"
   },
   "files": [
     "README.md",

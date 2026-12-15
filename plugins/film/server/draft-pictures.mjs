@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * Footage and stills of the film in a 剪映 or CapCut draft as the bobbyfilm's own clips: the file, placed, sized, turned
- * and faded by the bobbyfilm's own settings and keyframes, not a picture the browser drew of it. A draft is taken there to
+ * Footage and stills of the film in a 剪映 or CapCut draft as the editor's own clips: the file, placed, sized, turned
+ * and faded by the editor's own settings and keyframes, not a picture the browser drew of it. A draft is taken there to
  * be cut further: a photo pushed in, a picture swaying, a clip faded in stay the file they are, moved by keyframes one
  * can change, and cost the export nothing to draw.
  *
@@ -9,7 +9,7 @@
  * rate, the clip's element as the host places it with its animation held at that moment, how its picture sits in its
  * box (object-fit, object-position, object-view-box) and how much of it shows. pictureMotion turns that into how the
  * file's pixels land on the picture each frame (a size, a turn and a place, nothing else) and its opacity with the
- * clip's fades; bobbyfilmMotion into the bobbyfilm's settings and the fewest keyframes that keep every frame within a third
+ * clip's fades; editorMotion into the editor's settings and the fewest keyframes that keep every frame within a third
  * of a pixel. Before a clip is taken, the browser's frame of it alone is compared with the file put on the picture by
  * that motion alone, by the browser too (placeMotionPage, picturesApartPage): a clip whose picture is not the same
  * stays a picture the browser draws, as every page is.
@@ -20,14 +20,14 @@
  * cut to what of it is not clear; that layer is placed and moved by the same settings and keyframes, the sound recorded
  * with the clip in it, as in a picture drawn of a clip. Clips of one file drawn alike (`look`) that play parts of it
  * that meet share one layer (nle.mjs sharedLayers): drawn at the file's own speed over the part they play, each clip
- * playing it from its own point at its own speed, as the bobbyfilm plays a file. The bobbyfilm's own crop is not used: how it
+ * playing it from its own point at its own speed, as the editor plays a file. The editor's own crop is not used: how it
  * draws one is not measured.
  *
- * The bobbyfilm times a clip's keyframes on its file's clock, from the file's first frame and at the clip's speed
+ * The editor times a clip's keyframes on its file's clock, from the file's first frame and at the clip's speed
  * (jianying.mjs keyTime, measured in 剪映 11.9.3): keyframes here count the clip's frames on the timeline, and the
  * draft writer puts them there, so footage moved at another speed is its file too.
  *
- * A look the bobbyfilm's clip can't hold leaves it a picture the browser draws: a color filter, a soft mask, round corners, a border,
+ * A look the editor's clip can't hold leaves it a picture the browser draws: a color filter, a soft mask, round corners, a border,
  * a shadow, a blend, a skew, a turn in 3D, a picture stretched or flipped, an effect that changes as it plays; and a
  * still its box cuts where the cut shows.
  */
@@ -49,7 +49,7 @@ import { keyframesOf } from './draft-texts.mjs';
  * @typedef {{ affines: number[][], alphas: number[], source: Rect, cut: boolean, nw: number, nh: number }} PictureMotion
  *   How the file's pixels land on the picture each frame (`affines`: a, b, c, d, e, f from the file's px to the
  *   picture's) and how much of it shows then (`alphas`, the clip's fades in them); `source` the part of the file that
- *   shows (its box and its view box cut the rest); `cut` whether a cut shows on the picture, which the bobbyfilm can't make
+ *   shows (its box and its view box cut the rest); `cut` whether a cut shows on the picture, which the editor can't make
  *   without its crop
  */
 
@@ -60,7 +60,7 @@ import { keyframesOf } from './draft-texts.mjs';
  * @param {string} id
  */
 function pictureLookPage(id) {
-  const c = /** @type {any} */ (window).__filmBobbyFilm.stage.clips().find((/** @type {any} */ x) => x.id === id);
+  const c = /** @type {any} */ (window).__filmEditor.stage.clips().find((/** @type {any} */ x) => x.id === id);
   const el = /** @type {HTMLElement | undefined} */ (c?.el);
   if (!el) return null;
   const css = getComputedStyle(el);
@@ -98,12 +98,12 @@ function filterOpacity(filter) {
  * Run in the film's page (the export's probe, seeked to a moment the clip shows): footage or still clip `id`, at each of
  * `times` (seconds into the clip). Its own animations are held at those times here, as the host holds them for a frame;
  * the clip's fades are the export's to say (see pictureMotion), so the host's fade is taken off its element. `vision`:
- * the vision effects' properties, read as computed. `{ reason }`: what the bobbyfilm's clip can't hold.
+ * the vision effects' properties, read as computed. `{ reason }`: what the editor's clip can't hold.
  * @param {{ id: string, times: number[], vision: string[], look?: PictureLook, opacity?: number }} ask
  * @returns {PictureSample | { reason: string }}
  */
 export function samplePicturePage({ id, times, vision, look = { filter: 'none', clipPath: 'none' }, opacity = 1 }) {
-  const c = /** @type {any} */ (window).__filmBobbyFilm.stage.clips().find((/** @type {any} */ x) => x.id === id);
+  const c = /** @type {any} */ (window).__filmEditor.stage.clips().find((/** @type {any} */ x) => x.id === id);
   if (!c?.el) return { reason: 'it did not load' };
   /** @type {HTMLElement} */
   const el = c.el;
@@ -163,7 +163,7 @@ export function samplePicturePage({ id, times, vision, look = { filter: 'none', 
   const none = (/** @type {string} */ v) => !v || v === 'none';
   const zero = (/** @type {string} */ v) => v.replace('/', ' ').split(/\s+/).filter(Boolean).every((p) => parseFloat(p) === 0);
   const clear = (/** @type {string} */ color) => /rgba\(.*,\s*0\)$/.test(color) || color === 'transparent';
-  /* what the bobbyfilm's clip can't draw: on the element, at each moment (an animation may bring it) */
+  /* what the editor's clip can't draw: on the element, at each moment (an animation may bring it) */
   const lookOf = (/** @type {CSSStyleDeclaration} */ cs) => (cs.filter !== look.filter ? 'a filter' : !none(cs.backdropFilter) ? 'a backdrop filter'
     : cs.clipPath !== look.clipPath ? 'a clip path' : !none(cs.maskImage) ? 'a mask' : cs.mixBlendMode !== 'normal' ? 'a blend'
     : !zero(cs.borderRadius) ? 'round corners' : !zero(cs.borderWidth) || !zero(cs.padding) ? 'a border'
@@ -297,7 +297,7 @@ const sameRect = (/** @type {Rect} */ a, /** @type {Rect} */ b) => Math.abs(a.x 
  * How a clip's file lands on the picture, frame by frame (see PictureMotion), from what samplePicturePage read: its
  * picture fitted in its box as object-fit says (fill only where that is no stretch), placed as object-position says, the
  * part object-view-box keeps; its box cuts what spills out of it. `seconds`: each sample's time into the clip; `length`
- * and `fade` the clip's length and its fades on the film. `{ reason }` where the bobbyfilm's clip can't be it: skewed,
+ * and `fade` the clip's length and its fades on the film. `{ reason }` where the editor's clip can't be it: skewed,
  * stretched, flipped, or cut differently from frame to frame.
  * @param {PictureSample} sample @param {{ w: number, h: number }} stage
  * @param {{ seconds: readonly number[], length: number, fade: [number, number] | null }} timing
@@ -356,7 +356,7 @@ export function pictureMotion(sample, stage, { seconds, length, fade }) {
     }
   }
   if (!shown.length) return { reason: 'it never shows' };
-  /* the bobbyfilm crops a clip once: a cut that shows has to be the same part of the file all along */
+  /* the editor crops a clip once: a cut that shows has to be the same part of the file all along */
   if (cut && !shown.every((r) => sameRect(r, shown[0]))) return { reason: 'cut differently as it plays' };
   return { affines, alphas, source: cut ? shown[0] : { x: 0, y: 0, w: nw, h: nh }, cut, nw, nh };
 }
@@ -395,9 +395,9 @@ function maskFits(sample, motion) {
 }
 
 /**
- * A clip's motion as the bobbyfilm's: `layer` the part of the file the bobbyfilm's clip is (`rect`, in the file's px: all of
+ * A clip's motion as the editor's: `layer` the part of the file the editor's clip is (`rect`, in the file's px: all of
  * it, or what a crop keeps) and how many of its own px a px of the file is there (`scale`: 1 for the file itself, less
- * for a layer drawn smaller). The bobbyfilm fits its clip whole in the canvas first and scales it from there, about its
+ * for a layer drawn smaller). The editor fits its clip whole in the canvas first and scales it from there, about its
  * middle; its place is in half-canvas units, y upward; its turn degrees clockwise. The settings are what most frames
  * have, keyframes say each frame's: as few as keep the picture's every corner within a third of a px and its opacity
  * within a fortieth of a level. Keyframes count the clip's frames on the timeline, at whatever speed it plays its file
@@ -406,7 +406,7 @@ function maskFits(sample, motion) {
  * @param {{ rect: Rect, scale: number }} layer
  * @returns {{ place: PicturePlace, keys: PictureKeys[] }}
  */
-export function bobbyfilmMotion(motion, stage, { rect, scale }) {
+export function editorMotion(motion, stage, { rect, scale }) {
   const w = rect.w * scale, h = rect.h * scale;
   const fit = Math.min(stage.w / w, stage.h / h);
   /* the layer's middle in the file's px, and how far its corners are from it on the picture, per unit of size */
@@ -425,7 +425,7 @@ export function bobbyfilmMotion(motion, stage, { rect, scale }) {
   const series = {
     KFTypePositionX: { values: frames.map((f) => (f.x / stage.w) * 2 - 1), tolerance: (NEAR.px / stage.w) * 2 },
     KFTypePositionY: { values: frames.map((f) => 1 - (f.y / stage.h) * 2), tolerance: (NEAR.px / stage.h) * 2 },
-    /* the bobbyfilm's scale: px of the picture per px of the layer, over its fit */
+    /* the editor's scale: px of the picture per px of the layer, over its fit */
     KFTypeScaleX: { values: frames.map((f) => f.size / scale / fit), tolerance: NEAR.px / (reach * scale * fit) },
     KFTypeRotation: { values: frames.map((f) => f.rotation), tolerance: (NEAR.px / (reach * largest)) * (180 / Math.PI) },
     KFTypeAlpha: { values: frames.map((f) => f.alpha), tolerance: NEAR.alpha },
@@ -434,7 +434,7 @@ export function bobbyfilmMotion(motion, stage, { rect, scale }) {
   const keys = [];
   for (const [property, { values, tolerance }] of Object.entries(series)) {
     if (values.every((v) => Math.abs(v - values[0]) <= tolerance)) continue;
-    /* before its first keyframe and after its last the bobbyfilm holds their values: one that only holds is left off */
+    /* before its first keyframe and after its last the editor holds their values: one that only holds is left off */
     const kept = keyframesOf(values, tolerance);
     while (kept.length > 2 && Math.abs(values[kept[kept.length - 1]] - values[kept[kept.length - 2]]) <= tolerance) kept.pop();
     while (kept.length > 2 && Math.abs(values[kept[0]] - values[kept[1]]) <= tolerance) kept.shift();
@@ -468,7 +468,7 @@ export function checkFrames(motion) {
 }
 
 /**
- * Run in the film's page, seeked to a frame of clip `id`: the clip put on the picture by its motion as the bobbyfilm's,
+ * Run in the film's page, seeked to a frame of clip `id`: the clip put on the picture by its motion as the editor's,
  * by the browser itself (its colors, and what it draws from the file, as the browser shows them, which a canvas does
  * not keep): its element of the file's own size, the part `source` of it, through `transform` (from the px of the box it
  * is laid out in) at `alpha`, nothing of its own look, what the host draws for it (its vision effects, its grade) after
@@ -478,7 +478,7 @@ export function checkFrames(motion) {
  */
 export async function placeMotionPage({ id, source, transform, alpha, restore = false }) {
   const w = /** @type {any} */ (window);
-  const c = w.__filmBobbyFilm.stage.clips().find((/** @type {any} */ x) => x.id === id);
+  const c = w.__filmEditor.stage.clips().find((/** @type {any} */ x) => x.id === id);
   if (!c?.el) return false;
   /** @type {HTMLVideoElement | HTMLImageElement} */
   const el = c.el;
@@ -525,7 +525,7 @@ export async function placeMotionPage({ id, source, transform, alpha, restore = 
 }
 
 /**
- * Run in the film's page: how far the browser's picture of a clip alone (`shot`) is from its motion as the bobbyfilm draws
+ * Run in the film's page: how far the browser's picture of a clip alone (`shot`) is from its motion as the editor draws
  * it (`model`, see placeMotionPage), both PNGs of the picture, within `region` (the picture's px): their difference in
  * levels of 255, each pixel's furthest channel (its colors as shown over black, and its alpha), averaged over blocks of
  * 8 × 8 px (`most`, the furthest block apart) and over all of it (`mean`), and each color over all of it (`color`, the
@@ -593,7 +593,7 @@ export async function isolatePage({ shown, restore = false, settle = true }) {
     sheet.textContent = '[data-draft-aside] { visibility: hidden !important; }';
     document.head.append(sheet);
   }
-  for (const x of w.__filmBobbyFilm.stage.clips()) {
+  for (const x of w.__filmEditor.stage.clips()) {
     if (!x.el) continue;
     /* the clip's element and what the host draws for it right after it (its vision effects, its grade) */
     for (let at = /** @type {Element | null} */ (x.el); at && (at === x.el || at instanceof HTMLCanvasElement); at = at.nextElementSibling) {
@@ -621,10 +621,10 @@ const LAYER_SIDE = 4096;
 const warm = new WeakSet();
 
 /**
- * Clip `id`'s footage or still as the bobbyfilm's own clip, read in an export's probe (`film`, its page open): its frames
- * at `seconds` into it (on the draft's rate), its motion as the bobbyfilm's settings and keyframes (bobbyfilmMotion, of the
+ * Clip `id`'s footage or still as the editor's own clip, read in an export's probe (`film`, its page open): its frames
+ * at `seconds` into it (on the draft's rate), its motion as the editor's settings and keyframes (editorMotion, of the
  * file of `file` px), compared with the browser's picture of it alone at the frames checkFrames picks. `{ reason }`
- * when it stays a picture the browser draws: a look or a motion the bobbyfilm's clip can't hold, the vision effects or a
+ * when it stays a picture the browser draws: a look or a motion the editor's clip can't hold, the vision effects or a
  * grade (drawn from the file by the browser), a cut its box makes, or a frame not the browser's.
  * Footage the browser draws more of than its file (its vision effects, a grade), a part of whose file its box cuts
  * where the cut shows, or whose file is not the shape the browser shows, is a layer of its own (`layer`): that part of
@@ -683,10 +683,10 @@ async function motionOf(film, { id, kind, at, length, seconds, fade, stage, file
     if (kind !== 'video') return { reason: 'its file is not the shape the browser shows' };
     ({ layer, scale } = layerOf());
   }
-  /* A rendered layer already carries CSS filters and clipping. Never apply them again in the bobbyfilm. */
+  /* A rendered layer already carries CSS filters and clipping. Never apply them again in the editor. */
   if (layer && look.filter !== 'none') return { reason: 'a filter' };
   if (rectangle && (layer || file.w * sample.nh !== file.h * sample.nw || !maskFits(sample, motion))) return { reason: 'a clip path' };
-  const bobbyfilm = bobbyfilmMotion(motion, stage, { rect: motion.source, scale });
+  const editor = editorMotion(motion, stage, { rect: motion.source, scale });
   /* Compare the masked original file with the browser's frame over the entire picture, including the clear margins. */
   const source = rectangle ? { x: rectangle.left * sample.nw, y: rectangle.top * sample.nh,
     w: (rectangle.right - rectangle.left) * sample.nw, h: (rectangle.bottom - rectangle.top) * sample.nh } : motion.source;
@@ -708,5 +708,5 @@ async function motionOf(film, { id, kind, at, length, seconds, fade, stage, file
     const far = model ? await film.page.evaluate(picturesApartPage, { shot: shot.toString('base64'), model: model.toString('base64'), region, stage }) : null;
     if (!alikePicture(far)) return { reason: `not the browser's picture (${far ? `${far.mean.toFixed(2)} apart, a block ${far.most.toFixed(1)}` : 'could not compare'})` };
   }
-  return layer ? { ...bobbyfilm, layer } : rectangle ? { ...bobbyfilm, rectangle } : bobbyfilm;
+  return layer ? { ...editor, layer } : rectangle ? { ...editor, rectangle } : editor;
 }

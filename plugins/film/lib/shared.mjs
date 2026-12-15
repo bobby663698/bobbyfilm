@@ -8,33 +8,35 @@ import { fileOf } from 'bobbyfilm/kernel/media-links';
 
 /* where an address the film asks for lives on disk (media-links.mjs), as what reads a film imports it from here */
 export { fileOf };
-import { projectAround } from 'bobbyfilm/kernel/project-folder';
+import { outerProject, projectAround } from 'bobbyfilm/kernel/project-folder';
 import { Bus, RATE, clipChain } from 'bobbyfilm/kernel/sound-engine';
 import { renderSound } from 'bobbyfilm/kernel/sound-render';
 import {
-  outDir, shown, fmt, hash, kill, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
+  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
 } from 'bobbyfilm/kernel/media-tools';
 
 /* the kernel's media tools (media-tools.mjs), as the film's code imports them from here */
 export {
-  outDir, shown, fmt, hash, kill, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
+  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
 };
 
 /**
- * A film argument (a project folder with bobbyfilm.html, a folder inside one, a folder with index.html, or an .html file)
- * → { root, entry, dir, name }. `root` is what gets served: the film's project (the nearest folder with bobbyfilm.html, up
+ * A film argument (a project folder with film.html, a folder inside one, a folder with index.html, or an .html file)
+ * → { root, entry, dir, name }. `root` is what gets served: the film's project (the nearest folder with film.html, up
  * to the current folder), so a scene page can load ../fonts like the film that holds it; else the film's own
  * folder. Never a plain folder above it: a web page runs code from anywhere, and the files beside its project (other
  * projects, the person's own) are none of its business. A host that keeps an edit elsewhere in a project names the
- * project as `base`, and it is served when the film is inside it.
+ * project as `base`, and it is served when the film is inside it. A film that is a part of a project (a timeline of it,
+ * `timelines/<name>/`, a compound clip's: kernel outerProject) names the project's files from there
+ * (`../../assets/a.mp4`): that project is served.
  * `dir` is the film's own folder, where .bobbyfilm/ output goes.
  */
 export function locate(target = '.', base = undefined) {
   const abs = resolve(target);
   if (!existsSync(abs)) throw new UsageError(`${target}: no such file or folder`);
   const isDir = statSync(abs).isDirectory();
-  // A folder is its bobbyfilm.html (the edit) when it has one, otherwise its index.html (a single page). Run from a
-  // folder inside a project (scenes/), it is the project around it: the nearest bobbyfilm.html above.
+  // A folder is its film.html (the edit) when it has one, otherwise its index.html (a single page). Run from a
+  // folder inside a project (scenes/), it is the project around it: the nearest film.html above.
   let file = isDir ? (existsSync(join(abs, FILM_FILE)) ? join(abs, FILM_FILE) : join(abs, 'index.html')) : abs;
   if (!existsSync(file) && isDir) {
     for (let up = dirname(abs); up !== dirname(up); up = dirname(up)) {
@@ -47,13 +49,13 @@ export function locate(target = '.', base = undefined) {
       : `${target}: no ${FILM_FILE} here or above, and no index.html ('bobbyfilm open' makes a project)`);
   }
   const dir = dirname(file);
-  const root = base !== undefined && file.startsWith(resolve(base) + sep) ? resolve(base) : projectOf(dir);
+  const root = outerProject(base !== undefined && file.startsWith(resolve(base) + sep) ? resolve(base) : projectOf(dir));
   const entry = relative(root, file).split(sep).join('/');
   const name = basename(file) === 'index.html' || basename(file) === FILM_FILE ? basename(dir) : basename(file).replace(/\.html?$/i, '');
   return { root, entry: encodeURI(entry), dir, name, isFilm: basename(file) === FILM_FILE };
 }
 
-/** The nearest folder with bobbyfilm.html from `dir` up to the current folder, else `dir`. */
+/** The nearest folder with film.html from `dir` up to the current folder, else `dir`. */
 function projectOf(dir) {
   const cwd = resolve(process.cwd());
   for (let up = dir; up === cwd || up.startsWith(cwd + sep); up = dirname(up)) if (existsSync(join(up, FILM_FILE))) return up;
@@ -67,6 +69,12 @@ function projectOf(dir) {
 /** A command written wrong (a range that ends before it starts, a path that is not there): exit status 2. */
 import { UsageError } from 'bobbyfilm/kernel/usage-error';
 export { UsageError };
+
+/** Serialize an export selection on its submitted clock. Plain decimals are required by parseTarget.
+ * Nine decimal places resolve individual sound samples and frame-rate fractions. @param {number[]} range */
+export function rangeArgument(range) {
+  return `${range[0].toFixed(9)}-${range[1].toFixed(9)}`;
+}
 
 /**
  * `moments`: every time and range given, in their order (look draws several in one sheet); `at` and `range` are the
@@ -88,7 +96,7 @@ export function parseTarget(args) {
 }
 
 /**
- * Serve the film's folder, open it in Chromium, wait for window.bobby and `ready`. `playable`: its picture is wanted,
+ * Serve the film's folder, open it in Chromium, wait for window.film and `ready`. `playable`: its picture is wanted,
  * so footage this browser does not decode (ProRes; HEVC without a chip for it) is served as a copy it plays, made
  * before the film opens (seekable.mjs): the film's video clips (`true`), or these files. `browser`: one to open it in
  * (a render's, from a BrowserPool), which close() leaves open: only the film's tab is closed.
@@ -96,10 +104,17 @@ export function parseTarget(args) {
 export async function open(target, opts = {}) {
   const dir = resolve(target);
   const base = resolve(opts.root ?? target);
-  const loc = opts.timeline !== undefined && dir === base
-    ? { root: base, entry: FILM_FILE, dir: base, name: basename(base), isFilm: true }
+  /* a host's own film (its text frozen, `timeline`): served from its project, which is the project around it when it is
+     a part of one (a timeline of it: kernel outerProject) */
+  const served = outerProject(base);
+  const located = opts.timeline !== undefined && dir === base
+    ? { root: served, entry: encodeURI(relative(served, join(base, FILM_FILE)).split(sep).join('/')), dir: base, name: basename(base), isFilm: true }
     : locate(target, opts.root);
-  const timeline = loc.entry === FILM_FILE ? opts.timeline : undefined;
+  /* the film the frozen text and the ranges are of: the project's own (`film.html`), or a part's (`timelines/<name>/film.html`)
+     drawn alone or around which the page drawn (`root`) is */
+  const own = opts.root !== undefined ? base : located.isFilm && outerProject(located.dir) !== resolve(located.dir) ? located.dir : located.root;
+  const loc = { ...located, main: encodeURI(relative(located.root, join(own, FILM_FILE)).split(sep).join('/')) };
+  const timeline = loc.entry === loc.main ? opts.timeline : undefined;
   /* an edit is read before anything opens: its problems, every one, at once */
   if (loc.isFilm) {
     const { problems } = readFilmFile(timeline ?? readFileSync(join(loc.dir, FILM_FILE), 'utf8'));
@@ -111,10 +126,21 @@ export async function open(target, opts = {}) {
   const graded = new Map();
   /** @type {{ key: typeof import('bobbyfilm/kernel/seekable').gradeKey, range: typeof import('bobbyfilm/kernel/seekable').gradeRange } | null} seekable.mjs's names of graded copies, once it is loaded */
   let keyOf = null;
+  // Use the same color tags for nested pages and composition checks as Editor's video.
+  // Explicit grades and the render's own media substitutions still take priority.
+  const matrix = process.platform === 'win32' ? await import('bobbyfilm/kernel/seekable') : null;
   const site = await serve(loc.root, {
+    film: decodeURI(loc.main),
+    clipView: opts.clipView ? { file: join(loc.dir, FILM_FILE), html: opts.clipView } : undefined,
     timeline: opts.timeline,
     renderRanges: opts.renderRanges,
-    swap: (file, query, source, referer) => opts.swap?.(file, query, source, referer) ?? graded.get(query?.get('bf-grade') ?? '') ?? copies.get(file) ?? null,
+    skipMissingAudio: opts.skipMissingAudio,
+    pictureOnly: opts.pictureOnly,
+    prepare: (file, query, source) => opts.prepare?.(file, query, source)
+      ?? (!query?.has('of-grade') ? matrix?.preparePreviewMatrix(source, loc.root) : undefined),
+    onSource: opts.onSource,
+    swap: (file, query, source, referer) => opts.swap?.(file, query, source, referer) ?? graded.get(query?.get('of-grade') ?? '') ?? copies.get(file)
+      ?? (source && !query?.has('of-grade') ? matrix?.readyPreviewMatrix(source, loc.root) : null) ?? null,
     missed: opts.missed,
     grade: opts.grade ?? ((file, luts, time) => {
       const range = keyOf?.range(time) ?? null, key = keyOf?.key(file, luts, false, range);
@@ -130,12 +156,12 @@ export async function open(target, opts = {}) {
       const { browserCopies, gradedCopies, gradeKey, gradeRange, sweepSeek } = await import('bobbyfilm/kernel/seekable');
       const { filmGrades, filmVideos } = await import('./film-videos.mjs');
       keyOf = { key: gradeKey, range: gradeRange };
-      const files = Array.isArray(opts.playable) ? opts.playable : loc.isFilm ? filmVideos(loc.root, loc.entry, { timeline, renderRanges: loc.entry === FILM_FILE ? opts.renderRanges : undefined }) : [];
+      const files = Array.isArray(opts.playable) ? opts.playable : loc.isFilm ? filmVideos(loc.root, loc.entry, { timeline, renderRanges: loc.entry === loc.main ? opts.renderRanges : undefined }) : [];
       for (const [file, copy] of await browserCopies(browser, site.url, loc.root, files, { signal: opts.signal })) copies.set(file, copy);
       /* the film's videos graded by LUTs, as the preview and an export show them (the project's film, for a page drawn
          around it, as a render's) */
-      const film = loc.isFilm ? loc.entry : opts.root ? FILM_FILE : null;
-      const options = film === FILM_FILE ? { timeline: opts.timeline, renderRanges: opts.renderRanges } : undefined;
+      const film = loc.isFilm ? loc.entry : opts.root ? loc.main : null;
+      const options = film === loc.main ? { timeline: opts.timeline, renderRanges: opts.renderRanges } : undefined;
       if (film) for (const [key, copy] of await gradedCopies(filmGrades(loc.root, film, options), loc.root, { signal: opts.signal })) graded.set(key, copy);
       /* the copies shown here are said to be used: the ones no one used for a month go (once a day) */
       await sweepSeek(loc.root);
@@ -160,14 +186,27 @@ export function homeFor(start) {
 
 /**
  * The sound of [from, …) as mix clips: the film's sound clips and its videos' own sound, as its timeline plays them
- * (a single page has none), mixed as Editor's export mixes it.
+ * (a single page has none), mixed as Editor's export mixes it. An export requires explicitly numbered tracks
+ * audible in its chosen ranges, given in the rebased mix clock.
  */
-export async function filmSound(s, from, signal) {
+export async function filmSound(s, from, signal, requiredRanges) {
   const sounds = s.film.meta.sounds;
   if (!sounds.length) return [];
   const clips = soundSources(s.root, s.entry, sounds, from);
   await knowAudioChannels(clips, signal);
-  return clips.filter((clip) => hasAudio(clip.file, clip.stream));
+  return clips.filter((clip) => {
+    if (hasAudio(clip.file, clip.stream)) return true;
+    if (clip.stream > 1 && requiredRanges) {
+      /* The mix places clips on its sample clock. Decimal cuts touching at e.g. 0.1 + 0.2 and 0.3 own no shared sample. */
+      const first = Math.round(clip.at * RATE);
+      const last = Math.round((clip.at + ((clip.to ?? Infinity) - clip.from) / clip.speed) * RATE);
+      if (requiredRanges.some(({ from, to }) => Math.max(first, Math.round(from * RATE)) < Math.min(last, Math.round(to * RATE)))) {
+        const file = relative(s.root, clip.file).split(sep).join('/');
+        throw new Error(`Audio track #track=${clip.stream} is missing or unreadable in "${file}".`);
+      }
+    }
+    return false;
+  });
 }
 
 /**
@@ -212,8 +251,9 @@ export async function spread(browser, png) {
 
 /**
  * Text a viewer cannot read whole, in the page the function runs in: partly outside the page's frame (`edge`), or
- * partly cut off by a box that hides its overflow (`box`). Text entirely out of view is left alone (it is on its way
- * in or out). Runs inside the page (look evaluates it in every web page's frame).
+ * partly cut off by a box that hides its overflow (`box`), with where it and what cuts it are (`place`): text moving
+ * through its cut is on its way in or out. Text entirely out of view is left alone (it is on its way in or out). Runs
+ * inside the page (look evaluates it in every web page's frame).
  */
 export function cutText() {
   const W = innerWidth, H = innerHeight, out = [];
@@ -234,6 +274,8 @@ export function cutText() {
     const over = r.left < b.left - 2 || r.right > b.right + 2 || r.top < b.top - 2 || r.bottom > b.bottom + 2;
     return over && inside > 0;
   };
+  /* where the text and what cuts it are: the same in two frames, it stands there cut off */
+  const place = (r, b) => [r.left, r.top, b.left, b.top, b.right, b.bottom].map((n) => Math.round(n)).join(' ');
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const seen = new Set();
   for (let n = walker.nextNode(); n && out.length < 50; n = walker.nextNode()) {
@@ -243,11 +285,13 @@ export function cutText() {
     const range = document.createRange(); range.selectNodeContents(n);
     const r = range.getBoundingClientRect();
     if (!(r.width > 1 && r.height > 1) || !shows(el)) continue;
-    if (partly(r, { left: 0, top: 0, right: W, bottom: H })) { out.push({ sel: name(el), why: 'edge', text: n.textContent.trim().slice(0, 40) }); continue; }
+    const frame = { left: 0, top: 0, right: W, bottom: H };
+    if (partly(r, frame)) { out.push({ sel: name(el), why: 'edge', text: n.textContent.trim().slice(0, 40), place: place(r, frame) }); continue; }
     for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
       if (!/hidden|clip/.test(cs.overflowX + cs.overflowY)) continue;
-      if (partly(r, a.getBoundingClientRect())) out.push({ sel: name(el), why: 'box', text: n.textContent.trim().slice(0, 40) });
+      const box = a.getBoundingClientRect();
+      if (partly(r, box)) out.push({ sel: name(el), why: 'box', text: n.textContent.trim().slice(0, 40), place: place(r, box) });
       break;
     }
   }

@@ -3,14 +3,14 @@
  * Compound clips: clips of the film put into a film of their own (SPEC: a film can be a clip of another), placed
  * where they were as one clip; and one taken apart again, its clips back in the film where it plays them.
  *
- * The film of its own is `parts/<name>/bobbyfilm.html`: its clips' files named from there (`../../assets/a.mp4`), its
+ * The film of its own is `parts/<name>/film.html`: its clips' files named from there (`../../assets/a.mp4`), its
  * clips' own keyframes with them. What the film itself becomes is a list of edits (ops.mjs), so it is written, undone
- * and redone like any other edit; only the new bobbyfilm.html is written apart (server.mjs, POST films).
+ * and redone like any other edit; only the new film.html is written apart (server.mjs, POST films).
  *
  * Pure (no files, no DOM): Editor works its edits out with it, the server and tests run it as it is.
  */
-import { clipIdFor } from '../lib/film-doc.mjs';
-import { animationsOf } from '../lib/clip-motion.mjs';
+import { clipIdFor, kindOf, SPEED_MAX, SPEED_MIN } from '../lib/film-doc.mjs';
+import { animationsOf, retimedStyle } from '../lib/clip-motion.mjs';
 import { beforeMark } from '../lib/text-scan.mjs';
 
 /** @typedef {import('./ops.mjs').FilmValue} FilmValue */
@@ -19,11 +19,21 @@ import { beforeMark } from '../lib/text-scan.mjs';
 
 /** Where the films of compound clips are kept. */
 export const PARTS = 'parts';
-/** The project's timelines folder, beside film.html. */
-export const TIMELINES = 'timelines';
 
 /** Where a film's covers are kept (covers.mjs): films of one frame, opened as a compound clip's are. */
 export const COVERS = 'covers';
+
+/** Where the project's timelines other than the main one are kept (timelines.mjs): films opened as a compound clip's are. */
+export const TIMELINES = 'timelines';
+
+/**
+ * Whether a clip's source is a film played in the film (its own folder's film.html, as the film's timeline reads it):
+ * a compound clip's, or another timeline of the project (`timelines/<name>/film.html`, `../<name>/film.html`).
+ */
+export function nestedFilmSrc(/** @type {string | undefined} */ src) {
+  const path = beforeMark(src ?? '', '#?');
+  return /(^|\/)film\.html$/.test(path) && path.includes('/');
+}
 
 /** The editable folder named by a compound clip's source, or null for an ordinary page. */
 export function compoundFolder(/** @type {string | undefined} */ src) {
@@ -64,7 +74,7 @@ export const playedBy = (/** @type {Clip} */ clip) => animationsOf(typeof clip.s
 
 /**
  * The clips `ids` of the film made one compound clip, its film in `folder` (`parts/<name>`, the clip's id its name).
- * `ends`: where each clip of the film ends, in seconds (the editor knows; a file's own length is not in bobbyfilm.html).
+ * `ends`: where each clip of the film ends, in seconds (the editor knows; a file's own length is not in film.html).
  * Its film has a track for each track the clips were on, in their order, their times from the first one's start;
  * the clip stands on the first of those tracks where they were, on a new track above it when another clip there is in
  * the way. Null when none of them is in the film.
@@ -109,7 +119,7 @@ export function compoundOf(value, ids, ends, folder) {
   const first = tracks[0];
   const inTheWay = value.tracks[first].clips.some((c) => !want.has(c.id) && startOf(c) < end && (ends[c.id] ?? startOf(c)) > at);
   const name = folder.split('/').pop() ?? 'compound';
-  const clip = { src: `${folder}/bobbyfilm.html`, id: name };
+  const clip = { src: `${folder}/film.html`, id: name };
   ops.push(inTheWay
     ? { op: 'insert', clip, at, track: { insert: first } }
     : { op: 'insert', clip, at, track: first });
@@ -120,6 +130,9 @@ export function compoundOf(value, ids, ends, folder) {
  * A compound clip (`id`, its film `film` in `folder`) taken apart: its clips back in the film where it plays them,
  * on new tracks where it was (its film's first track on top), each cut to the part the clip plays; its clips' own
  * keyframes with them. A clip of its film whose name is taken here gets another, its keyframes renamed with it.
+ * At the clip's speed, its clips play as it played them: each video, sound and page that much faster (a still that much
+ * shorter), placed, faded and moved in this film's seconds. Throws when a clip would be faster or slower than a clip
+ * can be (SPEED_MIN to SPEED_MAX).
  * @param {FilmValue} value @param {string} id @param {FilmValue} film @param {string} folder
  * @returns {Op[] | null}
  */
@@ -131,6 +144,8 @@ export function dissolvedOf(value, id, film, folder) {
   const time = Array.isArray(outer.time) ? /** @type {number[]} */ (outer.time) : [];
   const from = time[0] ?? 0;
   const to = time[1] ?? Infinity;
+  /* its film's seconds in one of this film's */
+  const k = typeof outer.speed === 'number' && outer.speed > 0 ? outer.speed : 1;
   const round = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
   const taken = value.tracks.flatMap((tr) => tr.clips.map((c) => c.id)).filter((x) => x !== id);
 
@@ -162,7 +177,8 @@ export function dissolvedOf(value, id, film, folder) {
         const head = Array.isArray(clip.time) ? /** @type {number[]} */ (clip.time)[0] : (own[0] ?? 0);
         clip.time = [head, round((own[0] ?? 0) + (to - start) * speed)];
       }
-      const when = round(at + lo - from);
+      const when = round(at + (lo - from) / k);
+      if (k !== 1) sped(clip, k);
       /* a name taken here: another, and its own keyframes renamed with it */
       const name = taken.includes(clip.id) ? clipIdFor(clip.src, taken) : clip.id;
       taken.push(name);
@@ -181,4 +197,29 @@ export function dissolvedOf(value, id, film, folder) {
   }
   if (Object.keys(keyframes).length) ops.push({ op: 'keyframes', set: keyframes });
   return ops;
+}
+
+/**
+ * A clip of a compound clip's film as the compound clip at `k` played it (see dissolvedOf): its speed times `k` (a
+ * still, which has none, its length divided by it), its fades and its own animation `k` times as fast. Its volume line
+ * is in its file's seconds, and a page's tweaks on its own time: they stay.
+ * @param {Clip} clip @param {number} k
+ */
+function sped(clip, k) {
+  const r = (/** @type {number} */ n, /** @type {number} */ places) => Math.round(n * 10 ** places) / 10 ** places;
+  const time = Array.isArray(clip.time) ? /** @type {number[]} */ (clip.time) : null;
+  if (kindOf(/** @type {any} */ (clip)) === 'still') {
+    if (time?.length === 2) clip.time = [r(time[0] / k, 3), r(time[1] / k, 3)];
+  } else {
+    const speed = r((typeof clip.speed === 'number' && clip.speed > 0 ? clip.speed : 1) * k, 6);
+    if (speed < SPEED_MIN || speed > SPEED_MAX) {
+      throw new Error(`"${clip.id}" would play at ${speed}×, and a clip plays at ${SPEED_MIN}× to ${SPEED_MAX}×: set the compound clip's speed nearer 1× to take it apart.`);
+    }
+    if (speed === 1) delete clip.speed; else clip.speed = speed;
+  }
+  const own = Array.isArray(clip.overrides) ? clip.overrides.find((o) => o && typeof o === 'object' && /** @type {any} */ (o).at === undefined) : undefined;
+  const fade = /** @type {any} */ (own)?.fade;
+  if (Array.isArray(fade)) /** @type {any} */ (own).fade = fade.map((v) => (typeof v === 'number' ? r(v / k, 3) : v));
+  const style = typeof clip.style === 'string' ? retimedStyle(clip.style, k) : null;
+  if (style != null) { if (style) clip.style = style; else delete clip.style; }
 }

@@ -22,35 +22,47 @@
  *   · A line of words of the library (its text component) is the app's own text on a text track, layered among the
  *     pictures as in the film, typed into there: its look and its motion as draft-texts.mjs reads them, the motion as
  *     keyframes of its place, size, turn and opacity.
- *   · Subtitles are the app's own subtitles, not text clips beside them: a subtitle track (`flag` 1), each line a
- *     `subtitle` material of one subtitle task (`config.subtitle_taskinfo`), as its recognized subtitles are, so the
- *     app lists, restyles and edits them together. White with a dark edge, low in the picture.
+ *   · Each visible caption track becomes native subtitles (`flag` 1). The app lists, restyles and edits the
+ *     lines of each subtitle task (`config.subtitle_taskinfo`) together. Overlapping lines use separate lanes.
  *   · Each file is in the draft's media library (draft_meta_info.json `draft_materials`, group 0, what the app lists
  *     under its media panel), and each material names its entry there (`local_material_id`): without it the app
  *     lists none of them and finds a video by nothing but its path.
+ *   · Several timelines are one draft, as the app keeps its own since it has timelines (剪映 11.9, CapCut 9.9): each
+ *     timeline a whole draft_info.json in `Timelines/<its id>/`, listed in `Timelines/project.json` (the first the
+ *     main one, its id the draft's, and the draft_info.json beside the meta a copy of it) and docked side by side in
+ *     `timeline_layout.json`; the media library is the draft's, one entry a file whichever timelines use it.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { filmSubtitleLanguageOf } from './film-subtitle.mjs';
 import { allocateLanes, ownLook } from './nle.mjs';
-import { captionPosition, jianyingCaptionStyle } from './jianying-captions.mjs';
+import { draftCaptionTracks } from './draft-captions.mjs';
+import { jianyingCaptionStyle } from './jianying-captions.mjs';
 
 /**
  * @typedef {import('./nle.mjs').NleTimeline} NleTimeline
  * @typedef {import('./nle.mjs').NleClip} NleClip
  * @typedef {import('./nle.mjs').NleFile} NleFile
  * @typedef {import('./nle.mjs').DraftClipLook} DraftClipLook
- * @typedef {{ text: string, startMs: number, durMs: number, draftLook?: import('./jianying-captions.mjs').CaptionLook }} JianyingCue
+ * @typedef {import('./draft-captions.mjs').DraftCue} JianyingCue
  * @typedef {{ track: number, start: number, end: number, visible: boolean, words: string,
  *   look: { css: Record<string, string> }, font?: import('./jianying-captions.mjs').DraftFont,
  *   shadow: ReturnType<typeof import('./jianying-captions.mjs').jianyingShadow>,
- *   place: import('./draft-texts.mjs').TextPlace, keys: import('./draft-texts.mjs').TextKeys[] }} JianyingText
+ *   place: import('./draft-texts.mjs').TextPlace, keys: import('./draft-texts.mjs').TextKeys[], runs?: readonly JianyingTextRun[] }} JianyingText
  *   A line of words as the editor's text: its film track (layered as the film's pictures are), its frames on the plan's
- *   rate, its words and their look (as a caption's CSS, see jianyingCaptionStyle), its place and keyframes (draft-texts.mjs)
+ *   rate, its words and their look (as a caption's CSS, see jianyingCaptionStyle), its place and keyframes (draft-texts.mjs),
+ *   and its characters in a look of their own, each stretch a style of the text for those characters
+ * @typedef {{ from: number, to: number, look: { css: Record<string, string> }, font?: import('./jianying-captions.mjs').DraftFont,
+ *   shadow: ReturnType<typeof import('./jianying-captions.mjs').jianyingShadow> }} JianyingTextRun
+ *   Characters `from` up to `to` of the words (counted as characters) and their look
  */
 
 /** @typedef {'jianying' | 'capcut'} DraftApp */
+/** @typedef {{ entries: Record<string, unknown>[], byPath: Map<string, string> }} DraftLibrary the media library of a draft, which its timelines share */
+
+/** An empty media library, for the timelines of one draft. @returns {DraftLibrary} */
+export const draftLibrary = () => ({ entries: [], byPath: new Map() });
 
 /** Each app's folder, in Movies on a Mac and in the local app data on Windows. */
 const APP_FOLDER = /** @type {Record<DraftApp, string>} */ ({ jianying: 'JianyingPro', capcut: 'CapCut' });
@@ -58,19 +70,26 @@ const APP_FOLDER = /** @type {Record<DraftApp, string>} */ ({ jianying: 'Jianyin
 /** The custom folder in Qt's INI: quotes and escapes are storage syntax, not part of the path. @param {string} settings */
 function customDraftPath(settings) {
   let section = 'General';
+  let raw = '';
   for (const row of settings.split(/\r?\n/)) {
     const line = row.trim();
     const heading = /^\[(.*)\]$/.exec(line);
     if (heading) { section = heading[1]; continue; }
     if (section !== 'General') continue;
     const entry = /^currentCustomDraftPath\s*=\s*(.*)$/.exec(line);
-    if (!entry) continue;
-    const value = entry[1].startsWith('"') && entry[1].endsWith('"') ? entry[1].slice(1, -1) : entry[1];
-    const escapes = /** @type {Record<string, string>} */ ({ '0': '\0', a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' });
-    return value.replace(/\\(?:x([0-9a-fA-F]{1,4})|(.))/g,
-      (_match, hex, char) => hex ? String.fromCharCode(parseInt(hex, 16)) : escapes[char] ?? char) || null;
+    // QSettings uses the last occurrence when preferences contain duplicate keys.
+    if (entry) raw = entry[1];
   }
-  return null;
+  const value = raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+  const escapes = /** @type {Record<string, string>} */ ({ '0': '\0', a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' });
+  return value.replace(/\\(?:x([0-9a-fA-F]{1,4})|(.))/g,
+    (_match, hex, char) => hex ? String.fromCharCode(parseInt(hex, 16)) : escapes[char] ?? char) || null;
+}
+
+/** A disconnected folder, or a regular file now at its old path, cannot hold a macOS draft.
+ * @param {string} path */
+function draftFolderExists(path) {
+  try { return statSync(path).isDirectory(); } catch { return false; }
 }
 
 /**
@@ -78,9 +97,9 @@ function customDraftPath(settings) {
  * its `User Data/Config/globalSetting`, the same in both apps), else its default one, when that folder is there; else
  * null. A draft made anywhere else is not on the app's home screen.
  * @param {DraftApp} app
- * @param {{ platform?: NodeJS.Platform, home: string, localAppData?: string, exists: (path: string) => boolean, read?: (path: string) => string }} where
+ * @param {{ platform?: NodeJS.Platform, home: string, localAppData?: string, exists?: (path: string) => boolean, read?: (path: string) => string }} where
  */
-export function draftsRoot(app, { platform = process.platform, home, localAppData, exists, read = (path) => readFileSync(path, 'utf8') }) {
+export function draftsRoot(app, { platform = process.platform, home, localAppData, exists = platform === 'darwin' ? draftFolderExists : existsSync, read = (path) => readFileSync(path, 'utf8') }) {
   const base = platform === 'darwin' ? join(home, 'Movies') : platform === 'win32' ? localAppData ?? join(home, 'AppData', 'Local') : null;
   if (!base) return null;
   const user = join(base, APP_FOLDER[app], 'User Data');
@@ -168,27 +187,32 @@ const round6 = (/** @type {number} */ n) => { const r = Math.round(n * 1e6) / 1e
 
 /**
  * The draft: `info` (draft_info.json) and `meta` (draft_meta_info.json), for the folder `folder` in the app's drafts
- * folder `root`.
+ * folder `root`. One of several timelines of a draft: `library`, the one they share (the meta of the last made lists
+ * every file), and `id`, the timeline's.
  * @param {NleTimeline} timeline
  * @param {{ app?: DraftApp, name: string, folder: string, root: string, cues?: readonly JianyingCue[], language?: string | null,
- *   fonts?: ReadonlyMap<string, import('./jianying-captions.mjs').DraftFont>, captionBackup?: boolean, now?: number,
- *   texts?: readonly JianyingText[] }} opts
+ *   fonts?: ReadonlyMap<string, import('./jianying-captions.mjs').DraftFont>, now?: number,
+ *   texts?: readonly JianyingText[], library?: DraftLibrary, id?: string }} opts
  */
 export function jianyingDraft(timeline, opts) {
   const platform = PLATFORM[opts.app ?? 'jianying'];
   const fps = timeline.rate.fps;
   /** frame → microseconds, on the plan's rate */
   const us = (/** @type {number} */ frame) => Math.round((frame * 1e6) / fps);
+  // The library and the segment's material must expose all of a linked recording, including subframe handles.
+  const mediaUs = (/** @type {NleFile} */ file) => file.sourceDuration ? Math.round(file.sourceDuration * 1e6) : us(file.durationFrames);
   const span = (/** @type {number} */ from, /** @type {number} */ to) => ({ start: us(from), duration: us(to) - us(from) });
+  const sourceRange = (/** @type {NleClip} */ clip) => clip.draftSourceRange ?? span(clip.in, clip.out);
   const files = new Map(timeline.files.map((f) => [f.id, f]));
   /** @type {Record<string, any[]>} */
   const materials = Object.fromEntries(MATERIAL_KINDS.map((k) => [k, []]));
   /** @type {Map<string, string>} one material a file, however many clips use it */
   const materialOf = new Map();
-  /** @type {Record<string, unknown>[]} the media library: one entry a file */
-  const library = [];
-  /** @type {Map<string, string>} a file's entry in the library, by its path */
-  const entryOf = new Map();
+  const shared = opts.library ?? draftLibrary();
+  /** the media library: one entry a file */
+  const library = shared.entries;
+  /** a file's entry in the library, by its path */
+  const entryOf = shared.byPath;
   /** @param {NleFile} file */
   const draftMediaPath = (file) => {
     if (opts.app === 'capcut' || file.job.kind === 'link') return null;
@@ -203,7 +227,7 @@ export function jianyingDraft(timeline, opts) {
     const id = randomUUID().toUpperCase();
     const inside = draftMediaPath(file);
     library.push({
-      ai_group_type: '', create_time: -1, duration: kind === 'photo' ? 5_000_000 : us(file.durationFrames), enter_from: 0,
+      ai_group_type: '', create_time: -1, duration: kind === 'photo' ? 5_000_000 : mediaUs(file), enter_from: 0,
       extra_info: name, file_Path: inside ? `./${inside}` : file.path, height: file.video?.h ?? 0, id, import_time: -1, import_time_ms: -1, item_source: 1,
       material_color_tag: '', md5: '', metetype: kind, roughcut_time_range: { duration: -1, start: -1 },
       sub_time_range: { duration: -1, start: -1 }, type: 0, width: file.video?.w ?? 0,
@@ -222,18 +246,21 @@ export function jianyingDraft(timeline, opts) {
     const path = inside ? `${JIANYING_DRAFT_PATH}/${inside}` : file.path;
     if (media === 'video') {
       const still = Boolean(file.video?.still);
+      // A local timeline video uses its library ID when the editor relinks the source.
+      // An invented material_id makes 剪映 try to download the offline clip.
+      const linkedVideo = opts.app !== 'capcut' && file.job.kind === 'link' && !still;
       materials.videos.push({
         audio_fade: null, category_id: '', category_name: 'local', check_flag: 63487,
         crop: { upper_left_x: 0, upper_left_y: 0, upper_right_x: 1, upper_right_y: 0, lower_left_x: 0, lower_left_y: 1, lower_right_x: 1, lower_right_y: 1 },
-        crop_ratio: 'free', crop_scale: 1, duration: still ? PHOTO_US : us(file.durationFrames),
+        crop_ratio: 'free', crop_scale: 1, duration: still ? PHOTO_US : mediaUs(file),
         height: file.video?.h ?? timeline.height, width: file.video?.w ?? timeline.width,
-        id, local_material_id: register(file, still ? 'photo' : 'video', name), material_id: id, material_name: name, media_path: '',
+        id, local_material_id: register(file, still ? 'photo' : 'video', name), material_id: linkedVideo ? '' : id, material_name: name, media_path: '',
         path, type: still ? 'photo' : 'video',
       });
     } else {
       materials.audios.push({
         app_id: 0, category_id: '', category_name: 'local', check_flag: 3, copyright_limit_type: 'none',
-        duration: us(file.durationFrames), effect_id: '', formula_id: '', id, local_material_id: register(file, 'music', name), music_id: id,
+        duration: mediaUs(file), effect_id: '', formula_id: '', id, local_material_id: register(file, 'music', name), music_id: id,
         name, path,
         source_platform: 0, type: 'extract_music', wave_points: [],
       });
@@ -276,20 +303,66 @@ export function jianyingDraft(timeline, opts) {
     speed: 1, volume: 1, is_tone_modify: false, ...fields,
   });
 
-  const audioLevel = (/** @type {NleClip} */ c) => c.levels ? Math.max(...c.levels.map((k) => k.value)) : c.gain ?? 1;
+  /* a sound's level: its own gain (its volume over its time is keyframes of its own, see volumeKeyframes) */
+  const audioLevel = (/** @type {NleClip} */ c) => c.volumeKeys ? c.gain ?? 1 : c.levels ? Math.max(...c.levels.map((k) => k.value)) : c.gain ?? 1;
   /** A sound's fades use the same native material on a video segment and on an audio segment. */
   const audioFades = (/** @type {NleClip} */ c, /** @type {string[]} */ refs) => {
-    if (!c.levels || c.levels.length < 2) return;
-    const keys = c.levels;
-    const fadeIn = keys[0].value === 0 ? keys[1].when : 0;
-    const last = keys[keys.length - 1];
-    const fadeOut = last.value === 0 ? last.when - keys[keys.length - 2].when : 0;
+    let fadeIn = 0, fadeOut = 0;
+    if (c.fadeFrames) [fadeIn, fadeOut] = c.fadeFrames;
+    else if (c.levels && c.levels.length >= 2 && !c.volumeKeys) {
+      const keys = c.levels;
+      fadeIn = keys[0].value === 0 ? keys[1].when : 0;
+      const last = keys[keys.length - 1];
+      fadeOut = last.value === 0 ? last.when - keys[keys.length - 2].when : 0;
+    }
     if (fadeIn > 0 || fadeOut > 0) {
       const id = hex();
       materials.audio_fades.push({ id, fade_in_duration: us(fadeIn), fade_out_duration: us(fadeOut), fade_type: 0, type: 'audio_fade' });
       refs.push(id);
     }
   };
+
+  /**
+   * When a clip's keyframe falls, as 剪映 reads it: on its file's own clock, from the file's first frame and at the
+   * clip's speed (a clip 1 s into its file at 2×: its frame f at 1 s + 2f/fps), not from where the clip starts. Measured
+   * in 剪映 11.9.3 (2026-12-04): clips 1 s into their file at 1×, 2× and 0.5× moved by PositionX keyframes, and a sound
+   * 1 s into its file faded by KFTypeVolume ones; written from the clip's start, they all fell before it. A still's
+   * clock starts with its clip.
+   * @param {NleClip} c @param {number} frame from the clip's start, on the plan's rate as its edges are
+   * @param {boolean} [still]
+   */
+  const keyTime = (c, frame, still = false) => {
+    const elapsed = us(c.start + frame) - us(c.start);
+    if (still) return elapsed;
+    const offset = Math.round(elapsed * (c.speed ?? 1));
+    return c.draftSourceRange ? c.draftSourceRange.start + Math.min(offset, c.draftSourceRange.duration) : us(c.in) + offset;
+  };
+
+  /**
+   * A sound's volume over its time as 剪映's own volume keyframes (KFTypeVolume: linear, 1 its file's level), on its
+   * file's clock (keyTime): still there to drag in the editor. None without any.
+   */
+  const volumeKeyframes = (/** @type {NleClip | undefined} */ c) => (c?.volumeKeys?.length ? [{
+    id: hex(), material_id: '', property_type: 'KFTypeVolume',
+    keyframe_list: c.volumeKeys.map((k) => ({
+      curveType: 'Line', graphID: '', id: hex(), left_control: { x: 0, y: 0 }, right_control: { x: 0, y: 0 },
+      time_offset: keyTime(c, k.when), values: [round6(k.value)],
+    })),
+  }] : []);
+
+  /**
+   * A clip's place, size, turn and opacity over its time as the editor's keyframes (draft-texts.mjs, draft-pictures.mjs):
+   * linear, each at `when` its frame from the clip's start (a picture's on its file's clock, keyTime; a line of words,
+   * which has no file, from its start).
+   * @param {readonly import('./draft-texts.mjs').TextKeys[]} keys @param {(frame: number) => number} when
+   */
+  const motionKeyframes = (keys, when) => keys.map((k) => ({
+    id: hex(), material_id: '', property_type: k.property,
+    keyframe_list: k.points.map(([frame, value]) => ({
+      curveType: 'Line', graphID: '', id: hex(), left_control: { x: 0, y: 0 }, right_control: { x: 0, y: 0 },
+      time_offset: when(frame), values: [value],
+    })),
+  }));
 
   /* Only fold sound into a video that contains it on the same source clock. A linked external sound still needs
      its own segment; otherwise it could be dropped or played from the wrong trim after rendering. */
@@ -302,8 +375,10 @@ export function jianyingDraft(timeline, opts) {
   for (const t of timeline.audio) {
     for (const c of t.clips) {
       if (!c.linkGroup || !files.get(c.fileId)?.audio) continue;
+      const soundRange = sourceRange(c);
       const picture = pictures.get(c.linkGroup)?.find((p) => p.fileId === c.fileId && p.start === c.start && p.end === c.end
-        && p.in === c.in && p.out === c.out && Math.abs((p.speed ?? 1) - (c.speed ?? 1)) < 1e-6);
+        && sourceRange(p).start === soundRange.start && sourceRange(p).duration === soundRange.duration
+        && Math.abs((p.speed ?? 1) - (c.speed ?? 1)) < 1e-6);
       if (!picture || ownSound.has(picture.id)) continue;
       const kept = audioLevel(c);
       ownSound.set(picture.id, { clip: c, level: t.enabled && c.enabled ? kept : 0, kept });
@@ -314,7 +389,8 @@ export function jianyingDraft(timeline, opts) {
   /* pictures and lines of words, layered as in the film: the plan's first track is the bottom one, as 剪映's first
      video track (its main track) is; a film track's words over its pictures */
   /** @type {{ order: number, write: (index: number) => Record<string, any> }[]} */
-  const layers = timeline.video.map((t, i) => ({ order: t.sourceTrack ?? timeline.video.length - i, write: (/** @type {number} */ index) => ({
+  // Never make the disabled backups the magnetic main track.
+  const layers = timeline.video.map((t, i) => ({ order: t.backup ? -1 : t.sourceTrack ?? timeline.video.length - i, write: (/** @type {number} */ index) => ({
       attribute: 0, flag: 0, id: hex(), is_default_name: false, name: t.name, type: 'video',
       segments: t.clips.map((c) => {
         const file = /** @type {NleFile} */ (files.get(c.fileId));
@@ -329,12 +405,19 @@ export function jianyingDraft(timeline, opts) {
         const level = sound?.level ?? 0;
         const refs = [speed(c.speed)];
         if (sound) audioFades(sound.clip, refs);
-        if (c.draftLook?.rectangle) refs.push(mask(c.draftLook.rectangle));
+        /* a clip moved as the film moves it: its settings, and keyframes for what changes (draft-pictures.mjs) */
+        const moved = c.draftMotion;
+        const rectangle = moved?.rectangle ?? c.draftLook?.rectangle;
+        if (rectangle) refs.push(mask(rectangle));
+        const keys = [...(moved ? motionKeyframes(moved.keys, (frame) => keyTime(c, frame, Boolean(file.video?.still))) : []),
+          ...(level > 0 ? volumeKeyframes(sound?.clip) : [])];
         return segment({
           material_id: material(file, 'video'), target_timerange: span(c.start, c.end),
-          source_timerange: file.video?.still ? { start: 0, duration: us(c.end) - us(c.start) } : span(c.in, c.out),
+          source_timerange: file.video?.still ? { start: 0, duration: us(c.end) - us(c.start) } : sourceRange(c),
           visible: t.enabled && c.enabled, volume: level, last_nonzero_volume: sound?.kept || 1,
-          speed: c.speed ?? 1, extra_material_refs: refs, clip: clipSettings(scale, x, y, c.draftLook), uniform_scale: { on: true, value: 1 },
+          ...(keys.length ? { common_keyframes: keys } : {}),
+          speed: c.speed ?? 1, extra_material_refs: refs, uniform_scale: { on: true, value: 1 },
+          clip: moved ? clipSettings(moved.place.scale, moved.place.x, moved.place.y, { opacity: moved.place.alpha, rotation: moved.place.rotation }) : clipSettings(scale, x, y, c.draftLook),
           hdr_settings: { intensity: 1, mode: 1, nits: 1000 }, render_index: index,
         });
       }),
@@ -352,28 +435,71 @@ export function jianyingDraft(timeline, opts) {
         attribute: 0, flag: 0, id: hex(), is_default_name: false, name: `Text ${order + 1}${count > 1 ? ` (${lane + 1})` : ''}`, type: 'text',
         segments: own.map((t) => {
           const id = hex();
-          const { glyph, material: style } = jianyingCaptionStyle(t.look, timeline, t.font ? new Map([[t.look.css['font-family'], t.font]]) : undefined);
+          const glyphOf = (/** @type {{ look: { css: Record<string, string> }, font?: import('./jianying-captions.mjs').DraftFont }} */ l) =>
+            jianyingCaptionStyle(l.look, timeline, l.font ? new Map([[l.look.css['font-family'], l.font]]) : undefined);
+          const { glyph, material: style } = glyphOf(t);
+          /* the text's styles by ranges of its characters: its own look, and each stretch in a look of its own */
+          const length = [...t.words].length;
+          /** @type {Record<string, unknown>[]} */
+          const styles = [];
+          let at = 0;
+          for (const r of t.runs ?? []) {
+            if (r.from < at || r.to > length || r.to <= r.from) continue;
+            if (r.from > at) styles.push({ range: [at, r.from], ...glyph, ...(t.shadow ? { shadows: [t.shadow] } : {}) });
+            styles.push({ range: [r.from, r.to], ...glyphOf(r).glyph, ...(r.shadow ? { shadows: [r.shadow] } : {}) });
+            at = r.to;
+          }
+          if (at < length || !styles.length) styles.push({ range: [at, length], ...glyph, ...(t.shadow ? { shadows: [t.shadow] } : {}) });
           materials.texts.push({
             id, type: 'text', typesetting: 0, line_spacing: 0.02, line_feed: 1, line_max_width: 0.82, force_apply_line_max_width: false,
             global_alpha: 1, ...style, check_flag: style.check_flag | (t.shadow ? 32 : 0),
-            content: JSON.stringify({ styles: [{ range: [0, [...t.words].length], ...glyph, ...(t.shadow ? { shadows: [t.shadow] } : {}) }], text: t.words }),
+            content: JSON.stringify({ styles, text: t.words }),
           });
           return segment({
             material_id: id, target_timerange: span(t.start, t.end), source_timerange: null, extra_material_refs: [],
             clip: clipSettings(t.place.scale, t.place.x, t.place.y, { opacity: t.place.alpha, rotation: t.place.rotation }), visible: t.visible,
             uniform_scale: { on: true, value: 1 }, render_index: index,
-            /* the keyframes' times from the clip's start, on the plan's rate as its edges are */
-            common_keyframes: t.keys.map((k) => ({
-              id: hex(), material_id: '', property_type: k.property,
-              keyframe_list: k.points.map(([frame, value]) => ({
-                curveType: 'Line', graphID: '', id: hex(), left_control: { x: 0, y: 0 }, right_control: { x: 0, y: 0 },
-                time_offset: us(t.start + frame) - us(t.start), values: [value],
-              })),
-            })),
+            common_keyframes: motionKeyframes(t.keys, (frame) => us(t.start + frame) - us(t.start)),
           });
         }),
       }) });
     }
+  }
+  // Keep each visible VTT track as native subtitles. Unrepresentable CSS
+  // can affect the look, never the editability or visibility of the words.
+  /** @type {Record<string, unknown>[]} */
+  const subtitleTasks = [];
+  const groupTime = opts.now ?? Date.now();
+  for (const { source, items, lane } of draftCaptionTracks(opts.cues ?? [], timeline)) {
+    const language = appLanguage(source?.language || opts.language || filmSubtitleLanguageOf(items.map(({ cue }) => cue.text).join(' ')));
+    const task = `${hex().slice(0, 24)}_0_0`;
+    const group = `${language}_${groupTime + subtitleTasks.length}`;
+    subtitleTasks.push({ id: task, type: 10, language, content: '', remove_invalid_task_id: '', ai_accurate_recognize_enable: false, supplies_commit_id: '', is_local_asr: false });
+    const label = source?.label?.trim() || 'Subtitles';
+    layers.push({ order: source?.index ?? -1, write: (index) => ({
+      attribute: 0, flag: 1, id: hex(), is_default_name: false,
+      name: lane ? `${label} (${lane + 1})` : label, type: 'text',
+      segments: items.map(({ cue, start: from, end: to, position }) => {
+        const id = hex();
+        const text = cue.text.trim();
+        const { glyph, material: style } = jianyingCaptionStyle(cue.draftLook, timeline, opts.fonts, text);
+        materials.texts.push({
+          id, type: 'subtitle', add_type: 1, recognize_task_id: task, recognize_text: text, language, group_id: group,
+          words: { start_time: [], end_time: [], text: [] }, current_words: { start_time: [], end_time: [], text: [] },
+          subtitle_keywords: { range: [] }, typesetting: 0, line_spacing: 0.02, line_feed: 1,
+          line_max_width: 0.82, force_apply_line_max_width: false, global_alpha: 1, ...style,
+          content: JSON.stringify({
+            styles: [{ range: [0, [...text].length], ...glyph }],
+            text,
+          }),
+        });
+        return segment({
+          material_id: id, target_timerange: span(from, to), source_timerange: null, extra_material_refs: [],
+          clip: clipSettings(1, position.x, position.y), visible: true,
+          uniform_scale: { on: true, value: 1 }, render_index: index,
+        });
+      }),
+    }) });
   }
   layers.sort((a, b) => b.order - a.order);
   for (const layer of layers) tracks.push(layer.write(renderIndex++));
@@ -391,49 +517,11 @@ export function jianyingDraft(timeline, opts) {
         const refs = [speed(c.speed)];
         audioFades(c, refs);
         return segment({
-          material_id: material(file, 'audio'), target_timerange: span(c.start, c.end), source_timerange: span(c.in, c.out),
+          material_id: material(file, 'audio'), target_timerange: span(c.start, c.end), source_timerange: sourceRange(c),
           speed: c.speed ?? 1,
           volume: c.enabled ? round6(level) : 0, last_nonzero_volume: round6(level) || 1,
+          ...(c.enabled && c.volumeKeys?.length ? { common_keyframes: volumeKeyframes(c) } : {}),
           extra_material_refs: refs, clip: null, hdr_settings: null, render_index: index,
-        });
-      }),
-    });
-  }
-
-  /* subtitles: the app's own, a subtitle track over everything, in the cues' language (as the app names it) */
-  const cues = (opts.cues ?? []).filter((c) => c.text.trim() && c.durMs > 0);
-  /** @type {Record<string, unknown>[]} */
-  const subtitleTasks = [];
-  if (cues.length) {
-    const language = appLanguage(opts.language || filmSubtitleLanguageOf(cues.map((c) => c.text).join(' ')));
-    const task = `${hex().slice(0, 24)}_0_0`;
-    const group = `${language}_${opts.now ?? Date.now()}`;
-    subtitleTasks.push({ id: task, type: 10, language, content: '', remove_invalid_task_id: '', ai_accurate_recognize_enable: false, supplies_commit_id: '', is_local_asr: false });
-    const index = renderIndex++;
-    const frame = (/** @type {number} */ ms) => Math.round((ms / 1000) * fps);
-    tracks.push({
-      attribute: opts.captionBackup ? 1 : 0, flag: 1, id: hex(), is_default_name: false,
-      name: opts.captionBackup ? 'Subtitles (editable backup)' : 'Subtitles', type: 'text',
-      segments: cues.map((cue) => {
-        const id = hex();
-        const text = cue.text.trim();
-        const { glyph, material: style } = jianyingCaptionStyle(cue.draftLook, timeline, opts.fonts);
-        materials.texts.push({
-          id, type: 'subtitle', add_type: 1, recognize_task_id: task, recognize_text: text, language, group_id: group,
-          words: { start_time: [], end_time: [], text: [] }, current_words: { start_time: [], end_time: [], text: [] },
-          subtitle_keywords: { range: [] }, typesetting: 0, line_spacing: 0.02, line_feed: 1,
-          line_max_width: 0.82, force_apply_line_max_width: false, global_alpha: 1, ...style,
-          content: JSON.stringify({
-            styles: [{ range: [0, [...text].length], ...glyph }],
-            text,
-          }),
-        });
-        const from = frame(cue.startMs), to = Math.max(from + 1, frame(cue.startMs + cue.durMs));
-        const position = captionPosition(cue.draftLook, timeline);
-        return segment({
-          material_id: id, target_timerange: span(from, to), source_timerange: null, extra_material_refs: [],
-          clip: clipSettings(1, position.x, position.y), visible: !opts.captionBackup,
-          uniform_scale: { on: true, value: 1 }, render_index: index,
         });
       }),
     });
@@ -442,7 +530,7 @@ export function jianyingDraft(timeline, opts) {
   const duration = us(timeline.durationFrames);
   /* A processed clip can have an untouched original beside its rendered file, ready to replace it in the editor. */
   for (const file of timeline.files) if (file.video || !entryOf.has(file.path)) material(file, file.video ? 'video' : 'audio');
-  const draftId = randomUUID().toUpperCase();
+  const draftId = opts.id ?? randomUUID().toUpperCase();
   const now = opts.now ?? Date.now();
   const info = {
     canvas_config: { width: timeline.width, height: timeline.height, ratio: 'original' },
@@ -475,4 +563,26 @@ export function jianyingDraft(timeline, opts) {
     tm_draft_create: now * 1000, tm_draft_modified: now * 1000, tm_draft_removed: 0, tm_duration: duration,
   };
   return { info, meta };
+}
+
+/**
+ * What lists a draft's timelines (`{ id, name }`, the first the main one, its id the draft's): `project`
+ * (Timelines/project.json) and `layout` (timeline_layout.json, all of them docked side by side, the first shown).
+ * @param {readonly { id: string, name: string }[]} timelines @param {{ now?: number }} [opts]
+ */
+export function jianyingTimelines(timelines, opts = {}) {
+  const now = (opts.now ?? Date.now()) * 1000;
+  const main = timelines[0].id;
+  const project = {
+    config: { color_space: 0, hdr_vivid: false, mixed_track_mode_on: false, render_index_track_mode_on: false, use_float_render: false },
+    create_time: now, id: main, main_timeline_id: main,
+    timelines: timelines.map(({ id, name }) => ({ create_time: now, id, is_marked_delete: false, name, update_time: now })),
+    update_time: now, version: 0,
+  };
+  const layout = {
+    activeTimeline: main,
+    dockItems: [{ dockIndex: 0, ratio: 1, timelineIds: timelines.map((t) => t.id), timelineNames: timelines.map((t) => t.name) }],
+    layoutOrientation: 1,
+  };
+  return { project, layout };
 }
