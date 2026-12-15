@@ -1,3 +1,5 @@
+export interface HostWorkbenchWindow { projectId: string; page: string; workbench: string }
+
 import React from 'react';
 import { DESKTOP_TITLEBAR_HEIGHT } from './workspaces.ts';
 import type { Reference, ReferenceSelection } from './references.ts';
@@ -338,6 +340,18 @@ export interface EditorHost {
   folders?: {
     pick: (options?: { title?: string; button?: string; at?: string }) => Promise<string | null>;
     pathOf: (file: File) => string;
+  };
+  /** the workbench windows the app has open (bridge.ts), for the project picker */
+  windows?: {
+    self?: unknown;
+    list: () => readonly HostWorkbenchWindow[];
+    subscribe?: (listener: () => void) => () => void;
+    open?: (request: any) => void;
+    show?: (projectId: string, name: string) => void;
+    dock?: () => void;
+    raise?: () => void;
+    setTitle?: (title: string) => void;
+    toMain?: (request: any) => void;
   };
 }
 

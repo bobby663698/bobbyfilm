@@ -11,9 +11,13 @@
  */
 import { flushSync } from 'react-dom';
 import type { HostSkillKept, HostSkillLook } from 'bobbyfilm/editor-ui/lib/host.ts';
+import { linkIntoPart, referenceIntoPart, referenceOutOfPart } from 'bobbyfilm/editor-ui/lib/references.ts';
+import { answerPartTabs, partTabs, setPartAim, setRunningTurns, showPart, type PartAimBy, type PartTabsAsk, type PartTabsShown, type PartTurn } from 'bobbyfilm/editor-ui/lib/part-tabs.ts';
 import { typedAddress } from '../src/browser-policy.mjs';
+import { macInset, windowsInset } from '../src/titlebar.mjs';
+import { windowRect } from '../src/page-zoom.mjs';
 import { DESKTOP_TITLEBAR_HEIGHT, workspaceChatWidth } from 'bobbyfilm/editor-ui/lib/workspaces.ts';
-import type { CommunityItem, HostAgent, HostAsk, ConversationManagerSlot, HostConversationEdit, HostConversationList, HostProjectConversations, HostProject as Project, HostUpdate, HostUpdateState, HostWorkbench, Reference, ReferenceSelection, EditorCommand, EditorHost, EditorReferences } from 'bobbyfilm/editor-ui/lib/host.ts';
+import type { CommunityItem, HostAgent, HostAsk, ConversationManagerSlot, HostConversationEdit, HostConversationList, HostProjectConversations, HostProject as Project, HostUpdate, HostUpdateState, HostWorkbench, HostWorkbenchWindow, Reference, ReferenceSelection, EditorCommand, EditorHost, EditorReferences } from 'bobbyfilm/editor-ui/lib/host.ts';
 
 type Listener<T> = (value: T) => void;
 type Stop = () => void;
@@ -25,7 +29,9 @@ interface Native {
   pathForFile(file: File): string;
   revealPath(path: string): Promise<void>;
   pickFolder(options?: { title?: string; button?: string; at?: string }): Promise<string | null>;
-  capture(rect: { x: number; y: number; width: number; height: number }): Promise<string | null>;
+  pickFiles(options?: { title?: string; button?: string }): Promise<string[]>;
+  /* base64: a JPEG, or a PNG with `lossless` */
+  capture(rect: { x: number; y: number; width: number; height: number }, how?: { lossless?: boolean }): Promise<string | null>;
   agents: NonNullable<EditorHost['agents']>;
   /* the connectors (src/connectors.mjs) */
   connectors: NonNullable<EditorHost['connectors']>;
@@ -33,6 +39,7 @@ interface Native {
   conversations: Required<Pick<NonNullable<EditorHost['conversations']>, 'list' | 'listMany'>> & {
     /* `message`: a new conversation's first message, sent by its chat as it opens */
     open(projectId: string, sessionId: string | null, message?: string): Promise<unknown>;
+    switching(): void;
     onSelect(listener: Listener<{projectId: string; sessionId: string | null; message?: string}>): Stop;
     edit(projectId: string, sessionId: string, edit: HostConversationEdit): Promise<boolean>;
     onEdit(listener: Listener<{projectId: string; sessionId: string; edit: HostConversationEdit}>): Stop;
@@ -49,6 +56,8 @@ interface Native {
   setTheme(theme: Theme): void;
   setLanguage(language: string): void;
   onFullScreen(listener: Listener<boolean>): Stop;
+  zoomFactor(): number;
+  zoomed(): void;
   onToggleChat(listener: Listener<void>): Stop;
   onOpenSettings(listener: Listener<void>): Stop;
   /* an bobbyfilm:// link (src/deep-links.mjs): what it names in the community */
@@ -57,6 +66,22 @@ interface Native {
   onEditorBrowser(listener: Listener<unknown>): Stop;
   /* the browser (src/browser.mjs): an agent drives a tab of this page's project (src/browser-door.mjs) */
   browser?: { open(text: string): Promise<string | null>; onShow?(listener: Listener<{ projectId: string }>): Stop };
+  /* the editors in windows of their own (src/workbench-windows.mjs): this page's own (null: the main window's page) */
+  window?: { projectId: string; workbench: string } | null;
+  windows?: {
+    list(): Promise<HostWorkbenchWindow[]>;
+    onChange(listener: Listener<HostWorkbenchWindow[]>): Stop;
+    open(request: { projectId: string; page: string; workbench: string; at?: { x: number; y: number } | null }): Promise<unknown>;
+    show(projectId: string, workbench: string): Promise<unknown>;
+    dock(): Promise<unknown>;
+    raise(): Promise<unknown>;
+    title(text: string): void;
+    toChat(kind: string, value: unknown): void;
+    toMain(command: { type: 'open'; link: string }): void;
+    onFromWindow(listener: Listener<{ kind: string; value: unknown }>): Stop;
+    toWindows(kind: string, value: unknown): void;
+    onToEditor(listener: Listener<{ kind: string; value: unknown }>): Stop;
+  };
   onFfmpeg(listener: Listener<unknown>): Stop;
   onUpdate(listener: Listener<unknown>): Stop;
   restartToUpdate(): Promise<{ ok: boolean; error?: string }>;
@@ -66,6 +91,12 @@ interface Native {
 
 const native = (window as unknown as { bobbyfilmNative: Native }).bobbyfilmNative;
 const hello = native.hello();
+/**
+ * This page's own window, when it shows one workbench of a project's alone (src/workbench-windows.mjs: an editor taken
+ * out of the main window, beside it): no chat here, what is pointed at goes to the project's chat in the main window,
+ * and what that chat points at in this workbench comes here. Null: the main window's page.
+ */
+export const ownWindow = native.window ?? null;
 
 /** A value that tells its listeners when it changes. */
 function signal<T>(value: T) {
@@ -81,7 +112,7 @@ const workbench = signal<HostWorkbench | null>(null);
 
 /* ── the chat's column, left of Editor: open or not, how wide, and the assets drawer over it ── */
 const TOP_BAR = DESKTOP_TITLEBAR_HEIGHT;
-const column = document.getElementById('bf-chat')!;
+const column = document.getElementById('of-chat')!;
 const layout = { open: true, width: 420, min: 340, editorMin: 640, side: 'left' as 'left' | 'right', libraryDock: 'left' as 'left' | 'right' | 'bottom' | 'chat' | 'top' };
 /** the assets open in the column (Editor draws them, above the composer); `bottom`: the composer's height, all the
     chat shows then */
@@ -109,7 +140,7 @@ function place() {
   /* a project's page has its conversations; the window's home has a chat too, where a conversation begun makes a
      folder of its own (chat/src/components/HomeChat). A page that showed a project and left it keeps that project's
      chat mounted, hidden, while the projects cover it */
-  column.hidden = !layout.open || (!onProject() && project.get() !== null);
+  column.hidden = Boolean(ownWindow) || !layout.open || (!onProject() && project.get() !== null);
   const topAssetsHeight = layout.libraryDock === 'top' && assets.open ? assetsTop : 0;
   column.style.width = `${shownWidth()}px`;
   column.style.top = `${(workspaceBounds?.top ?? TOP_BAR) + topAssetsHeight}px`;
@@ -190,11 +221,11 @@ let conversationAction: { projectId: string; select: (id: string | null, message
 /* the chat of the project shown changes its own conversations (the sidebar asks it; another window's sidebar too) */
 let conversationEditor: { projectId: string; edit: (id: string, edit: HostConversationEdit) => boolean } | null = null;
 native.conversations.onEdit(request => {
-  if (request.projectId === projectId() && conversationEditor?.projectId === request.projectId) conversationEditor.edit(request.sessionId, request.edit);
+  if (request.projectId === chatProjectId() && conversationEditor?.projectId === request.projectId) conversationEditor.edit(request.sessionId, request.edit);
 });
 
 function selectConversation(request: {projectId: string; sessionId: string | null; message?: string}) {
-  if (request.projectId !== projectId()) return;
+  if (request.projectId !== chatProjectId()) return;
   setChatOpen(true);
   if (assets.open && layout.libraryDock === 'chat') setAssetsOpen(false);
   if (conversationAction?.projectId === request.projectId) conversationAction.select(request.sessionId, request.message);
@@ -222,23 +253,134 @@ let projectRequest = 0;
 const projectId = () => /^\/projects\/([\w-]+)/.exec(location.pathname)?.[1] ?? null;
 function projectChanged(next: Project, request?: number) {
   if (next.id !== projectId()) return;
+  const current = project.get();
+  /* Editor says so of the project its page shows (each time that page's events connect, on a rename): a part of the
+     chat's project (a timeline, its own project in one of its folders) leaves the chat the project's, as follow() does.
+     Taken, it made the timeline the chat's project: its own conversations, and no tabs for the chat to read. */
+  if (request === undefined && current && current.id !== next.id && partFolder(current.path, next.path)) return;
   if (request === undefined) projectRequest += 1;
   else if (request !== projectRequest) return;
-  const current = project.get();
   if (current?.id === next.id && current.name === next.name && current.path === next.path) return;
   project.set({ id: next.id, name: next.name, path: next.path });
+}
+/*
+ * A part of the chat's project shown (a timeline of its film, a compound clip's film: a project in one of its folders,
+ * not listed): the chat stays the project's, and what Editor points at there is named from the project's folder
+ * (lib/references linkOutOfPart). `within`: that folder (`timelines/Vertical/`), '' while the project itself is shown.
+ */
+let within = '';
+/*
+ * The project whose chat this page shows: the one shown, or, while a part of one is (a timeline: its own project in
+ * `timelines/<name>/`, its id in the address), the project around it. Conversations are the chat's, so a sidebar's
+ * click on one of them, on a timeline, opens it here; asked by the address's id, it went to the app as another
+ * project's, which put the timeline away for the project's main film.
+ */
+const chatProjectId = () => (within ? project.get()?.id : null) ?? projectId();
+/** `path`'s folder in the project at `around` ('' for none of its), as a link writes it. */
+function partFolder(around: string, path: string): string {
+  const [a, p] = [around, path].map((x) => x.replace(/\\/g, '/').replace(/\/+$/, ''));
+  return p.startsWith(`${a}/`) ? `${p.slice(a.length + 1)}/` : '';
+}
+async function followPart(id: string, request: number, listed: readonly Project[]) {
+  const around = project.get();
+  const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
+  const body = await res.json() as { project?: Project };
+  const path = body.project?.path;
+  if (id !== projectId() || !path) return;
+  if (around && partFolder(around.path, path)) {
+    if (request === projectRequest && around === project.get()) within = partFolder(around.path, path);
+    return;
+  }
+  /* the page opened on a part (reloaded there, the app reopened on it): no project of the chat's yet, or the part's
+     own, which Editor's events gave as the page's first (a real run, 2026-12-04: the chat showed the timeline's own
+     conversations, and the tabs no conversation). The chat is the listed project's around it; its reads from before
+     cannot put the part back */
+  const outer = listed.filter((p) => partFolder(p.path, path)).sort((a, b) => b.path.length - a.path.length)[0];
+  if (!outer) { if (request === projectRequest) within = ''; return; }
+  if (project.get() !== around && project.get()?.id !== id) return;
+  projectRequest += 1;
+  within = partFolder(outer.path, path);
+  project.set({ id: outer.id, name: outer.name, path: outer.path });
 }
 async function follow() {
   /* Reads from before a rename or a previous visit cannot restore an old folder. */
   const request = ++projectRequest;
   const id = projectId();
   if (!id) return; // Keep the chat mounted while the project list covers it.
+  if (id === project.get()?.id) within = '';
   try {
     const res = await fetch('/api/projects');
     const body = await res.json() as { projects?: Project[] };
     const found = body.projects?.find((p) => p.id === id);
-    if (found) projectChanged(found, request);
+    if (found) { within = ''; projectChanged(found, request); }
+    else await followPart(id, request, body.projects ?? []);
   } catch { /* told next time the address changes */ }
+}
+/* ── the editors in windows of their own (src/workbench-windows.mjs), as the app says they are now ── */
+let benchList: readonly HostWorkbenchWindow[] = [];
+const benchListeners = new Set<() => void>();
+function setBenches(list: unknown) {
+  const was = benchList;
+  benchList = Array.isArray(list) ? list as HostWorkbenchWindow[] : [];
+  for (const listener of [...benchListeners]) listener();
+  /* one of this page's project opened: told where the chat's agent is and what its turns write */
+  const id = chatProjectId();
+  if (!ownWindow && id && benchList.some((w) => w.projectId === id && !was.some((x) => x.projectId === w.projectId && x.workbench === w.workbench))) tellWindows();
+}
+void native.windows?.list().then(setBenches, () => {});
+native.windows?.onChange(setBenches);
+/** What the chat points at, for this project's editors in windows of their own (in the chat's words: each takes it into its part). */
+function toWindows(kind: string, value: unknown) {
+  if (ownWindow || !native.windows) return;
+  const id = chatProjectId();
+  if (id && benchList.some((w) => w.projectId === id)) native.windows.toWindows(kind, value);
+}
+/** The chat's turns and aim, for an editor's window just opened (else told as they change). */
+function tellWindows() {
+  toWindows('turns', turnsRunning);
+  toWindows('aim', layout.open ? aimOfChat : null);
+}
+
+/*
+ * The agent's turns running, by the folder of the project they run in (the chat's record names projects so), told to
+ * Editor by each project's id (lib/part-tabs): the parts Editor says each writes show its conversation's agent. Every
+ * project the chat has shown here is told, so a turn ending in a project not shown still ends there.
+ */
+let turnsRunning: ReadonlyArray<PartTurn & { project: string }> = [];
+const projectIds = new Map<string, string>();
+function tellTurns() {
+  const own = project.get();
+  if (own) projectIds.set(own.path, own.id);
+  for (const [path, id] of projectIds) setRunningTurns(id, turnsRunning.filter((x) => x.project === path).map(({ project: _, ...turn }) => turn));
+  toWindows('turns', turnsRunning);
+}
+project.on(() => tellTurns());
+/* where the chat's agent is (lib/part-tabs setPartAim), on the chat's project's tabs while the chat is open */
+let aimOfChat: { by: PartAimBy; last?: readonly string[] } | null = null;
+function tellAim() {
+  const own = project.get();
+  /* an editor's own window: as the main window's chat said it (only while it is open) */
+  setPartAim(aimOfChat && own && (ownWindow || layout.open) ? { owner: own.id, ...aimOfChat } : null);
+  toWindows('aim', layout.open ? aimOfChat : null);
+}
+project.on(() => tellAim());
+chatOpenSignal.on(() => tellAim());
+/** The parts of the chat's project as Editor shows them (lib/part-tabs), else null (another project's, or none). */
+function partsOfChat(): PartTabsShown | null {
+  const now = partTabs.get();
+  const own = project.get();
+  return now && own && now.owner === own.id ? now : null;
+}
+/** What Editor points at, as the chat names it; and the chat's references, as Editor does (null: not in the part shown). */
+const toChat = (reference: Reference) => referenceOutOfPart(reference, within);
+const toEditor = (reference: Reference) => referenceIntoPart(reference, within);
+function selectionToChat(next: ReferenceSelection): ReferenceSelection {
+  const around = project.get();
+  if (!within || !around) return next;
+  return {
+    ...next, projectId: around.id, refs: next.refs.map(toChat),
+    ...(next.range ? { range: toChat(next.range) } : {}), ...(next.moment ? { moment: toChat(next.moment) } : {}),
+  };
 }
 for (const method of ['pushState', 'replaceState'] as const) {
   const original = history[method].bind(history);
@@ -253,7 +395,7 @@ const refer = events<Reference>();
 /* a reference taken out of the message being written, from Editor (what it marked closed there) */
 const unrefer = events<Reference>();
 /* a skill tried in Editor's library, to be named in the message; and "Add a skill" */
-const skillPicked = events<{ name: string; description: string; title?: string; newConversation?: boolean }>();
+const skillPicked = events<{ name: string; description: string; title?: string; newConversation?: boolean; say?: string }>();
 const skillAdd = events<void>();
 const asked = events<{ text: string; refs: Reference[] }>();
 /** what the pointer is over in Editor (null: nothing), for the chat to light its pills that point at it */
@@ -307,10 +449,10 @@ async function withPicture(reference: Reference): Promise<Reference> {
 
 /* ── what an agent's command asks before it spends (Editor words it): the chat shows it above its composer ── */
 const asks = signal<HostAsk[]>([]);
-let answerAsk: (id: string, allow: boolean) => void = () => {};
+let answerAsk: (id: string, allow: boolean, feedback?: string) => void = () => {};
 
 /* ── Settings → Developer (kept by the app): Editor switches it, the chat shows each turn's log and changes by it ── */
-interface AppPrefs { developer: boolean; changes: boolean; notify?: boolean }
+interface AppPrefs { developer: boolean; changes: boolean; notify?: boolean; notifyExports?: boolean; tray?: boolean }
 const developerOf = (prefs: AppPrefs) => ({ logs: prefs.developer === true, changes: prefs.changes !== false });
 const developer = {
   get: async () => developerOf(await native.prefs.get()),
@@ -322,10 +464,20 @@ const developer = {
 };
 
 /* ── Settings → Advanced (kept by the app): the system's notifications of a turn done, stopped or waiting ── */
-const notifications = {
-  get: async () => (await native.prefs.get()).notify === true,
-  set: (on: boolean) => native.prefs.set({ notify: on }),
-  onChange: (listener: Listener<boolean>) => native.prefs.onChange((prefs) => listener(prefs.notify === true)),
+function notificationPreference(key: 'notify' | 'notifyExports') {
+  return {
+    get: async () => (await native.prefs.get())[key] === true,
+    set: (on: boolean) => native.prefs.set({ [key]: on }),
+    onChange: (listener: Listener<boolean>) => native.prefs.onChange((prefs) => listener(prefs[key] === true)),
+  };
+}
+const notifications = notificationPreference('notify');
+
+/* ── Settings › General (kept by the app, Windows only): × puts the window in the notification area (src/tray.mjs) ── */
+const tray = {
+  get: async () => (await native.prefs.get()).tray !== false,
+  set: (on: boolean) => native.prefs.set({ tray: on }),
+  onChange: (listener: Listener<boolean>) => native.prefs.onChange((prefs) => listener(prefs.tray !== false)),
 };
 
 /* ── the app's update, for Editor's top bar: a version downloaded and ready (src/updates.mjs), Restart to install it ── */
@@ -359,11 +511,18 @@ const onProject = () => /^\/projects\/[\w-]+/.test(location.pathname);
 /* ── Editor's host ── */
 const mac = native.platform === 'darwin';
 const windows = native.platform === 'win32';
-/** the window's own controls: macOS's traffic lights, 14 px, 11 px in from the window's outline at the left and 10 px from
-    it and from the bar's line (src/main.mjs), end at 64 px (Editor's logo a little after them); Windows draws its buttons
-    over the top bar's right */
-const INSET = 72;
-const INSET_RIGHT = 138;
+/* the window's own controls: macOS's traffic lights in the top bar's left, Editor's logo a little after them; Windows
+   draws its buttons over the bar's right. The page zoomed (View → Zoom In / Out), they stay in the bar, which grows or
+   shrinks with it (src/main.mjs moves them), and the room kept for them is in the page's px (src/titlebar.mjs) */
+const zoom = signal(native.zoomFactor());
+addEventListener('resize', () => {
+  const z = native.zoomFactor();
+  if (z === zoom.get()) return;
+  zoom.set(z);
+  native.zoomed();
+});
+native.zoomed();
+const macRoom = () => (fullScreen.get() ? 0 : macInset(zoom.get()));
 
 export const host: EditorHost = {
   version: 1,
@@ -378,12 +537,12 @@ export const host: EditorHost = {
     },
     listMany: native.conversations.listMany,
     open: async (id, sessionId) => {
-      if (id !== projectId()) return native.conversations.open(id, sessionId);
+      if (id !== chatProjectId()) return native.conversations.open(id, sessionId);
       selectConversation({ projectId: id, sessionId });
       return true;
     },
     edit: async (id, sessionId, change) => {
-      if (id === projectId() && conversationEditor?.projectId === id) return conversationEditor.edit(sessionId, change);
+      if (id === chatProjectId() && conversationEditor?.projectId === id) return conversationEditor.edit(sessionId, change);
       return native.conversations.edit(id, sessionId, change);
     },
     setTitleSlot: titleSlot.set,
@@ -391,31 +550,40 @@ export const host: EditorHost = {
     onChanged: listener => native.conversations.onChanged(({ projectId }) => listener(projectId)),
   },
   workbenchChanged: workbench.set,
-  ...(mac ? { titlebar: { get inset() { return fullScreen.get() ? 0 : INSET; }, onChange: (listener: Listener<number>) => { fullScreen.on((full) => listener(full ? 0 : INSET)); } } } : {}),
-  ...(windows ? { titlebar: { inset: 0, insetRight: INSET_RIGHT } } : {}),
+  ...(mac ? { titlebar: { get inset() { return macRoom(); }, onChange: (listener: Listener<number>) => { fullScreen.on(() => listener(macRoom())); zoom.on(() => listener(macRoom())); } } } : {}),
+  ...(windows ? { titlebar: { inset: 0, get insetRight() { return windowsInset(zoom.get()); }, onChange: (listener: (inset: number, insetRight?: number) => void) => { zoom.on((z) => listener(0, windowsInset(z))); } } } : {}),
   /* in order, each with its picture: two pointed at quickly must not swap or share a screenshot */
   refer: (reference) => {
     setChatOpen(true);
-    pictured = pictured.then(() => withPicture(reference)).then((done) => refer.set(done));
+    pictured = pictured.then(() => withPicture(reference)).then((done) => refer.set(toChat(done)));
   },
   /* after any reference still being pictured, so one closed at once is not put back after */
-  unrefer: (reference) => { pictured = pictured.then(() => unrefer.set(reference)); },
+  unrefer: (reference) => { pictured = pictured.then(() => unrefer.set(toChat(reference))); },
   /* a part of the window as it is on screen, the overlays that ask to step aside hidden meanwhile (withPicture's way) */
-  capture: async (rect) => {
+  // @ts-ignore capture takes an extra "how" option locally
+  capture: async (rect: any, how: any) => {
     document.documentElement.toggleAttribute('data-capturing', true);
     try {
       await nextFrame();
-      const jpeg = await native.capture(rect).catch(() => null);
-      return jpeg ? `data:image/jpeg;base64,${jpeg}` : null;
+      const lossless = how?.lossless === true;
+      const data = await native.capture(rect, lossless ? { lossless } : undefined).catch(() => null);
+      if (!data) return null;
+      /* what the app took (main.mjs: the rect in the window's px, its edges rounded), in the page's px again */
+      const z = native.zoomFactor();
+      const w = windowRect(rect, z);
+      how?.taken?.({ x: w.x / z, y: w.y / z, width: w.width / z, height: w.height / z });
+      return `data:image/${lossless ? 'png' : 'jpeg'};base64,${data}`;
     } finally {
       document.documentElement.toggleAttribute('data-capturing', false);
     }
   },
-  onSelection: (next) => selection.set(next),
-  onHover: (reference) => hover.set(reference ?? null),
+  onSelection: (next) => selection.set(selectionToChat(next)),
+  onHover: (reference) => hover.set(reference ? toChat(reference) : null),
   serve: (answers) => { editor = answers; },
   onCommand: (listener) => {
     command = listener;
+    /* an editor's own window: what the main window's chat points at is told to it by the app */
+    if (ownWindow) return;
     /* an bobbyfilm:// link opens the Community on what it names: the one that opened the app, once Editor listens */
     void native.takeLink().then((link) => { if (link) listener({ type: 'show-examples', open: { kind: 'skill', name: link.uid } }); }, () => {});
     /* and those that come while the app runs */
@@ -465,8 +633,10 @@ export const host: EditorHost = {
   asks: { show: (list, answer) => { answerAsk = answer; asks.set(list); } },
   developer,
   notifications,
+  ...(native.platform === 'darwin' ? { exportNotifications: notificationPreference('notifyExports') } : {}),
+  ...(native.platform === 'win32' ? { tray } : {}),
   update,
-  folders: { pick: native.pickFolder, pathOf: native.pathForFile },
+  folders: { pick: native.pickFolder, pickFiles: native.pickFiles, pathOf: native.pathForFile } as any,
   tabs: native.tabs,
   useSkill: (skill) => { setChatOpen(true); skillPicked.set(skill); },
   skills: {
@@ -478,8 +648,85 @@ export const host: EditorHost = {
     commit: (id) => (native.skills['commit'] as unknown as (id: string) => Promise<HostSkillKept>)(id),
     discard: async (id) => { await (native.skills['discard'] as unknown as (id: string) => Promise<unknown>)(id); },
   },
-  ask: (request) => { setChatOpen(true); asked.set(request); },
+  ask: (request) => { setChatOpen(true); asked.set({ ...request, refs: request.refs.map(toChat) }); },
 };
+/** The references of the message being written, numbered in Editor by their place (one not in the part shown keeps its place as nothing there). */
+function draftInEditor(references: Reference[]) {
+  command?.({
+    type: 'draft-references',
+    references: references.map((r) => toEditor(r) ?? { id: `chat:${r.id}`, owner: r.owner, kind: r.kind, label: r.label, facts: r.facts }),
+  });
+}
+/* what a tab of the project's parts asks of the chat (the chat's listener; an editor's window's tabs ask it too) */
+let partAsker: Listener<PartTabsAsk> | null = null;
+
+/* ── an editor in a window of its own and the main window's chat (src/workbench-windows.mjs) ── */
+if (native.windows) {
+  const benchApi = native.windows;
+  host.windows = {
+    self: ownWindow,
+    list: () => benchList,
+    subscribe: (listener) => { benchListeners.add(listener); return () => { benchListeners.delete(listener); }; },
+    open: (request) => { void benchApi.open(request); },
+    show: (projectId, name) => { void benchApi.show(projectId, name); },
+    dock: () => { void benchApi.dock(); },
+    raise: () => { void benchApi.raise(); },
+    setTitle: (title) => benchApi.title(title),
+    toMain: (request) => benchApi.toMain(request),
+  };
+  /* either page: a command for its Editor (the way back into the main window; a link an editor's window gave) */
+  benchApi.onToEditor(({ kind, value }) => {
+    if (kind === 'command') { if (value && typeof value === 'object') command?.(value as EditorCommand); return; }
+    if (!ownWindow) return;
+    /* what the main window's chat points at, in its words: taken into the part this page shows, as the chat's own page does */
+    switch (kind) {
+      case 'show': { const shown = toEditor(value as Reference); if (shown) command?.({ type: 'show-reference', reference: shown }); break; }
+      case 'open': {
+        const link = String(value);
+        const part = partsOfChat()?.tabs.find((tab) => tab.file === link.replace(/[#?].*$/, ''));
+        if (part) { showPart(part.id); break; }
+        const shown = linkIntoPart(link, within);
+        if (shown !== null) command?.({ type: 'open', link: shown });
+        break;
+      }
+      case 'highlight': command?.({ type: 'highlight-reference', reference: value ? toEditor(value as Reference) : null }); break;
+      case 'draft': draftInEditor(Array.isArray(value) ? value as Reference[] : []); break;
+      case 'turns': turnsRunning = Array.isArray(value) ? value as typeof turnsRunning : []; tellTurns(); break;
+      case 'aim': aimOfChat = value && typeof value === 'object' ? value as typeof aimOfChat : null; tellAim(); break;
+    }
+  });
+  if (ownWindow) {
+    /* no chat here: what Editor points at goes to the project's chat in the main window, in the chat's words */
+    delete host.panel;
+    delete host.tabs;
+    delete host.conversations;
+    /* what an agent asks before it spends is in the main window's chat */
+    host.asks = { show: () => {} };
+    host.refer = (reference) => { pictured = pictured.then(() => withPicture(reference)).then((done) => benchApi.toChat('refer', toChat(done))); };
+    host.unrefer = (reference) => { pictured = pictured.then(() => benchApi.toChat('unrefer', toChat(reference))); };
+    host.onSelection = (next) => benchApi.toChat('selection', selectionToChat(next));
+    host.onHover = (reference) => benchApi.toChat('hover', reference ? toChat(reference) : null);
+    host.ask = (request) => benchApi.toChat('ask', { ...request, refs: request.refs.map(toChat) });
+    host.useSkill = (skill) => benchApi.toChat('skill', skill);
+    answerPartTabs((ask) => benchApi.toChat('part-ask', ask));
+    /* the chat's turns and aim, as they are now (told again as they change) */
+    benchApi.toChat('hello', null);
+  } else {
+    /* what this project's editors in windows of their own point at, for the chat (pictured and in its words there) */
+    benchApi.onFromWindow(({ kind, value }) => {
+      switch (kind) {
+        case 'refer': setChatOpen(true); pictured = pictured.then(() => refer.set(value as Reference)); break;
+        case 'unrefer': pictured = pictured.then(() => unrefer.set(value as Reference)); break;
+        case 'selection': if (value && typeof value === 'object') selection.set(value as ReferenceSelection); break;
+        case 'hover': hover.set((value ?? null) as Reference | null); break;
+        case 'ask': setChatOpen(true); asked.set(value as { text: string; refs: Reference[] }); break;
+        case 'skill': setChatOpen(true); skillPicked.set(value as { name: string; description: string }); break;
+        case 'part-ask': partAsker?.(value as PartTabsAsk); break;
+        case 'hello': tellWindows(); break;
+      }
+    });
+  }
+}
 (window as unknown as { bobbyfilmHost: EditorHost }).bobbyfilmHost = host;
 
 /* the layout the app kept: the panel starts as it was, before Editor first reads it */
@@ -521,6 +768,7 @@ const ready = hello.then((h) => {
   onTheme: theme.on,
   onLanguage: language.on,
   onProject: (listener: Listener<Project>) => project.on((p) => { if (p) listener(p); }),
+  switchingConversation: native.conversations.switching,
   publishConversations: publishConversations,
   conversationManagerSlot: managerSlot.get,
   onConversationManagerSlot: managerSlot.on,
@@ -555,8 +803,35 @@ const ready = hello.then((h) => {
   onUnrefer: unrefer.on,
   onSelection: (listener: Listener<ReferenceSelection>) => selection.on((s) => { if (s) listener(s); }),
   onFfmpeg: native.onFfmpeg,
-  showInEditor: (reference: Reference) => command?.({ type: 'show-reference', reference }),
-  openInEditor: (link: string) => command?.({ type: 'open', link }),
+  showInEditor: (reference: Reference) => {
+    toWindows('show', reference);
+    const shown = toEditor(reference);
+    if (shown) command?.({ type: 'show-reference', reference: shown });
+  },
+  openInEditor: (link: string) => {
+    toWindows('open', link);
+    /* a part's own file (a timeline's film): that part shown */
+    const part = partsOfChat()?.tabs.find((tab) => tab.file === link.replace(/[#?].*$/, ''));
+    if (part) { showPart(part.id); return; }
+    const shown = linkIntoPart(link, within);
+    if (shown !== null) command?.({ type: 'open', link: shown });
+  },
+  /** the folder of the project Editor shows, a part of the chat's ('' the project itself: lib/references linkOutOfPart) */
+  shownPart: () => within,
+  /* the project's parts as tabs (a film's timelines), which one is in front, and what the turns do to them */
+  partTabs: partsOfChat,
+  onPartTabs: (listener: Listener<PartTabsShown | null>) => partTabs.subscribe(() => listener(partsOfChat())),
+  showPart,
+  /* the turns running now, each by the folder of its project */
+  setTurnsRunning(list: ReadonlyArray<PartTurn & { project: string }>) { turnsRunning = list; tellTurns(); },
+  /* the chat's conversation and its agent, and the parts the message being written names: the tabs say where it is */
+  setPartAim(aim: { by: PartAimBy; last?: readonly string[] } | null) { aimOfChat = aim; tellAim(); },
+  /* what a tab asks of the chat (undo a turn, show its conversation, name the part), while the chat takes it */
+  onPartAsk: (listener: Listener<PartTabsAsk>) => {
+    partAsker = listener;
+    const stop = answerPartTabs(listener);
+    return () => { if (partAsker === listener) partAsker = null; stop(); };
+  },
   /* an example's folder on this computer (Editor fetches it when needed), for a reference to one in a message sent */
   async exampleFolder(id: string) {
     const res = await fetch(`/api/examples/${encodeURIComponent(id)}/folder`, { method: 'POST' });
@@ -569,21 +844,51 @@ const ready = hello.then((h) => {
   onUseSkill: skillPicked.on,
   onAsk: asked.on,
   onAddSkill: skillAdd.on,
-  useSkill: (skill: { name: string; description: string; title?: string; newConversation?: boolean }) => skillPicked.set(skill),
+  useSkill: (skill: { name: string; description: string; title?: string; newConversation?: boolean; say?: string }) => skillPicked.set(skill),
   /* a reference made in the chat (⌘L there, the @ menu) gets its picture as Editor's own do */
-  withPicture: (reference: Reference) => { const done = pictured.then(() => withPicture(reference)); pictured = done.then(() => {}); return done; },
-  /* the references of a message about to be sent, finished by their workbenches (an example's folder fetched) */
-  completeInEditor: async (references: Reference[]): Promise<Reference[]> => {
-    try { return editor ? await editor.complete(references) : references; } catch { return references; }
+  withPicture: (reference: Reference) => {
+    const shown = toEditor(reference);
+    /* not in the part shown: no picture of it to take here */
+    if (!shown) { const { image, ...bare } = reference; return Promise.resolve(image?.viewer ? bare : reference); }
+    const done = pictured.then(() => withPicture(shown)).then(toChat);
+    pictured = done.then(() => {});
+    return done;
   },
-  /* what links name, as Editor's workbenches describe them (an agent's links in its reply; none: not described) */
+  /* the references of a message about to be sent, finished by their workbenches (an example's folder fetched); those
+     not in the part shown as they are */
+  completeInEditor: async (references: Reference[]): Promise<Reference[]> => {
+    const shown = references.map(toEditor);
+    const asked = shown.filter((r): r is Reference => r !== null);
+    try {
+      if (!editor || !asked.length) return references;
+      const done = await editor.complete(asked);
+      let i = 0;
+      return shown.map((r, at) => (r ? toChat(done[i++] ?? r) : references[at]));
+    } catch { return references; }
+  },
+  /* what links name, as Editor's workbenches describe them (an agent's links in its reply; none: not described, or
+     not in the part shown) */
   describeInEditor: async (links: string[]): Promise<Array<Reference | null>> => {
-    try { return editor ? await editor.describe(links) : links.map(() => null); } catch { return links.map(() => null); }
+    const shown = links.map((link) => linkIntoPart(link, within));
+    const asked = shown.filter((l): l is string => l !== null);
+    try {
+      if (!editor || !asked.length) return links.map(() => null);
+      const found = await editor.describe(asked);
+      let i = 0;
+      return shown.map((l) => { if (l === null) return null; const r = found[i++]; return r ? toChat(r) : null; });
+    } catch { return links.map(() => null); }
   },
   /* what a pill hovered in the chat points at, lit in Editor while it is (null: none); and the references of the
      message being written, numbered there */
-  highlightInEditor: (reference: Reference | null) => command?.({ type: 'highlight-reference', reference }),
-  draftRefsInEditor: (references: Reference[]) => command?.({ type: 'draft-references', references }),
+  highlightInEditor: (reference: Reference | null) => {
+    toWindows('highlight', reference);
+    command?.({ type: 'highlight-reference', reference: reference ? toEditor(reference) : null });
+  },
+  /* numbered by their place: one not in the part shown keeps its place as nothing there (no link, an id of its own) */
+  draftRefsInEditor: (references: Reference[]) => {
+    toWindows('draft', references);
+    draftInEditor(references);
+  },
   onEditorHover: hover.on,
   /* the project's files, for the @ menu: Editor's own listing (this page is Editor's, so its API is too) */
   async projectFiles() {
@@ -617,7 +922,7 @@ const ready = hello.then((h) => {
   /* the chat's record of each project, in its .bobbyfilm/chat and .bobbyfilm/logs */
   chat: native.chat,
   skills: native.skills,
-  asks: { get: asks.get, onChange: asks.on, answer: (id: string, allow: boolean) => answerAsk(id, allow) },
+  asks: { get: asks.get, onChange: asks.on, answer: (id: string, allow: boolean, feedback?: string) => answerAsk(id, allow, feedback) },
   developer,
 };
 
