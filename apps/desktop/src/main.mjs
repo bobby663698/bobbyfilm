@@ -9,7 +9,7 @@
  * in the page (shell/bridge.ts); this process does what only the app can: the window, the agents, files on the disk,
  * ffmpeg, updates (preload.cjs). The window opens straight into the last project.
  */
-import { BaseWindow, Menu, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
+import { BaseWindow, Menu, Notification, Tray, WebContentsView, app, clipboard, dialog, ipcMain, nativeTheme, safeStorage, screen, shell } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -18,7 +18,7 @@ import { problemLine, problemsFile, recentProblems, recordProblem } from 'bobbyf
 import { engineFeatures, engineSwitches } from 'bobbyfilm/engine';
 import { FLAVOR, IDENTITY, PRODUCT_NAME } from './flavor.mjs';
 import { folderDialogOptions, programDialogOptions } from './folder-dialog.mjs';
-import { childEnvironment, lastPathSource, loginShellEnvironment } from './environment.mjs';
+import { childEnvironment, lastPathSource, loginShellEnvironment, regQuery } from './environment.mjs';
 import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
 import { editorSecrets } from './editor-secrets.mjs';
@@ -33,7 +33,8 @@ import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
 import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
 import { forkConversation } from './conversation-fork.mjs';
 import { navigationSessions } from './session-navigation.mjs';
-import { readPreferences, registerChatIpc } from './chat-ipc.mjs';
+import { readPreferences, registerChatIpc, writePreferences } from './chat-ipc.mjs';
+import { closeAnswer, closeQuestion, closesToTray, trayMenuTemplate, trayWords } from './tray.mjs';
 import { registerSkillsIpc } from './skills-ipc.mjs';
 import { createConnectors, registerConnectorsIpc } from './connectors.mjs';
 import { createRoster } from './agent-roster.mjs';
@@ -181,6 +182,63 @@ const tellFfmpeg = (state) => { ffmpegFound = state; broadcast('desktop:ffmpeg',
 /** @type {ReturnType<typeof startUpdates> | null} */
 let updates = null;
 let quitting = false;
+
+/** BobbyFilm in the Windows notification area (tray.mjs), made with the window; its menu in the app's language. */
+/** @type {Tray | null} */
+let tray = null;
+let trayLanguage = null;
+function showTray() {
+  if (!windows || !win || quitting) return;
+  if (!tray) {
+    const icon = (dark) => here(dark ? './tray-white.png' : './tray-black.png');
+    let dark = nativeTheme.shouldUseDarkColorsForSystemIntegratedUI;
+    tray = new Tray(icon(dark));
+    tray.setToolTip(PRODUCT_NAME);
+    tray.on('click', () => focusWindow());
+    let pending;
+    win.hookWindowMessage(0x001a, () => {
+      clearTimeout(pending);
+      pending = setTimeout(async () => {
+        const key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize';
+        const settings = await regQuery(key, 1500, ['REG_DWORD']);
+        const light = Number(settings?.values.SystemUsesLightTheme);
+        if (quitting || !tray || (light !== 0 && light !== 1) || dark === (light === 0)) return;
+        dark = light === 0;
+        tray.setImage(icon(dark));
+      }, 250);
+    });
+  }
+  const language = appLanguage(state.language, app.getPreferredSystemLanguages());
+  if (language === trayLanguage) return;
+  trayLanguage = language;
+  tray.setContextMenu(Menu.buildFromTemplate(trayMenuTemplate(trayWords(language, PRODUCT_NAME), { show: focusWindow, quit: () => app.quit() })));
+}
+
+/** What × does, asked until the person says for good: kept running in the notification area, quit, or nothing. */
+function chooseOnClose() {
+  if (!win || readPreferences(DATA).closeAsked) return null;
+  const words = trayWords(appLanguage(state.language, app.getPreferredSystemLanguages()), PRODUCT_NAME);
+  return dialog.showMessageBox(win, { title: PRODUCT_NAME, ...closeQuestion(words) }).then((answer) => {
+    const { choice, keep } = closeAnswer(answer);
+    if (keep) {
+      try { broadcast('desktop:prefs', writePreferences(DATA, keep)); } catch { /* asked again next time */ }
+    }
+    return choice;
+  });
+}
+
+/** The first time × puts the window in the notification area, where it went and how to quit. */
+function toldOfTray() {
+  if (readPreferences(DATA).trayTold) return;
+  try { writePreferences(DATA, { trayTold: true }); } catch { /* told again next time */ }
+  if (!Notification.isSupported()) return;
+  const words = trayWords(appLanguage(state.language, app.getPreferredSystemLanguages()), PRODUCT_NAME);
+  const shown = new Notification({ title: words.keptTitle, body: words.keptBody });
+  shown.on('click', () => focusWindow());
+  notices.add(shown);
+  shown.on('close', () => notices.delete(shown));
+  shown.show();
+}
 let editorRestartsOnExit;
 function markQuitting() {
   quitting = true;
@@ -892,8 +950,14 @@ async function start() {
   win.on('leave-full-screen', () => broadcast('desktop:full-screen', false));
   cancelWindowClose = keepWindowOnClose(win, {
     mac, isQuitting: () => quitting, save: saveState,
-    ...(windows ? { shouldMinimize: async () => Boolean(localAgents?.isBusy()) || await editorBusy() } : {}),
+    ...(windows ? {
+      toTray: () => tray !== null && closesToTray(process.platform, readPreferences(DATA)),
+      onTray: toldOfTray,
+      chooseOnClose, quit: () => app.quit(),
+      shouldMinimize: async () => Boolean(localAgents?.isBusy()) || await editorBusy(),
+    } : {}),
   });
+  showTray();
   win.on('closed', () => { win = null; views.clear(); browserBounds.clear(); pagePresentation = null; app.quit(); });
 
   browser = createBrowser({
