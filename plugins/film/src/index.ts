@@ -61,6 +61,9 @@ export type { FilmCaptions } from './lib/subtitles';
    each by its name */
 const film = () => pluginApi('film');
 const p = (id: string) => `projects/${encodeURIComponent(id)}`;
+/** One of a project's timelines: its folder, name, and the project it opens as. */
+export interface FilmTimeline { folder: string; name: string; main: boolean; id: string; nests: string[] }
+
 export const filmApi = {
   film: (id: string, signal?: AbortSignal) => projectCalls.read(id, signal) as Promise<ProjectFilm>,
   /** the film changed by ops from the revision `base` (`undo`: the edit puts back an earlier one: Editor keeps the
@@ -98,6 +101,16 @@ export const filmApi = {
   /** change some of them (null takes one away); answers them all as kept */
   patchSettings: (id: string, patch: { fps?: number | null; trackNames?: FilmProjectSettings['trackNames'] | null; trackHeights?: FilmProjectSettings['trackHeights'] | null; motionBlur?: FilmMotionBlur | null }) =>
     film().patch<{ settings: FilmProjectSettings }>(`${p(id)}/settings`, patch).then((r) => r.settings),
+  /** the project's timelines (server/timelines.mjs): the main one first */
+  timelines: (id: string) => film().get<{ timelines: FilmTimeline[] }>(`${p(id)}/timelines`).then((r) => r.timelines),
+  /** a new timeline: blank (`from` null) or a copy of the one in folder `from` */
+  newTimeline: (id: string, name: string, from: string | null) =>
+    film().post<{ timelines: FilmTimeline[]; made: FilmTimeline | null }>(`${p(id)}/timelines`, { name, ...(from === null ? {} : { from }) }),
+  renameTimeline: (id: string, folder: string, name: string) =>
+    film().patch<{ timelines: FilmTimeline[] }>(`${p(id)}/timelines`, { folder, name }).then((r) => r.timelines),
+  orderTimelines: (id: string, order: string[]) => film().patch<{ timelines: FilmTimeline[] }>(`${p(id)}/timelines`, { order }).then((r) => r.timelines),
+  deleteTimeline: (id: string, folder: string) => film().delete<{ timelines: FilmTimeline[] }>(`${p(id)}/timelines?folder=${encodeURIComponent(folder)}`).then((r) => r.timelines),
+  mainTimeline: (id: string, folder: string, mainName?: string) => film().post<{ timelines: FilmTimeline[] }>(`${p(id)}/timelines/main`, { folder, ...(mainName ? { mainName } : {}) }).then((r) => r.timelines),
 };
 
 /*

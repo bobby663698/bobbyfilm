@@ -61,6 +61,7 @@ import {
 import {
   COVER_FRAME_W, CoverError, HttpError, exportsRoot, keepAside, listProjects, openProject, projectById, readCover, reveal, servable, setCover, trashFile,
 } from 'bobbyfilm/plugin-server';
+import { TimelineError, createTimeline, deleteTimeline, listTimelines, makeMainTimeline, orderTimelines, renameTimeline, timelineEntries, timelineOuter } from './server/timelines.mjs';
 import { readMarkers, writeMarkers } from './markers.mjs';
 import { designedCoverFrame } from './server/pageframes.mjs';
 
@@ -70,6 +71,24 @@ export { watch } from './watch.mjs';
 /* the person's edits of the film, kept over an agent's write, are kept aside in the project's version history too, so
    they can be told back (person-edits.mjs) */
 configurePersonEdits({ keep: keepAside });
+
+/** The timelines of a project, each with the id of the project it opens as. */
+async function timelinesOf(root) {
+  const list = await listTimelines(root);
+  const idOf = async (/** @type {string} */ path) => {
+    const id = (await import('node:fs/promises').then((m) => m.readFile(join(path, '.bobbyfilm', 'id'), 'utf8').catch(() => ''))).trim();
+    const known = id ? await projectById(id).catch(() => null) : null;
+    return known && resolve(known.path) === resolve(path) ? id : (await openProject(path, { create: false })).id;
+  };
+  return Promise.all(list.map(async (t) => ({ ...t, id: await idOf(t.folder ? join(root, t.folder) : root) })));
+}
+async function timelineCall(act) {
+  try { return await act(); } catch (e) {
+    if (e instanceof TimelineError) throw new HttpError(e.status, e.message);
+    throw e;
+  }
+}
+
 
 /**
  * Each use of a media file the film plays (plugin-hooks.mjs `played`): each clip's file, as a path in the project, and
@@ -526,6 +545,34 @@ export default (editor) => {
       const body = await editor.readJson(req);
       if (!isRecord(body)) throw new editor.HttpError(400, `which settings? { fps? (${FRAME_RATES.join(', ')}), trackNames?, trackHeights?, motionBlur? }`);
       return { settings: await patchProjectSettings(await root(params.project), body) };
+    },
+
+    /* a project's timelines (server/timelines.mjs): the main one first; each a film the project opens as */
+    'GET /projects/:project/timelines': async ({ params }) => ({ timelines: await timelinesOf(timelineOuter(await root(params.project))) }),
+    'POST /projects/:project/timelines': async ({ req, params }) => {
+      const at = timelineOuter(await root(params.project));
+      const body = /** @type {{ name?: unknown, from?: unknown }} */ (await editor.readJson(req) ?? {});
+      const folder = await timelineCall(() => createTimeline(at, { name: body.name, from: typeof body.from === 'string' ? body.from : null }));
+      const timelines = await timelinesOf(at);
+      return { timelines, made: timelines.find((t) => t.folder === folder) ?? null };
+    },
+    'PATCH /projects/:project/timelines': async ({ req, params }) => {
+      const at = timelineOuter(await root(params.project));
+      const body = /** @type {{ folder?: unknown, name?: unknown, order?: unknown }} */ (await editor.readJson(req) ?? {});
+      if (Array.isArray(body.order)) await timelineCall(() => orderTimelines(at, body.order));
+      else await timelineCall(() => renameTimeline(at, String(body.folder ?? ''), body.name));
+      return { timelines: await timelinesOf(at) };
+    },
+    'DELETE /projects/:project/timelines': async ({ params, url }) => {
+      const at = timelineOuter(await root(params.project));
+      await timelineCall(() => deleteTimeline(at, url.searchParams.get('folder') ?? ''));
+      return { timelines: await timelinesOf(at) };
+    },
+    'POST /projects/:project/timelines/main': async ({ req, params }) => {
+      const at = timelineOuter(await root(params.project));
+      const body = /** @type {{ folder?: unknown, mainName?: unknown }} */ (await editor.readJson(req) ?? {});
+      await timelineCall(() => makeMainTimeline(at, String(body.folder ?? ''), typeof body.mainName === 'string' ? body.mainName : ''));
+      return { timelines: await timelinesOf(at) };
     },
 
     /* a compound clip's film: written in a folder of its own under parts/ as it is made, read as it is taken apart (the

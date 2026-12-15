@@ -1,7 +1,7 @@
 /**
  * A project's parts that the window switches between as tabs: a film's timelines, listed by the plugin that draws
  * them (setPartTabs). This module records which parts there are, which one is in front, and what an agent's turns are
- * doing to them. BobbyFilm's bobbyfilm and the app's chat read the same record (partTabs), so the two always agree
+ * doing to them. Editor's editor and the app's chat read the same record (partTabs), so the two always agree
  * (River, 2026-12-04: how the timeline the AI works on and the one the person switches to go together).
  *
  *   · Each conversation works on one part (`held`), whatever the person looks at: looking is not asking (River,
@@ -12,26 +12,26 @@
  *     always say where the chat's conversation is (setPartAim, told by the chat with that agent), not the composer
  *     (River, 2026-12-04: mark the timeline the agent is on in its tab, not in the chat, plain at a glance): `aim`
  *     'held'. Kept on this computer, by project.
- *   · Who writes a part is taken from facts, not from the agent's word: BobbyFilm's journal of who wrote what
- *     (bobbyfilm/server turn-journal.mjs) tells each write of a turn's (`writes`), so with two conversations at once
+ *   · Who writes a part is taken from facts, not from the agent's word: Editor's journal of who wrote what
+ *     (editor/server turn-journal.mjs) tells each write of a turn's (`writes`), so with two conversations at once
  *     each part shows the one writing it (`writers`, the conversation's agent and title, told by the chat with
  *     setRunningTurns). Until a turn writes a part, it is shown on the parts its message was for (`parts`, else the
  *     one in front as it began). Once that turn ends, a part it wrote that is not in front shows `changed` (which
  *     turn, when) until it is shown.
  *   · The view follows the agent only while the person waits. A part a turn of the chat's conversation made (one
- *     BobbyFilm says it wrote) is shown when that turn ends, but only if the person has not switched away since it
+ *     Editor says it wrote) is shown when that turn ends, but only if the person has not switched away since it
  *     began; another conversation's turn, or a part the person made meanwhile, never moves the view. Otherwise the
  *     part keeps its mark.
  *   · The project opens on the part shown last (its first page in this window, opened on the project's own).
  *   · A tab asks the chat (askChat): take back a turn's changes, show its conversation, name the part in the message
  *     being written. The chat answers while it is there (answerPartTabs); `chat` says whether it is.
  *
- * The plugin gives its own words (`words`): the kernel knows no timelines. BobbyFilm's page connects the project's file
- * events and its toast (connectPartTabs), so the app's shell and chat can read this module without the rest of BobbyFilm.
+ * The plugin gives its own words (`words`): the kernel knows no timelines. Editor's page connects the project's file
+ * events and its toast (connectPartTabs), so the app's shell and chat can read this module without the rest of Editor.
  */
 import * as React from 'react';
 import { showProjectHere } from './navigate.ts';
-import { bobbyfilmHost } from './host.ts';
+import { editorHost } from './host.ts';
 
 /** One part as its tab shows it: its project id, its name, and its main file named from the project's own folder. */
 export interface PartTab {
@@ -125,12 +125,12 @@ const FOLLOW_MS = 5000;
 const PATHS_MAX = 2000;
 const lastKey = (owner: string) => `bobbyfilm.partTabs.last:${owner}`;
 
-/** One write of a turn's, as BobbyFilm's journal tells it: the file, in the project's folder, and who wrote it. */
+/** One write of a turn's, as Editor's journal tells it: the file, in the project's folder, and who wrote it. */
 export interface PartWrite { path: string; turns: readonly string[] }
 
-/** What BobbyFilm's page gives this module: the turns' writes in a project, and its toast. */
+/** What Editor's page gives this module: the turns' writes in a project, and its toast. */
 export interface PartTabsIo {
-  /** each write of a turn's in the project (BobbyFilm's `writes` event) */
+  /** each write of a turn's in the project (Editor's `writes` event) */
   watch(owner: string, wrote: (writes: readonly PartWrite[]) => void): () => void;
   say(text: string, action: { label: string; run: () => void }): void;
   /** show a part (lib/navigate showProjectHere unless given: a test's) */
@@ -400,7 +400,7 @@ export function partsSwapped(owner: string, a: string, b: string): void {
   recompute();
 }
 
-/** BobbyFilm's page gives what this module watches and says with (bobbyfilm/index); the projects working now watched. */
+/** Editor's page gives what this module watches and says with (editor/index); the projects working now watched. */
 export function connectPartTabs(next: PartTabsIo): void {
   io = next;
   for (const owner of running.keys()) watch(owner);
@@ -428,7 +428,7 @@ export function setPartTabs(next: { owner: string; shown: string; tabs: readonly
      app's chat each conversation has its own (lib/workbench-start useConversationPage) */
   const first = !opened.has(next.owner);
   opened.add(next.owner);
-  const last = first && next.shown === next.owner && !bobbyfilmHost?.conversations ? readLast(next.owner) : null;
+  const last = first && next.shown === next.owner && !editorHost?.conversations ? readLast(next.owner) : null;
   if (last && last !== next.shown && next.tabs.some((tab) => tab.id === last)) queueMicrotask(() => showPart(last));
   else if (own) keepLast(next.owner, next.shown);
   tryFollow();
@@ -436,7 +436,7 @@ export function setPartTabs(next: { owner: string; shown: string; tabs: readonly
 }
 
 /**
- * The agent's turns running in a project now (the app's chat says so as they start and end): the parts BobbyFilm says
+ * The agent's turns running in a project now (the app's chat says so as they start and end): the parts Editor says
  * each writes are marked with it.
  */
 export function setRunningTurns(owner: string, turns: readonly PartTurn[]): void {
@@ -481,7 +481,7 @@ export function setRunningTurns(owner: string, turns: readonly PartTurn[]): void
   }
   if (now.size) running.set(owner, now);
   else { running.delete(owner); written.delete(owner); }
-  /* watched from its first turn on: BobbyFilm tells a turn's last writes as it keeps it, after the chat said it ended */
+  /* watched from its first turn on: Editor tells a turn's last writes as it keeps it, after the chat said it ended */
   watch(owner);
   recompute();
 }

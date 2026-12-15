@@ -64,7 +64,6 @@
   ],
   "exclude": [
     "*/src/**/*.test.ts",
-    "cut/src/components/TimelineTabs.tsx",
     "cut/src/components/export/RangePicker.tsx"
   ]
 }

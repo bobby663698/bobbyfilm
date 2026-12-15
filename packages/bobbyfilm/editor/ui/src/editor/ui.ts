@@ -44,3 +44,5 @@ export { SettingsGroup, SettingsItem, SettingsSwitch } from '@/components/settin
 export { SettingsSelect } from '@/components/settings/SettingsSelect';
 /** How heavy footage plays (a lighter copy, and its height): the rows a plugin that plays footage shows on its settings. */
 export { ProxySettingsRows } from '@/components/settings/ProxySettings';
+
+export { BrandLogo } from '@/components/BrandLogo';

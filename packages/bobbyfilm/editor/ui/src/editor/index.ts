@@ -1,3 +1,5 @@
+import { projectEvents } from '@/api';
+import { connectPartTabs } from '@/lib/part-tabs';
 /**
  * `bobbyfilm/editor`: what a plugin's element in Editor's page reaches of Editor, the same for bobbyfilm's own plugins
  * and anyone's (packages/bobbyfilm/plugins/README.md). It is named by the page's import map (editor/ui/workbenches.ts),
@@ -484,3 +486,17 @@ export type { VersionPreview } from '@/lib/project-history';
 export const historyPreview = (id: string, commit: string) => historyApi.preview(id, commit);
 export type { ProjectRead, SavedGroupClip, Project as ProjectRecord } from '@/api';
 export type { Language } from '@/i18n';
+
+/* a project's parts as tabs (a film's timelines): what an agent's turn does to them and how the page shows them */
+export { keepPages, showProjectHere } from '@/lib/navigate';
+export {
+  askChat, holdPart, partsSwapped, setPartTabs, showPart,
+  type PartAgentMark, type PartAim, type PartAimBy, type PartTab, type PartTabShown, type PartTabState, type PartTabWords, type PartTabsShown, type PartTurn,
+} from '@/lib/part-tabs';
+export { clearResourceDrag, dragPicture, setResourceDragData } from '@/lib/resource-drag';
+export { pageInFront } from '@/lib/page-front';
+
+connectPartTabs({
+  watch: (owner, wrote) => projectEvents(owner, (event: any) => { if (event.type === 'writes' && event.writes?.length) wrote(event.writes); }),
+  say: (text, action) => frameStore.get()?.toast.show(text, action),
+});

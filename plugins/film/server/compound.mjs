@@ -19,6 +19,8 @@ import { beforeMark } from '../lib/text-scan.mjs';
 
 /** Where the films of compound clips are kept. */
 export const PARTS = 'parts';
+/** The project's timelines folder, beside film.html. */
+export const TIMELINES = 'timelines';
 
 /** Where a film's covers are kept (covers.mjs): films of one frame, opened as a compound clip's are. */
 export const COVERS = 'covers';

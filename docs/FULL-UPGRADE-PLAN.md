@@ -150,3 +150,11 @@
 - **迭代填坑**：类型检查从 48 → 13 → 6 → 5 → 1 → 0，逐个补齐（filmFrameUrl 5参数、ExportPreset 新字段、MenuSelect field、missingMediaClips 映射）
 - **验证**：tsc --noEmit plugins/tsconfig.json **0 错误**；verify 44/44+21/21；src 105 项 98 pass/0 fail；ffmpeg 真实编码实测通过（libx264/libx265 可用，生成 8494 字节测试视频）
 - 结论：整套导出系统（界面+发动机）已全量升级到 0.5.7，类型检查与实测均通过。
+
+
+### 四项收尾（2026-12-15 22:10）— 全部完成
+1. **Films 页面**（提交 06c480c）：FilmsPage/FilmCard/film-pages/community-featured/project-sources/community-social/CardPicture 等升级到 0.5.7；editor/ui tsc 从 138 降到 128。
+2. **音量关键帧**（提交 ef0f0c2）：VolumeKeysField/Line 解除排除；新增独立 KeyNav.tsx；升级 clip-volume/film-doc(.mjs+.d.mts)/player/timeline-edit/sound-worklet/film-clip-edits/loudness；补 StoreTools/QuickKind 等符号；plugins tsc 0。
+3. **窗口进托盘**（提交 9b53e1c）：main.mjs 加 Tray import、regQuery、showTray/chooseOnClose/toldOfTray 三函数，接线 keepWindowOnClose；升级 chat-ipc.mjs 补 writePreferences；13/13 测试过。
+4. **多时间轴**：editor/index.ts 追加 14 个 API 导出 + connectPartTabs 接线；升级 navigate/resource-drag/workspace-resources/page-front；filmApi 补 6 个 timelines 方法 + FilmTimeline 类型；compound.mjs 补 TIMELINES 常量；server.mjs 增量加 5 条 timelines 路由（未整体升级，避免 kernel 依赖链）；TimelineTabs 解除排除；ConfirmDialog 补 aside prop；plugins tsc 0。
+- 最终验证：tsc plugins 0；verify 44/44+21/21；src 105 项 98 pass/0 fail；desktop 24/24；关键模块加载正常。

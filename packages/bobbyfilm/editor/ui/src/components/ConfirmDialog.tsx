@@ -11,6 +11,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   danger = false,
+  aside,
   initialFocus = 'confirm',
   altLabel,
   onAlt,
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  aside?: React.ReactNode;
   initialFocus?: 'confirm' | 'cancel';
   /** a second answer besides confirming, between Cancel and the confirm button */
   altLabel?: string;
@@ -90,6 +92,7 @@ export function ConfirmDialog({
       >
         <Card title={title} body={description} onClose={onCancel}>
           <CardActions>
+            {aside ? <div className="mr-auto min-w-0">{aside}</div> : null}
             <CardButton ref={cancelButtonRef} weight="quiet" onClick={onCancel}>
               {cancelLabel ?? t('confirm.cancel')}
             </CardButton>

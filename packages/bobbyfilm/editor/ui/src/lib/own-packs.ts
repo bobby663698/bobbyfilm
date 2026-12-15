@@ -1,5 +1,5 @@
 /**
- * The person's own packs (editor/server own-packs.mjs): each a folder of the library, `bobbyfilm Packs/<name>/`, made as
+ * The person's own packs (editor/server own-packs.mjs): each a folder of the library, `BobbyFilm Packs/<name>/`, made as
  * the Community's packs are so one is shared as it is. Its files are its things and its folders the parts it names (its
  * 二级); they are put there, moved and taken away as the library's files are (lib/saved savedActions).
  *
@@ -9,7 +9,7 @@ import * as React from 'react';
 import { refreshSaved, SAVED, useSavedRevision } from './saved';
 
 /** Where the packs are in the library (a folder 文件 does not show). */
-export const OWN_PACKS = `${SAVED}/bobbyfilm Packs`;
+export const OWN_PACKS = `${SAVED}/BobbyFilm Packs`;
 /** The kinds a pack of one's own can be: every kind of the chat's Assets but the voices (editor/server own-packs.mjs). */
 export const OWN_KINDS = ['media', 'filter', 'music', 'template', 'sound', 'text', 'sticker', 'effect', 'transition'] as const;
 export interface OwnPack {
@@ -25,6 +25,8 @@ export interface OwnPack {
   cover: string | null;
   /** its folders: the parts it names */
   parts: string[];
+  /** the pack the person's presets of its kind are kept in (`presetsPack`) */
+  presets?: boolean;
 }
 
 let packs: OwnPack[] | null = null;
@@ -75,3 +77,14 @@ export const ownPacks = {
   },
   rename: async (id: string, name: string) => { await send({ op: 'rename', id, name }); refreshSaved(); },
 };
+
+/**
+ * The pack the person's presets of a kind are kept in (clips saved to use again, the editor's "Add to my presets"):
+ * found however it was renamed, made the first time (named `name`); answered with its folder.
+ */
+export async function presetsPack(kind: 'text' | 'template', name: string): Promise<{ id: string; path: string }> {
+  const made = await send({ op: 'presets', kind, name });
+  if (!made.id || !made.path) throw new Error('No pack for presets.');
+  refreshSaved();
+  return { id: made.id, path: made.path };
+}

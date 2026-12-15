@@ -5,7 +5,7 @@
  * to date with their files, and tell nothing until they come to the front again.
  *
  * Which one is in front: for the shell's own components (FrontContext, from ProjectFrame) and for the workbenches'
- * React roots of their own (usePageInFront: Cut's bobbyfilm, a plugin's element), whose state lives on behind.
+ * React roots of their own (usePageInFront: Cut's editor, a plugin's element), whose state lives on behind.
  */
 import * as React from 'react';
 

@@ -94,3 +94,6 @@ export { useFrame, usePublishWiring, useSteady } from '@/shell/frame';
 export { useLibraryAdded, useLibraryIndex } from '@/lib/library';
 export { useRecorder } from '@/components/RecordPane';
 export { useAssetPlaybackKey } from '@/components/library/AudioList';
+
+export { usePageInFront } from '@/lib/page-front';
+export { usePartTabs } from '@/lib/part-tabs';

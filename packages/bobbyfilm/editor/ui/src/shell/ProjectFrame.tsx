@@ -499,7 +499,7 @@ export function ProjectFrame({ projectId }: { projectId: string }) {
       {failure ? (
         <div data-page-ready="error" className="workspace-shell flex flex-col items-center justify-center gap-3 bg-[var(--bg-app)] text-[13px] text-[var(--text-muted)]">
           <p>{failure}</p>
-          <button type="button" onClick={leaveProject} className="rounded-lg border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--bg-hover)]">{t('nav.projects')}</button>
+          <button type="button" onClick={() => leaveProject('/projects')} className="rounded-lg border border-[var(--border)] px-3 py-1.5 hover:bg-[var(--bg-hover)]">{t('nav.projects')}</button>
         </div>
       ) : null}
       {!loaded && !failure ? <BrandLoadingScreen labelKey="projects.opening" /> : null}

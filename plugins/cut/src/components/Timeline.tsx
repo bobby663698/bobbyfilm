@@ -5417,7 +5417,7 @@ function CaptionsIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function ToolButton({
+export function ToolButton({
   onClick,
   disabled,
   label,
