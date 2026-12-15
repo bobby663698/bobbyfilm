@@ -5599,7 +5599,7 @@ export function ProjectView({ projectId, onProject }: {
       ) : null}
       {ReactDOM.createPortal(<>
       <ExportCenter
-        covers={{ projectId, list: coverList?.covers ?? [], main: coverList?.main ?? null, edit: () => coverTile.open() }}
+        covers={{ projectId, list: coverList?.covers ?? [], main: coverList?.main ?? null }}
         open={exportOpen}
         onClose={() => setExportTarget(null)}
         projectId={projectId}
@@ -5617,7 +5617,9 @@ export function ProjectView({ projectId, onProject }: {
         timelineRange={exportTarget?.kind === 'film' ? exportTarget.range : null}
         onQueued={(jobs) => exportTrayRef.current?.push(jobs)}
         projectFps={projectFps}
-        missingFiles={[...mediaTrouble].flatMap(([src, why]) => (why === 'missing' ? [src] : []))}
+        missingMediaClips={timelineTracks.filter((tr) => !tr.hidden).flatMap((tr) => tr.blocks)
+          .filter((b) => b.src && mediaTrouble.get(b.src) === 'missing')
+          .map((b) => ({ src: b.src!, startMs: b.startMs, endMs: b.endMs, skipAudio: false }))}
       />
       <PasteAttrsDialog attrs={pasteAttrsOpen ? copiedAttrs : null} onPaste={doPasteAttrs} onCancel={() => setPasteAttrsOpen(false)} />
       <RetimeFilmDialog

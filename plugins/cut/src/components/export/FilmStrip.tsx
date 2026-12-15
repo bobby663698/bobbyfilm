@@ -17,7 +17,7 @@
  * back ask the server for nothing new; one not drawn yet shows a wider level's.
  *
  * The server draws each requested frame as an export draws it. On Windows the overview can first show marked
- * pictures borrowed from the bobbyfilm's main track. They never enter the frame cache or the stage.
+ * pictures borrowed from the editor's main track. They never enter the frame cache or the stage.
  */
 import { Loader2 } from 'lucide-react';
 import React from 'react';

@@ -138,3 +138,15 @@
 - ExportCenter.tsx 尝试替换到上游版（2456 行）后剩 7 个"新 UI 字段 vs 旧引擎"类型错误（macHighAac/hardware/otio/field），意味着本地导出引擎不认识这些新能力，已回退到本地版，保住能用的导出。
 - 结论：剪辑界面里**导出增强的底层**已落地；需要整套后端的 UI（批量关标签、音量关键帧）和 ExportCenter 新界面未接。
 - 验证：tsc 0 错误；verify 44/44+21/21；src 105 项 98 pass/0 fail。
+
+
+### 整套导出系统替换（2026-12-15 20:35）— 完成
+以 ExportCenter 为起点解析依赖闭包，界面+发动机整套换成 0.5.7：
+- **界面组件**（8 个换成上游版）：ExportCenter(2456行)、FilmStrip、MomentPicker、ExportSelectionPreview、Segmented、CoverLarge、CoverSize、FramePicker
+- **导出引擎/类型**（升级到上游版）：export-jobs.ts、export-spec.ts、export-moments.ts、font-menu.ts、export-range.ts、video-export-preset.ts、covers.ts、film-frame.ts、cover-sizes.ts
+- **通用组件**：MenuSelect.tsx 升级到上游版（补 lg/field 尺寸、detail、menuWidth 等 props）
+- **接口对齐**：ProjectView 的 `missingFiles`(string[]) 改为上游 `missingMediaClips`(MissingMediaClip[]，从 timelineTracks 构造)；去掉旧 `edit` prop
+- **排除孤儿**：RangePicker.tsx（本地特有、无人引用、依赖旧 MomentPicker 导出）加入 tsconfig exclude
+- **迭代填坑**：类型检查从 48 → 13 → 6 → 5 → 1 → 0，逐个补齐（filmFrameUrl 5参数、ExportPreset 新字段、MenuSelect field、missingMediaClips 映射）
+- **验证**：tsc --noEmit plugins/tsconfig.json **0 错误**；verify 44/44+21/21；src 105 项 98 pass/0 fail；ffmpeg 真实编码实测通过（libx264/libx265 可用，生成 8494 字节测试视频）
+- 结论：整套导出系统（界面+发动机）已全量升级到 0.5.7，类型检查与实测均通过。
