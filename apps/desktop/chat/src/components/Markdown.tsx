@@ -214,7 +214,7 @@ function AgentRefPill({ href, label: words }: { href: string; label?: string }) 
   );
 }
 
-/** A link to a thing of the project (`bobbyfilm.html#<clip>`, `bobbyfilm.html#t=12.5`, a file): a click shows it in Editor. */
+/** A link to a thing of the project (`film.html#<clip>`, `film.html#t=12.5`, a file): a click shows it in Editor. */
 function ProjectLink({ href, text }: { href: string; text: string }) {
   const openMenu = React.useContext(ConversationMenuContext);
   const file = parseLink(href);

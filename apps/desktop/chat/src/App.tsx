@@ -1066,8 +1066,8 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     if (skillNames.length) touchSession(conversation, (s) => ({ skillsGiven: givenAfter(s.skillsGiven, by, agentSession, skillNames) }));
     /* what the person turned on or off since the conversation's last message: told with this one (lib/plugin-switches) */
     const switched = (app.skills?.list(project.path, by).then((listing) => {
-      const { note, keep } = switchesNote(loadSessions(projectKey).find((s) => s.id === conversation)?.bobbyfilmSkills, listing.bobbyfilm);
-      touchSession(conversation, () => ({ bobbyfilmSkills: keep }));
+      const { note, keep } = switchesNote((loadSessions(projectKey).find((s) => s.id === conversation) as any)?.bobbyfilmSkills, listing.bobbyfilm);
+      touchSession(conversation, () => ({ bobbyfilmSkills: keep } as any));
       return note;
     }) ?? Promise.resolve('')).catch(() => '');
     /* each finished by its workbench as it is sent (an example's folder fetched) */
@@ -1396,7 +1396,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
               pillState={attachmentState}
               pillOpens={opensPill}
               showsDropCaret={showsDropCaret}
-              mentions={{ providers: mentionProviders, label: t('mention.menu'), onOpen: loadMentionFiles }}
+              mentions={{ providers: mentionProviders, label: t('mention.menu'), onOpen: loadMentionFiles } as any}
             />
           </div>
           <Tooltip label={sendLabel} shortcut={stopping ? 'Esc' : continuing ? undefined : 'Enter'}>

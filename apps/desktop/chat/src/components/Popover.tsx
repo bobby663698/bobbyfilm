@@ -169,8 +169,8 @@ export function Popover({
       <div
         ref={panelRef}
         data-popover-panel="true"
-        /* not bare: the popup menu's card (Editor's globals.css .bf-menu) */
-        className={bare ? undefined : 'bf-menu'}
+        /* not bare: the popup menu's card (Editor's globals.css .of-menu) */
+        className={bare ? undefined : 'of-menu'}
         style={bare ? panelStyle : { minWidth: 140, ...panelStyle, overflowY: 'auto' }}
       >
         {children}

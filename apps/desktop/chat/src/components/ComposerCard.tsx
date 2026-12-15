@@ -17,7 +17,7 @@ import { inChat } from '@/lib/chat-layer';
 export const COMPOSER_SURFACE = 'var(--bg-raised)';
 /**
  * The popup menu's card as inline style (Editor's globals.css --menu-*), for what cannot take a class. A menu takes
- * the class instead (`.bf-menu`): its type and padding come with it.
+ * the class instead (`.of-menu`): its type and padding come with it.
  */
 export const POPOVER_CHROME: React.CSSProperties = {
   background: 'var(--menu-bg)',

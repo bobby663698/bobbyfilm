@@ -1,8 +1,8 @@
 /**
- * The chat's agents and their models, read for a menu BobbyFilm draws itself: Settings › Services › Translation lists
- * them as its other services' menus list models (BobbyFilm's ModelsSection TranslateRow), from what the composer's agent
- * menu (ModelPopover) offers. A choice is kept by BobbyFilm, not here: it reads the menu for that choice, and each pick
- * gives the choice it makes (`writingModel`'s shape: the agent and its options), which BobbyFilm keeps. What BobbyFilm asks
+ * The chat's agents and their models, read for a menu Editor draws itself: Settings › Services › Translation lists
+ * them as its other services' menus list models (Editor's ModelsSection TranslateRow), from what the composer's agent
+ * menu (ModelPopover) offers. A choice is kept by Editor, not here: it reads the menu for that choice, and each pick
+ * gives the choice it makes (`writingModel`'s shape: the agent and its options), which Editor keeps. What Editor asks
  * of it is quick work (translating), so a model starts at its lightest thinking (effort-levels.mjs), off where it
  * offers that: nothing chosen yet, and each model picked; an effort set in the menu is kept as it is.
  *

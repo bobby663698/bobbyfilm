@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { Blocks, Brackets, Clock3, Loader2, MousePointer2, Paperclip } from 'lucide-react';
+import { BookOpenText, Brackets, Clock3, Loader2, MousePointer2, Paperclip } from 'lucide-react';
 import { markOf } from 'bobbyfilm/editor-ui/lib/marks.ts';
 import { linkOfCommand, parseLink } from 'bobbyfilm/editor-ui/lib/links.ts';
 import {
@@ -38,9 +38,9 @@ export const PILL_ICON: Record<PromptReferenceKind, React.ComponentType<{ size?:
   /* Files get one icon regardless of video, image or audio: the file name says which,
      and a paperclip reads more clearly than three similar file icons. */
   file: Paperclip,
-  /* A skill: blocks, a piece of craft inserted into the sentence. Other pills point at
-     things; this one points at a way of working. */
-  skill: Blocks,
+  /* A skill: the Library's mark for skills (its side's Skills, Editor's feature-kinds), wherever the chat shows one: the
+     add menu, the `/` menu, its pill. Other pills point at things; this one points at a way of working. */
+  skill: BookOpenText,
 };
 
 /**
@@ -339,11 +339,8 @@ export function PromptWithPills({
   display,
   onReveal,
   revealLabel,
-  pictures,
 }: {
   display: PromptDisplay;
-  /** Pictures kept apart from the pills, by pill id (a file brought in keeps its thumbnail with the message's attachments). */
-  pictures?: ReadonlyMap<string, string>;
   /** Clicking a pill in history: seek to its moment and point it out in the picture, as in the editor. */
   onReveal?: (reference: StoredPromptReference) => void;
   revealLabel?: string;
@@ -363,10 +360,8 @@ export function PromptWithPills({
         if (segment.kind === 'text') {
           return <React.Fragment key={index}>{segment.value}</React.Fragment>;
         }
-        const kept = byId.get(segment.id);
-        if (!kept) return null;
-        const picture = kept.image ? undefined : pictures?.get(kept.id);
-        const reference = picture ? { ...kept, image: { src: picture } } : kept;
+        const reference = byId.get(segment.id);
+        if (!reference) return null;
         const reveal = onRevealRef && canRevealPill(reference) ? onRevealRef : undefined;
         const open = reveal ? () => reveal(reference) : undefined;
         return (

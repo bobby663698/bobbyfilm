@@ -179,7 +179,7 @@ export function ConversationTitle({ sessionId, title, pinned, unread, archived =
             <MoreHorizontal size={16} aria-hidden />
           </button>}>
           {/* what is done with this conversation: a new one, its name, its place in the list, its files, put away;
-              the popup menu (globals.css .bf-menu) */}
+              the popup menu (globals.css .of-menu) */}
           <div id={menuId} ref={menuRef} role="menu" tabIndex={-1} aria-label={t('projectMenu.more')} className={menu.chatMenu}
             onKeyDown={event => {
               if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
@@ -191,11 +191,11 @@ export function ConversationTitle({ sessionId, title, pinned, unread, archived =
               if (keyed) { event.preventDefault(); event.stopPropagation(); act(keyed.run)(); }
             }}>
             {lines.map(line => <React.Fragment key={line.id}>
-              {line.before ? <div role="separator" className="bf-menu-sep" /> : null}
-              <button type="button" role="menuitem" className="bf-menu-item" aria-keyshortcuts={line.shortcut} disabled={line.disabled} title={line.title}
+              {line.before ? <div role="separator" className="of-menu-sep" /> : null}
+              <button type="button" role="menuitem" className="of-menu-item" aria-keyshortcuts={line.shortcut} disabled={line.disabled} title={line.title}
                 data-danger={line.danger ? '' : undefined} onClick={act(line.run)}>
-                <span className="bf-menu-icon">{line.icon}</span><span className={LABEL}>{line.label}</span>
-                <span className="bf-menu-hint" aria-hidden>{line.shortcut}</span>
+                <span className="of-menu-icon">{line.icon}</span><span className={LABEL}>{line.label}</span>
+                <span className="of-menu-hint" aria-hidden>{line.shortcut}</span>
               </button>
             </React.Fragment>)}
           </div>
@@ -244,7 +244,7 @@ export function ConversationManager({
         className="grid h-6 w-[22px] place-items-center rounded-[5px] text-[var(--text-muted)] hover:bg-[var(--bg-pressed)] hover:text-[var(--text)]">
         <History size={14} aria-hidden />
       </button>}>
-      {/* the popup menu's card (globals.css .bf-menu) */}
+      {/* the popup menu's card (globals.css .of-menu) */}
       <div ref={panel} id={id} data-conversation-menu role="dialog" aria-label={t('project.sessionHistory')}
         className={menu.historyMenu}
         onKeyDown={event => {
@@ -379,7 +379,7 @@ function SessionHistory({
             <button type="button" aria-expanded={showArchived} onClick={() => setArchivedOpen((open) => !open)}
               className={`${menu.row} ${menu.archivedToggle}`}>
               <ChevronRight size={13} className={`shrink-0 transition ${showArchived ? 'rotate-90' : ''}`} />
-              <span className={menu.rowName}>{t('projectMenu.archived')}</span><span className="bf-menu-hint">{archived.length}</span>
+              <span className={menu.rowName}>{t('projectMenu.archived')}</span><span className="of-menu-hint">{archived.length}</span>
             </button>
             {showArchived ? archived.map(row) : null}
           </>

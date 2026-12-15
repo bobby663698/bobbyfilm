@@ -19,6 +19,7 @@ export interface MentionItem {
   id: string;
   /** The kind of reference it yields; the menu draws the same icon as the pill. */
   kind: PromptReferenceKind;
+  icon?: 'folder';
   label: string;
   /** The small text after the label: a file size, a timecode. */
   detail?: string;
@@ -30,6 +31,10 @@ export interface MentionItem {
   disabledHint?: string;
   /** The detail is a description (a skill's): the label keeps its width, the detail is cut. */
   describes?: boolean;
+  /** A short word after the label: where it comes from (this project's, the agent's own). */
+  badge?: string;
+  /** Something to do rather than to name (Manage skills): picked, the typed `/…` goes and `select` does it. */
+  action?: boolean;
   /**
    * Picks it: records what it needs and returns how it appears in the sentence, possibly
    * several references (the current selection is every selected thing). Null or empty
@@ -54,6 +59,12 @@ export interface MentionProvider {
   /** The character typed to open it: `@` (the default) or `/`. */
   trigger?: MentionTriggerChar;
   items: MentionItem[];
+  /** What the menu says at its top in place of the group's title, while the query is empty: that typing finds one. */
+  search?: string;
+  /** Its rows are a name over a line about it (a skill's): the name and its badge, then the detail under them. */
+  detailed?: boolean;
+  /** A last row of the group, after what matches, shown while something matches: a thing to do (Manage skills). */
+  footer?: { id: string; label: string; run: () => void };
 }
 
 export type MentionTriggerChar = '@' | '/';
@@ -64,6 +75,10 @@ export interface MentionEntry {
   providerId: string;
   groupLabel: string;
   firstOfGroup: boolean;
+  /** The group's rows are a name over a line (MentionProvider `detailed`). */
+  detailed?: boolean;
+  /** The group's last row, a thing to do (MentionProvider `footer`): drawn at the menu's foot. */
+  footer?: boolean;
 }
 
 /** The longest query after `@`; anything longer is an ordinary @ in the text. */
@@ -173,12 +188,13 @@ export const MENTION_MENU_LIMIT = 20;
 /**
  * Flattens the providers into the menu's rows.
  *
- * Groups stay together, each one kind of thing; sorting happens only within a group. Each
+ * Groups stay together, each one kind of thing. Each
  * group is cut on its own, so a long one (files) never pushes a later one out of the menu.
  */
 export function buildMentionMenu(providers: MentionProvider[], query: string, char: MentionTriggerChar = '@'): MentionEntry[] {
   const entries: MentionEntry[] = [];
   for (const provider of providers.filter((p) => (p.trigger ?? '@') === char)) {
+    const before = entries.length;
     provider.items
       .map((item, order) => ({ item, order, score: scoreMentionItem(item, query) }))
       .filter((row): row is { item: MentionItem; order: number; score: number } => row.score != null)
@@ -197,8 +213,30 @@ export function buildMentionMenu(providers: MentionProvider[], query: string, ch
           providerId: provider.id,
           groupLabel: provider.groupLabel,
           firstOfGroup: index === 0,
+          ...(provider.detailed ? { detailed: true } : {}),
         });
       });
+    /* its action, after what matched; with nothing matched, no menu (an open one takes the arrow keys) */
+    const { footer } = provider;
+    if (footer && entries.length > before) {
+      entries.push({
+        item: { id: footer.id, kind: 'skill', label: footer.label, action: true, select: () => { footer.run(); return null; } },
+        providerId: provider.id, groupLabel: provider.groupLabel, firstOfGroup: false, footer: true,
+      });
+    }
+  }
+  // Typing a folder name also matches the paths of all its children. Enter should
+  // pick the folder before a file found only through its parent directory.
+  if (query && char === '@') {
+    const files = entries.findIndex(e => e.providerId === 'asset');
+    const folders = entries.findIndex(e => e.providerId === 'folders');
+    if (files >= 0 && folders > files) {
+      const nameScore = (label: string) => label.toLowerCase() === query.toLowerCase() ? -1 : scoreMentionText(label, query) ?? Infinity;
+      if (nameScore(entries[folders]!.item.label) < nameScore(entries[files]!.item.label)) {
+        const group = entries.splice(folders, entries.filter(e => e.providerId === 'folders').length);
+        entries.splice(files, 0, ...group);
+      }
+    }
   }
   return entries;
 }

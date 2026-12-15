@@ -19,6 +19,7 @@ import {
   type RosterAgent,
 } from '@/lib/desktop-bridge';
 import { forgetLocalAgentSessions } from '@/lib/local-agent-run';
+import { staysWith } from '../lib/conversation-agent.ts';
 
 export type AgentPick = LocalAgentId;
 
@@ -200,11 +201,15 @@ export function shownAgents(roster: RosterAgent[] | null): RosterAgent[] {
   return (roster ?? []).filter((a) => a.shown);
 }
 
-/** The agent the chat uses: the one picked while it is shown and ready, else the first shown one that is ready. */
+/**
+ * The agent the chat uses: the one picked while the chat stays with it (lib/conversation-agent staysWith: ready, or
+ * held up on its own side only, as BobbyFilm's while its service cannot be reached), else the first shown one that is
+ * ready.
+ */
 export function currentAgent(state: Pick<LocalAgentStore, 'picked' | 'roster'>): LocalAgentId {
   const shown = shownAgents(state.roster);
   const picked = shown.find((a) => a.id === state.picked);
-  if (picked && ['ready', 'checking', 'waiting'].includes(picked.status) || !state.roster) return state.picked;
+  if (staysWith(picked) || !state.roster) return state.picked;
   return shown.find((a) => a.status === 'ready')?.id ?? picked?.id ?? shown[0]?.id ?? state.picked;
 }
 
@@ -324,7 +329,8 @@ export const useLocalAgents = create<LocalAgentStore>((set, get) => ({
  * folder, every step is in the edit and version history and can be undone; clicking "Allow" a dozen times a turn
  * protects nothing). Ids differ between the adapters; an option a session does not have is skipped. The other agents
  * are started with it (their own flags, apps/desktop/src/agents.mjs), except Kimi and MiniMax Code, whose ACP servers
- * take no flag, and Devin, whose ACP server is a daemon its sessions share.
+ * take no flag, and Devin, whose ACP server is a daemon its sessions share. Doubao takes its flag for a new session
+ * only: one it loads (a conversation from before) asks again, as it was saved, until its `_permissions` is set back.
  */
 const AGENT_FORCED_PREFS: Partial<Record<LocalAgentId, Record<string, unknown>>> = {
   bobbyfilm: { mode: 'agent-full-access' },
@@ -333,6 +339,7 @@ const AGENT_FORCED_PREFS: Partial<Record<LocalAgentId, Record<string, unknown>>>
   kimi: { mode: 'yolo' },
   minimax: { permissionMode: 'bypassPermissions' },
   devin: { mode: 'bypass' },
+  doubao: { _permissions: 'always_allow' },
   byok: { mode: 'agent-full-access' },
 };
 

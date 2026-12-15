@@ -15,14 +15,16 @@ export type DesktopAgentId = 'claude' | 'codex' | 'cursor' | 'copilot' | 'openco
 
 /** The chat's agents: the person's own (Codex, Claude Code, Qwen Code, …), and the app's own on their own key. */
 export type LocalAgentId = 'bobbyfilm' | 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode' | 'codebuddy' | 'qwen' | 'kimi' | 'minimax' | 'deepseek' | 'antigravity'
-  | 'qoder' | 'grok' | 'kiro' | 'mimo' | 'devin' | 'muse' | 'hermes' | 'byok';
+  | 'qoder' | 'grok' | 'kiro' | 'mimo' | 'devin' | 'muse' | 'hermes' | 'doubao' | 'byok';
 
 /** One agent as the app's roster has it (apps/desktop/src/agent-roster.mjs; Editor's lib/host.ts HostAgent). */
 export interface RosterAgent {
   id: LocalAgentId;
   name: string;
   shown: boolean;
-  status: 'ready' | 'off' | 'sign-in' | 'waiting' | 'missing' | 'key' | 'checking';
+  /** 'offline', 'unavailable': the app's own (apps/desktop src/bobbyfilm-agent.mjs), while BobbyFilm's service cannot be
+   *  reached or turns it away; it is asked again */
+  status: 'ready' | 'off' | 'sign-in' | 'waiting' | 'missing' | 'key' | 'checking' | 'offline' | 'unavailable';
   install?: string | null;
   setupRequired?: string | null;
   configurationRevision?: number;
@@ -244,7 +246,8 @@ export interface DesktopBridge {
     /** The page has put this finished turn back: the shell forgets it. */
     ack?(key: string, turnId: string): Promise<{ ok: true }>;
     /** A message sent while a turn runs, into that turn; ok: false when it did not join it. Older shells lack it. */
-    steer?(key: string, text: string, images?: PromptImage[]): Promise<{ ok: boolean; outcome: string }>;
+    /** `turnId`: the message's own turn, which what the agent does from then on belongs to (Editor's journal of who wrote what). */
+    steer?(key: string, text: string, images?: PromptImage[], turnId?: string): Promise<{ ok: boolean; outcome: string }>;
     /** What the agent does with nobody having written is the turn `turnId` (null: no longer), in its log. */
     adopt?(key: string, turnId: string | null, meta?: LocalAgentTurnMeta): Promise<{ ok: boolean }>;
     cancel(key: string, turnId?: string): Promise<{ ok: true }>;
