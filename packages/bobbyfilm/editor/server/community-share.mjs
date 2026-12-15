@@ -16,7 +16,7 @@
  *   withdrawSubmission(id)                    takes back one of them
  *   deleteWork(id)                            deletes for good the work one of them is of
  *
- * And a film, a whole project others open as their own: the person picks what of it goes. Its edit always (bobbyfilm.html
+ * And a film, a whole project others open as their own: the person picks what of it goes. Its edit always (film.html
  * and every file it plays, with how its subtitles look and the timeline's settings); its canvas when they say so (the
  * boards, with the notes and prompts on them, and the files they show); the rest of its media when they say so. Never
  * its history, its conversations, its logs or its cache.
@@ -37,14 +37,17 @@ import { Readable } from 'node:stream';
 import { clipKind } from '../../src/media-kind.mjs';
 import { probe } from './derived.mjs';
 import { readable } from './files.mjs';
-import { HttpError } from './http.mjs';
-import { forgetIndex, POST_BOARDS } from './examples.mjs';
+import { HttpError, asking } from './http.mjs';
+import { addPostHere, forgetIndex, POST_BOARDS } from './examples.mjs';
+import { forgetEntries } from './community-index.mjs';
+import { keptJson } from './community-kept.mjs';
 import { providerKey, readSettings } from './keys.mjs';
 import { idleSignal } from './media-transfer.mjs';
 import { serviceUrl } from './providers/common.mjs';
 import { listProviders } from './providers/index.mjs';
+import { serviceFetch } from './service-fetch.mjs';
 import { LIBRARY, libraryRel } from './saved.mjs';
-import { sharedHome } from '../../src/locations.mjs';
+import { sharedHome, editorHomeDir } from '../../src/locations.mjs';
 
 /** `text` without the runs at its ends of the characters `edge` takes, one pass each way (an end-anchored regex such as `-+$` scans every run again: quadratic on a long one) */
 const trimEnds = (/** @type {string} */ text, /** @type {(c: string) => boolean} */ edge) => {
@@ -90,7 +93,7 @@ export const SHARE_LICENSES = ['CC0-1.0', 'CC-BY-4.0'];
 export const LANGUAGES = ['en', 'zh-CN', 'ja', 'ko', 'es'];
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const api = () => serviceUrl('API', 'http://127.0.0.1:4510');
+const api = () => serviceUrl('API', 'https://bobbyfilm.dev');
 
 /** @typedef {{ fetch?: typeof fetch }} Options */
 /**
@@ -118,7 +121,7 @@ export const signInFirst = () => new HttpError(409, 'Sign in to your BobbyFilm a
  * `profile_required`, `not_yours`, `in_progress`, `rate_limited`, `not_configured` …) for the editor's own words.
  * @param {string} method @param {string} path @param {{ key?: string | null, body?: unknown, fetch?: typeof fetch, timeoutMs?: number }} [o]
  */
-export async function ask(method, path, { key, body, fetch: get = fetch, timeoutMs = 30_000 } = {}) {
+export async function ask(method, path, { key, body, fetch: get = serviceFetch, timeoutMs = 30_000 } = {}) {
   let res;
   try {
     res = await get(`${api()}${path}`, {
@@ -187,10 +190,45 @@ export async function saveCommunityProfile(body, { fetch: get } = {}) {
 /** @type {Map<string, { at: number, profile: Profile | null }>} */
 const publicProfiles = new Map();
 const PROFILE_MAX_AGE_MS = 60_000;
+/** @type {Map<string, Promise<{ profile: Profile | null, reached: boolean }>>} each page being read now, by name */
+const profileReads = new Map();
+/** Makers' pages kept on this computer between runs: those read last, at most this many. */
+const MAKERS_KEPT = 300;
+
+/** @type {{ counts: ReturnType<typeof keptJson>, makers: ReturnType<typeof keptJson> } | null} */
+let keeping = null;
+/**
+ * The counts and makers' pages read before kept in `folder` (community-kept.mjs), from now on and from the last run:
+ * those kept then are what is answered at once until they are read again (as if read long ago). The writes still
+ * waiting written, as Editor closes: the function it answers.
+ * @param {string} folder @returns {() => Promise<unknown>}
+ */
+export function keepSocialIn(folder) {
+  keeping = { counts: keptJson(join(folder, 'community-counts.json')), makers: keptJson(join(folder, 'community-makers.json')) };
+  const counts = /** @type {{ items?: unknown } | null} */ (keeping.counts.read());
+  if (!counted && counts?.items && typeof counts.items === 'object' && !Array.isArray(counts.items)) {
+    counted = { at: 0, items: /** @type {NonNullable<typeof counted>['items']} */ (counts.items) };
+  }
+  const makers = /** @type {{ profiles?: unknown } | null} */ (keeping.makers.read());
+  if (makers?.profiles && typeof makers.profiles === 'object') {
+    for (const [name, profile] of Object.entries(makers.profiles)) {
+      if (MAKER.test(name) && profile && typeof profile === 'object' && !publicProfiles.has(name)) publicProfiles.set(name, { at: 0, profile: /** @type {Profile} */ (profile) });
+    }
+  }
+  const { counts: c, makers: m } = keeping;
+  return () => Promise.all([c.flush(), m.flush()]);
+}
+
+/* the makers' pages read, the newest last, as they are kept */
+const keepMakers = () => {
+  const found = [...publicProfiles].filter(([, v]) => v.profile && v.at > 0).sort(([, a], [, b]) => a.at - b.at).slice(-MAKERS_KEPT);
+  keeping?.makers.write({ profiles: Object.fromEntries(found.map(([name, v]) => [name, v.profile])) });
+};
 
 /**
  * Anyone's page in the Community, or null when no account has that name (a GitHub author's name has none). Kept a
- * minute; a service that cannot be reached answers what was read before (null: nothing) and is asked again.
+ * minute; a service that cannot be reached answers what was read before (null: nothing) and is asked again. One read in
+ * Editor's last run (keepSocialIn) is answered at once the first time and read again behind.
  * @param {string} asked its name, in any case @param {Options & { now?: number, timeoutMs?: number }} [o] @returns {Promise<Profile | null>}
  */
 export async function publicProfile(asked, o = {}) {
@@ -208,15 +246,50 @@ export async function readPublicProfile(asked, { fetch: get, now = Date.now(), t
   if (!MAKER.test(name)) return { profile: null, reached: true };
   const kept = publicProfiles.get(name);
   if (kept && now - kept.at < PROFILE_MAX_AGE_MS) return { profile: kept.profile, reached: true };
-  try {
-    const { profile } = await ask('GET', `/v1/community/profiles/${name}`, { fetch: get, timeoutMs });
-    publicProfiles.set(name, { at: now, profile: profile ?? null });
-    return { profile: profile ?? null, reached: true };
-  } catch (e) {
-    if (e instanceof HttpError && e.status === 404) { publicProfiles.set(name, { at: now, profile: null }); return { profile: null, reached: true }; }
-    /* not reached: what was read before, however old */
-    return { profile: kept?.profile ?? null, reached: false };
+  /* asked for again while it is read (a list's card and its page): one read */
+  /* kept from the last run (never read in this one): answered at once, read behind */
+  const before = kept?.at === 0 && kept.profile ? { profile: kept.profile, reached: true } : null;
+  const going = profileReads.get(name);
+  if (going) return before ?? going;
+  const read = (async () => {
+    try {
+      const { profile } = await ask('GET', `/v1/community/profiles/${name}`, { fetch: get, timeoutMs });
+      publicProfiles.set(name, { at: now, profile: profile ?? null });
+      if (profile) keepMakers();
+      return { profile: profile ?? null, reached: true };
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) { publicProfiles.set(name, { at: now, profile: null }); return { profile: null, reached: true }; }
+      /* not reached: what was read before, however old */
+      return { profile: kept?.profile ?? null, reached: false };
+    }
+  })().finally(() => profileReads.delete(name));
+  profileReads.set(name, read);
+  return before ?? read;
+}
+
+/** How many people's pages one request may ask for (readPublicProfiles). */
+export const PROFILES_AT_ONCE = 100;
+
+/**
+ * Several people's pages at once, each as readPublicProfile reads it (kept a minute, read together over Editor's one
+ * connection to the service): a list's bylines and pictures in one request from the page, not one each, which held
+ * every connection the browser opens to Editor while the service was reached (2026-12-11: sixteen makers' pages kept
+ * the Community's other reads waiting 1.5 s). By name as asked (lowercased); `unreached`: those the service did not
+ * answer now (each with what was read before, if anything).
+ * @param {string[]} asked their names @param {Options & { now?: number, timeoutMs?: number }} [o]
+ * @returns {Promise<{ profiles: Record<string, Profile | null>, unreached: string[] }>}
+ */
+export async function readPublicProfiles(asked, o = {}) {
+  const names = [...new Set(asked.map(makerName))].filter((name) => MAKER.test(name)).slice(0, PROFILES_AT_ONCE);
+  const read = await Promise.all(names.map((name) => readPublicProfile(name, o)));
+  /** @type {Record<string, Profile | null>} */
+  const profiles = {};
+  const unreached = [];
+  for (const [i, name] of names.entries()) {
+    profiles[name] = read[i]?.profile ?? null;
+    if (!read[i]?.reached) unreached.push(name);
   }
+  return { profiles, unreached };
 }
 
 /**
@@ -276,21 +349,61 @@ const entryOf = (/** @type {unknown} */ id) => {
   if (typeof id !== 'string' || !ENTRY.test(id)) throw new HttpError(400, 'Not an entry of the Community.');
   return id;
 };
-/** @type {{ at: number, items: Record<string, { likes: number, comments: number }> } | null} */
+/** @type {{ at: number, items: Record<string, { likes: number, comments: number, remixes?: number, views?: number }> } | null} */
 let counted = null;
 const COUNTS_MAX_AGE_MS = 30_000;
+/**
+ * The Community said counts changed (community-live.mjs): these entries' counts now, put in what is kept; none given
+ * (any entry's may have), read again when next asked for.
+ * @param {Record<string, { likes?: unknown, comments?: unknown, remixes?: unknown, views?: unknown }> | null} items
+ */
+export function socialChanged(items) {
+  if (!items || typeof items !== 'object' || !counted) { counted = null; return; }
+  const next = { ...counted.items };
+  for (const [entry, c] of Object.entries(items)) {
+    if (!c || typeof c !== 'object') continue;
+    const likes = Number(c.likes) || 0, comments = Number(c.comments) || 0, remixes = Number(c.remixes) || 0, views = Number(c.views) || 0;
+    /* as the service lists them: only entries anyone liked, commented on, made their own, played or saw */
+    if (!likes && !comments && !remixes && !views) delete next[entry];
+    else next[entry] = { likes, comments, ...(remixes ? { remixes } : {}), ...(views ? { views } : {}) };
+  }
+  counted = { ...counted, items: next };
+}
 
 /**
- * For each entry of the Community people liked or commented on, how many did; kept half a minute. Unreachable: none.
+ * Views of the Community's films and posts (Editor's lib/community-views.ts: a film each time it starts to play, as
+ * YouTube counts; a post each time it is on the screen, as X counts) sent on to the service, which counts them
+ * anonymously: the entries alone, no key, nothing of the person. BOBBYFILM_NO_STATS sends none; one not sent is let go.
+ * @param {unknown} body `{ ids }` @param {Options} [o]
+ */
+export async function sendViews(body, { fetch: get } = {}) {
+  if (process.env.BOBBYFILM_NO_STATS) return;
+  const asked = body && typeof body === 'object' ? /** @type {{ ids?: unknown }} */ (body).ids : null;
+  const ids = Array.isArray(asked) ? asked.filter((id) => typeof id === 'string' && ENTRY.test(id) && /^(?:example|tutorial):/i.test(id)).slice(0, 50) : [];
+  if (!ids.length) return;
+  await ask('POST', '/v1/community/views', { body: { ids }, fetch: get, timeoutMs: 8000 }).catch(() => {});
+}
+
+/** @type {Promise<Record<string, { likes: number, comments: number }>> | null} the counts being read now */
+let countsReading = null;
+/**
+ * For each entry of the Community people liked or commented on, how many did; kept half a minute (until the Community
+ * says they changed). Past that, what was read is answered at once and read again behind (a page waited on the service
+ * for counts it had just shown), what was read in Editor's last run too (keepSocialIn); with nothing read, or the
+ * counts let go (a like), the read is waited for. Unreachable: what was read before, else none.
  * @param {Options & { now?: number }} [o] @returns {Promise<Record<string, { likes: number, comments: number }>>}
  */
 export async function socialCounts({ fetch: get, now = Date.now() } = {}) {
   if (counted && now - counted.at < COUNTS_MAX_AGE_MS) return counted.items;
-  try {
-    const { items } = await ask('GET', '/v1/community/social', { fetch: get, timeoutMs: 8000 });
-    counted = { at: now, items: items && typeof items === 'object' ? items : {} };
-  } catch { if (!counted) return {}; }
-  return counted?.items ?? {};
+  const read = countsReading ??= (async () => {
+    try {
+      const { items } = await ask('GET', '/v1/community/social', { fetch: get, timeoutMs: 8000 });
+      counted = { at: now, items: items && typeof items === 'object' ? items : {} };
+      keeping?.counts.write({ items: counted.items });
+    } catch { /* not reached: what was read before */ }
+    return counted?.items ?? {};
+  })().finally(() => { countsReading = null; });
+  return counted ? counted.items : read;
 }
 
 /**
@@ -597,29 +710,264 @@ export async function waveOf(/** @type {string} */ abs) {
 }
 
 export const sha256Of = (/** @type {Uint8Array} */ bytes) => createHash('sha256').update(bytes).digest('hex');
-/** A file's SHA-256, read through once, never held whole. */
+/** each file's SHA-256 as it was read, by its path, size and time written: a share again (one that broke off, a next
+    version) does not read a gigabyte through anew */
+const hashed = new Map();
+/** A file's SHA-256, read through once, never held whole; known again while the file is as it was. */
 export async function sha256OfFile(/** @type {string} */ abs) {
+  const info = await stat(abs).catch(() => null);
+  const key = info ? `${abs}\0${info.size}\0${info.mtimeMs}` : null;
+  const kept = key ? hashed.get(key) : undefined;
+  if (kept) return kept;
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(abs)) hash.update(chunk);
-  return hash.digest('hex');
+  const sha256 = hash.digest('hex');
+  if (key) { if (hashed.size >= 20_000) hashed.clear(); hashed.set(key, sha256); }
+  return sha256;
 }
 
 /**
- * @typedef {{ state: 'preparing' | 'uploading' | 'handing' | 'done' | 'failed', sent: number, total: number, submission?: Submission, error?: string, code?: string, item?: string }} ShareJob
+ * How far a share is, as its editor and the sidebar show it. `state`: preparing, uploading (`sent` of `total` bytes),
+ * handing over, done, failed, or cancelled by the person (cancelShare). While preparing, `doing` says what: making a
+ * film's render (`rendering`, 0 to 1), reading its files (`read` of `files`), cutting a film's render for streaming
+ * (`encoding`, 0 to 1), asking the service which files it lacks. `kind` and `title`: what is shared; `began`, `ended`:
+ * when (ms).
+ * @typedef {{ state: 'preparing' | 'uploading' | 'handing' | 'done' | 'failed' | 'cancelled', sent: number, total: number, submission?: Submission, error?: string, code?: string, item?: string,
+ *   kind?: ShareKind, title?: string, doing?: 'rendering' | 'reading' | 'encoding' | 'asking', rendering?: number, read?: number, files?: number, encoding?: number, began?: number, ended?: number }} ShareJob
+ * @typedef {'pack' | 'code' | 'tutorial' | 'film'} ShareKind
  */
-/** @type {Map<string, ShareJob & { at: number }>} */
+/** @type {Map<string, ShareJob & { at: number, away?: boolean }>} */
 export const jobs = new Map();
 export const JOB_KEPT_MS = 60 * 60_000;
+/** how long a share done is still listed (shareJobs): the sidebar of every window hears it ended */
+export const DONE_LISTED_MS = 2 * 60_000;
+/** @type {Map<string, () => Promise<{ job: string }>>} each share begun again as it was asked (shareAgain) */
+const agains = new Map();
+/** @type {Map<string, AbortController>} each share's stop, pulled when the person cancels it (cancelShare) */
+const stops = new Map();
+
+/**
+ * `get` as one share sends with it: each of its requests stops once the share is cancelled, whatever stop of its own
+ * it has besides (a timeout). @param {typeof fetch} get @param {AbortSignal} signal @returns {typeof fetch}
+ */
+function stoppable(get, signal) {
+  return /** @type {typeof fetch} */ ((url, init = {}) => {
+    if (signal.aborted) return Promise.reject(cancelled());
+    const own = init.signal;
+    if (!own) return get(url, { ...init, signal });
+    const both = new AbortController();
+    const stop = () => both.abort();
+    if (own.aborted || signal.aborted) both.abort();
+    else { own.addEventListener('abort', stop, { once: true }); signal.addEventListener('abort', stop, { once: true }); }
+    return get(url, { ...init, signal: both.signal });
+  });
+}
+
+/**
+ * A share's job, begun: listed at once as preparing. `again`: the same share begun anew, for one that fails. `get`:
+ * what it sends with, given back as `get` made to stop when the share is cancelled, with the share's own `signal`.
+ * @param {ShareKind} kind @param {string | undefined} title @param {() => Promise<{ job: string }>} again @param {typeof fetch} [get]
+ */
+export function newJob(kind, title, again, get = fetch) {
+  const now = Date.now();
+  for (const [id, job] of jobs) if (now - job.at > JOB_KEPT_MS) { jobs.delete(id); agains.delete(id); stops.delete(id); }
+  const id = randomUUID();
+  /** @type {ShareJob & { at: number }} */
+  const job = { state: 'preparing', sent: 0, total: 0, at: now, kind, ...(title ? { title } : {}), began: now };
+  const stop = new AbortController();
+  jobs.set(id, job);
+  agains.set(id, again);
+  stops.set(id, stop);
+  /* the request that began it, kept until it ends (http.mjs asking) */
+  const request = asking.getStore();
+  if (request?.method === 'POST' && request.body !== undefined) keepShare(id, { path: request.path, body: request.body });
+  return { id, job, signal: stop.signal, get: stoppable(get, stop.signal) };
+}
+
+/*
+ * Each share on its way kept in Editor's home as the request that began it (its path and body) and whose account sent
+ * it, until it ends: a Editor stopped before then (the app quit, restarted for an update, or gone) begins it again as it
+ * was asked once it has started again (resumeShares), the files the Community has already not sent again. River,
+ * 2026-12-11: a film published again was left uploading in the creator editor for good once the app had quit.
+ */
+const keptShares = () => join(editorHomeDir(), 'shares');
+/** how long a share kept is begun again after: one older is let go */
+export const RESUME_WITHIN_MS = 7 * 24 * 3_600_000;
+/** @type {Map<string, { request: { path: string, body: unknown }, written: Promise<void> }>} each share's request, as it is kept */
+const kept = new Map();
+/* Editor stopping: a share it cuts off is kept as it was, not let go as one that failed (one done is let go still) */
+let holding = false;
+/** whose account a key is, as a share keeps it: not the key */
+const accountOf = (/** @type {string} */ key) => createHash('sha256').update(key).digest('hex').slice(0, 16);
+
+/** A share's request kept (its file written once the account is known). @param {string} id @param {{ path: string, body: unknown }} request */
+function keepShare(id, request) {
+  const written = (async () => {
+    const key = await accountKey();
+    if (!key) return;
+    await mkdir(keptShares(), { recursive: true });
+    const record = { path: request.path, body: request.body, account: accountOf(key), at: new Date().toISOString() };
+    /* whole or not at all: written aside, then put in its place */
+    const file = join(keptShares(), `${id}.json`);
+    await writeFile(`${file}.part`, JSON.stringify(record), { mode: 0o600 });
+    await rename(`${file}.part`, file);
+  })().catch(() => {});
+  kept.set(id, { request, written });
+}
+
+/**
+ * A share ended: its request let go, not to be begun again when Editor starts. `asked`: kept in memory still, for the
+ * person to begin it again as it was asked (shareAgain: one that failed). @param {string} id @param {{ asked?: boolean }} [o]
+ */
+function forgetShare(id, { asked = false } = {}) {
+  const was = kept.get(id);
+  if (!was) return;
+  if (!asked) kept.delete(id);
+  void was.written.then(() => rm(join(keptShares(), `${id}.json`), { force: true })).catch(() => {});
+}
+
+/** The id a job is listed under. @param {ShareJob} job */
+const idOf = (job) => { for (const [id, j] of jobs) if (j === job) return id; return null; };
+
+/** Editor is stopping: the shares it cuts off stay kept, to be begun again when it starts (server.mjs shutDown). */
+export function holdShares(on = true) { holding = on; }
+
+/**
+ * The shares a Editor had on their way when it stopped, begun again as they were asked: `post(path, body)` sends the
+ * request that began each to this Editor again, and the share it begins keeps itself. Each is let go once sent, or
+ * refused (an HttpError: its project gone, say); one Editor did not answer stays for its next start. Only the account
+ * signed in now's: another's waits for it, and one kept longer than RESUME_WITHIN_MS (or not readable) is let go.
+ * Answers how many were begun again.
+ * @param {(path: string, body: unknown) => Promise<void>} post @param {number} [now]
+ */
+export async function resumeShares(post, now = Date.now()) {
+  const dir = keptShares();
+  const names = (await readdir(dir).catch(() => [])).filter((name) => name.endsWith('.json'));
+  if (!names.length) return 0;
+  const key = await accountKey();
+  const account = key ? accountOf(key) : null;
+  let begun = 0;
+  for (const name of names) {
+    const file = join(dir, name);
+    const record = await readFile(file, 'utf8').then((text) => JSON.parse(text)).catch(() => null);
+    const fit = record && typeof record.path === 'string' && record.path.startsWith('/api/') && typeof record.account === 'string'
+      && now - Date.parse(record.at) < RESUME_WITHIN_MS;
+    if (!fit) { await rm(file, { force: true }); continue; }
+    if (record.account !== account) continue;
+    try {
+      await post(record.path, record.body);
+      begun += 1;
+    } catch (e) {
+      console.warn(`a share on its way when Editor stopped was not begun again: ${e instanceof Error ? e.message : String(e)}`);
+      if (!(e instanceof HttpError)) continue;
+    }
+    await rm(file, { force: true });
+  }
+  return begun;
+}
+
+const cancelled = () => new HttpError(409, 'The share was cancelled.', { code: 'cancelled' });
+/** Whether `e` is a share's work stopping as it was cancelled: not tried again, not a failure. @param {unknown} e */
+export const isCancelled = (e) => e instanceof HttpError && /** @type {{ code?: unknown } | undefined} */ (e.extra)?.code === 'cancelled';
+
+/** Throws once a share is cancelled: its work stops at the next step instead of going on unseen. @param {AbortSignal} signal */
+export function goOn(signal) {
+  if (signal.aborted) throw cancelled();
+}
+
+/** `made`, or the share's cancelling, whichever is first (work it waits on that goes on for another, as a film's cut). @template T @param {Promise<T>} made @param {AbortSignal} signal @returns {Promise<T>} */
+export function unlessCancelled(made, signal) {
+  if (signal.aborted) return Promise.reject(cancelled());
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(cancelled());
+    signal.addEventListener('abort', stop, { once: true });
+    made.then((v) => { signal.removeEventListener('abort', stop); resolve(v); }, (e) => { signal.removeEventListener('abort', stop); reject(e); });
+  });
+}
+
+/** A share ended, done. @param {ShareJob} job */
+export function jobDone(job) {
+  job.state = 'done';
+  delete job.doing;
+  job.ended = Date.now();
+  const id = idOf(job);
+  if (id) forgetShare(id);
+}
 
 /** How many shares are on their way now (preparing, sending, handing over): quitting or restarting Editor would stop them. */
-export const sharesRunning = () => [...jobs.values()].filter((job) => job.state !== 'done' && job.state !== 'failed').length;
+export const sharesRunning = () => [...jobs.values()].filter((job) => job.state !== 'done' && job.state !== 'failed' && job.state !== 'cancelled').length;
+
+/** A job as it is told. @param {ShareJob & { at: number, away?: boolean }} job */
+const shownJob = ({ at: _at, away: _away, ...shown }) => shown;
 
 /** How far a share is; null for one this Editor does not know (it was restarted since: the submissions say the rest). */
 export function shareJob(/** @type {string} */ id) {
   const job = jobs.get(id);
-  if (!job) return null;
-  const { at: _at, ...shown } = job;
-  return shown;
+  return job ? shownJob(job) : null;
+}
+
+/**
+ * The shares this Editor knows, newest first, as the sidebar shows them: those on their way, those that failed until
+ * put away, and those done in the last DONE_LISTED_MS.
+ */
+export function shareJobs(now = Date.now()) {
+  return [...jobs].filter(([, job]) => !job.away && (job.state !== 'done' || now - (job.ended ?? now) < DONE_LISTED_MS))
+    .sort(([, a], [, b]) => b.at - a.at).map(([id, job]) => ({ id, ...shownJob(job) }));
+}
+
+/** A share that ended put out of the list (its card closed); one on its way stays. @param {string} id */
+export function putShareAway(id) {
+  const job = jobs.get(id);
+  if (!job) throw new HttpError(404, 'no such share');
+  if (job.state === 'done' || job.state === 'failed' || job.state === 'cancelled') job.away = true;
+  return { id, ...shownJob(job) };
+}
+
+/**
+ * A share on its way stopped by the person (River, 2026-12-06: every kind of share runs in the background and can be cancelled on its way):
+ * whatever it was doing stops (a render made for it, its cut, its uploads), it leaves the list, and what the service
+ * was told of it (a submission waiting for its files) is taken back, so nothing of it is left half there. Once it is
+ * being handed over it can no longer be stopped: the Community may have it already. One that failed is put away.
+ * @param {string} id @param {Options} [o]
+ */
+export function cancelShare(id, { fetch: get = fetch } = {}) {
+  const job = jobs.get(id);
+  if (!job) throw new HttpError(404, 'no such share');
+  if (job.state === 'done') throw new HttpError(409, 'It is published already.', { code: 'done' });
+  if (job.state === 'handing') throw new HttpError(409, 'It is being handed to the Community and can no longer be stopped.', { code: 'handing' });
+  if (job.state === 'failed' || job.state === 'cancelled') { job.away = true; return { id, ...shownJob(job) }; }
+  job.state = 'cancelled';
+  job.ended = Date.now();
+  job.away = true;
+  delete job.doing;
+  stops.get(id)?.abort();
+  agains.delete(id);
+  forgetShare(id);
+  const waiting = job.submission?.state === 'uploading' ? job.submission.id : null;
+  if (waiting) {
+    void (async () => {
+      const key = await accountKey();
+      if (key) await ask('POST', `/v1/community/submissions/${waiting}/withdraw`, { key, fetch: get, timeoutMs: 30_000 });
+    })().catch(() => {});
+  }
+  return { id, ...shownJob(job) };
+}
+
+/**
+ * A share that failed begun again as it was asked: the service keeps what was uploaded by its SHA-256, so only what it
+ * still lacks is sent (and this Editor knows each file's again without reading it). Answers with the new job.
+ * @param {string} id
+ */
+export async function shareAgain(id) {
+  const job = jobs.get(id);
+  const again = agains.get(id);
+  if (!job || !again) throw new HttpError(404, 'no such share');
+  if (job.state !== 'failed') throw new HttpError(409, 'Only a share that failed is begun again.', { code: 'running' });
+  /* as the request that began it: the share begun again keeps that, not this one */
+  const request = kept.get(id)?.request;
+  const made = await (request ? asking.run({ method: 'POST', ...request }, again) : again());
+  job.away = true;
+  return made;
 }
 
 export const text = (/** @type {unknown} */ v, /** @type {number} */ min, /** @type {number} */ max) => (typeof v === 'string' && v.trim().length >= min && v.trim().length <= max ? v.trim() : null);
@@ -702,6 +1050,7 @@ export async function put(/** @type {{ url: string, headers: Record<string, stri
     } catch (e) {
       /* what this try counted as sent was not: the next try counts it again */
       sent(-moved);
+      if (isCancelled(e)) throw e;
       if (attempt >= PUT_WAITS.length) throw new HttpError(502, 'A file could not be uploaded. Check your connection and share it again.', { code: 'network' });
       await new Promise((r) => setTimeout(r, PUT_WAITS[attempt]));
     } finally { idle.clear(); }
@@ -718,12 +1067,7 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
   const key = await accountKey();
   if (!key) throw signInFirst();
   const asked = readRequest(raw);
-  const now = Date.now();
-  for (const [id, job] of jobs) if (now - job.at > JOB_KEPT_MS) jobs.delete(id);
-  const id = randomUUID();
-  /** @type {ShareJob & { at: number }} */
-  const job = { state: 'preparing', sent: 0, total: 0, at: now };
-  jobs.set(id, job);
+  const { id, job, get: send } = newJob('pack', asked.pack?.title ?? asked.items[0]?.title, () => startShare(library, raw, { fetch: get }), get);
   /** @type {string[]} the folders of what is made here for this share (a sound made an M4A), gone with it */
   const temp = [];
   void (async () => {
@@ -732,6 +1076,7 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
     const local = new Map();
     const items = [];
     const kind = asked.category ?? 'media';
+    Object.assign(job, { doing: 'reading', read: 0, files: asked.items.length });
     for (const it of asked.items) {
       const facts = await shareable(library, it.path);
       if (facts.problem || !facts.media) throw new HttpError(422, `${it.title} cannot be shared as it is.`, { code: facts.problem ?? 'not-media', item: it.path });
@@ -769,6 +1114,7 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
       }
       const { path: _path, keywords, part: _part, ...words } = it;
       items.push({ ...words, ...(keywords.length ? { keywords } : {}), media: facts.media, ext, durationMs: facts.durationMs, file: { bytes, sha256 }, ...(poster ? { poster } : {}), ...own, abs });
+      job.read = items.length;
     }
     /* a pack's cover: the picture or video its maker chose, else its first video's poster, else its first picture, small;
        none for stickers (its card shows four of them whole), music or sounds */
@@ -791,22 +1137,24 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
       ...(asked.category ? { category: asked.category } : {}),
       ...(asked.license === 'CC-BY-4.0' ? { license: asked.license } : {}),
     };
-    const made = await ask('POST', '/v1/community/submissions', { key, body, fetch: get, timeoutMs: 60_000 });
+    job.doing = 'asking';
+    const made = await ask('POST', '/v1/community/submissions', { key, body, fetch: send, timeoutMs: 60_000 });
     job.submission = made.submission;
     /** @type {{ sha256: string, url: string, headers: Record<string, string> }[]} */
     const uploads = Array.isArray(made.uploads) ? made.uploads : [];
     job.state = 'uploading';
+    delete job.doing;
     job.total = uploads.reduce((n, u) => n + (local.get(u.sha256)?.bytes ?? 0), 0);
     const pending = [...uploads];
     await Promise.all(Array.from({ length: Math.min(2, pending.length) }, async () => {
       for (let to = pending.shift(); to; to = pending.shift()) {
         const file = local.get(to.sha256);
         if (!file) throw new HttpError(502, 'BobbyFilm\'s service asked for a file that is not part of this share.', { code: 'failed' });
-        await put(to, file.data ? { bytes: file.data } : { abs: file.abs }, get, (n) => { job.sent += n; });
+        await put(to, file.data ? { bytes: file.data } : { abs: file.abs }, send, (n) => { job.sent += n; });
       }
     }));
     job.state = 'handing';
-    job.submission = (await ask('POST', `/v1/community/submissions/${made.submission.id}/commit`, { key, fetch: get, timeoutMs: 120_000 })).submission;
+    job.submission = (await ask('POST', `/v1/community/submissions/${made.submission.id}/commit`, { key, fetch: send, timeoutMs: 120_000 })).submission;
     /* what it went out as, kept beside its files: each file's name in its folder, the pack's in the folder they share */
     /** @type {Map<string, Record<string, string>>} */
     const byDir = new Map();
@@ -823,15 +1171,8 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
     }
     /* gone live (or in review): the index read here is forgotten, so the lists show it at once */
     forgetIndex();
-    job.state = 'done';
-  })().catch((e) => {
-    job.state = 'failed';
-    job.error = e instanceof Error ? e.message : String(e);
-    const extra = e instanceof HttpError ? /** @type {Record<string, unknown> | undefined} */ (e.extra) : undefined;
-    if (typeof extra?.code === 'string') job.code = extra.code;
-    if (typeof extra?.item === 'string') job.item = extra.item;
-    if (extra?.submission && typeof extra.submission === 'object') job.submission = /** @type {Submission} */ (extra.submission);
-  }).finally(() => Promise.all(temp.map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {}))));
+    jobDone(job);
+  })().catch((e) => failed(job, e)).finally(() => Promise.all(temp.map((dir) => rm(dir, { recursive: true, force: true }).catch(() => {}))));
   return { job: id };
 }
 
@@ -872,6 +1213,8 @@ export async function deleteWork(id, { fetch: get } = {}) {
   if (!key) throw signInFirst();
   if (!/^[\w-]{1,64}$/.test(id)) throw new HttpError(400, 'which submission?');
   const { deleted } = await ask('DELETE', `/v1/community/submissions/${id}`, { key, fetch: get, timeoutMs: 60_000 });
+  /* gone from every list here at once: the service's index may name it for a minute more */
+  forgetEntries(Array.isArray(deleted?.entries) ? deleted.entries : []);
   forgetIndex();
   return { deleted };
 }
@@ -954,22 +1297,24 @@ export async function startCodeShare(raw, { fetch: get = fetch } = {}) {
   const key = await accountKey();
   if (!key) throw signInFirst();
   const asked = readCodeRequest(raw);
-  const now = Date.now();
-  for (const [id, job] of jobs) if (now - job.at > JOB_KEPT_MS) jobs.delete(id);
-  const id = randomUUID();
-  /** @type {ShareJob & { at: number }} */
-  const job = { state: 'preparing', sent: 0, total: 0, at: now };
-  jobs.set(id, job);
-  void runCodeShare(asked, key, get, job).catch((e) => failed(job, e));
+  const { id, job, get: send } = newJob('code', asked.title, () => startCodeShare(raw, { fetch: get }), get);
+  void runCodeShare(asked, key, send, job).catch((e) => failed(job, e));
   return { job: id };
 }
 
 /** A job that failed, saying why. @param {ShareJob} job @param {unknown} e */
 export function failed(job, e) {
+  /* cancelled by the person: its work stopping is not a failure */
+  if (job.state === 'cancelled') return;
   job.state = 'failed';
+  job.ended = Date.now();
+  /* begun again by the person (shareAgain), not by itself when Editor starts; one Editor cut off as it stopped is */
+  const id = idOf(job);
+  if (id && !holding) forgetShare(id, { asked: true });
   job.error = e instanceof Error ? e.message : String(e);
   const extra = e instanceof HttpError ? /** @type {Record<string, unknown> | undefined} */ (e.extra) : undefined;
   if (typeof extra?.code === 'string') job.code = extra.code;
+  if (typeof extra?.item === 'string') job.item = extra.item;
   if (extra?.submission && typeof extra.submission === 'object') job.submission = /** @type {Submission} */ (extra.submission);
 }
 
@@ -987,17 +1332,20 @@ async function runCodeShare(asked, key, get, job, onProgress = () => {}) {
       const made = await ask('POST', '/v1/community/code', { key, body: { ...words, from: asked.from }, fetch: get, timeoutMs: 120_000 });
       job.submission = made.submission;
       forgetIndex();
-      job.state = 'done';
+      jobDone(job);
       onProgress(job);
       return;
     }
+    job.doing = 'reading';
     const files = await codeFiles(asked.from.folder);
     const local = new Map(files.map((f) => [f.sha256, f]));
+    Object.assign(job, { doing: 'asking', read: files.length, files: files.length });
     const made = await ask('POST', '/v1/community/code', { key, body: { ...words, from: { kind: 'upload', files: files.map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 })) } }, fetch: get, timeoutMs: 60_000 });
     job.submission = made.submission;
     /** @type {{ sha256: string, url: string, headers: Record<string, string> }[]} */
     const uploads = Array.isArray(made.uploads) ? made.uploads : [];
     job.state = 'uploading';
+    delete job.doing;
     job.total = uploads.reduce((n, u) => n + (local.get(u.sha256)?.bytes ?? 0), 0);
     const pending = [...uploads];
     await Promise.all(Array.from({ length: Math.min(3, pending.length) }, async () => {
@@ -1011,7 +1359,7 @@ async function runCodeShare(asked, key, get, job, onProgress = () => {}) {
     onProgress(job);
     job.submission = (await ask('POST', `/v1/community/submissions/${made.submission.id}/commit`, { key, fetch: get, timeoutMs: 120_000 })).submission;
     forgetIndex();
-    job.state = 'done';
+    jobDone(job);
     onProgress(job);
   }
 }
@@ -1159,12 +1507,7 @@ export async function startTutorialShare(raw, { fetch: get = fetch } = {}) {
   const key = await accountKey();
   if (!key) throw signInFirst();
   const asked = readTutorialRequest(raw);
-  const now = Date.now();
-  for (const [id, job] of jobs) if (now - job.at > JOB_KEPT_MS) jobs.delete(id);
-  const id = randomUUID();
-  /** @type {ShareJob & { at: number }} */
-  const job = { state: 'preparing', sent: 0, total: 0, at: now };
-  jobs.set(id, job);
+  const { id, job, get: send } = newJob('tutorial', asked.title, () => startTutorialShare(raw, { fetch: get }), get);
   void (async () => {
     /** @type {Map<string, { abs: string, bytes: number }>} */
     const local = new Map();
@@ -1182,23 +1525,44 @@ export async function startTutorialShare(raw, { fetch: get = fetch } = {}) {
     const pictures = [];
     for (const p of asked.pictures) pictures.push({ path: p.as, ...(await fileOf(p.id, p.as)) });
     const { cover: _cover, pictures: _pictures, ...words } = asked;
-    const made = await ask('POST', '/v1/community/tutorials', { key, body: { ...words, agreed: true, ...(cover ? { cover } : {}), pictures }, fetch: get, timeoutMs: 60_000 });
+    job.doing = 'asking';
+    const made = await ask('POST', '/v1/community/tutorials', { key, body: { ...words, agreed: true, ...(cover ? { cover } : {}), pictures }, fetch: send, timeoutMs: 60_000 });
     job.submission = made.submission;
     /** @type {{ sha256: string, url: string, headers: Record<string, string> }[]} */
     const uploads = Array.isArray(made.uploads) ? made.uploads : [];
     job.state = 'uploading';
+    delete job.doing;
     job.total = uploads.reduce((n, u) => n + (local.get(u.sha256)?.bytes ?? 0), 0);
     for (const to of uploads) {
       const file = local.get(to.sha256);
       if (!file) throw new HttpError(502, 'BobbyFilm\'s service asked for a file that is not part of this tutorial.', { code: 'failed' });
-      await put(to, { abs: file.abs }, get, (n) => { job.sent += n; });
+      await put(to, { abs: file.abs }, send, (n) => { job.sent += n; });
     }
     job.state = 'handing';
-    job.submission = (await ask('POST', `/v1/community/submissions/${made.submission.id}/commit`, { key, fetch: get, timeoutMs: 120_000 })).submission;
+    job.submission = (await ask('POST', `/v1/community/submissions/${made.submission.id}/commit`, { key, fetch: send, timeoutMs: 120_000 })).submission;
+    /* listed now: in every list here at once, before the Community's index (rendered at most once a minute) has it */
+    const listed = job.submission?.state === 'approved' ? job.submission.tutorial : null;
+    const at = listed ? /^tutorials\/([a-z0-9][a-z0-9_-]{0,38})\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(String(listed.id ?? '')) : null;
+    if (listed && at) addPostHere(postAsListed(asked, at[1], at[2], Number(listed.version) || 1));
     forgetIndex();
-    job.state = 'done';
+    jobDone(job);
   })().catch((e) => failed(job, e));
   return { job: id };
+}
+
+/**
+ * A post as the Community's index will list it (examples.mjs Tutorial), from what was shared: its line its own, else its
+ * first words; how long it is, by its words. @param {ReturnType<typeof readTutorialRequest>} asked @param {string} owner
+ * @param {string} name @param {number} version
+ */
+function postAsListed(asked, owner, name, version) {
+  const words = asked.body.replace(/!?\[([^[\]]*)\]\([^)[]*\)/g, '$1').replace(/[#>*_`~|-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    owner, name, title: asked.title, description: asked.about || (words.length > 200 ? `${words.slice(0, 199)}…` : words),
+    language: asked.language, languages: [asked.language, ...Object.keys(asked.translations ?? {})], type: asked.type ?? 'tutorial',
+    at: new Date().toISOString(), tags: asked.tags, license: asked.license, version, length: asked.body.length, pictures: asked.pictures.length,
+    ...(asked.film ? { film: asked.film } : {}), cover: Boolean(asked.cover), ...(asked.coverDrawn ? { coverDrawn: true } : {}),
+  };
 }
 
 /**
@@ -1248,14 +1612,29 @@ const ARTICLE_LANGUAGES = ['en', 'zh-CN', 'ja', 'ko', 'es'];
  * @param {string} owner @param {string} name @param {Options} [o]
  */
 export async function articleAgain(owner, name, { fetch: get = fetch } = {}) {
-  const t = await communityTutorial(owner, name, { fetch: get });
+  /* read in each of the Community's languages at once, its own among them (that one answers as it was written, each
+     other one with its own title and line, its blocks too when its author wrote its words): one after another, five
+     reads took 4–5 s from China */
+  const read = await Promise.all(ARTICLE_LANGUAGES.map((lang) => communityTutorial(owner, name, { fetch: get, lang })));
+  const any = read.find(Boolean);
+  if (!any) return null;
+  const ownLanguage = Array.isArray(any.languages) ? any.languages[0] : null;
+  const t = (ownLanguage && read[ARTICLE_LANGUAGES.indexOf(ownLanguage)]) || await communityTutorial(owner, name, { fetch: get });
   if (!t || !t.doc || !Array.isArray(t.doc.blocks)) return null;
+  const dir = tutorialDrafts();
+  await mkdir(dir, { recursive: true });
+  /* a few fetched at once: one by one, an article of 18 pictures and clips took 21 s from China, at once 4 s */
+  const slot = atMost(6);
   /** @type {Map<string, Promise<string>>} what each was named by, where it is kept now (`pictures/<id>.<ext>`) */
   const kept = new Map();
   const keep = (/** @type {string} */ path, /** @type {string} */ url) => {
     let got = kept.get(path);
     if (!got) {
-      got = (async () => {
+      got = slot(async () => {
+        /* named by its SHA-256, as this computer named it when it was written (a picture or clip by its path, the
+           cover by its address): kept here still, it is not fetched */
+        const [, sha = '', as = ''] = KEPT_AS.exec(path) ?? COVER_AT.exec(url) ?? [];
+        if (sha && (as === 'jpg' || as in MEDIA_KIND) && await sha256OfFile(join(dir, `${sha}.${as}`)).catch(() => null) === sha) return `pictures/${sha}.${as}`;
         const res = await get(url, { signal: AbortSignal.timeout(120_000) });
         if (!res.ok || !res.body) throw new HttpError(502, 'A picture, clip or sound of the article could not be fetched. Try again.', { code: 'network' });
         const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? '';
@@ -1263,34 +1642,68 @@ export async function articleAgain(owner, name, { fetch: get = fetch } = {}) {
           const media = await keepTutorialMedia(/** @type {AsyncIterable<Uint8Array>} */ (/** @type {unknown} */ (res.body)), { name: path, type: res.headers.get('content-type') ?? '' });
           return `pictures/${media.id}.${media.ext}`;
         }
-        return `pictures/${(await keepTutorialPicture(new Uint8Array(await res.arrayBuffer()))).id}.jpg`;
-      })();
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        /* a JPEG this computer made, as it was: kept as it is, not made again (which took a moment each, and named it
+           anew) */
+        if (sha && as === 'jpg' && sha256Of(bytes) === sha) {
+          const raw = join(dir, `.incoming-${randomUUID()}`);
+          await writeFile(raw, bytes);
+          await rename(raw, join(dir, `${sha}.jpg`));
+          return `pictures/${sha}.jpg`;
+        }
+        return `pictures/${(await keepTutorialPicture(bytes)).id}.jpg`;
+      });
       kept.set(path, got);
     }
     return got;
   };
-  /* blocks naming what is kept here now: each path named in them, the one it is kept as */
+  /* blocks naming what is kept here now: each path named in them, the one it is kept as (all asked for at once) */
   const blocksOf = async (/** @type {unknown[]} */ blocks) => {
     let text = JSON.stringify(blocks);
-    for (const p of t.pictures) if (text.includes(`"${p.path}"`)) text = text.split(`"${p.path}"`).join(`"${await keep(p.path, p.url)}"`);
+    const named = t.pictures.filter((/** @type {{ path: string }} */ p) => text.includes(`"${p.path}"`));
+    const now = await Promise.all(named.map((/** @type {{ path: string, url: string }} */ p) => keep(p.path, p.url)));
+    named.forEach((/** @type {{ path: string }} */ p, /** @type {number} */ i) => { text = text.split(`"${p.path}"`).join(`"${now[i]}"`); });
     return JSON.parse(text);
   };
-  const cover = t.cover ? await keep('cover.jpg', t.cover) : null;
-  const blocks = await blocksOf(t.doc.blocks);
-  /* each other language: asked for, it says its own title and line (its blocks too when its author wrote its words) */
   const own = JSON.stringify(t.doc.blocks);
+  const others = ARTICLE_LANGUAGES.filter((l) => l !== t.language);
+  /* each other language its author wrote: its title and line, its blocks when it has its own words */
+  const versionOf = async (/** @type {string} */ lang) => {
+    const v = read[ARTICLE_LANGUAGES.indexOf(lang)];
+    if (!v) return null;
+    const words = v.language === lang && v.doc && Array.isArray(v.doc.blocks) && JSON.stringify(v.doc.blocks) !== own;
+    if (!words && v.title === t.title && v.about === t.about) return null;
+    return { title: v.title, about: v.about, blocks: words ? await blocksOf(v.doc.blocks) : [] };
+  };
+  const [cover, blocks, written] = await Promise.all([
+    t.cover ? keep('cover.jpg', t.cover) : null,
+    blocksOf(t.doc.blocks),
+    Promise.all(others.map(versionOf)),
+  ]);
   /** @type {Record<string, { title: string, about: string, blocks: unknown[] }>} */
   const versions = {};
-  for (const lang of ARTICLE_LANGUAGES.filter((l) => l !== t.language)) {
-    const v = await communityTutorial(owner, name, { fetch: get, lang });
-    if (!v) continue;
-    const words = v.language === lang && v.doc && Array.isArray(v.doc.blocks) && JSON.stringify(v.doc.blocks) !== own;
-    if (!words && v.title === t.title && v.about === t.about) continue;
-    versions[lang] = { title: v.title, about: v.about, blocks: words ? await blocksOf(v.doc.blocks) : [] };
-  }
+  others.forEach((lang, i) => { const v = written[i]; if (v) versions[lang] = v; });
   return {
     name: t.name, title: t.title, about: t.about, type: t.type ?? 'tutorial', tags: (t.tags ?? []).join(', '),
     license: t.license === 'CC-BY-4.0' ? 'CC-BY-4.0' : 'CC0-1.0', cover, coverStyle: null, blocks, language: t.language, versions,
+  };
+}
+
+/** How a published article names a picture, clip or sound that was kept here: `pictures/<its SHA-256>.<ext>`. */
+const KEPT_AS = /^pictures\/([a-f0-9]{64})\.([a-z0-9]+)$/;
+/** Where the Community serves an article's cover: `…/picture-<its SHA-256>.jpg`. */
+const COVER_AT = /\/picture-([a-f0-9]{64})\.(jpg)(?:[?#]|$)/;
+
+/** Work run at most `n` at a time, the rest waiting their turn. @param {number} n */
+function atMost(n) {
+  let on = 0;
+  /** @type {Array<() => void>} */
+  const waiting = [];
+  return async (/** @type {() => Promise<string>} */ work) => {
+    /* a turn is handed from the one ending to the one waiting longest */
+    if (on >= n) await new Promise((go) => waiting.push(() => go(undefined)));
+    else on += 1;
+    try { return await work(); } finally { const next = waiting.shift(); if (next) next(); else on -= 1; }
   };
 }
 
@@ -1302,12 +1715,13 @@ export async function articleAgain(owner, name, { fetch: get = fetch } = {}) {
  * @typedef {{ id: string, version: number, state: Submission['state'], note?: string, at: string }} WorkVersion
  * @typedef {{
  *   key: string, entry: string | null, kind: 'pack' | 'media' | 'film' | 'tutorial' | 'skill' | 'workbench' | 'connector',
- *   title: string, state: 'listed' | 'reviewing' | 'changes' | 'rejected' | 'withdrawn' | 'uploading', pending: 'reviewing' | 'changes' | 'rejected' | 'uploading' | null,
+ *   title: string, state: 'listed' | 'reviewing' | 'changes' | 'rejected' | 'withdrawn' | 'uploading' | 'interrupted', pending: 'reviewing' | 'changes' | 'rejected' | 'uploading' | 'interrupted' | null,
  *   note: string | null, version: number, at: string, likes: number, comments: number, items: number, versions: WorkVersion[], latest: string
  * }} Work
  * `key`: the thing it is (`packs/…`, `films/…`, `skill:…`, `tutorials/…`, `media/…`); `entry`: its id in the Community
  * (likes, comments, versions, its page), null while it was never listed; `state`: how it stands (`changes`: declined or
- * failed, to change and share again); `pending`: a newer version's, while one is listed; `note`: why it needs changes.
+ * failed, to change and share again; `interrupted`: its files were being uploaded and no share here sends them any
+ * more); `pending`: a newer version's, while one is listed; `note`: why it needs changes.
  */
 
 /* a work's id in the Community, from what was shared: the same ids the Community lists it under (cloud community-review.ts) */
@@ -1355,6 +1769,13 @@ export async function myWorks(o = {}) {
     if (!key) continue;
     by.set(key, [...(by.get(key) ?? []), s]);
   }
+  /* a version whose files the Community still waits for, and no share of this Editor sending them (it was cut off as
+     Editor stopped, or failed): interrupted, not uploading for good (River, 2026-12-11). A share getting ready has no
+     version yet and may be any one's: while one is, none is said interrupted */
+  const onTheirWay = [...jobs.values()].filter((job) => job.state === 'preparing' || job.state === 'uploading' || job.state === 'handing');
+  const sending = new Set(onTheirWay.map((job) => job.submission?.id));
+  const readying = onTheirWay.some((job) => !job.submission);
+  const uploading = (/** @type {Submission} */ s) => (sending.has(s.id) || readying ? 'uploading' : 'interrupted');
   /** @type {Work[]} */
   const works = [];
   for (const [key, all] of by) {
@@ -1363,7 +1784,7 @@ export async function myWorks(o = {}) {
     const listed = list.find((s) => s.state === 'approved');
     const gone = !listed && list.some((s) => s.state === 'withdrawn' || s.state === 'withdrawing');
     /* sent back to be changed (or its files did not check out), or not accepted at all: two different things to say */
-    const standing = (/** @type {Submission} */ s) => (s.state === 'reviewing' ? 'reviewing' : s.state === 'uploading' ? 'uploading' : s.state === 'declined' || s.state === 'failed' ? 'changes' : s.state === 'rejected' ? 'rejected' : null);
+    const standing = (/** @type {Submission} */ s) => (s.state === 'reviewing' ? 'reviewing' : s.state === 'uploading' ? uploading(s) : s.state === 'declined' || s.state === 'failed' ? 'changes' : s.state === 'rejected' ? 'rejected' : null);
     const latestStanding = standing(latest);
     /* withdrawn submissions of a version never listed are taken back, not a state of the work */
     const live = list.filter((s) => s.state !== 'withdrawn' && s.state !== 'withdrawing');
