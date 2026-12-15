@@ -1,7 +1,13 @@
-/** Keep the macOS window available for Dock activation, and background work alive when Windows closes its window. */
-export function keepWindowOnClose(win, { mac, isQuitting, save, shouldMinimize }) {
+/**
+ * Keep the macOS window available for Dock activation, and background work alive when Windows closes its window: put
+ * in the notification area while `toTray()` (tray.mjs; `onTray` after), else minimized while `shouldMinimize()`.
+ * `chooseOnClose()`: before the notification area, the person's choice, while they have not said for good (a promise
+ * of 'tray', 'quit' or 'stay'; null once said): 'quit' is `quit()`, 'stay' leaves the window as it was.
+ */
+export function keepWindowOnClose(win, { mac, isQuitting, save, shouldMinimize, toTray, onTray, chooseOnClose, quit }) {
   let leavingFullScreen = false;
   let checking = false;
+  let choosing = false;
   let closeAllowed = false;
   function cancelClose() {
     leavingFullScreen = false;
@@ -22,6 +28,18 @@ export function keepWindowOnClose(win, { mac, isQuitting, save, shouldMinimize }
       leavingFullScreen = true;
       win.once('leave-full-screen', hide);
       win.setFullScreen(false);
+    } else if (toTray?.() && !isQuitting()) {
+      event.preventDefault();
+      if (choosing) return;
+      const asked = chooseOnClose?.();
+      if (!asked) { win.hide(); onTray?.(); return; }
+      choosing = true;
+      void Promise.resolve(asked).catch(() => 'tray').then((choice) => {
+        choosing = false;
+        if (win.isDestroyed() || isQuitting()) return;
+        if (choice === 'quit') quit?.();
+        else if (choice === 'tray') { win.hide(); onTray?.(); }
+      });
     } else if (shouldMinimize && !isQuitting()) {
       event.preventDefault();
       if (checking) return;
@@ -47,7 +65,7 @@ export function closeTabOrWindow(win, { mac, activeId, closeTab }) {
   else if (mac) win?.close();
 }
 
-/** Mark Quit before window close can run, even before Editor has started or after startup failed. */
+/** Mark Quit before window close can run, even before Film has started or after startup failed. */
 export function quitAfterEditor(event, { quitting, markQuitting, editor, closeAgents, quit }) {
   closeAgents();
   if (quitting) return;

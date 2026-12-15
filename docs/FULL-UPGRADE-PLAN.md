@@ -95,3 +95,26 @@
 - 官方 agent 服务调度（你不用官方账号；只接提示词/分辨率改动）。
 - Intel Mac 发布配置（只出 Windows 包）。
 - 葡语/西语字幕断句（0.5.3，你不做这些语言）。
+
+
+---
+
+## 执行进度（2026-12-15 16:45）
+
+### 第 1 层：完成（提交 7375011）
+复制 362 个上游新增文件（366 files changed / 42283 insertions），含：
+- `packages/bobbyfilm` 144 文件（heic-picture、macos-camera、connector-cli、skill-file 等）
+- `plugins/film` 47、`apps/desktop` 42、`plugins/cut` 31
+- 30+ 连接器插件（blender、davinci-resolve、figma、github 等）
+- 品牌处理：openfilm/OpenFilm/OPENFILM→bobbyfilm/BobbyFilm/BOBBYFILM，studio/Studio→film/Film（文件名与内容同步），13 个 studio 目录改名
+- 品牌替换踩坑：`editor` 是本地保留词（验收清它），曾误把 tracked 文件的 editor→bobbyfilm，`git checkout` 回滚后只处理新增文件；STUDIO_REF_TYPE→FILM_REF_TYPE，DaVinci Resolve Studio→DaVinci Resolve
+
+### 第 2 层：完成 2/5 组
+- **编码组（提交 a427df0）**：encoders.mjs 364→748、seekable.mjs 819→2056、media-tools.mjs 343→972、sound-render.mjs（补 roundPcm16）；plugin-check.mjs、bobbyfilm.schema.json 升级；plugin 测试期望同步到 54 个插件（新增 23 连接器 + skills：cut/browser/blender/davinci-resolve）。encoders.test 20/20、plugin-check 5/5、plugins.test 21/21 全过。
+- **窗口组（提交 ac7fa07）**：window-lifecycle.mjs 升级到 0.5.7，保留本地 `quitAfterEditor` 参数名兼容调用方；13/13 测试通过。托盘对话框（chooseOnClose/toldOfTray/createTray）未接——需 main.mjs 大段逻辑 + Tray import + regQuery，风险高，留待单独做。
+- **未做**：Cut 组、agent 组、社区提速组。原因：跨多文件、与本地 Cut/社区结构差异大，逐项做需再数小时；当前已完成部分的验证优先。
+
+### 验证
+- verify_features 44/44、verify_app 21/21
+- src 全套测试 105 项：98 pass / 0 fail / 7 skip
+- 9 个关键模块（encoders/seekable/media-tools/sound-render/plugin-check/browser-memory/window-lifecycle/page-presentation/derived）全部可 import
