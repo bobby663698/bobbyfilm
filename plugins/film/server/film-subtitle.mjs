@@ -43,7 +43,7 @@
  * @typedef {{ mode: FilmSubtitleKaraokeMode, color: string }} FilmSubtitleKaraoke
  */
 /**
- * How a project's subtitles look and where they sit. The person's look, kept with the project but not in bobbyfilm.html
+ * How a project's subtitles look and where they sit. The person's look, kept with the project but not in film.html
  * (plugins/film/server/captions.mjs: `.bobbyfilm/subtitles.json`): an agent rewriting the film never touches it.
  *
  * `pos` is a fraction of the frame (0..1): where the line nearest the frame's edge sits. It is dragged on the picture;
@@ -526,11 +526,11 @@ export function filmSubtitleFontSizePx(/** @type {FilmSubtitleStyle} */ style, /
  * translation could not be cut as finely as its original, the same words follow pieces of one line: shown alone they
  * are one cue (not the same words flashing anew, nor repeated in a file).
  * @template {FilmSubtitleCue} T
- * @param {readonly T[]} cues @param {Pick<FilmSubtitleStyle, 'language' | 'bilingual'>} style @returns {T[]}
+ * @param {readonly T[]} cues @param {Pick<FilmSubtitleStyle, 'language' | 'bilingual'> | null} style @returns {T[]}
  */
 export function filmSubtitleShown(cues, style) {
+  if (!style?.language) return [...cues];
   const language = style.language;
-  if (!language) return [...cues];
   /** @type {T[]} */
   const out = [];
   for (const cue of cues) {
@@ -557,7 +557,26 @@ export function filmSubtitleLanguagesIn(cues) {
 
 /** A piece of a line: a word (which takes its turn to light up), or space, punctuation, a speaker prefix. @typedef {{ text: string, active: boolean }} FilmSubtitleWord */
 
-const PUNCT_START = /^[\s，。、！？,.!?;:；：]/;
+/**
+ * A line as it reads, cut at its timed words: each word's own piece, and the spaces and marks between them without one.
+ * A word the line does not print is passed over.
+ * @template {{ text: string }} W
+ * @param {string} line @param {readonly W[]} words @returns {{ text: string, word?: W }[]}
+ */
+export function filmSubtitlePieces(line, words) {
+  /** @type {{ text: string, word?: W }[]} */
+  const out = [];
+  let at = 0;
+  for (const word of words) {
+    const i = line.indexOf(word.text, at);
+    if (i < 0) continue;
+    if (i > at) out.push({ text: line.slice(at, i) });
+    out.push({ text: word.text, word });
+    at = i + word.text.length;
+  }
+  if (at < line.length) out.push({ text: line.slice(at) });
+  return out;
+}
 
 /**
  * A line cut into pieces, the one being said at `timeMs` marked. Every renderer uses it, so the highlight falls on the
@@ -569,12 +588,9 @@ export function filmSubtitleWords(cue, timeMs) {
   /** @type {FilmSubtitleWord[]} */
   const out = [];
   if (cue.speaker) out.push({ text: `${cue.speaker}：`, active: false });
-  const words = cue.words;
-  if (words?.length) {
-    words.forEach((w, i) => {
-      if (i > 0 && !PUNCT_START.test(w.text) && /[A-Za-z0-9]$/.test(words[i - 1].text)) out.push({ text: ' ', active: false });
-      out.push({ text: w.text, active: timeMs >= w.startMs && timeMs < w.startMs + w.durMs });
-    });
+  const pieces = filmSubtitlePieces(cue.text, cue.words ?? []);
+  if (pieces.some((p) => p.word)) {
+    for (const { text, word } of pieces) out.push({ text, active: !!word && timeMs >= word.startMs && timeMs < word.startMs + word.durMs });
     return out;
   }
   const segs = segmentWords(cue.text);

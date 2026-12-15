@@ -7,7 +7,7 @@ import { EFFECTS, STYLES } from './canvas-library.ts';
 import { cameraOf, cameraWords } from './canvas-camera.ts';
 import { presetOf } from './canvas-presets.ts';
 import {
-  GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
+  frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
   type MakeOptions, type ModelSpec, type VideoMode,
 } from 'bobbyfilm/make';
 
@@ -169,6 +169,40 @@ export function canvasKey(doc: CanvasDoc): string {
   return JSON.stringify(doc);
 }
 
+/**
+ * A board changed here (`ours`) and elsewhere since (`theirs`: an agent's steps, another window), both from `base`,
+ * merged three ways as the history merges a board (board-merge.mjs mergeBoard): each node and wire by its id, as a
+ * whole. One only one side changed (added, moved, rewritten, removed) is that side's; one both changed differently is
+ * ours, the person's, so nothing they did in the meantime is undone. Nodes in our order, then those only theirs has; a
+ * node whose group is gone is in none, a wire whose node is gone goes.
+ */
+export function mergeCanvasDocs(base: CanvasDoc, ours: CanvasDoc, theirs: CanvasDoc): CanvasDoc {
+  /* compared as the board reads them, so a node written alike on both sides is alike */
+  const [b, o, t] = [base, ours, theirs].map((doc) => readCanvasDoc(JSON.parse(canvasKey(doc))));
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  const pick = <T,>(was: T | undefined, mine: T | undefined, other: T | undefined): T | undefined => {
+    if (same(mine, was)) return other;
+    if (same(other, was) || same(mine, other)) return mine;
+    return mine;
+  };
+  const merge = <T extends { id: string }>(was: readonly T[], mine: readonly T[], other: readonly T[]): T[] => {
+    const [B, O, T] = [was, mine, other].map((list) => new Map(list.map((item) => [item.id, item])));
+    const out: T[] = [];
+    for (const id of new Set([...O!.keys(), ...T!.keys(), ...B!.keys()])) {
+      const v = pick(B!.get(id), O!.get(id), T!.get(id));
+      if (v !== undefined) out.push(v);
+    }
+    return out;
+  };
+  const nodes = merge(b!.nodes, o!.nodes, t!.nodes);
+  const groups = new Set(nodes.filter((n) => 'group' in n).map((n) => n.id));
+  const ids = new Set(nodes.map((n) => n.id));
+  return {
+    nodes: nodes.map((n) => (n.parent && !groups.has(n.parent) ? (({ parent: _gone, ...rest }) => rest)(n) : n)),
+    edges: merge(b!.edges, o!.edges, t!.edges).filter((e) => ids.has(e.from) && ids.has(e.to)),
+  };
+}
+
 /** A new node's or edge's id. */
 export function canvasId(prefix: 'n' | 'e'): string {
   return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -262,19 +296,54 @@ const shortHash = (said: string): string => {
 /** What is wired into a node, in a few characters. */
 const fedKey = (inputs: readonly MakeInput[]): string => shortHash(JSON.stringify(inputs.map((i) => ('text' in i ? ['t', i.text] : ['f', i.path]))));
 
-/**
- * What a node is asked, in a few characters: the same when nothing it is asked has changed. Two parts: all it is asked
- * (its own words and settings with what is wired in), then what is wired in alone.
- */
-export function inputsKey(node: CanvasNode, inputs: readonly MakeInput[]): string {
-  const said = JSON.stringify([node.make, node.prompt ?? '', node.via ?? '', node.model ?? '', node.opts ?? {},
+const keyWith = (node: CanvasNode, opts: MakeOptions, inputs: readonly MakeInput[]): string => {
+  const said = JSON.stringify([node.make, node.prompt ?? '', node.via ?? '', node.model ?? '', opts,
     inputs.map((i) => ('text' in i ? ['t', i.text] : ['f', i.path])), ...(node.preset ? [node.preset] : [])]);
   return `${shortHash(said)}-${fedKey(inputs)}`;
+};
+
+/**
+ * What a node is asked, in a few characters: the same when nothing it is asked has changed. Two parts: all it is asked
+ * (its own words and settings with what is wired in), then what is wired in alone. Of the node as it is on the board
+ * (not `askedNode`), its settings as a saved board reads them, whatever order they were picked in.
+ */
+export function inputsKey(node: CanvasNode, inputs: readonly MakeInput[]): string {
+  return keyWith(node, readMake({ opts: node.opts }).opts ?? {}, inputs);
 }
 
-/** Whether what a node last made was made from what it would not be asked now (it made nothing: it is not). */
-export function isStale(node: CanvasNode, inputs: readonly MakeInput[]): boolean {
-  return Boolean(node.make && node.path && node.made && node.made !== inputsKey(node, inputs));
+/**
+ * A making node as its service is asked: what is named with @ in its words (a subject, a picture or clip wired in, by
+ * its name) said as the reference it is, by its place among the pictures or clips wired in; a clip from a first frame
+ * in that frame's shape, and a voice-over in `voice`, unless one was picked. The node itself is left as it is.
+ */
+export function askedNode<N extends CanvasNode>(node: N, inputs: readonly MakeInput[], { nameOf, sizeOf, spec, voice }:
+  { nameOf: (id: string) => string; sizeOf: (path: string) => { w?: number; h?: number } | undefined; spec?: ModelSpec; voice?: string }): N {
+  const asked = { ...node };
+  if (asked.prompt?.includes('@')) {
+    /* the longest names first, so "Picture 1_Expand" is not read as "Picture 1" */
+    const named = (['image', 'video'] as const).flatMap((media) => inputs.filter((i) => 'media' in i && i.media === media)
+      .map((input, k) => ({ name: nameOf(input.from), as: media === 'image' ? `reference picture ${k + 1}` : `reference clip ${k + 1}` })))
+      .filter((x) => x.name).sort((a, b) => b.name.length - a.name.length);
+    for (const { name, as } of named) asked.prompt = asked.prompt!.split(`@${name}`).join(`${name} (${as})`);
+  }
+  if (node.make === 'video' && !node.opts?.ratio) {
+    const of = (media: string) => inputs.filter((i) => 'media' in i && i.media === media);
+    const way = modeOf(node.opts, spec, of('image').length, of('video').length > 0, of('audio').length > 0);
+    const first = of('image')[0];
+    const frame = (way === 'first' || way === 'firstLast') && first && 'path' in first ? sizeOf(first.path) : undefined;
+    const shape = frame && frameRatio(frame.w, frame.h, spec);
+    if (shape) asked.opts = { ...node.opts, ratio: shape };
+  }
+  if (node.make === 'tts' && !node.opts?.voice && voice) asked.opts = { ...node.opts, voice };
+  return asked;
+}
+
+/**
+ * Whether what a node last made was made from what it would not be asked now (it made nothing: it is not). `asked`: the
+ * node as its service is asked (`askedNode`), which is what boards saved by earlier versions keep the key of.
+ */
+export function isStale(node: CanvasNode, inputs: readonly MakeInput[], asked: CanvasNode = node): boolean {
+  return Boolean(node.make && node.path && node.made && node.made !== inputsKey(node, inputs) && node.made !== keyWith(asked, asked.opts ?? {}, inputs));
 }
 
 /**
@@ -287,7 +356,7 @@ export function inputsChanged(node: CanvasNode, inputs: readonly MakeInput[]): b
 }
 
 /**
- * What `bobbyfilm get` is asked for a node: the words wired in, then its own; a picture made from the pictures wired in
+ * What `bobbyfilm media get` is asked for a node: the words wired in, then its own; a picture made from the pictures wired in
  * (`--ref`); a clip from them (its first and last frames, or references), or from a clip or a recording wired in when
  * its model makes it so; each within what the node's model makes (`spec`). `unused`: what is wired in that it cannot
  * use.
@@ -301,7 +370,7 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
   const pictures = inputs.flatMap((i) => ('media' in i && i.media === 'image' ? [i.path] : []));
   const clips = inputs.flatMap((i) => ('media' in i && i.media === 'video' ? [i.path] : []));
   const sounds = inputs.flatMap((i) => ('media' in i && i.media === 'audio' ? [i.path] : []));
-  /* as `bobbyfilm get` is given them: words, as on its command line */
+  /* as `bobbyfilm media get` is given them: words, as on its command line */
   const opts = node.opts ?? {};
   /* a voice-over: its words spoken in its voice; nothing wired in but words is used */
   if (node.make === 'tts') return { verb: 'tts', args: { out: name, text: words, voice: opts.voice ?? '' }, unused: pictures.length + clips.length + sounds.length };

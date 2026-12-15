@@ -1,13 +1,15 @@
 // @ts-check
 /**
- * The films of compound clips, each a bobbyfilm.html in a folder of its own under `parts/` (compound.mjs): written when
+ * The films of compound clips, each a film.html in a folder of its own under `parts/` (compound.mjs): written when
  * one is made, read when one is taken apart.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { isProjectFolder } from 'bobbyfilm/kernel/project-folder';
+import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 import { FILM_FILE, filmHtml, readFilm, readFilmFile } from '../lib/film-doc.mjs';
-import { COVERS, PARTS, srcInto } from './compound.mjs';
+import { COVERS, PARTS, TIMELINES, srcInto } from './compound.mjs';
 import { trimEnds } from '../lib/text-scan.mjs';
 
 /** @typedef {import('./ops.mjs').FilmValue} FilmValue */
@@ -43,19 +45,21 @@ export async function writePartFilm(root, name, film) {
   const before = own ? `${headFrom(own, folder)}<body>\n</body>\n</html>\n` : '';
   const text = filmHtml(film, before && readFilmFile(before).doc ? before : '');
   await mkdir(join(root, folder), { recursive: true });
-  await writeFile(join(root, folder, FILM_FILE), text, { flag: 'wx' });
+  /* through the kernel, so Editor's journal knows whose it is (the person's, or the agent's conversation that asked) */
+  if (existsSync(join(root, folder, FILM_FILE))) throw new Error(`${folder} is there already`);
+  await writeAtomic(join(root, folder, FILM_FILE), text);
   return folder;
 }
 
 /**
- * The project a folder is the compound clip or the cover of (its film in `<project>/parts/<name>` or
- * `<project>/covers/<name>`), out to the outermost; the folder
+ * The project a folder is the compound clip, the cover or a timeline of (its film in `<project>/parts/<name>`,
+ * `<project>/covers/<name>` or `<project>/timelines/<name>`), out to the outermost; the folder
  * itself when it is none's. Its films name their files from there (`../../assets/a.mp4`), so they are served from it.
  * @param {string} folder
  */
 export function compoundOuter(folder) {
   let at = resolve(folder);
-  while ((basename(dirname(at)) === PARTS || basename(dirname(at)) === COVERS) && existsSync(join(dirname(dirname(at)), FILM_FILE))) at = dirname(dirname(at));
+  while ([PARTS, COVERS, TIMELINES].includes(basename(dirname(at))) && isProjectFolder(dirname(dirname(at)))) at = dirname(dirname(at));
   return at;
 }
 

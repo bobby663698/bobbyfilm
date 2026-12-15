@@ -44,6 +44,9 @@ const DOT = 1.6;
  */
 export function Dots() {
   const zoom = useStore((s) => s.transform[2]);
+  const board = useStore((s) => s.domNode);
+  /* the zoom, for what is drawn the same size on the screen however far the board is zoomed (cv-title, globals.css) */
+  React.useLayoutEffect(() => { board?.style.setProperty('--cv-zoom', String(zoom)); }, [board, zoom]);
   return <Background variant={BackgroundVariant.Dots} gap={dotGap(zoom)} size={DOT / zoom} />;
 }
 
@@ -147,7 +150,7 @@ export function BottomToolbar({ onKind, onUpload, onTemplates, onLibrary, onChar
             {(['styles', 'effects'] as const).map((which) => (
               <button key={which} type="button" onClick={() => { setLibrary(false); onLibrary(which); }}
                 className={MENU_ROW}>
-                <span className="bf-menu-icon">{which === 'styles' ? <Palette size={MENU_ICON} /> : <Clapperboard size={MENU_ICON} />}</span>
+                <span className="of-menu-icon">{which === 'styles' ? <Palette size={MENU_ICON} /> : <Clapperboard size={MENU_ICON} />}</span>
                 <span className="min-w-0 flex-1 truncate">{t(`plugin.canvas.canvas.library.${which}`)}</span>
               </button>
             ))}
@@ -261,7 +264,7 @@ export function CornerBar({ outline, onOutline, map, onMap, wires, onWires, snap
   const [open, setOpen] = React.useState(false);
   const row = MENU_ROW;
   /* a zoom's keys, on the line's right */
-  const keys = 'bf-menu-hint [font-family:inherit]';
+  const keys = 'of-menu-hint [font-family:inherit]';
   const act = (run: () => void) => () => { run(); setOpen(false); };
   return (
     <div className={`${CORNER} right-2`}>

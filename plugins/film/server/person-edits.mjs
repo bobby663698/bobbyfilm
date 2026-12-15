@@ -2,7 +2,7 @@
 /**
  * The person's edits in Editor, per project, kept over writes of others, so an agent's write never undoes them. The
  * agent writes with its own file tools, often whole, from a copy it read earlier: every edit the person made after
- * that read would be lost. So Editor keeps the versions of bobbyfilm.html (and of the files it writes for the person) it
+ * that read would be lost. So Editor keeps the versions of film.html (and of the files it writes for the person) it
  * has seen on disk, its own writes and others', and merges a write of someone else's three ways, as git does
  * (person-merge.mjs): from the version the writer's copy is inferred to be (the one closest to it), with what Editor
  * has now. What only the writer changed is the writer's; what only the person (or Editor) changed since stays; where
@@ -34,41 +34,42 @@ import { basename, join, relative, sep } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { replaceFile, tempPath } from 'bobbyfilm/kernel/server/atomic';
-import { compare, hashOf, keepFilm, keptClips, keptHash, keptSize, keptValue, lineDistance, linesNew, mergeLines, mergeWrite } from './person-merge.mjs';
+import { NONE, compare, hashOf, keepFilm, keptClips, keptHash, keptSize, keptValue, lineDistance, linesNew, mergeLines, mergeWrite } from './person-merge.mjs';
 
 /** @typedef {import('./ops.mjs').FilmValue} FilmValue @typedef {import('./ops.mjs').Op} Op @typedef {import('./person-merge.mjs').KeptFilm} KeptFilm */
 /**
- * A version of a file Editor has seen: its content's hash, and the content: bobbyfilm.html's kept as a film (`film`, sharing
+ * A version of a file Editor has seen: its content's hash, and the content: film.html's kept as a film (`film`, sharing
  * what is alike with the version before), another file's compressed (`data`, null: no file). `person`: written by
  * Editor for the person. An `anchor` outlives the others (VERSIONS_KEPT of those), let go only past the project's
  * bytes: the first seen, the version before each run of the person's edits (the copy an agent had while the person
  * worked), and the versions an agent asked for notes at (about to read) and passed one on at. `changed`: what a person's version changed from
  * the one before (its units), so edits of one thing in a row are kept as one version (a drag, say).
- * `over`: a write Editor wrote a merge over (what it had there was kept out of the film). `gap`: versions right before
+ * `over`: a write Editor wrote a merge over (what it had there was kept out of the film), and never was. `gap`: versions right before
  * it were let go. The first version is never let go.
  * @typedef {{ hash: string, film?: KeptFilm, data?: Buffer | null, size: number, person: boolean, anchor: boolean, changed?: string, over?: boolean, gap?: boolean }} Version
  */
 /**
  * One file's record: its versions (oldest first), what Editor has now (`ours`: the last it wrote or took in; `film`
- * for bobbyfilm.html), what it last saw there (`seen`: a write of that is Editor's own), and when the person last wrote it.
+ * for film.html), what it last saw there (`seen`: a write of that is Editor's own), and when the person last wrote it.
  * @typedef {{ versions: Version[], ours: Buffer | null, seen: Buffer | string | null, film?: KeptFilm | null, at?: number }} Kept
  */
 /**
- * A note an agent passed on: which agent, the units it named (for a file, `file␀path`), the version of bobbyfilm.html Editor
+ * A note an agent passed on: which agent, the units it named (for a file, `file␀path`), the version of film.html Editor
  * had then (by hash), when (`at`), and since when the person's edits it named were there (the earliest).
  * @typedef {{ agent: string, keys: Set<string>, hash: string, at: number, since: number }} Ack
  */
 /**
- * `film`: bobbyfilm.html's record; `files`: the other files Editor wrote for the person; `said`: what the agents are to be
- * told, by unit (`file␀path` for a file), and `told`, which agents were; `acks`: the notes passed on about bobbyfilm.html
+ * `film`: film.html's record; `files`: the other files Editor wrote for the person; `said`: what the agents are to be
+ * told, by unit (`file␀path` for a file), and `told`, which agents were; `acks`: the notes passed on about film.html
  * (the newest last), and `acked` about each file; `asked`: when each agent last asked for notes; `edited`: when the
- * person last changed each unit of bobbyfilm.html; `added`: the clips the person added to it; `mine`: the units Editor has
+ * person last changed each unit of film.html; `added`: the clips the person added to it; `mine`: the units Editor has
  * as the person left them (a write that changed them since made them the writer's: `taken`, inside a clip or an
  * entry the person added, too); `renames`: the clips writes renamed, old id to new; `editor`: Editor's own writes the
- * agents are to be told of (editorWrote).
+ * agents are to be told of (editorWrote); `seen`: for each agent, the clock up to which it has the person's edits (a
+ * note of them passed on, or an ask with nothing to tell).
  * @typedef {{ film: Kept, files: Map<string, Kept>, said: Map<string, string>, told: Map<string, Set<string>>,
  *   acks: Ack[], acked: Map<string, Ack>, asked: Map<string, number>, edited: Map<string, number>, added: Set<string>, mine: Set<string>, taken: Set<string>, renames: string[][],
- *   editor: Map<string, EditorWrite> }} State
+ *   editor: Map<string, EditorWrite>, seen: Map<string, number> }} State
  */
 /**
  * A write Editor made by itself: the line the agents are told, when (`at`, and `clock` for what happened before it),
@@ -94,7 +95,7 @@ const EDITOR_KEPT = 50;
 const projects = new Map();
 /** What happened before what: the person's edits, agents asking for notes (a count, as two can fall in one ms). */
 let clock = 0;
-/** @type {Map<string, { root: string, agent: string, keys: string[], at: number }>} notes given out, by their id */
+/** @type {Map<string, { root: string, agent: string, keys: string[], changed: string[], at: number, clock: number }>} notes given out, by their id (`changed`: the person's edits since the agent last had them; `clock`: when) */
 const notes = new Map();
 /** where texts are kept aside before a merge is written (history.mjs keepAside) */
 let keep = async (/** @type {string} */ _root, /** @type {Record<string, string | Buffer>} */ _files, /** @type {string} */ _message) => {};
@@ -127,14 +128,14 @@ export async function keepAside(/** @type {string} */ root, /** @type {Record<st
 const record = () => /** @type {Kept} */ ({ versions: [], ours: null, seen: null, film: null });
 const state = (/** @type {string} */ root) => {
   let s = projects.get(root);
-  if (!s) projects.set(root, (s = { film: record(), files: new Map(), said: new Map(), told: new Map(), acks: [], acked: new Map(), asked: new Map(), edited: new Map(), added: new Set(), mine: new Set(), taken: new Set(), renames: [], editor: new Map() }));
+  if (!s) projects.set(root, (s = { film: record(), files: new Map(), said: new Map(), told: new Map(), acks: [], acked: new Map(), asked: new Map(), edited: new Map(), added: new Set(), mine: new Set(), taken: new Set(), renames: [], editor: new Map(), seen: new Map() }));
   return s;
 };
 
 /* ── versions ─────────────────────────────────────────────────────────────── */
 
 /**
- * `content` added to `kept`'s versions as the newest, once (one seen before moves up, an anchor still): bobbyfilm.html's as
+ * `content` added to `kept`'s versions as the newest, once (one seen before moves up, an anchor still): film.html's as
  * a kept film (`film`), another file's as bytes (null: no file). `person`: Editor wrote it for the person, `changed` the
  * units it changed; such a version right after one of the person's that changed the same takes its place, and the
  * version before a run of the person's is an anchor. Past the caps the oldest go first, never the first nor the last
@@ -153,7 +154,7 @@ function addVersion(s, kept, { film, data = null, person = false, changed, ancho
   if (person && changed && last?.person && !last.anchor && last.changed === changed) kept.versions.pop();
   else if (person && last && !last.person) last.anchor = true;
   const before = kept.versions.at(-1)?.film;
-  const size = film ? keptSize(film, (t) => !before?.tracks.includes(t)) : data == null ? 0 : deflateRawSync(data).length;
+  const size = film ? keptSize(film, (t) => !before?.tracks.includes(t), before?.keyframes !== film.keyframes) : data == null ? 0 : deflateRawSync(data).length;
   kept.versions.push({ hash, ...(film ? { film } : { data: data == null ? null : deflateRawSync(data) }), size, person, anchor: anchor || !kept.versions.length, ...(changed ? { changed } : {}) });
   /* the oldest version that may go, but never the first nor the last two; its bytes, or -1 when none may. The one
      after it knows a version before it was let go */
@@ -182,24 +183,35 @@ function addVersion(s, kept, { film, data = null, person = false, changed, ancho
 }
 const contentOf = (/** @type {Version} */ v) => (v.data == null ? null : inflateRawSync(v.data));
 
-/* ── bobbyfilm.html ────────────────────────────────────────────────────────────── */
+/* ── film.html ────────────────────────────────────────────────────────────── */
 
 /**
- * Editor wrote bobbyfilm.html for the person: `before` and `after` the film's values, `rev` the text written. (An undo is a
+ * Editor wrote film.html for the person: `before` and `after` the film's values, `rev` the text written. (An undo is a
  * write like any other here.) What it changed is the person's again: told of before or not, it is kept anew.
- * @param {string} root @param {FilmValue | null} before @param {FilmValue} after @param {string} rev @param {{ ops?: Op[], undo?: boolean }} [_edit]
+ * `by: 'editor'`: Editor wrote it by itself, for no one (a caption track of what is said, a clip pointed at its file
+ * found elsewhere): a version Editor has, as a write it took in, and nothing of the person's, so no agent is told the
+ * person changed it (a user, 2026-12-12: told by the agent that they had changed what they never touched, "到底是谁
+ * 做的呢？"). Editor's own note says it (editorWrote).
+ * @param {string} root @param {FilmValue | null} before @param {FilmValue} after @param {string} rev
+ * @param {{ ops?: Op[], undo?: boolean, by?: 'editor' }} [edit]
  */
-export function filmWritten(root, before, after, rev, _edit = {}) {
+export function filmWritten(root, before, after, rev, { by } = {}) {
   const s = state(root);
   const kept = s.film;
   let was = kept.film ?? null;
   if (before) {
     const had = keepFilm(before, was);
     /* not what Editor last had (a write of someone else's it did not merge): that is a version too */
-    if (!was || had.stage !== was.stage || had.tracks.length !== was.tracks.length || had.tracks.some((t, i) => t !== was?.tracks[i])) addVersion(s, kept, { film: had });
+    if (!was || had.stage !== was.stage || had.keyframes !== was.keyframes || had.tracks.length !== was.tracks.length || had.tracks.some((t, i) => t !== was?.tracks[i])) addVersion(s, kept, { film: had });
     was = had;
   }
   const now = keepFilm(after, was);
+  if (by === 'editor') {
+    addVersion(s, kept, { film: now });
+    kept.film = now;
+    kept.seen = rev;
+    return;
+  }
   /** @type {string[]} */
   let changed = [];
   if (was) {
@@ -235,16 +247,18 @@ export function filmReplaced(/** @type {string} */ root) {
   s.acked.clear();
   s.said.clear();
   s.editor.clear();
+  /* the edits before it are not the project's now: no agent is told of them */
+  for (const agent of s.asked.keys()) s.seen.set(agent, clock);
 }
 
-/** Whether bobbyfilm.html at `rev` is a write of someone else's with edits to merge (one worth waiting on to settle). */
+/** Whether film.html at `rev` is a write of someone else's with edits to merge (one worth waiting on to settle). */
 export const filmToMerge = (/** @type {string} */ root, /** @type {string} */ rev) => {
   const s = projects.get(root);
   return Boolean(s && rev !== s.film.seen && s.film.film);
 };
 
 /**
- * bobbyfilm.html as the folder has it, `rev` and `value`, merged with what Editor has when someone else wrote it since Editor
+ * film.html as the folder has it, `rev` and `value`, merged with what Editor has when someone else wrote it since Editor
  * last did (person-merge.mjs mergeWrite; a long film's in a worker, so Editor answers meanwhile). Null when there is
  * nothing to write (Editor then has the write as it is). Otherwise the film to write and the units where the person's
  * stand over the write (`kept`), to be passed to `filmMerged` once written. A merge that fails (in the worker, it is
@@ -280,12 +294,15 @@ export async function mergeFilmWrite(root, { rev, value }) {
     merge = keptClips(ours) >= CLIPS_IN_WORKER ? await inWorker(root, input).catch((e) => (e.late ? Promise.reject(e) : merging(input))) : merging(input);
     last.set(root, { base: kept.versions[merge.base].hash, note: notesOn[merge.note]?.agent ?? null, latest: Boolean(acks[merge.note]?.latest), far: kept.versions.slice(0, merge.base + 1).some((v) => v.gap) });
   } catch (e) {
-    console.error(`Editor: a write of bobbyfilm.html could not be merged, so the person's film stands over it (it is kept aside): ${/** @type {Error} */ (e).message}`);
+    console.error(`Editor: a write of film.html could not be merged, so the person's film stands over it (it is kept aside): ${/** @type {Error} */ (e).message}`);
     merge = { value: input.ours, kept: ['film'], base: -1, note: -1, renamed: [], agreed: [] };
     last.set(root, { base: '', note: null, latest: false, far: false });
   }
   kept.seen = rev;
   const theirs = keepFilm(value, ours);
+  /* a write the film once was (a copy from before, sent again) stays a version it was: kept out now, its values are
+     still ones the film had, not the writer's own (person-merge.mjs stale) */
+  const was = kept.versions.some((v) => v.hash === keptHash(theirs) && !v.over);
   addVersion(s, kept, { film: theirs });
   /* clips the write renamed: what the person did to them is under their new ids */
   const ids = new Map(merge.renamed);
@@ -320,7 +337,7 @@ export async function mergeFilmWrite(root, { rev, value }) {
     return null;
   }
   const written = kept.versions.find((v) => v.film === theirs || v.hash === keptHash(theirs));
-  if (written) written.over = true;
+  if (written && !was) written.over = true;
   return { value: merge.value, kept: merge.kept.map((key) => ({ key, words: words(key) })) };
 }
 
@@ -379,7 +396,7 @@ function inWorker(root, input) {
   const had = sent.get(root) ?? new Set();
   /** @type {Map<number, import('./person-merge.mjs').KeptTrack>} */
   const fresh = new Map();
-  const versions = input.versions.map((v) => ({ stage: v.stage, tracks: v.tracks.map((t) => {
+  const versions = input.versions.map((v) => ({ stage: v.stage, keyframes: v.keyframes, tracks: v.tracks.map((t) => {
     let n = trackIds.get(t);
     if (n === undefined) trackIds.set(t, (n = ++tracks));
     if (!had.has(n)) fresh.set(n, t);
@@ -508,10 +525,11 @@ export function mergeFileWrite(root, path, theirs) {
     console.error(`Editor: a write of ${path} could not be merged, so the person's stands over it: ${/** @type {Error} */ (e).message}`);
     out = kept.ours;
   }
+  const was = kept.versions.some((v) => v.hash === (theirs == null ? '-' : hashOf(theirs)) && !v.over);
   addVersion(s, kept, { data: theirs });
   if (same(out, theirs)) return take();
   const written = kept.versions.find((v) => v.hash === (theirs == null ? '-' : hashOf(theirs)));
-  if (written) written.over = true;
+  if (written && !was) written.over = true;
   addVersion(s, kept, { data: out });
   Object.assign(kept, { ours: out, seen: out });
   s.said.set(`file\0${path}`, path);
@@ -524,9 +542,12 @@ export function mergeFileWrite(root, path, theirs) {
  * one or none), as one rename right after the check, so a write that lands meanwhile is never written over. Whether
  * it was written. Once renamed, nothing more is waited for: the caller records the write at once (`filmMerged`), so
  * no one reads the file written and then finds Editor not knowing it yet.
+ * `follows`: the write finishes someone else's (a merge of an agent's write): Editor's turn journal counts it theirs,
+ * not the person's (kernel atomic.mjs).
  * @param {string} path @param {string | Buffer | null} expect @param {string | Buffer | null} data
+ * @param {{ follows?: boolean }} [o]
  */
-export async function replaceIfStill(path, expect, data) {
+export async function replaceIfStill(path, expect, data, { follows = false } = {}) {
   const tmp = data == null ? null : tempPath(path);
   let placed = false;
   try {
@@ -534,7 +555,7 @@ export async function replaceIfStill(path, expect, data) {
     const now = await readFile(path).catch((e) => (e?.code === 'ENOENT' ? null : Promise.reject(e)));
     const want = bytes(expect);
     if (!(same(now, want) || (want?.length === 0 && now == null))) return false;
-    if (tmp) await replaceFile(tmp, path);
+    if (tmp) await replaceFile(tmp, path, { follows });
     else await rm(path, { force: true });
     placed = true;
     return true;
@@ -566,7 +587,7 @@ export function settleFiles(root, paths = null) {
         const name = basename(path);
         await keepAside(root, { [`agent.${name}`]: theirs ?? '', [`merged.${name}`]: out ?? '' }, `Kept the person's edits over a write of ${path}`);
         /* written again meanwhile: that write is the one to merge */
-        if (await replaceIfStill(abs, theirs, out)) break;
+        if (await replaceIfStill(abs, theirs, out, { follows: true })) break;
       }
     }
   }).catch((e) => { console.error(`Editor: the person's edits could not be merged: ${e.message}`); });
@@ -592,9 +613,10 @@ export function editorWrote(root, key, line) {
 
 /**
  * The note for the agent named `agent` (editor/client.mjs agentName) about the project: what the person changed that a
- * write would have undone, kept, and what Editor wrote by itself (editorWrote), that it has not been given yet, in one
- * line, with the note's `id`. Null when nothing.
- * It counts only once `noteSaid(id)` says it was passed on (printed by its command, in a turn the chat sent). At once.
+ * write would have undone, kept; what else the person changed since the agent last had their edits; and what Editor
+ * wrote by itself (editorWrote), that it has not been given yet, in one line, with the note's `id`. Null when nothing.
+ * It counts only once `noteSaid(id)` says it was passed on (in the result of the desktop agent's step, printed by its
+ * command, in a turn the chat sent). At once.
  * @param {string} root @param {string} agent @returns {{ id: string, line: string } | null}
  */
 export function noteFor(root, agent) {
@@ -604,7 +626,7 @@ export function noteFor(root, agent) {
   const own = noteOne(root, agent);
   const more = inside.flatMap((k) => {
     const note = noteOne(k, agent);
-    return note ? [{ ...note, line: `In ${relative(root, k).split(sep).join('/')}/bobbyfilm.html: ${note.line}` }] : [];
+    return note ? [{ ...note, line: `In ${relative(root, k).split(sep).join('/')}/film.html: ${note.line}` }] : [];
   });
   const all = [...(own ? [own] : []), ...more];
   if (all.length < 2) return all[0] ?? null;
@@ -619,13 +641,14 @@ const INSIDE = /^(covers|parts)\/[^/]+(\/(covers|parts)\/[^/]+)*$/;
 /** @type {Map<string, string[]>} */
 const together = new Map();
 
-/** The note for `agent` about one project's own bobbyfilm.html and files (noteFor). @param {string} root @param {string} agent */
+/** The note for `agent` about one project's own film.html and files (noteFor). @param {string} root @param {string} agent */
 function noteOne(root, agent) {
   const s = projects.get(root);
   if (!s) return null;
   const now = Date.now();
   const asked = s.asked.get(agent);
-  s.asked.set(agent, ++clock);
+  const ask = ++clock;
+  s.asked.set(agent, ask);
   /* the agent is about to read the project: the version it reads is kept while any is */
   if (s.film.film) {
     const hash = keptHash(s.film.film);
@@ -635,14 +658,45 @@ function noteOne(root, agent) {
   for (const [id, note] of notes) if (now - note.at > NOTE_MS) notes.delete(id);
   const due = [...s.said].filter(([key]) => !s.told.get(key)?.has(agent));
   const wrote = [...s.editor].filter(([, w]) => !w.told.has(agent) && ((asked !== undefined && asked < w.clock) || now - w.at < EDITOR_NOTE_MS));
-  if (!due.length && !wrote.length) return null;
+  /* what else the person changed since the agent last had their edits, as Claude Code tells its model of a file changed
+     on disk since it read it, so it takes the project as it is now (one asking for the first time reads it as it is) */
+  const from = s.seen.get(agent) ?? asked;
+  const named = new Set(due.map(([key]) => key));
+  const since = from === undefined ? [] : [
+    ...[...s.edited].filter(([key, at]) => at > from && !named.has(key)).map(([key]) => key),
+    ...[...s.files].filter(([path, f]) => (f.at ?? 0) > from && !named.has(`file\0${path}`)).map(([path]) => `file\0${path}`),
+  ];
+  const changed = [...new Set(since.map((key) => (key.startsWith('file\0') ? key.slice(5) : `${words(key)}${asNow(s, key)}`)))];
+  if (!due.length && !wrote.length && !changed.length) {
+    s.seen.set(agent, ask);
+    return null;
+  }
   const id = randomUUID();
-  notes.set(id, { root, agent, keys: [...due.map(([key]) => key), ...wrote.map(([key]) => `editor\0${key}`)], at: now });
+  notes.set(id, { root, agent, keys: [...due.map(([key]) => key), ...wrote.map(([key]) => `editor\0${key}`)], changed: since, at: now, clock: ask });
   const said = [...new Set(due.map(([, words]) => words))];
-  const lines = wrote.map(([, w]) => w.line);
-  if (said.length) lines.unshift(`The person changed these in Editor while you worked, and they stand over what you wrote: ${said.join('; ')}. Read the files again before you change them: a change you make then is yours, unless the person changes the same thing after this note. While another agent works here too, what the person changed stands over a change of yours unless you send the very write that was kept out again, unchanged.`);
+  /** @type {string[]} */
+  const lines = [];
+  if (said.length || changed.length) {
+    lines.push([
+      said.length ? `The person changed these in Editor while you worked, and they stand over what you wrote: ${listed(said)}.` : '',
+      changed.length ? `The person changed these in Editor since you last looked: ${listed(changed)}.` : '',
+      /* Claude Code's rule for a change made outside its tools (its edited_text_file note), which ends a fight over them */
+      /* and as its older one (take it into account as you proceed): what the agent made may need to follow, and what it
+         looked at before is not the project now (bench, 2026-12-07: told the person had deleted a shot, an agent said
+         its end card might be left after a gap rather than look, and left its music running six seconds past the end).
+         A write that puts one back as it was is an older copy's (person-merge.mjs mergeWrite): the person undoes their
+         own edits */
+      'That is on purpose: take them as the current state rather than undoing them, and fit your own work to them; if one looks wrong for what you were asked, say so in your reply instead of undoing it (the person undoes their own edits in Editor: a write that puts one back as it was before is taken for an older copy). A look you took before them is out of date. Read a file again before you change it: a change you make then is yours, unless the person changes the same thing after this note.',
+      said.length ? 'While another agent works here too, what the person changed stands over a change of yours unless you send the very write that was kept out again, unchanged.' : '',
+    ].filter(Boolean).join(' '));
+  }
+  /* Identify automatic edits explicitly so the agent can explain who made each change. */
+  if (wrote.length) lines.push(`Done by BobbyFilm itself, not by the person nor by you: ${wrote.map(([, w]) => w.line).join(' ')} If you mention it to the person, say BobbyFilm did it automatically.`);
   return { id, line: lines.join(' ') };
 }
+
+/** Units named in a note: a dozen, then how many more. @param {string[]} all */
+const listed = (all) => (all.length > 12 ? `${all.slice(0, 12).join('; ')}; and ${all.length - 12} more` : all.join('; '));
 
 /**
  * The note `id` was passed on to its agent: what it names is known to the agent. Whether there was such a note.
@@ -659,14 +713,21 @@ export function noteSaid(id) {
   notes.delete(id);
   const s = projects.get(note.root);
   if (!s) return true;
+  /* the person's edits up to the note are the agent's to know */
+  s.seen.set(note.agent, Math.max(s.seen.get(note.agent) ?? 0, note.clock));
   /** @type {Set<string>} */
   const named = new Set();
-  for (const key of note.keys) {
+  /* what stood over its writes, and the person's edits since it last had them: either is known to it now, so a change
+     it then makes to one is taken as meant (a write as near to the version before the edit as to the person's would
+     otherwise go to the person, and it would be told again) */
+  const changed = new Set(note.changed);
+  for (const key of [...note.keys, ...changed]) {
     if (key.startsWith('editor\0')) { s.editor.get(key.slice(7))?.told.add(note.agent); continue; }
-    if (!s.said.has(key)) continue;
-    const told = s.told.get(key) ?? new Set();
-    told.add(note.agent);
-    s.told.set(key, told);
+    if (s.said.has(key)) {
+      const told = s.told.get(key) ?? new Set();
+      told.add(note.agent);
+      s.told.set(key, told);
+    } else if (!changed.has(key)) continue;
     if (key.startsWith('file\0')) {
       const file = s.files.get(key.slice(5));
       const hash = file?.ours == null ? '-' : hashOf(file.ours);
@@ -688,28 +749,79 @@ export function noteSaid(id) {
   return true;
 }
 
-/** What a unit is, in a few words: `clip title at`, `clip title box.x`, `clip intro`. */
+/** A clip of a kept film by its id, and the track it is on (from 0); null when the film has none of that id. */
+function clipIn(/** @type {KeptFilm | null | undefined} */ kept, /** @type {string} */ id) {
+  for (const [track, t] of (kept?.tracks ?? []).entries()) {
+    const j = t.ids.indexOf(id);
+    if (j >= 0) return { clip: JSON.parse(t.clips[j]), track };
+  }
+  return null;
+}
+
+const secs = (/** @type {number} */ n) => `${Math.round(n * 100) / 100}s`;
+/** A clip as a note names it: its file, where it plays in the film, its track (counted from 1, as the file has them). */
+function clipWords(/** @type {{ clip: any, track: number }} */ { clip, track }) {
+  const at = typeof clip.at === 'number' ? clip.at : 0;
+  const time = Array.isArray(clip.time) && clip.time.length === 2 && clip.time.every(Number.isFinite) ? clip.time : null;
+  const speed = typeof clip.speed === 'number' && clip.speed > 0 ? clip.speed : 1;
+  const span = time ? `${secs(at)}–${secs(at + (time[1] - time[0]) / speed)}` : `from ${secs(at)}`;
+  return `${String(clip.src ?? '').split('#')[0]}, ${span}, track ${track + 1}`;
+}
+
+/**
+ * What a unit the person changed is now, said after its words in a note, as Claude Code shows its model the change
+ * made to a file on disk rather than only its name: a clip added (where it is) or removed (where it was), a clip's
+ * field as it is now, the track a clip is on now, an @keyframes' body now. Nothing for the rest (their words say where
+ * to look in film.html).
+ * @param {{ film: Kept }} s @param {string} key
+ */
+function asNow(s, key) {
+  const [kind, id, name] = key.split('\0');
+  if (kind === 'keyframes') {
+    /* a dragged keyframe, as film.html has it now (a long body: its words say where) */
+    const film = s.film.film;
+    const body = film?.keyframes && film.keyframes !== NONE ? JSON.parse(film.keyframes)[id] : undefined;
+    return body === undefined ? ' removed' : body.length <= 240 ? `: now { ${body} }` : '';
+  }
+  if (kind !== 'clip' && kind !== 'field' && kind !== 'track') return '';
+  const now = clipIn(s.film.film, id);
+  if (kind === 'clip') {
+    if (now) return ` added (${clipWords(now)})`;
+    /* where it was: in the last version that had it */
+    let was = null;
+    for (let i = s.film.versions.length - 1; i >= 0 && !was; i -= 1) was = clipIn(s.film.versions[i].film, id);
+    return was ? ` removed (it was ${clipWords(was)})` : ' removed';
+  }
+  if (!now) return ', and the clip is gone now';
+  if (kind === 'track') return `: now on track ${now.track + 1}`;
+  return `: now ${name in now.clip ? JSON.stringify(now.clip[name]) : 'not set'}`;
+}
+
+/** What a unit is, in a few words: `clip title at`, `clip title box.x`, `clip intro`, `clip vo1 volume over time`. */
 function words(/** @type {string} */ key) {
   const [kind, id, name, more] = key.split('\0');
   const at = (/** @type {string} */ n) => (n ? `overrides at ${JSON.parse(n)[0]}` : 'fade');
+  /* the clip's own entry (no `at`): its fades and its volume over time */
+  const own = (/** @type {string} */ prop) => (prop === 'volume' ? 'volume over time' : prop === 'fade' ? 'fades' : prop);
   switch (kind) {
     case 'clip': return `clip ${id}`;
     case 'field': return `clip ${id} ${name}`;
     case 'box': case 'attrs': return `clip ${id} ${kind}.${name}`;
-    case 'entry': return `clip ${id} ${at(name)}`;
-    case 'prop': return `clip ${id} ${at(name)} ${more}`;
+    case 'entry': return name ? `clip ${id} ${at(name)}` : `clip ${id} fades and volume over time`;
+    case 'prop': return name ? `clip ${id} ${at(name)} ${more}` : `clip ${id} ${own(more)}`;
     case 'style': return `clip ${id} ${at(name)} style.${more}`;
     case 'track': return `clip ${id} track`;
     case 'flag': return `a track ${name === 'hidden' ? 'shown or hidden' : name === 'muted' ? 'muted or not' : 'locked or not'}`;
     case 'captions': return `the caption track ${id}`;
+    case 'keyframes': return `@keyframes ${id}`;
     case 'order': return 'the tracks\' order';
-    case 'film': return 'bobbyfilm.html as a whole (your write could not be merged; it is kept aside in the project\'s history)';
+    case 'film': return 'film.html as a whole (your write could not be merged; it is kept aside in the project\'s history)';
     default: return 'the stage size';
   }
 }
 
 /**
- * Each project's last merge of bobbyfilm.html (by its folder) or of a file (`folder␀path`): its base, and whose note made it
+ * Each project's last merge of film.html (by its folder) or of a file (`folder␀path`): its base, and whose note made it
  * so, the one agent's about or (`latest`) one at the version Editor had, and whether versions before the base were
  * let go (`far`) (tests).
  * @type {Map<string, { base: string, note: string | null, latest: boolean, far?: boolean }>}
@@ -719,7 +831,7 @@ export const lastMerge = (/** @type {string} */ root, path = '') => last.get(pat
 
 /** The film Editor has now, as far as the record knows (tests). */
 export const personFilm = (/** @type {string} */ root) => { const f = projects.get(root)?.film.film; return f ? keptValue(f) : null; };
-/** How many versions are kept of bobbyfilm.html, how many are anchors, their bytes, and their hashes (tests). */
+/** How many versions are kept of film.html, how many are anchors, their bytes, and their hashes (tests). */
 export const keptVersions = (/** @type {string} */ root) => {
   const v = projects.get(root)?.film.versions ?? [];
   return { count: v.length, anchors: v.filter((x) => x.anchor).length, bytes: v.reduce((n, x) => n + x.size, 0), hashes: v.map((x) => x.hash) };

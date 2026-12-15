@@ -7,24 +7,26 @@
  * and the film's frame rate, its picture only, into the project's cache. Paused, scrubbed or edited, the preview draws
  * the film itself; exports always do.
  *
- * A render is named by everything its picture depends on: bobbyfilm.html, every file of the project but its sounds, the
+ * A render is named by everything its picture depends on: film.html, every file of the project but its sounds, the
  * stretch, the rate and the size. Any change makes another name, so a stale render is never played; renders asked for
  * under names no longer current are let go.
  */
 import { startRenderWorker } from './render-process.mjs';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { setPriority } from 'node:os';
 import { extname, join } from 'node:path';
 import { DEFAULT_STAGE, FILM_FILE, readFilmFile, filmHead } from '../lib/film-doc.mjs';
+import { kill, renameWithRetry } from '../lib/shared.mjs';
 import { HEADLESS_RASTER_VERSION } from 'bobbyfilm/engine';
 import { mediaReferences, referenceSource } from 'bobbyfilm/kernel/media-links';
 import { VISION_MODELS } from 'bobbyfilm/kernel/vision-models';
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 import { TOOL_DIR } from 'bobbyfilm/kernel/server/projects';
 
-/** Changing how renders are made names them anew. */
-const VERSION = ['3', ...Object.values(VISION_MODELS).map((model) => model.sha256), HEADLESS_RASTER_VERSION].filter(Boolean).join(':');
+/** Changing how renders are made names them anew (4: footage no longer lifted on a Mac, seekable.mjs asIsCopies; 5: nor
+    footage that says no colors between SD and HD, guessedColors). */
+const VERSION = ['5', ...Object.values(VISION_MODELS).map((model) => model.sha256), HEADLESS_RASTER_VERSION].filter(Boolean).join(':');
 /** Files whose change cannot change the picture. */
 const SOUNDS = new Set(['.mp3', '.wav', '.m4a', '.qta', '.aac', '.ogg', '.oga', '.opus', '.flac', '.aif', '.aiff', '.aifc', '.caf', '.weba']);
 /** Most files of a project read for its fingerprint (a folder of thousands of frames is taken as a whole beyond that). */
@@ -37,7 +39,7 @@ export const previewDir = (root) => join(root, TOOL_DIR, 'cache', 'preview');
 export const isPreviewKey = (key) => /^[0-9a-f]{20}$/.test(key);
 
 /**
- * What the project's files are now, as far as a picture can tell: every file but its sounds and bobbyfilm.html, by path,
+ * What the project's files are now, as far as a picture can tell: every file but its sounds and film.html, by path,
  * size and time changed (dot folders, the tools' own, left out).
  * @param {string} root
  */
@@ -73,11 +75,11 @@ export function projectPrint(root) {
   return hash.digest('hex');
 }
 
-/** The last bobbyfilm.html read of each project, and what it says: asked again and again while the film plays, read once. */
+/** The last film.html read of each project, and what it says: asked again and again while the film plays, read once. */
 const films = new Map();
 
 /**
- * A project's bobbyfilm.html as a render's name takes it: its text, its head (filmHead) and the film it says (null when it
+ * A project's film.html as a render's name takes it: its text, its head (filmHead) and the film it says (null when it
  * says none). Read again only when the text changed.
  * @param {string} root @returns {{ text: string, head: string, doc: any }}
  */
@@ -95,7 +97,7 @@ function filmOf(root) {
 /**
  * The name of a render of film seconds [a, b) at `fps` and `height` (its short side), for the project as it is now.
  * @param {string} root @param {number} a @param {number} b @param {number} fps @param {number} height @param {string} [print]
- * @param {{ text: string, head: string, doc: any }} [film] its bobbyfilm.html as filmOf reads it
+ * @param {{ text: string, head: string, doc: any }} [film] its film.html as filmOf reads it
  */
 export function previewKey(root, a, b, fps, height, print = projectPrint(root), film = filmOf(root)) {
   let named = film.text;
@@ -198,12 +200,12 @@ async function drain(make) {
       try {
         await make(job.root, job.a, job.b, job.fps, job.height, part, job.abort.signal, (ratio) => { job.ratio = ratio; });
         if (job.abort.signal.aborted) throw new Error('cancelled');
-        renameSync(part, out);
+        await renameWithRetry(part, out, job.abort.signal);
         prunePreviews(job.root, out);
-        jobs.delete(out);
+        if (jobs.get(out) === job) jobs.delete(out);
       } catch (error) {
         if (!job.abort.signal.aborted) job.reason = error instanceof Error ? error.message : String(error);
-        rmSync(part, { force: true });
+        try { rmSync(part, { force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* left */ }
         /* let go (the film changed): forgotten; failed: said, and not tried again under this name */
         if (jobs.get(out) === job) job.state = job.abort.signal.aborted ? 'waiting' : 'failed';
       }
@@ -226,7 +228,7 @@ function renderApart(root, a, b, fps, height, out, signal, progress) {
     try { if (child.pid) setPriority(child.pid, 10); } catch { /* left as it is */ }
     const cancel = () => {
       if (child.connected) child.send({ type: 'cancel' });
-      setTimeout(() => { if (child.exitCode == null && child.signalCode == null) child.kill('SIGKILL'); }, 5000).unref();
+      setTimeout(() => kill(child), 5000).unref();
     };
     signal.addEventListener('abort', cancel, { once: true });
     let settled = false;
@@ -245,7 +247,7 @@ function renderApart(root, a, b, fps, height, out, signal, progress) {
   });
 }
 
-/** The film's stage, as bobbyfilm.html says it. @param {string} root */
+/** The film's stage, as film.html says it. @param {string} root */
 function filmStage(root) {
   try { return readFilmFile(readFileSync(join(root, FILM_FILE), 'utf8')).doc?.stage ?? DEFAULT_STAGE; } catch { return DEFAULT_STAGE; }
 }

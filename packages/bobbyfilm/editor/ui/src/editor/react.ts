@@ -97,3 +97,5 @@ export { useAssetPlaybackKey } from '@/components/library/AudioList';
 
 export { usePageInFront } from '@/lib/page-front';
 export { usePartTabs } from '@/lib/part-tabs';
+
+export { ConversationScope } from '@/lib/page-front';

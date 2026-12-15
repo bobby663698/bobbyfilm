@@ -1,10 +1,10 @@
 /**
- * The canvas plugin's routes, for its board in the page (plugins/canvas/server.mjs, under `/api/plugins/canvas/`): a
+ * The canvas plugin's routes, for its board in the page (plugins/canvas/server.mjs, in the plugin host, under `/api/plugins/canvas/`): a
  * project's boards, what its nodes made, the person's characters and templates, an example's board laid down on the
  * project's, and what its server code tells the page (an agent changed the board shown). Editor's own routes it uses
  * (the project's files, the agent's writing) are `bobbyfilm/editor`'s.
  */
-import { pluginApi } from 'bobbyfilm/editor';
+import { pluginApi, type ProjectFile } from 'bobbyfilm/editor';
 
 const canvas = pluginApi('canvas');
 const p = (id: string) => `projects/${encodeURIComponent(id)}`;
@@ -19,12 +19,19 @@ export interface CanvasCharacter { id: string; name: string; kind: SubjectKind; 
 /** one thing a canvas made: in this project, or (`project`) another */
 export interface CanvasMade { path: string; make: 'image' | 'video' | 'sfx' | 'music'; prompt?: string; via?: string; model?: string; at: number; project?: string; projectName?: string }
 
+/** a board written (`rev`, its revision now), or not, because it changed since the revision it was written over */
+export type BoardPut = { nodes: unknown; edges: unknown; rev?: string; stale?: undefined } | { stale: true; canvas: { nodes: unknown; edges: unknown }; rev: string };
+
 export const canvasApi = {
-  /** a board (`.bobbyfilm/canvas.json` the first, `main`), read and written whole */
-  canvas: (id: string, board = 'main') => canvas.get<{ nodes: unknown; edges: unknown }>(`${p(id)}/boards/${one(board)}`),
-  putCanvas: (id: string, doc: { nodes: unknown[]; edges: unknown[] }, board = 'main') => canvas.put<{ nodes: unknown; edges: unknown }>(`${p(id)}/boards/${one(board)}`, doc),
-  /** a project's boards: listed, made (empty or a copy), renamed, deleted into the trash */
-  canvasBoards: (id: string) => canvas.get<{ boards: CanvasBoard[] }>(`${p(id)}/boards`).then((r) => r.boards),
+  /** a board (`.bobbyfilm/canvas.json` the first, `main`), read and written whole; `rev`, the revision read or written */
+  canvas: (id: string, board = 'main') => canvas.get<{ nodes: unknown; edges: unknown; rev?: string }>(`${p(id)}/boards/${one(board)}`),
+  /** written over `base`, the revision it was read as: changed since, it is not written, and what is there comes back
+      (`stale`) to be merged with (boards.mjs) */
+  putCanvas: (id: string, doc: { nodes: unknown[]; edges: unknown[] }, board = 'main', base?: string) =>
+    canvas.put<BoardPut>(`${p(id)}/boards/${one(board)}`, base === undefined ? doc : { ...doc, base }),
+  /** a project's boards: listed (and `home`, the id of the project they are kept in: the same from each of its
+      timelines, which are projects of their own to Editor), made (empty or a copy), renamed, deleted into the trash */
+  canvasBoards: (id: string) => canvas.get<{ boards: CanvasBoard[]; home?: string }>(`${p(id)}/boards`),
   newCanvasBoard: (id: string, body: { name?: string; from?: string }) => canvas.post<{ id: string; name?: string }>(`${p(id)}/boards`, body),
   renameCanvasBoard: (id: string, board: string, name: string) => canvas.patch<{ id: string; name?: string }>(`${p(id)}/boards/${one(board)}`, { name }),
   removeCanvasBoard: (id: string, board: string) => canvas.delete<{ boards: CanvasBoard[] }>(`${p(id)}/boards/${one(board)}`).then((r) => r.boards),
@@ -32,6 +39,10 @@ export const canvasApi = {
   canvasMade: (id: string, all = false) => canvas.get<{ made: CanvasMade[] }>(`${p(id)}/made${all ? '?all=1' : ''}`).then((r) => r.made),
   canvasMadeFile: (id: string, made: CanvasMade) => `/api/plugins/canvas/${p(id)}/made/file?path=${encodeURIComponent(made.path)}${made.project ? `&project=${encodeURIComponent(made.project)}` : ''}`,
   bringMade: (id: string, made: CanvasMade) => canvas.post<{ path: string }>(`${p(id)}/made/bring`, { project: made.project, path: made.path }).then((r) => r.path),
+  /** the project's pictures, clips and sounds at `paths` that the page's own list of files has not (another timeline's
+      own, as the boards are the same from every timeline), described as Editor lists a file; the rest left out */
+  canvasFiles: (id: string, paths: readonly string[]) =>
+    canvas.get<{ files: ProjectFile[] }>(`${p(id)}/files?${paths.map((path) => `path=${encodeURIComponent(path)}`).join('&')}`).then((r) => r.files),
   /** the person's characters: listed, kept from a project's pictures, changed, removed, brought into a project */
   canvasCharacters: () => canvas.get<{ characters: CanvasCharacter[] }>('characters').then((r) => r.characters),
   saveCanvasCharacter: (id: string, body: { name: string; kind?: SubjectKind; about?: string; pictures: Array<{ role: string; path: string }> }) =>
