@@ -31,7 +31,7 @@ export function draftAudioSlice(sound, fps, totalFrames) {
 /** @param {Extract<import('./nle.mjs').NleMediaJob, { kind: 'draft-audio-slice' }>} job @param {string} to */
 export function draftAudioSliceArgs(job, to) {
   const filters = [`atrim=end_sample=${job.count}`, 'asetpts=PTS-STARTPTS'];
-  if (job.lead) filters.push(`adelay=${job.lead}S:all=1`);
+  if (job.lead) filters.push(`adelay=${job.lead}S`);
   filters.push(`apad=whole_len=${job.samples}`, `atrim=end_sample=${job.samples}`);
   return ['-ss', String(job.fromSample / RATE), '-i', job.from, '-map', '0:a:0', '-vn',
     '-af', filters.join(','), '-c:a', 'pcm_s16le', '-ar', String(RATE), '-rf64', 'auto', to];

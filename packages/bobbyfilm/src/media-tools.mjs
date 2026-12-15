@@ -935,7 +935,7 @@ function groupedMixGraph(clips, duration, uses, seekable, period = undefined) {
   }
   const chains = clips.map((c, i) => {
     // Delay each placement separately and preserve the original floating-point sum order.
-    const place = period ? `aloop=loop=${repetitions - 1}:size=${period}:start=0[a${i}]` : `adelay=${Math.round(c.at * RATE)}S:all=1[a${i}]`;
+    const place = period ? `aloop=loop=${repetitions - 1}:size=${period}:start=0[a${i}]` : `adelay=${Math.round(c.at * RATE)}S[a${i}]`;
     if (!source[i]) return `[repeat${i}]${place}`;
     const fade = fadeFilter(c.fade);
     const trim = `${audioDirection(c, origins[i], sampleClocks.has(i))}${clipTempo(c, i)}${fade ? `,${fade}` : ''}`;
@@ -951,7 +951,7 @@ function groupedMixGraph(clips, duration, uses, seekable, period = undefined) {
      first, from its samples (it starts at 0 and has no gaps): at times amix's frames come without any (ffmpeg 8 on
      Linux, about one mix in 25 with three inputs), and apad, which pads by them, then padded nothing and a film whose
      last sound ended before it did got a mix that ended there */
-  const sum = `${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0:dropout_transition=0,asetpts=N/SR/TB,apad=whole_dur=${duration},atrim=0:${duration}[out]`;
+  const sum = `${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:dropout_transition=0,asetpts=N/SR/TB,apad,atrim=0:${duration}[out]`;
   return { inputs, filter: [...splits, ...chains, sum].join(';') };
 }
 
