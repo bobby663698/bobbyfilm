@@ -48,7 +48,7 @@
 | agents.mjs 及 agent 系列 | 你走 Codex + 自 key；INSTRUCTIONS/acpServers/agentInstructions/withConnectorTitle 被 6 处引用，整体替换会丢定制 |
 | chat App.tsx / SpendAskCard / part-tabs / i18n locales | 本地定制；批量升级曾导致 76 个 tsc 错误，已回退 |
 | 测试文件（bench/cut/test/film/test） | 与实现配套；单独升级曾导致 film/lib 134 个测试失败，已回退 |
-| 官方 agent/studio 那套（openfilm-agent.mjs 等） | 上游缺失/你不用；本地用 bobbyfilm/editor 对应实现 |
+| 官方 agent 那套（上游 agent 模块） | 上游缺失/你不用；本地用 bobbyfilm/editor 对应实现 |
 | ElevenLabs 搜索词 | 按要求排除 |
 
 ## 已知限制
