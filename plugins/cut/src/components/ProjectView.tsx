@@ -4812,7 +4812,12 @@ export function ProjectView({ projectId, onProject }: {
     },
     back: () => skimPreview(null),
     place: setCoverLive,
-    capture: editorHost?.capture ? (rect) => editorHost!.capture!(rect) : null,
+    serve: () => {},
+    capture: editorHost?.capture ? async (rect) => {
+      let taken = rect;
+      const still = await (editorHost!.capture as any)(rect, { lossless: true, taken: (r: typeof rect) => { taken = r; } });
+      return still ? { still, rect: taken } : null;
+    } : null,
   }), [skimPreview, pictureAt]);
   const [coverInstant, setCoverInstant] = React.useState<string | null>(null);
   const [coverAtMs, setCoverAtMs] = React.useState(0);
