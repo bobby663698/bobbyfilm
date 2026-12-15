@@ -41,7 +41,7 @@
 - 打包：成功，asar 内关键模块（exports/compose/render/nle/community-film/timelines/main）全部确认存在
 - 关键模块 import：exports、community-film、covers、nle、render-worker、saved-clips、look、overrides 全部 OK
 - **端到端导出实测**：CLI render 对真实项目成功生成 MP4（10 帧、160×120、h264_qsv 硬件编码）
-- **导出格式实测**：普通 MP4（h264_qsv）、透明 WebM（libvpx-vp9 alpha，1106 字节）、4K MP4（3840×2160，5055 字节）、带音频 MP4（视频 h264 + 音频 AAC 48kHz 立体声，9154 字节）全部成功；音频路径验证了 adelay/amix/apad 参数适配
+- **导出格式实测**：普通 MP4（h264_qsv）、透明 WebM（libvpx-vp9 alpha）、4K MP4（3840×2160）、带音频 MP4（h264 + AAC 48kHz 立体声）、烧录字幕 MP4 全部成功；音频路径验证了 adelay/amix/apad 参数适配
 - 一键验证：node scripts/verify-upgrade.mjs → 14/14 全过
   [PASS] verify_app.py -> 合计 21 项：通过 21，失败 0
   [PASS] plugins tsc = 0 -> 0 errors
