@@ -18,8 +18,8 @@ const MAX_PAGE = 64 << 10;
 /** Keep a transition's page as `transitions/<name>.html` unless one is there. Returns its path. @param {string} root @param {string} name @param {string} html */
 export async function writeTransitionPage(root, name, html) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 40) throw new HttpError(400, `"${name}" is not a transition page's name`);
-  if (typeof html !== 'string' || html.length > MAX_PAGE || !/^<!doctype html>/i.test(html) || !html.includes('window.bobby')) {
-    throw new HttpError(400, 'a transition page is a page: <!doctype html> … window.bobby');
+  if (typeof html !== 'string' || html.length > MAX_PAGE || !/^<!doctype html>/i.test(html) || !html.includes('window.film')) {
+    throw new HttpError(400, 'a transition page is a page: <!doctype html> … window.film');
   }
   const path = `${TRANSITIONS_DIR}/${name}.html`;
   const file = inside(root, path);

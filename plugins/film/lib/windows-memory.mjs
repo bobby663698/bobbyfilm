@@ -4,7 +4,7 @@ import { freemem } from 'node:os';
 /**
  * On Windows, Chromium's swapFree is GlobalMemoryStatusEx.ullAvailPageFile in KiB,
  * the remaining commit allowance. It can limit an export even with RAM available.
- * Only BobbyFilm's Electron process exposes it. Plain Node can still check physical RAM.
+ * Only Editor's Electron process exposes it. Plain Node can still check physical RAM.
  * @param {{ platform: string, getSystemMemoryInfo?: () => { swapFree?: number } }} [runtime]
  */
 export function windowsCommitAvailable(runtime = process) {
@@ -50,7 +50,7 @@ export function watchWindowsMemory(onLow, { read = snapshot } = {}) {
 }
 
 /**
- * The BobbyFilm process can observe the whole machine while the Node renderer is busy.
+ * The Editor process can observe the whole machine while the Node renderer is busy.
  * Wait for its cleanup before retrying an automatic, parallel export with one browser.
  * Keep a user cancellation separate from an abort caused by memory pressure.
  * @template T

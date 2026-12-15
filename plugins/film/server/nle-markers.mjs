@@ -35,7 +35,7 @@
  * @typedef {{ stack: StackMarker[], clips: ClipMarker[], tracks: TrackMarker[], dropped: number }} PlacedMarkers
  */
 
-/** The six colors BobbyFilm's markers come in. */
+/** The six colors Editor's markers come in. */
 const COLORS = ['blue', 'green', 'yellow', 'orange', 'red', 'purple'];
 
 /** RGB for each, the same values OTIO's schema names and xmeml's `<color>` element takes. */

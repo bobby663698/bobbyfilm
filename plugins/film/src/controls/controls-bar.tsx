@@ -269,7 +269,7 @@ export function VolumeControl({
 
 /**
  * The settings panel: a root row (playback speed) that opens a list. As YouTube: icon left, current value and a chevron
- * right; the list starts with a "‹ title" row back to the root. Drawn as every popup menu is (globals.css .bf-menu).
+ * right; the list starts with a "‹ title" row back to the root. Drawn as every popup menu is (globals.css .of-menu).
  */
 function SettingsMenu({
   open,
@@ -305,21 +305,21 @@ function SettingsMenu({
         </span>
       </TransportIconBtn>
       {open && (
-        <div className="bf-menu absolute bottom-[46px] right-0 z-30 min-w-[232px] whitespace-nowrap">
+        <div className="of-menu absolute bottom-[46px] right-0 z-30 min-w-[232px] whitespace-nowrap">
           {view === 'root' ? (
-            <button type="button" className="bf-menu-item" onClick={() => setView('speed')}>
-              <span className="bf-menu-icon"><Icon d={PATH_SPEED} /></span>
+            <button type="button" className="of-menu-item" onClick={() => setView('speed')}>
+              <span className="of-menu-icon"><Icon d={PATH_SPEED} /></span>
               <span className="flex-1">{t('plugin.film.player.speed')}</span>
-              <span className="bf-menu-hint">{rateText(rate)}</span>
+              <span className="of-menu-hint">{rateText(rate)}</span>
               <ChevronRight aria-hidden />
             </button>
           ) : (
             <>
-              <button type="button" className="bf-menu-item" onClick={() => setView('root')}>
-                <span className="bf-menu-icon"><ChevronLeft aria-hidden /></span>
+              <button type="button" className="of-menu-item" onClick={() => setView('root')}>
+                <span className="of-menu-icon"><ChevronLeft aria-hidden /></span>
                 <span className="flex-1">{t('plugin.film.player.speed')}</span>
               </button>
-              <div aria-hidden className="bf-menu-sep" />
+              <div aria-hidden className="of-menu-sep" />
               {PLAYBACK_SPEEDS.map((s) => (
                 <MenuOption
                   key={s}
@@ -348,7 +348,7 @@ function MenuOption({
   children: React.ReactNode;
 }) {
   return (
-    <button type="button" className="bf-menu-item" onClick={onClick}>
+    <button type="button" className="of-menu-item" onClick={onClick}>
       <span className="flex-1">{children}</span>
       {checked ? <Check aria-hidden /> : null}
     </button>

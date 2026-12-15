@@ -18,7 +18,7 @@ const uid = () => '{' + randomUUID() + '}';
 /** @typedef {import('./nle.mjs').NleFile} Source */
 /** @typedef {import('../markers.mjs').Marker} Marker */
 
-/** The receiving bobbyfilm slips source-backed cuts on OTIO import. For a small, same-rate cut
+/** The receiving editor slips source-backed cuts on OTIO import. For a small, same-rate cut
  * with an independent fixed-level WAV track, it also accepts MLT source in/out points directly.
  * Exclude any transformation the additional native project cannot represent. The exchange doc
  * and the subtitle sidecar remain available in the same package. @param {Timeline} plan */
@@ -158,7 +158,7 @@ export function kdenliveMixXml(plan, markers) {
     + fields('docproperties.patchversion',1) + fields('docproperties.uuid',sequence) + fields('docproperties.sessionid',sequence)
     + fields('docproperties.opensequences',sequence) + fields('docproperties.guidesCategories',JSON.stringify(cats))
     // A nonempty, unregistered key makes Kdenlive resolve the embedded MLT profile. With an
-    // absent or empty key the bobbyfilm can silently select its PAL default.
+    // absent or empty key the editor can silently select its PAL default.
     + fields('docproperties.profile','bobbyfilm_embedded_' + plan.width + 'x' + plan.height + '_30p_709')
     + '<entry producer="' + sequence + '" in="0" out="0"/>',
     ...[...media.values()].map(({id}) => '<entry producer="' + id + '"/>'),

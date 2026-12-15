@@ -211,7 +211,7 @@ export function MaterialLibrary({ kind, onPick, onClose }: {
   const items: Array<LibraryItem<string>> = kind === 'styles' ? STYLES : EFFECTS;
   const groups: string[] = kind === 'styles' ? STYLE_GROUPS : EFFECT_GROUPS;
   const kept = libraryKept(kind);
-  const nameOf = (item: LibraryItem<string>) => t(`canvas.${kind}.names.${item.id}`);
+  const nameOf = (item: LibraryItem<string>) => t(`plugin.canvas.canvas.${kind}.names.${item.id}`);
   const q = query.trim().toLowerCase();
   const listed = (tab === 'fav' ? kept.fav.flatMap((id) => items.filter((i) => i.id === id))
     : tab === 'recent' ? kept.recent.flatMap((id) => items.filter((i) => i.id === id)) : items)
@@ -465,11 +465,11 @@ export function CharacterLibrary({ projectId, forNode, assets, onUse, onGenerate
             <div className="relative">
               <button type="button" className={current ? secondary : primary} onClick={() => { setKind(tab === 'all' ? 'person' : tab); setStep(step === 'menu' ? null : 'menu'); }}><Plus size={14} />{t('plugin.canvas.canvas.characters.create')}</button>
               {step === 'menu' ? (
-                /* the popup menu (globals.css .bf-menu) */
-                <div className={`bf-menu absolute bottom-11 w-[200px] ${current ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>
-                  <button type="button" className="bf-menu-item" onClick={() => { setName(''); setAbout(''); setStep('generate'); }}><span className="bf-menu-icon"><Sparkles /></span>{t('plugin.canvas.canvas.characters.generateNew')}</button>
-                  <button type="button" className="bf-menu-item" onClick={() => { void onImport().then((paths) => { if (paths.length) { setChosen(paths); setName(''); setAbout(''); setStep('name'); } else setStep(null); }); }}><span className="bf-menu-icon"><Upload /></span>{t('plugin.canvas.canvas.characters.fromComputer')}</button>
-                  <button type="button" className="bf-menu-item" onClick={() => { setChosen([]); setStep('import'); }}><span className="bf-menu-icon"><ImageIcon /></span>{t('plugin.canvas.canvas.characters.fromAssets')}</button>
+                /* the popup menu (globals.css .of-menu) */
+                <div className={`of-menu absolute bottom-11 w-[200px] ${current ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>
+                  <button type="button" className="of-menu-item" onClick={() => { setName(''); setAbout(''); setStep('generate'); }}><span className="of-menu-icon"><Sparkles /></span>{t('plugin.canvas.canvas.characters.generateNew')}</button>
+                  <button type="button" className="of-menu-item" onClick={() => { void onImport().then((paths) => { if (paths.length) { setChosen(paths); setName(''); setAbout(''); setStep('name'); } else setStep(null); }); }}><span className="of-menu-icon"><Upload /></span>{t('plugin.canvas.canvas.characters.fromComputer')}</button>
+                  <button type="button" className="of-menu-item" onClick={() => { setChosen([]); setStep('import'); }}><span className="of-menu-icon"><ImageIcon /></span>{t('plugin.canvas.canvas.characters.fromAssets')}</button>
                 </div>
               ) : null}
             </div>

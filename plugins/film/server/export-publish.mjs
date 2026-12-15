@@ -158,7 +158,7 @@ async function undoLocalFolder(root, owned) {
 
 /**
  * Filesystems that lack an exclusive directory rename receive the complete staged tree under
- * an exclusively created directory. A visible notice survives a process/power loss. BobbyFilm
+ * an exclusively created directory. A visible notice survives a process/power loss. Editor
  * documents arrive after media. Cleanup only removes this operation's identified entries.
  * @param {string} from @param {string} to @param {AbortSignal} signal @param {RememberFolder} [remember]
  */
@@ -269,7 +269,7 @@ export async function publishFolder(from, to, signal, remember) {
 }
 
 /**
- * A rename that rides out Windows: a file that a virus scanner, the search indexer or an bobbyfilm watching its folder holds
+ * A rename that rides out Windows: a file that a virus scanner, the search indexer or an editor watching its folder holds
  * for a moment refuses to move (EPERM, EACCES, EBUSY), and is let go a moment later. Tried again for a few seconds, as
  * tools on Windows do; any other error, or a hold that lasts, is the error.
  * @param {string} from @param {string} to

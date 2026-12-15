@@ -14,7 +14,7 @@ export async function checkDolbyPicture(film, root, entry, ranges, fps, samples,
   const stage = view.burn ? await (await film.page.locator('iframe#film').elementHandle())?.contentFrame() : film.page.mainFrame();
   if (!stage) return;
   const capture = () => view.crop ? film.page.screenshot({ clip: view.crop, timeout: 20_000 }) : film.capture();
-  const clips = await stage.evaluate(() => (window.__filmBobbyFilm?.stage?.clips?.() ?? [])
+  const clips = await stage.evaluate(() => (window.__filmEditor?.stage?.clips?.() ?? [])
     .filter(c => c.kind === 'video' && !c.missing && !c.hidden && !c.disabled && c.end > c.at)
     .map(c => ({ id: c.id, src: c.src, at: c.at, end: c.end })));
   const reach = samples > 1 ? Math.abs(shutter) / (2 * fps) : 0;
@@ -52,7 +52,7 @@ export async function checkDolbyPicture(film, root, entry, ranges, fps, samples,
         await film.seek(t, { sample: k, samples });
         for (const clip of active) {
           const node = await stage.evaluateHandle(id => {
-            const c = window.__filmBobbyFilm.stage.clips().find(c => c.id === id);
+            const c = window.__filmEditor.stage.clips().find(c => c.id === id);
             const el = c?.node;
             if (!c?.shown || !(el instanceof HTMLElement) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
             const rect = el.getBoundingClientRect();

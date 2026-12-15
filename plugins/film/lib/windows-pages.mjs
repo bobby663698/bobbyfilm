@@ -39,7 +39,7 @@ export async function pageSourceType(root, entry, timeline, signal) {
 
 /** @typedef {{id:string, at:number, end:number}} Span */
 export function timing() {
-  const stage = /** @type {any} */ (window).__filmBobbyFilm?.stage;
+  const stage = /** @type {any} */ (window).__filmEditor?.stage;
   if (!stage || stage.captions().length) return null;
   const clips = /** @type {any[]} */ (stage.clips()).filter(c => !c.hidden && !c.disabled && c.kind !== 'sound');
   if (!clips.length || clips.some(c => c.missing || c.kind !== 'page' || c.fade || c.moves || c.overrides?.length)) return null;

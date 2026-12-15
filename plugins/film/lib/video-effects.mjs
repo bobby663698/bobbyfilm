@@ -3,7 +3,7 @@ import { adaptiveSide, PREVIEW_MODES, previewPlan } from './vision-preview.mjs';
 
 const states = new Map(), lanes = new Map(), pending = new Map(), identities = new Map();
 let nextId = 0, previewMode = 'auto', editorPreview = false;
-const now = () => window.bobbyHost?.now?.() ?? performance.now();
+const now = () => window.filmHost?.now?.() ?? performance.now();
 function rejectLane(lane, error) {
   lanes.get(lane)?.terminate(); lanes.delete(lane);
   for (const [id, job] of pending) if (job.lane === lane) { clearTimeout(job.timer); job.reject(error); pending.delete(id); }

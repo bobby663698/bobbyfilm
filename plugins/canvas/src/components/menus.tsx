@@ -145,16 +145,16 @@ export function AddMenu({ menu, files, templates, onKind, onUpload, onFile, onTe
       <div className="overflow-y-auto" style={{ maxHeight: menu.wire ? Math.min(460, window.innerHeight - top - 52) : 460 }}>
         {sections.filter((sec) => sec.rows.length).map((section, si) => (
           <div key={section.title}>
-            {si ? <><div aria-hidden className="bf-menu-sep" /><div className={MENU_TITLE}>{section.title}</div></> : null}
+            {si ? <><div aria-hidden className="of-menu-sep" /><div className={MENU_TITLE}>{section.title}</div></> : null}
             {section.rows.map((row) => {
               n += 1;
               const i = n;
               return (
                 <button key={row.key} type="button" onMouseEnter={() => setActive(i)} onClick={row.run}
                   data-active={i === active ? '' : undefined} className={MENU_ROW}>
-                  <span className="bf-menu-icon">{row.icon}</span>
+                  <span className="of-menu-icon">{row.icon}</span>
                   <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                  {row.badge ? <span className="bf-menu-hint">{row.badge}</span> : null}
+                  {row.badge ? <span className="of-menu-hint">{row.badge}</span> : null}
                   {row.more ? <ChevronRight aria-hidden /> : null}
                   {row.remove && i === active ? (
                     <span role="button" tabIndex={-1} aria-label={t('plugin.canvas.canvas.removeTemplate')} title={t('plugin.canvas.canvas.removeTemplate')}

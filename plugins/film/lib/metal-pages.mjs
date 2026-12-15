@@ -31,7 +31,7 @@ export function observePage() {
 
 /** Read before pagesAlone hides the footage. metalLayers checks foreground order for each window. */
 function intervals() {
-  const stage = /** @type {any} */ (window).__filmBobbyFilm?.stage;
+  const stage = /** @type {any} */ (window).__filmEditor?.stage;
   if (!stage) return null;
   const clips = /** @type {any[]} */ (stage.clips());
   return clips.filter(c => !c.hidden && !c.disabled && !c.missing && c.kind !== 'sound' && c.kind !== 'video')
@@ -50,11 +50,11 @@ export function inspect({ ids, host, empty, whole = false, cssClock = false }) {
       if (el.shadowRoot || el.getAttributeNames().some(name => name.startsWith('on'))) return null;
     }
   }
-  const stage = /** @type {any} */ (window).__filmBobbyFilm.stage;
+  const stage = /** @type {any} */ (window).__filmEditor.stage;
   const active = /** @type {any[]} */ (stage.clips()).filter(c => c.el?.style.visibility === 'visible');
   if (active.length !== ids.length || stage.captions().length) return null;
   const independent = (/** @type {CSSStyleDeclaration} */ css) => css.mixBlendMode === 'normal' && css.backdropFilter === 'none';
-  const unsafe = /\b(?:parent|frameElement|opener|postMessage|__filmBobbyFilm|__filmSounds|import|eval|VideoFrame|HTMLVideoElement|captureStream)\b|(?<!\.)\btop\b|\b(?:window|self|globalThis)\.top\b|['"]video['"]/;
+  const unsafe = /\b(?:parent|frameElement|opener|postMessage|__filmEditor|__filmSounds|import|eval|VideoFrame|HTMLVideoElement|captureStream)\b|(?<!\.)\btop\b|\b(?:window|self|globalThis)\.top\b|['"]video['"]/;
   const still = new RegExp(empty);
   const state = [];
   let fixed = true;
@@ -66,7 +66,7 @@ export function inspect({ ids, host, empty, whole = false, cssClock = false }) {
     const style = getComputedStyle(frame);
     if (doc.readyState !== 'complete' || doc.fonts.status !== 'loaded' || win.location.origin !== location.origin
       || !independent(style) || style.visibility !== 'visible' || !frame.parentElement || !independent(getComputedStyle(frame.parentElement))
-      || doc.querySelector('video, audio, iframe, object, embed') || win.__filmBobbyFilm) return null;
+      || doc.querySelector('video, audio, iframe, object, embed') || win.__filmEditor) return null;
     const [first, ...scripts] = [...doc.scripts];
     if (!first || first.text !== host || first.src || win.__filmMetalEdited !== false || scripts.some(s => s.src || unsafe.test(s.text))) return null;
     if (scripts.length !== 1 || !still.test(scripts[0].text)

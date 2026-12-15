@@ -20,7 +20,7 @@ export function tileLayout(box, width, height) {
 /** @param {Box} box */
 function sourceOf(box) {
   const host = /** @type {any} */ (window);
-  const [c, ...others] = host.__filmBobbyFilm.stage.clips().filter((/** @type {any} */ l) => l.el?.style.visibility === 'visible');
+  const [c, ...others] = host.__filmEditor.stage.clips().filter((/** @type {any} */ l) => l.el?.style.visibility === 'visible');
   if (others.length || !c?.win) return false;
   const frame = c.el, doc = c.win.document, r = frame.getBoundingClientRect();
   if (doc.compatMode !== 'CSS1Compat' || ![r.x,r.y,r.width,r.height].every(Number.isInteger)

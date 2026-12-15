@@ -24,8 +24,8 @@ export function nextBoardName(boards: readonly CanvasBoard[], t: (key: string) =
 
 /** the top left's two pills: 32 high, 8 round, the bar's color a little see-through, a hairline round them */
 const PILL = 'flex h-8 items-center rounded-[8px] border-[0.5px] !border-[var(--cv-bar-line)] bg-[color-mix(in_srgb,var(--cv-bar)_80%,transparent)] backdrop-blur-md';
-/* a line of the popup menu (globals.css .bf-menu-item) */
-const ROW = 'group/row bf-menu-item';
+/* a line of the popup menu (globals.css .of-menu-item) */
+const ROW = 'group/row of-menu-item';
 
 export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy, onRemove, onOpenApart }: {
   boards: readonly CanvasBoard[];
@@ -67,9 +67,9 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
             </button>
           </span>
         )}>
-        {/* the popup menu (globals.css .bf-menu) */}
-        <div ref={panel} className="cv-pop bf-menu relative w-[220px]">
-          <div className="bf-menu-header justify-between pr-0.5">
+        {/* the popup menu (globals.css .of-menu) */}
+        <div ref={panel} className="cv-pop of-menu relative w-[220px]">
+          <div className="of-menu-header justify-between pr-0.5">
             <span>{t('plugin.canvas.canvas.boards.title')}</span>
             <Tooltip label={t('plugin.canvas.canvas.boards.add')}>
               <button type="button" aria-label={t('plugin.canvas.canvas.boards.add')} onClick={() => { void onAdd().then((id) => { if (id) rename(id); }); }}
@@ -101,7 +101,7 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
             )))}
           </div>
           {more ? (
-            <div className="cv-pop bf-menu absolute left-[148px] z-10 w-[168px]" style={{ top: moreTop }}>
+            <div className="cv-pop of-menu absolute left-[148px] z-10 w-[168px]" style={{ top: moreTop }}>
               {onOpenApart ? <button type="button" className={ROW} onClick={() => { setMore(null); onOpenApart(more); }}>{t('plugin.canvas.canvas.boards.openApart')}</button> : null}
               <button type="button" className={ROW} onClick={() => rename(more)}>{t('plugin.canvas.canvas.boards.rename')}</button>
               <button type="button" className={ROW} onClick={() => { setMore(null); setOpen(false); onCopy(more); }}>{t('plugin.canvas.canvas.boards.copy')}</button>

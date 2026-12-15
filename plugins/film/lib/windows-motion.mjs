@@ -12,7 +12,7 @@ import { pageEvents, timing } from './windows-pages.mjs';
  * @param {number[]} times */
 async function motion(times) {
   const host = /** @type {any} */ (window);
-  const clips = () => /** @type {any[]} */ (host.__filmBobbyFilm.stage.clips()).filter(c => c.el?.style.visibility === 'visible');
+  const clips = () => /** @type {any[]} */ (host.__filmEditor.stage.clips()).filter(c => c.el?.style.visibility === 'visible');
   const [clip, ...more] = clips();
   if (!clip || more.length || !clip.win || clip.kind !== 'page') return null;
   const win = clip.win, doc = /** @type {Document} */ (win.document);

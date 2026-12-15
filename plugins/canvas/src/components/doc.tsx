@@ -197,7 +197,7 @@ export function FormatBar({ editor, onExpand, large }: { editor: Editor; onExpan
               return (
                 <button key={align} type="button" className={pick}
                   onClick={() => { run().setTextAlign(align).run(); setMenu(null); }}>
-                  <span className="bf-menu-icon"><Icon size={MENU_ICON} /></span>
+                  <span className="of-menu-icon"><Icon size={MENU_ICON} /></span>
                   <span className="min-w-0 flex-1 truncate">{t(`plugin.canvas.canvas.words.${align}`)}</span>
                   {on.align === align ? <Check aria-hidden /> : null}
                 </button>

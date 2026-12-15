@@ -39,7 +39,7 @@ export function retimeIsolatedSounds(pcm, channels, speed, frames) {
 
 /**
  * A forward clip ending at EOF, on a whole-frame timeline with NTSC source frames. The probes and image
- * geometry rule out conversions we do not reproduce. Unmarked/off-grid trims retain bobbyfilm milliseconds.
+ * geometry rule out conversions we do not reproduce. Unmarked/off-grid trims retain editor milliseconds.
  * @param {import('./nle.mjs').NlePicture} p @param {number} fps
  */
 export function draftTimedRange(p, fps) {

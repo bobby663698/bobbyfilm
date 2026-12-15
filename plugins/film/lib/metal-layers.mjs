@@ -14,7 +14,7 @@
  * @returns {{ frames: MetalLayer[][], overlay: boolean } | MetalWindow[] | null} */
 function readLayers({ first, last, fps, end, scan }) {
   const W = /** @type {any} */ (window);
-  const stage = W.__filmBobbyFilm?.stage;
+  const stage = W.__filmEditor?.stage;
   // Captions may be between cues when the planner opens the page.
   if (!stage || document.querySelector('[data-film-captions]') || stage.captions().length) return null;
   const clips = /** @type {any[]} */ (stage.clips());

@@ -59,7 +59,7 @@ export function VoicePicker({ voices, picked, onPick }: { voices: readonly Libra
   const chip = (on: boolean) => `h-6 shrink-0 rounded-[8px] px-2 text-[12px] transition ${on ? 'bg-[var(--cv-float-hover)] text-[var(--cv-ink)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--cv-ink)_28%,transparent)]' : 'bg-[var(--cv-chip)] text-[var(--cv-ink-2)] hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)]'}`;
   const name = (l: string) => { try { return new Intl.DisplayNames([language], { type: 'language' }).of(l) ?? l; } catch { return l; } };
   return (
-    /* the popup menu (globals.css .bf-menu): the search and the languages across its top, the voices under them */
+    /* the popup menu (globals.css .of-menu): the search and the languages across its top, the voices under them */
     <div className={`${MENU} flex max-h-[440px] w-[340px] flex-col p-0`}>
       <label className={MENU_SEARCH}>
         <Search size={14} />
@@ -77,7 +77,7 @@ export function VoicePicker({ voices, picked, onPick }: { voices: readonly Libra
           const on = v.id === picked;
           return (
             /* a line as the menu's, as tall as the voice's 32 px orb and its two lines */
-            <div key={v.id} className="group/voice bf-menu-item py-1">
+            <div key={v.id} className="group/voice of-menu-item py-1">
               {/* its sample, heard on its orb */}
               <button type="button" aria-label={t(heard === v.id ? 'plugin.canvas.canvas.voice.stop' : 'plugin.canvas.canvas.voice.hear')} disabled={!v.sample} onClick={() => hear(v)}
                 className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-white" style={voiceLook(v)}>
@@ -90,7 +90,7 @@ export function VoicePicker({ voices, picked, onPick }: { voices: readonly Libra
                   <span className="truncate">{v.name}</span>
                   {v.gender ? <span className="shrink-0 text-[length:var(--menu-font-small)] text-[var(--menu-muted)]">{t(`plugin.canvas.canvas.voice.gender.${v.gender}`)}</span> : null}
                 </span>
-                {v.description ? <span className="bf-menu-sub truncate">{v.description}</span> : null}
+                {v.description ? <span className="of-menu-sub truncate">{v.description}</span> : null}
               </button>
               {on ? <Check aria-hidden /> : null}
             </div>

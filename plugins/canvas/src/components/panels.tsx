@@ -366,7 +366,7 @@ function VideoActionBar({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * A list in a popover, drawn as the popup menu (globals.css .bf-menu): lines with a picture or an icon, a name and a
+ * A list in a popover, drawn as the popup menu (globals.css .of-menu): lines with a picture or an icon, a name and a
  * word under it, the one in use ticked.
  */
 function Listing<T>({ rows, picked, onPick, empty }: {
@@ -375,12 +375,12 @@ function Listing<T>({ rows, picked, onPick, empty }: {
   return (
     <div className={`${MENU} max-h-[320px] w-[280px] overflow-y-auto`}>
       {rows.length ? rows.map((row) => (
-        <button key={row.key} type="button" onClick={() => onPick(row.value)} className="bf-menu-item py-1">
+        <button key={row.key} type="button" onClick={() => onPick(row.value)} className="of-menu-item py-1">
           {/* a file's own small picture, at its size; else its kind's icon */}
           {row.icon ? <span className="flex shrink-0">{row.icon}</span> : null}
           <span className="min-w-0 flex-1">
             <span className="block truncate">{row.label}</span>
-            {row.note ? <span className="bf-menu-sub truncate">{row.note}</span> : null}
+            {row.note ? <span className="of-menu-sub truncate">{row.note}</span> : null}
           </span>
           {picked === row.key ? <Check aria-hidden /> : null}
         </button>
@@ -766,7 +766,7 @@ function MoreTools({ tools, open, onOpen }: { tools: BarTool[]; open: boolean; o
     <Popover open={open} onOpenChange={onOpen} placement="bottom" align="end"
       trigger={<button type="button" className={`${btn} ${open ? 'bg-[var(--cv-float-hover)]' : ''}`} onClick={() => onOpen(!open)}>{t('plugin.canvas.canvas.bar.more')}<ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} /></button>}>
       {opened?.picker ? opened.picker : (
-        /* the popup menu (globals.css .bf-menu); a tool's own tiles open in its place */
+        /* the popup menu (globals.css .of-menu); a tool's own tiles open in its place */
         <div className={`${MENU} ${opened?.menu ? 'w-[372px]' : 'w-[220px]'}`}>
           {opened?.menu ? (
             <>
@@ -775,8 +775,8 @@ function MoreTools({ tools, open, onOpen }: { tools: BarTool[]; open: boolean; o
             </>
           ) : tools.map((x) => (
             <button key={x.key} type="button" onClick={() => { if (x.menu || x.picker) setInside(x.key); else { onOpen(false); x.run?.(); } }}
-              className="bf-menu-item">
-              <span className="bf-menu-icon">{React.createElement(x.icon, { size: 16 })}</span><span className="min-w-0 flex-1 truncate">{x.label}</span>
+              className="of-menu-item">
+              <span className="of-menu-icon">{React.createElement(x.icon, { size: 16 })}</span><span className="min-w-0 flex-1 truncate">{x.label}</span>
               {x.menu || x.picker ? <ChevronRight aria-hidden /> : null}
             </button>
           ))}
@@ -1023,11 +1023,11 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
     { key: 'effects', label: t('plugin.canvas.canvas.library.effectChip'), icon: Clapperboard, pick: () => board.openLibrary('effects', id) },
   ] : [];
   const addMenu = (
-    /* the popup menu (globals.css .bf-menu) */
+    /* the popup menu (globals.css .of-menu) */
     <div className={`${MENU} w-[176px]`}>
-      <button type="button" className="bf-menu-item" onClick={() => { setOpen(null); board.upload(id, 'input'); }}><span className="bf-menu-icon"><Plus /></span>{t('plugin.canvas.canvas.panel.upload')}</button>
-      <button type="button" className="bf-menu-item" onClick={() => { setOpen(null); board.pick(id); }}><span className="bf-menu-icon"><LayoutGrid /></span>{t('plugin.canvas.canvas.panel.fromBoard')}</button>
-      <button type="button" className="bf-menu-item" onClick={() => setOpen('assets')}><span className="bf-menu-icon"><Images /></span>{t('plugin.canvas.canvas.panel.fromAssets')}</button>
+      <button type="button" className="of-menu-item" onClick={() => { setOpen(null); board.upload(id, 'input'); }}><span className="of-menu-icon"><Plus /></span>{t('plugin.canvas.canvas.panel.upload')}</button>
+      <button type="button" className="of-menu-item" onClick={() => { setOpen(null); board.pick(id); }}><span className="of-menu-icon"><LayoutGrid /></span>{t('plugin.canvas.canvas.panel.fromBoard')}</button>
+      <button type="button" className="of-menu-item" onClick={() => setOpen('assets')}><span className="of-menu-icon"><Images /></span>{t('plugin.canvas.canvas.panel.fromAssets')}</button>
     </div>
   );
   const presetMenu = <PresetPicker picked={preset?.id} hasPicture={hasPicture} onPick={usePreset} />;
@@ -1231,7 +1231,7 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
           {mention && takesSubjects ? (
             /* what @ names: what is in it already, then a subject or a picture to bring in */
             <div className={`${MENU} absolute bottom-full left-0 z-30 mb-1 w-[320px]`} onMouseDown={(event) => event.preventDefault()}>
-              <div className="bf-menu-header gap-1">
+              <div className="of-menu-header gap-1">
                 {mention.view ? (
                   <button type="button" onClick={() => setMention({ ...mention, view: undefined, index: 0 })} className="-ml-1 flex h-6 w-6 items-center justify-center rounded-[var(--menu-row-radius)] hover:bg-[var(--menu-hover)] hover:text-[var(--menu-text)]"><ChevronLeft size={14} /></button>
                 ) : null}
@@ -1241,15 +1241,15 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
                 {offers.map((o, i) => (
                   <React.Fragment key={o.key}>
                     {!mention.view && o.key === '+subjects' ? (
-                      <>{i > 0 ? <div aria-hidden className="bf-menu-sep" /> : null}<div className="bf-menu-header">{t('plugin.canvas.canvas.panel.mentionAdd')}</div></>
+                      <>{i > 0 ? <div aria-hidden className="of-menu-sep" /> : null}<div className="of-menu-header">{t('plugin.canvas.canvas.panel.mentionAdd')}</div></>
                     ) : null}
                     {/* a line as the menu's, as tall as the 32 px picture of what it names */}
                     <button type="button" onMouseEnter={() => setMention({ ...mention, index: i })} onClick={o.run}
-                      data-active={i === mention.index ? '' : undefined} className="bf-menu-item py-1">
+                      data-active={i === mention.index ? '' : undefined} className="of-menu-item py-1">
                       {o.thumb ? <span className="h-8 w-8 shrink-0 overflow-hidden rounded-[8px] bg-[var(--cv-chip)]"><img src={o.thumb} alt="" className="h-full w-full object-cover" /></span>
                         : <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-[8px]">{o.icon}</span>}
                       <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                      {o.note ? <span className="bf-menu-hint">{o.note}</span> : null}
+                      {o.note ? <span className="of-menu-hint">{o.note}</span> : null}
                       {o.more ? <ChevronRight aria-hidden /> : null}
                     </button>
                   </React.Fragment>
@@ -1258,9 +1258,9 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
               </div>
               {mention.view === 'subjects' ? (
                 <>
-                  <div aria-hidden className="bf-menu-sep" />
+                  <div aria-hidden className="of-menu-sep" />
                   <button type="button" onClick={() => { setMention(null); board.openLibrary('characters', id); }}
-                    className="bf-menu-item"><span className="bf-menu-icon"><Plus /></span>{t('plugin.canvas.canvas.subjects.manage')}</button>
+                    className="of-menu-item"><span className="of-menu-icon"><Plus /></span>{t('plugin.canvas.canvas.subjects.manage')}</button>
                 </>
               ) : null}
             </div>
@@ -1311,19 +1311,19 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
                   {React.createElement(MODE_ICONS[shownMode!], { size: 14 })}<span className="truncate">{t(`plugin.canvas.canvas.modes.${shownMode}`)}</span><ChevronDown size={13} />
                 </button>
               )}>
-              {/* the popup menu (globals.css .bf-menu) */}
+              {/* the popup menu (globals.css .of-menu) */}
               <div className={`${MENU} w-[232px]`}>
-                <div className="bf-menu-header">{t('plugin.canvas.canvas.modes.title')}</div>
+                <div className="of-menu-header">{t('plugin.canvas.canvas.modes.title')}</div>
                 {/* only the ways this model makes a clip; its references as one, saying what it takes */}
                 {ways.map((m) => {
                   const on = m === shownMode || (m === 'omni' && shownMode === 'refs') || (m === 'refs' && shownMode === 'omni');
                   return (
                     <button key={m} type="button" onClick={() => { setOpts({ mode: m, frames: undefined }); setOpen(null); }}
-                      data-two-line="" className="bf-menu-item">
-                      <span className="bf-menu-icon">{React.createElement(MODE_ICONS[m], { size: 15 })}</span>
+                      data-two-line="" className="of-menu-item">
+                      <span className="of-menu-icon">{React.createElement(MODE_ICONS[m], { size: 15 })}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block">{t(`plugin.canvas.canvas.modes.${m}`)}</span>
-                        <span className="bf-menu-sub truncate">{m === 'omni' || m === 'refs' ? takes : t(`plugin.canvas.canvas.modes.about.${m}`)}</span>
+                        <span className="of-menu-sub truncate">{m === 'omni' || m === 'refs' ? takes : t(`plugin.canvas.canvas.modes.about.${m}`)}</span>
                       </span>
                       {on ? <Check aria-hidden /> : null}
                     </button>

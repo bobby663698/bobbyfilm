@@ -187,15 +187,15 @@ export function ClipToolEditor({ tool, file, sources, frameAt, models, first, fi
                 <ProviderMark id={picked.via} size={15} /><span className="max-w-[200px] truncate">{picked.name}</span><ChevronDown size={13} />
               </button>
               {modelsOpen ? (
-                /* the popup menu (globals.css .bf-menu) */
-                <div className="bf-menu cv-bar-up absolute bottom-full right-0 z-20 mb-2 max-h-[320px] w-[300px] overflow-y-auto">
+                /* the popup menu (globals.css .of-menu) */
+                <div className="of-menu cv-bar-up absolute bottom-full right-0 z-20 mb-2 max-h-[320px] w-[300px] overflow-y-auto">
                   {models.map((m) => (
                     <button key={key(m)} type="button" onClick={() => { setPicked(m); setModelsOpen(false); setSec((s) => lengthOf('video', s, m.spec, 'omni') ?? s); }}
-                      data-two-line={isOwn(tool, m) ? '' : undefined} className="bf-menu-item">
-                      <span className="bf-menu-icon"><ProviderMark id={m.via} size={15} /></span>
+                      data-two-line={isOwn(tool, m) ? '' : undefined} className="of-menu-item">
+                      <span className="of-menu-icon"><ProviderMark id={m.via} size={15} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate">{m.name}</span>
-                        {isOwn(tool, m) ? <span className="bf-menu-sub truncate">{t('plugin.canvas.canvas.clipTools.madeFor')}</span> : null}
+                        {isOwn(tool, m) ? <span className="of-menu-sub truncate">{t('plugin.canvas.canvas.clipTools.madeFor')}</span> : null}
                       </span>
                       {key(m) === key(picked) ? <Check aria-hidden /> : null}
                     </button>

@@ -1,8 +1,8 @@
-/** Recent finished exports on this computer. Receipts belong to the BobbyFilm profile and are never copied with a project. */
+/** Recent finished exports on this computer. Receipts belong to the Editor profile and are never copied with a project. */
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { bobbyfilmHomeDir } from 'bobbyfilm/kernel/locations';
+import { editorHomeDir } from 'bobbyfilm/kernel/locations';
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 
 /** @typedef {import('./exports.mjs').ExportJob} ExportJob */
@@ -21,9 +21,9 @@ async function names(folder) {
   return (await readdir(folder)).filter((name) => recordName.test(name)).sort().reverse();
 }
 
-/** A unique file per job also preserves concurrent receipts written from a second BobbyFilm.
+/** A unique file per job also preserves concurrent receipts written from a second Editor.
  * @param {string} root @param {ExportJob} job @param {string} [home] */
-export async function rememberExport(root, job, home = bobbyfilmHomeDir()) {
+export async function rememberExport(root, job, home = editorHomeDir()) {
   if (!ended.has(job.status) || job.finishedAt == null) return;
   const filename = job.finishedAt + '-' + job.id + '.json';
   if (!recordName.test(filename)) return;
@@ -37,7 +37,7 @@ export async function rememberExport(root, job, home = bobbyfilmHomeDir()) {
 }
 
 /** @param {string} project @param {string} root @param {string} [home] @returns {Promise<ExportJob[]>} */
-export async function recentExports(project, root, home = bobbyfilmHomeDir()) {
+export async function recentExports(project, root, home = editorHomeDir()) {
   const folder = directory(home, project, root);
   const files = await names(folder).catch(() => []);
   const jobs = await Promise.all(files.slice(0, recentLimit).map(async (filename) => {

@@ -16,8 +16,8 @@ export { PLAIN } from 'bobbyfilm/editor';
 import { PLAIN } from 'bobbyfilm/editor';
 
 const STYLE = `
-@keyframes bf-dissolve { 0%, 15% { opacity: 0 } 65%, 100% { opacity: 1 } }
-@keyframes bf-dip { 0%, 10% { opacity: 0 } 50% { opacity: 1 } 90%, 100% { opacity: 0 } }`;
+@keyframes of-dissolve { 0%, 15% { opacity: 0 } 65%, 100% { opacity: 1 } }
+@keyframes of-dip { 0%, 10% { opacity: 0 } 50% { opacity: 1 } 90%, 100% { opacity: 0 } }`;
 
 /** How long one round of it takes, s. */
 /** How long a two-shot move waits before it starts and after it ends, s. */
@@ -62,12 +62,12 @@ export function TransitionOnPicture({ item, picture, playing, live = false, blur
   }, [playing, secs, once, begun]);
   const src = picture ?? PLAIN;
   const img = (style?: React.CSSProperties) => <img src={src} alt="" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" style={style} />;
-  const name = `bf-cut-${item.id.replace(/[^a-z0-9]+/gi, '-')}`;
+  const name = `of-cut-${item.id.replace(/[^a-z0-9]+/gi, '-')}`;
   const moving = (() => {
     if (!playing || ended) return null;
     if (item.kind === 'fade') {
-      if (item.fade === 'dissolve') return img({ transform: 'scaleX(-1)', animation: `bf-dissolve ${secs}s ease-in-out both` });
-      return <span className="pointer-events-none absolute inset-0" style={{ background: item.fade === 'dip-white' ? '#fff' : '#000', animation: `bf-dip ${secs}s ease-in-out both` }} />;
+      if (item.fade === 'dissolve') return img({ transform: 'scaleX(-1)', animation: `of-dissolve ${secs}s ease-in-out both` });
+      return <span className="pointer-events-none absolute inset-0" style={{ background: item.fade === 'dip-white' ? '#fff' : '#000', animation: `of-dip ${secs}s ease-in-out both` }} />;
     }
     if (item.kind === 'motion' && item.lap && item.motion?.in) {
       const into = item.motion.in;
