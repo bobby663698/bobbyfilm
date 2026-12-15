@@ -1416,7 +1416,7 @@ async function transcode(make, out, signal, video, premultiplied = false) {
        would count the seconds coming out, slowed or sped); then padded with silence or trimmed to its clip's length,
        so the file ends where its clip does */
     await run([...(seg ? ['-ss', String(seg.from), '-t', String(seg.to - seg.from)] : []), '-vn', '-i', make.from, '-map', '0:a:0',
-      ...(seg ? ['-af', `${audioDirection(seg)},${tempo(seg.speed)},apad=whole_dur=${seg.seconds},atrim=0:${seg.seconds}`] : []),
+      ...(seg ? ['-af', `${audioDirection(seg)},${tempo(seg.speed)},apad,atrim=0:${seg.seconds}`] : []),
       '-c:a', 'pcm_s16le', '-ar', '48000', out], signal);
     return;
   }
@@ -3658,7 +3658,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
             try {
               await run(['-i', staged(file), '-ss', String(audio.from), '-t', String(audio.to - audio.from), '-i', audio.path,
                 '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
-                '-af', `${audioDirection(audio)},${tempo(audio.speed)},apad=whole_dur=${seconds},atrim=0:${seconds}`,
+                '-af', `${audioDirection(audio)},${tempo(audio.speed)},apad,atrim=0:${seconds}`,
                 '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', String(file.audio?.channels ?? 2), '-t', String(seconds), temp], stop.signal);
               await rename(temp, staged(file));
             } finally { await rm(temp, { force: true }); }

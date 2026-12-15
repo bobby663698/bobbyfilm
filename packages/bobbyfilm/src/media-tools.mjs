@@ -344,7 +344,7 @@ function clipTempo(c, index = 0) {
   const start = Math.round(c.at * RATE);
   const end = Math.round((c.at + (c.to - (c.from ?? 0)) / c.speed) * RATE);
   // Flush atempo's analysis windows after a finite slowed cut. The mix still ends on its authored sample.
-  const flush = process.platform === 'darwin' && c.speed < 1 ? ',apad=pad_dur=0.1' : '';
+  const flush = process.platform === 'darwin' && c.speed < 1 ? ',apad' : '';
   return slowEndGuard(c, index) + flush + stretch + `,aresample=${RATE},atrim=end_sample=${Math.max(0, end - start)}`;
 }
 
@@ -817,7 +817,7 @@ export function audioDirection({ from, to, reverse }, sourceOrigin = 0, sampleCl
   const aligned = `${shift}aresample=async=1:${correction}:first_pts=0`;
   if (!reverse || to == null) return aligned;
   const length = String(Number((to - from).toFixed(9)));
-  return `${aligned},asetpts=N/SR/TB,apad=whole_dur=${length},atrim=0:${length},areverse,asetpts=N/SR/TB`;
+  return `${aligned},asetpts=N/SR/TB,apad,atrim=0:${length},areverse,asetpts=N/SR/TB`;
 }
 
 /**
