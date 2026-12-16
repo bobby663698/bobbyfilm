@@ -1,8 +1,0 @@
-{
-  "name": "bobbyfilm",
-  "productName": "bobbyfilm",
-  "version": "1.0.0",
-  "private": true,
-  "main": "main.cjs",
-  "description": "bobbyfilm desktop editor"
-}
