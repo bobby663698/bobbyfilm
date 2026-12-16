@@ -748,10 +748,19 @@ function planOf(d: Draft): EditPlan {
  * whole of it is cut in two), and every clip after it moves back by its length, on every track but a locked one.
  */
 export function planCutRange(model: EditModel, range: { startMs: number; endMs: number }): EditPlan {
+  return planCutRanges(model, [range]);
+}
+
+export function planCutRanges(model: EditModel, ranges: readonly { startMs: number; endMs: number }[]): EditPlan {
   const d = draftOf(model);
+  for (const range of [...ranges].sort((a, b) => b.startMs - a.startMs)) cutRange(d, range);
+  return planOf(d);
+}
+
+function cutRange(d: Draft, range: { startMs: number; endMs: number }): void {
   const { startMs: a, endMs: b } = range;
   const len = b - a;
-  if (!(len > TOUCH_MS)) return emptyPlan();
+  if (!(len > TOUCH_MS)) return;
   for (const t of d.tracks) {
     if (t.locked) continue;
     for (const c of [...t.clips]) {
@@ -769,7 +778,6 @@ export function planCutRange(model: EditModel, range: { startMs: number; endMs: 
       shiftClip(c, -len);
     }
   }
-  return planOf(d);
 }
 
 /* the draft's own steps, for edits planned elsewhere (lib/transitions) */

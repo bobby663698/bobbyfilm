@@ -186,6 +186,17 @@ export function SkillPage({ skill, setSkills, projectId, onBack, onTry, onOn, on
   const [reporting, setReporting] = React.useState(false);
   const [tab, setTab] = React.useState<'about' | 'instructions' | 'versions' | 'comments'>('about');
   React.useEffect(() => { setTab('about'); }, [skill.uid]);
+  /* Re-read the card on open: a file changed since the list was last read (a new "what it does" or "how to use")
+     must show here and now, not only after the person leaves and comes back. Keep the uid's own entry. */
+  React.useEffect(() => {
+    let live = true;
+    void sourcesApi.skills(projectId).then((list) => {
+      if (!live) return;
+      const fresh = list.find((k) => k.uid === skill.uid);
+      if (fresh) setSkills((old) => old.map((k) => (k.uid === skill.uid ? fresh : k)));
+    }, () => {});
+    return () => { live = false; };
+  }, [skill.uid, projectId, setSkills]);
   /* its SKILL.md and its files, readable before it is got: what its agent is told, as it is */
   const [instructions, setInstructions] = React.useState<{ text: string; files: Array<{ path: string; size: number }>; more: number } | null>(null);
   React.useEffect(() => {

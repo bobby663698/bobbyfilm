@@ -18,6 +18,7 @@ import {
   planCloseTrackGaps,
   planFillGaps,
   planCutRange,
+  planCutRanges,
   planDetachAudio,
   planEdges,
   planLink,
@@ -763,4 +764,15 @@ test('a stretch cut out of the film: what is in it goes, what crosses it is trim
   /* a clip wholly inside goes */
   const n = model([['x', 0, 2], ['y', 2, 3], ['z', 3, 5]]);
   assert.deepEqual(after(n, planCutRange(n, { startMs: 2000, endMs: 3000 })), [[['x', 0, 2], ['z', 2, 4]]]);
+});
+
+test('two approved ranges split one source in a single edit without modifying the input', () => {
+  const m = model([['take', 0, 9]]);
+  const original = filmOf(m);
+  const plan = planCutRanges(m, [{ startMs: 2000, endMs: 3000 }, { startMs: 5000, endMs: 6000 }]);
+  const film = applyOps(structuredClone(original) as never, plan.ops as never) as unknown as FilmValue;
+  assert.deepEqual(film.tracks[0]!.clips.map((clip) => [clip.at ?? 0, clip.time]), [
+    [0, [0, 2]], [2, [3, 5]], [4, [6, 9]],
+  ]);
+  assert.deepEqual(filmOf(m), original);
 });

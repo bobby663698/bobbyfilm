@@ -6,6 +6,7 @@
  * The film is film.html in the project folder. Edits made here show at once (applied with the server's own code) and
  * are written one at a time (see editor/use-film.ts); the agent's writes come in through the folder's events.
  */
+import { speechRanges, type SpeechRange } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload } from 'lucide-react';
@@ -16,7 +17,7 @@ import {
 } from 'bobbyfilm/editor/react';
 import { cut, laneHeight, publishCut, useAdded, wordsIn, type CutChange, type CutClip, type CutDraft, type CutFile, type CutState } from '../extend';
 import { PluginBoundary } from '../extend/boundary';
-import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withStreams, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
+import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planCutRanges, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withStreams, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
 import { clipRef, cutsOf, cutTrack, FILM, filmCommandOf, filmCommandOfRef, filmFrame, filmReference, filmRefOf, filmRefOfLink, isLibraryClip, isTextClip, layerRef, markRange, momentRef, onCut, orderedRange, placedGroup, rangeRef, regionRef, subtitleRef, trackRef, withLibraryLook as withLook, withRootVars, type Clip, type ClipFrameSource, type Film, type FilmRange, type Op, type ProjectSettings, type FilmCommand, type FilmRef } from '@bobbyfilm/film/page';
 import { formatDuration, fromLibrary, libraryBox, type SavedGroupClip } from 'bobbyfilm/editor';
 import { libraryItemOfClip } from '../lib/library-clip';
@@ -3344,6 +3345,57 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   templateItemsRef.current = (libraryIndex?.items ?? []).filter((i) => i.cat === 'template' && i.kind === 'group');
   /* the range marked on the timeline (⇧-drag on the ruler, I and O): Editor's, told to the app with the selection */
   const [rangeSelection, setMarkedRange] = React.useState<FilmRange | null>(null);
+  const [speechReview, setSpeechReview] = React.useState<{
+    project: string; snapshot: typeof filmRef.current; rows: SpeechRange[]; picked: ReadonlySet<number>;
+  } | null>(null);
+  const [speechBusy, setSpeechBusy] = React.useState(false);
+  const speechText = (key: string) => t('plugin.cut.speechReview.' + key);
+  const importSpeech = async (file: File) => {
+    const snapshot = filmRef.current;
+    const model = editModel();
+    const id = selectedClips.length === 1 ? selectedClips[0]?.clipId : null;
+    const track = model.find((row) => row.clips.some((clip) => clip.id === id));
+    const clip = track?.clips.find((item) => item.id === id);
+    if (!clip || clip.still || clip.reverse || track?.locked || model.flatMap((row) => row.clips).length !== 1) {
+      toast.show(speechText('single'));
+      return;
+    }
+    try {
+      if (file.size > 16 * 1024 * 1024) throw new Error();
+      const rows = speechRanges(JSON.parse((await file.text()).replace(/^\uFEFF/, ''))).map((row) => ({
+        ...row,
+        startMs: snapToFrame(clip.startMs + (row.startMs - clip.inMs) / clip.speed),
+        endMs: snapToFrame(clip.startMs + (row.endMs - clip.inMs) / clip.speed),
+      })).filter((row) => row.startMs > clip.startMs + 1 && row.endMs < clip.endMs - 1 && row.endMs - row.startMs > 1);
+      if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
+      if (!rows.length) { toast.show(speechText('none')); return; }
+      setSpeechReview({ project: projectId, snapshot, rows, picked: new Set() });
+    } catch { toast.show(speechText('invalid')); }
+  };
+  const applySpeech = async () => {
+    if (!speechReview || speechBusy) return;
+    if (speechReview.project !== projectId || speechReview.snapshot !== filmRef.current) {
+      setSpeechReview(null);
+      toast.show(speechText('stale'));
+      return;
+    }
+    const ranges = speechReview.rows.filter((_, index) => speechReview.picked.has(index));
+    const combined: SpeechRange[] = [];
+    for (const range of ranges) {
+      const last = combined.at(-1);
+      if (last && range.startMs <= last.endMs + 1) last.endMs = Math.max(range.endMs, last.endMs);
+      else combined.push({ ...range });
+    }
+    const plan = planCutRanges(editModel(), combined);
+    if (!plan.ops.length) return;
+    setSpeechBusy(true);
+    try {
+      const problem = await edit(plan.ops, 'plugin.cut.speechReview.title');
+      if (problem) toast.showError(problem);
+      else { stopPlayback(); setSpeechReview(null); setMarkedRange(null); }
+    } catch { toast.show(speechText('failed')); }
+    finally { setSpeechBusy(false); }
+  };
   const markedRange = React.useMemo(() => rangeSelection
     && orderedRange(Math.min(totalMs, rangeSelection.startMs), Math.min(totalMs, rangeSelection.endMs)), [rangeSelection, totalMs]);
   const markTimelineRange = React.useCallback((point: 'in' | 'out', atMs = player.current.time() * 1000) => {
@@ -5990,6 +6042,44 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   style={timelineMetersShown ? { right: AUDIO_METERS_WIDTH } : undefined}>
                   {/* the project's timelines as tabs, once there is more than one (TimelineTabs) */}
                   {timelines.tabs}
+                  <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
+                    <label className="inline-flex cursor-pointer items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] focus-within:outline">
+                      {speechText('import')}
+                      <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
+                        onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importSpeech(file); }} />
+                    </label>
+                    {speechReview?.project === projectId && <div className="max-h-40 overflow-auto" aria-label={speechText('title')}>
+                      <p className="text-[var(--text-muted)]">{speechText('hint')}</p>
+                      {speechReview.rows.map((row, index) => (
+                        <div key={index} className="flex items-center gap-2 py-1">
+                          <label className="flex min-w-0 flex-1 items-center gap-2">
+                            <input type="checkbox" disabled={speechBusy} checked={speechReview.picked.has(index)}
+                              onChange={(event) => {
+                                const checked = event.currentTarget.checked;
+                                setSpeechReview((current) => {
+                                  if (!current) return current;
+                                  const picked = new Set(current.picked);
+                                  if (checked) picked.add(index); else picked.delete(index);
+                                  return { ...current, picked };
+                                });
+                              }} />
+                            <span className="truncate">{(row.startMs / 1000).toFixed(2)}–{(row.endMs / 1000).toFixed(2)} · {speechText(row.reason)} · {row.context}</span>
+                          </label>
+                          <button type="button" disabled={speechBusy} className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" onClick={() => {
+                            if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
+                            setMarkedRange(row);
+                            playRange({ startMs: Math.max(0, row.startMs - 500), endMs: Math.min(totalMs, row.endMs + 500) });
+                          }}>{speechText('preview')}</button>
+                        </div>
+                      ))}
+                      <div className="flex gap-2">
+                        <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy || !speechReview.picked.size}
+                          onClick={() => void applySpeech()}>{speechText('apply')}</button>
+                        <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" disabled={speechBusy}
+                          onClick={() => { stopPlayback(); setMarkedRange(null); setSpeechReview(null); }}>{speechText('close')}</button>
+                      </div>
+                    </div>}
+                  </div>
                   <Timeline
                     toolbarLead={timelines.plus}
                     keepMainOnResize={own.places.timeline?.size != null || own.free != null}
