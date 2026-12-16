@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "kind": "clip",
+  "clip": {
+    "src": "count.html",
+    "time": [
+      0,
+      3
+    ],
+    "attrs": {
+      "data-props": "[{\"name\":\"To\",\"type\":\"text\",\"var\":\"--to\"},{\"name\":\"Label\",\"type\":\"text\",\"var\":\"--label\"},{\"name\":\"Color\",\"type\":\"var\",\"var\":\"--color\"},{\"name\":\"Background\",\"type\":\"var\",\"var\":\"--bg\"},{\"name\":\"Size\",\"type\":\"var\",\"var\":\"--size\"}]"
+    }
+  },
+  "durationMs": 3000
+}

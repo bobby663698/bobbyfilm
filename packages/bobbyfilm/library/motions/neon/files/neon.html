@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Neon Title</title>
+<style>
+:root {
+  --bg: #08080c;
+  --color: #ffffff;
+  --size: 12vw;
+}
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:var(--bg);overflow:hidden;display:grid;place-items:center;font:900 var(--size)/1 var(--font)}
+.t{position:relative;color:var(--color);text-shadow:0 0 8px var(--color),0 0 22px var(--color),0 0 48px var(--color);white-space:pre}
+.t:before{content:var(--text);position:absolute;left:0;top:0;color:transparent;border:1px solid var(--color);opacity:.25}
+</style></head>
+<body>
+<div class="t" id="t"></div>
+<script>
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var t=document.getElementById('t'),last='';
+function read(){var v=css('--text')||'NEON';if(v!==last){last=v;t.textContent=v;t.style.setProperty('--text','"'+v+'"')}}
+window.film={duration:3,frame:function(x){read();var f=x%1.7;var on=f<.06||(f>.5&&f<.55)?1:0;var glow=on?3:1;t.style.opacity=(.82+.18*glow).toFixed(3);t.style.filter='brightness('+(on?1.4:1)+')'}};
+</script>
+</body></html>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>News Marquee</title>
+<style>
+:root {
+  --bg: #08080c;
+  --color: #ffffff;
+  --size: 12vw;
+}
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:var(--bg);overflow:hidden;font-family:var(--font)}
+.bar{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:18%;background:var(--band);display:flex;align-items:center;overflow:hidden}
+.tag{background:var(--color);color:#000;font-weight:900;font-size:3.2vh;padding:0 2vw;height:100%;display:flex;align-items:center;white-space:nowrap}
+.track{position:absolute;left:0;top:0;height:100%;white-space:nowrap;color:#fff;font-size:4.2vh;display:flex;align-items:center}
+</style></head>
+<body>
+<div class="bar"><div class="tag" id="tag">NEWS</div><div class="track" id="track"></div></div>
+<script>
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var tr=document.getElementById('track'),tg=document.getElementById('tag'),last='';
+function read(){var v=css('--text')||'BREAKING  ·  LIVE  ·  UPDATE';if(v!==last){last=v;tr.textContent=v+'   '+v+'   ';tg.textContent=css('--label')||'NEWS'}}
+window.film={duration:3,frame:function(x){read();tr.style.transform='translateX('+(-(x*380)%1400)+'px)'}};
+new MutationObserver(function(){last='';window.film.frame(0)}).observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+</script>
+</body></html>

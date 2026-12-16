@@ -90,6 +90,174 @@
         "minimal",
         "subtitle"
       ]
+    },
+    {
+      "id": "motions/glitch",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Glitch Title",
+        "zh-CN": "故障标题",
+        "ja": "グリッチ",
+        "ko": "글리치",
+        "es": "Titulo glitch"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "glitch.html",
+      "about": "A glitchy title with RGB split and jitter.",
+      "tags": [
+        "title",
+        "glitch",
+        "neon"
+      ]
+    },
+    {
+      "id": "motions/neon",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Neon Title",
+        "zh-CN": "霓虹标题",
+        "ja": "Neon Title",
+        "ko": "Neon Title",
+        "es": "Neon Title"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "neon.html",
+      "about": "A neon title that flickers and glows on a dark wall.",
+      "tags": [
+        "title",
+        "neon",
+        "glow"
+      ]
+    },
+    {
+      "id": "motions/marquee",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "News Marquee",
+        "zh-CN": "滚动字幕",
+        "ja": "News Marquee",
+        "ko": "News Marquee",
+        "es": "News Marquee"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "marquee.html",
+      "about": "A scrolling ticker belt with a label and moving words.",
+      "tags": [
+        "ticker",
+        "caption",
+        "news"
+      ]
+    },
+    {
+      "id": "motions/count",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Count Up",
+        "zh-CN": "数据计数",
+        "ja": "Count Up",
+        "ko": "Count Up",
+        "es": "Count Up"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "count.html",
+      "about": "A big number counting up with a label, for stats and results.",
+      "tags": [
+        "data",
+        "number",
+        "stat"
+      ]
+    },
+    {
+      "id": "motions/bars",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Bar Growth",
+        "zh-CN": "柱状增长",
+        "ja": "Bar Growth",
+        "ko": "Bar Growth",
+        "es": "Bar Growth"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "bars.html",
+      "about": "Bars rising in sequence, for charts and comparisons.",
+      "tags": [
+        "data",
+        "chart",
+        "bars"
+      ]
+    },
+    {
+      "id": "motions/wipe",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Light Wipe",
+        "zh-CN": "扫光转场",
+        "ja": "Light Wipe",
+        "ko": "Light Wipe",
+        "es": "Light Wipe"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "wipe.html",
+      "about": "A band of light sweeping across, for scene transitions.",
+      "tags": [
+        "transition",
+        "wipe",
+        "light"
+      ]
+    },
+    {
+      "id": "motions/grid",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Moving Grid",
+        "zh-CN": "网格背景",
+        "ja": "Moving Grid",
+        "ko": "Moving Grid",
+        "es": "Moving Grid"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "grid.html",
+      "about": "A perspective grid drifting forward, for tech and sci-fi scenes.",
+      "tags": [
+        "background",
+        "grid",
+        "tech"
+      ]
+    },
+    {
+      "id": "motions/rise",
+      "cat": "motion",
+      "group": "scene",
+      "name": {
+        "en": "Rising Particles",
+        "zh-CN": "粒子上升",
+        "ja": "Rising Particles",
+        "ko": "Rising Particles",
+        "es": "Rising Particles"
+      },
+      "kind": "page",
+      "durationMs": 3000,
+      "src": "rise.html",
+      "about": "Soft particles floating upward, for ambience and atmosphere.",
+      "tags": [
+        "background",
+        "particles",
+        "ambient"
+      ]
     }
   ]
 }

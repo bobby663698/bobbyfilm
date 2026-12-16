@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Light Wipe</title>
+<style>
+:root {
+  --bg: #08080c;
+  --color: #ffffff;
+  --size: 12vw;
+}
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:var(--bg);overflow:hidden}
+.band{position:absolute;top:-20%;bottom:-20%;width:35%;background:linear-gradient(90deg,transparent,var(--color),transparent);filter:blur(12px);opacity:.85}
+</style></head>
+<body>
+<div class="band" id="band"></div>
+<script>
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var b=document.getElementById('band');
+window.film={duration:2,frame:function(x){var p=Math.min(1,x/1.8);b.style.left=(p*140-20)+'%';b.style.background='linear-gradient(90deg,transparent,'+(css('--color')||'#fff')+',transparent)'}};
+</script>
+</body></html>

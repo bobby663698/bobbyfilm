@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Rising Particles</title>
+<style>
+:root {
+  --bg: #08080c;
+  --color: #ffffff;
+  --size: 12vw;
+}
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:var(--bg);overflow:hidden}
+.p{position:absolute;width:1.2%;height:2.2%;border-radius:50%;background:var(--color);filter:blur(1px)}
+</style></head>
+<body>
+<div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div><div class="p"></div>
+<script>
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var ps=document.querySelectorAll('.p'),seed=[];
+for(var i=0;i<ps.length;i++){seed.push({x:(i*37%100),y:(i*61%100),s:.4+(i%5)*.18})}
+window.film={duration:3,frame:function(t){ps.forEach(function(p,i){var v=seed[i];var y=((v.y-t*v.s*22)%120+120)%120-10;
+p.style.left=v.x+'%';p.style.top=y+'%';p.style.opacity=(.25+.5*Math.sin(t*2+i)).toFixed(2);p.style.background=css('--color')||'#8cf'})}};
+</script>
+</body></html>

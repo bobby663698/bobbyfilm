@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Glitch</title>
+<style>
+:root {
+  --text: 'GLITCH';
+  --font: 'Arial Black', 'Microsoft YaHei', sans-serif;
+  --size: 14vw;
+  --color: #ffffff;
+  --red: #ff2d6f;
+  --cyan: #00e5ff;
+  --bg: #08080c;
+  --clip-length: 3600s;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:100%; height:100%; background:var(--bg); overflow:hidden; }
+.stage { position:relative; width:100%; height:100%; display:grid; place-items:center; }
+.title { position:relative; font:900 var(--size)/1 var(--font); letter-spacing:.06em; color:var(--color); white-space:pre; }
+.layer { position:absolute; left:0; top:0; width:100%; overflow:hidden; pointer-events:none; }
+.scan { position:absolute; inset:0; pointer-events:none; opacity:.16;
+  background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.5) 3px 4px); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="title"><span id="base"></span><span class="layer" id="r"></span><span class="layer" id="c"></span></div>
+  <div class="scan" id="scan"></div>
+</div>
+<script>
+/* Every frame is a pure function of t: the renderer drives it, so no CSS clocks run on their own. */
+var base=document.getElementById('base'), r=document.getElementById('r'), c=document.getElementById('c'), scan=document.getElementById('scan');
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var last='';
+function read(){
+  var v=css('--text')||'GLITCH';
+  if(v!==last){ last=v; base.textContent=v; r.textContent=v; c.textContent=v;
+    r.style.color=css('--red')||'#ff2d6f'; c.style.color=css('--cyan')||'#00e5ff'; }
+}
+window.film = {
+  duration: 3,
+  frame: function(t){
+    read();
+    var f=(t*24)%1, burst=(t%2.4)>2.15;
+    var dx=burst?(Math.floor(f*7)%2?1:-1)*0.045:0;
+    var dy=burst?(Math.floor(t*60)%2?1:-1)*0.012:0;
+    r.style.transform='translate('+(-dx)+'em,'+dy+'em)';
+    c.style.transform='translate('+dx+'em,'+(-dy)+'em)';
+    r.style.clipPath=burst?'inset('+(10+f*40)+'% 0 '+(30+f*20)+'% 0)':'inset(0 0 100% 0)';
+    c.style.clipPath=burst?'inset('+(50-f*30)+'% 0 '+(10+f*30)+'% 0)':'inset(0 0 100% 0)';
+    scan.style.backgroundPosition='0 '+(t*180)+'px';
+  }
+};
+new MutationObserver(function(){last='';window.film.frame(0)}).observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+</script>
+</body>
+</html>

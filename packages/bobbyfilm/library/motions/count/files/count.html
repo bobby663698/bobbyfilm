@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Count Up</title>
+<style>
+:root {
+  --bg: #08080c;
+  --color: #ffffff;
+  --size: 12vw;
+}
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:var(--bg);overflow:hidden;display:grid;place-items:center;font-family:var(--font);text-align:center}
+.n{font-size:var(--size);font-weight:900;color:var(--color);line-height:1}
+.l{font-size:3vh;color:#aaa;letter-spacing:.28em;margin-top:2vh;text-transform:uppercase}
+</style></head>
+<body>
+<div><div class="n" id="n">0</div><div class="l" id="l"></div></div>
+<script>
+var css=function(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()};
+var n=document.getElementById('n'),l=document.getElementById('l');
+window.film={duration:3,frame:function(x){var to=parseFloat(css('--to'))||100;var p=Math.min(1,x/2.2);var e=1-Math.pow(1-p,3);n.textContent=Math.round(to*e).toLocaleString();l.textContent=css('--label')||'TOTAL';n.style.color=css('--color')||'#fff'}};
+</script>
+</body></html>
