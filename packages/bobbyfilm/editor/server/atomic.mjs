@@ -43,7 +43,7 @@ let writes = null;
 /** @param {WritesTold | null} next */
 export function tellWrites(next) { writes = next; }
 /**
- * A write a plugin's program is about to put in place, told as BobbyFilm's own are (program-studio.mjs `wrote`): whether
+ * A write a plugin's program is about to put in place, told as BobbyFilm's own are (program-film.mjs `wrote`): whether
  * it was wanted (a turn runs in its project). @param {string} path @param {Buffer | null} bytes
  * @param {{ follows: boolean, session?: string }} o
  */
@@ -52,7 +52,7 @@ export async function toldWrite(path, bytes, o) {
   await writes.wrote(path, bytes, o);
   return true;
 }
-/** A program's write in place (program-studio.mjs `placed`), as BobbyFilm's own. @param {string} path */
+/** A program's write in place (program-film.mjs `placed`), as BobbyFilm's own. @param {string} path */
 export async function toldPlaced(path) { if (writes?.wants(path)) await writes.placed?.(path); }
 
 /**
