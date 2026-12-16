@@ -17,6 +17,7 @@
     "audit:public": "node scripts/audit-public.mjs",
     "check:pack": "node scripts/check-pack.mjs",
     "check:main-api": "node scripts/check-main-api.mjs",
+    "check:imports": "node scripts/check-imports.mjs",
     "changeset": "changeset"
   },
   "devDependencies": {
