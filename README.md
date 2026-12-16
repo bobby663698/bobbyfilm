@@ -149,7 +149,7 @@ python verify_app.py .                              # 完整版 21 项验收
 与 `latest.yml`。安装后 `win-unpacked` 就是安装目录内容，`resources/runtime` 自带
 `ffmpeg` + `ffprobe`（`BOBBYFILM_FFMPEG_DIR` 从本机复制）、`node.exe`（`BOBBYFILM_NODE_DIST` 走 npmmirror）、
 `ms-playwright/chromium_headless_shell`（`BOBBYFILM_BROWSERS_DIR` 从本机缓存复制）。
-跑起来时 Editor 服务监听 `127.0.0.1:4510`，页面在 `http://localhost:4511`。
+跑起来时 Editor 服务监听 `127.0.0.1:4747`（安装版），页面由应用内的壳加载。
 
 安装目录里补 CLI：打包时 `apps/desktop/scripts/extract-cli.mjs` 已在 `afterPack` 把 `bobbyfilm` 包从 asar
 解到 `resources/cli`，并写好 `bobbyfilm.cmd` 与 `seed-projects.cmd`，所以 `bobbyfilm-Setup-x64.exe` 装完自带命令
@@ -197,8 +197,8 @@ python scripts/pack.py                    # 产出 release/bobbyfilm-win-x64-v1.
 python verify_features.py .    # 44 项功能与品牌清零验收
 ```
 
-桌面壳入口 `desktop/main.cjs`，本地文件桥 `desktop/preload.cjs`，界面 `index.html` +
-`src/main.ts` / `src/chat.ts` / `src/api.ts` / `src/styles/`。设计语言沿用中性色阶
+桌面壳入口 `apps/desktop/src/main.mjs`（见 `apps/desktop/package.json` 的 `main`），界面由 `apps/desktop/shell/` 构建，
+前端源码在 `apps/desktop/src/` 与 `apps/desktop/chat/src/`。设计语言沿用中性色阶
 （`#141414` / `#191919` / `#202020`）、Inter/PingFang、13.5px 字号密度、12px 圆角与片段类型色板。
 
 启动即打开内置示例项目。左导航「编辑器 / 项目 / 模板 / 资源库 / 社区」切主视图；
