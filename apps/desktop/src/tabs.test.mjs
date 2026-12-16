@@ -40,7 +40,7 @@ test('saved and restored, moved; agents, exports and generations keep a page fro
   const tabs = createTabs({ newId: ids(), now: () => t });
   tabs.open({ projectId: 'A', title: 'One' }); tabs.open({ projectId: 'B', title: 'Two' }); tabs.open({ projectId: 'C' });
   tabs.move(tabs.byProject('B').id, 0);
-  assert.deepEqual(tabs.saved(), { tabs: [{ projectId: 'B', title: 'Two' }, { projectId: 'A', title: 'One' }, { projectId: 'C', title: '' }], active: 2 });
+  assert.deepEqual(tabs.saved(), { tabs: [{ projectId: 'B', title: 'Two' }, { projectId: 'A', title: 'One' }, { projectId: 'C', title: '' }], active: 2, offSidebar: [] });
   const again = createTabs({ newId: ids(), saved: { tabs: [{ projectId: 'B' }, { projectId: 'B' }, { projectId: null }, { projectId: 'C' }], active: 9 } });
   assert.deepEqual(again.list().map((x) => [x.projectId, x.active]), [['B', false], ['C', true]], 'a project twice: once; none without a project; the active index kept in range');
   t = 10 * 60_000;
@@ -116,4 +116,24 @@ test('a project is gone for its tab when it is off the list or its folder is; a 
   tabs.open({ projectId: 'deleted' });
   tabs.closeProjects(tabs.list().map((t) => t.projectId).filter((id) => projectGone(projects, id)));
   assert.deepEqual(tabs.list().map((t) => t.projectId).sort(), ['here', 'rewriting']);
+});
+
+test('offSidebar: closing a tab hides its project, opening it puts it back, and the list survives a restart', () => {
+  const tabs = createTabs({ newId: ids() });
+  assert.deepEqual(tabs.offSidebar(), []);
+  const a = tabs.open({ projectId: 'one' });
+  /* a tab closed for a fresh window (a restart) is not a sidebar removal */
+  tabs.close(a.id, { keepOnSidebar: true });
+  assert.deepEqual(tabs.offSidebar(), []);
+  const b = tabs.open({ projectId: 'two' });
+  tabs.close(b.id);
+  assert.deepEqual(tabs.offSidebar(), ['two']);
+  assert.equal(tabs.hideFromSidebar('three'), true);
+  assert.equal(tabs.hideFromSidebar('three'), false, 'already hidden');
+  assert.deepEqual(tabs.offSidebar(), ['two', 'three']);
+  tabs.open({ projectId: 'two' });
+  assert.deepEqual(tabs.offSidebar(), ['three'], 'opening brings it back');
+  const saved = tabs.saved();
+  assert.deepEqual(saved.offSidebar, ['three']);
+  assert.deepEqual(createTabs({ saved, newId: ids() }).offSidebar(), ['three']);
 });

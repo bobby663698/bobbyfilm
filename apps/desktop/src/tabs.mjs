@@ -26,7 +26,8 @@ export function projectGone(projects, projectId) {
 /**
  * @typedef {{ id: string, projectId: string, title: string, working: boolean, asking: boolean,
  *   exporting: number | null, exportStage?: string, generating?: boolean, shown: number }} Tab
- * @typedef {{ tabs: Array<{ projectId: string, title?: string }>, active: number }} SavedTabs
+ * @typedef {{ tabs: Array<{ projectId: string, title?: string }>, active: number,
+ *   offSidebar?: string[] }} SavedTabs
  */
 
 const REOPEN_KEPT = 20;
@@ -41,6 +42,9 @@ export function createTabs({ saved = null, now = Date.now, newId = randomUUID } 
   let active = null;
   /** @type {Array<{ projectId: string, title: string, at: number }>} */
   const closed = [];
+  /** Projects taken off the sidebar: kept across restarts, until a project is opened again. */
+  /** @type {Set<string>} */
+  const hidden = new Set(Array.isArray(saved?.offSidebar) ? saved.offSidebar.filter((id) => typeof id === 'string' && id) : []);
 
   const make = (/** @type {string} */ projectId, title = '') => ({ id: newId(), projectId, title, working: false, asking: false, exporting: null, shown: now() });
   const indexOf = (/** @type {string} */ id) => tabs.findIndex((t) => t.id === id);
@@ -71,6 +75,7 @@ export function createTabs({ saved = null, now = Date.now, newId = randomUUID } 
      * @param {{ projectId: string, title?: string }} opts
      */
     open({ projectId, title = '' }) {
+      hidden.delete(projectId);
       const there = api.byProject(projectId);
       if (there) { api.activate(there.id); return there; }
       const tab = make(projectId, title);
@@ -91,11 +96,14 @@ export function createTabs({ saved = null, now = Date.now, newId = randomUUID } 
     /**
      * Close a tab: the one to its right comes to the front (else its left). → the tab in front now (null: none left)
      * @param {string} id
+     * @param {{ keepOnSidebar?: boolean }} [opts] keepOnSidebar: a tab closed for another reason (a fresh window,
+     *   a restart) stays on the projects sidebar; closing a tab by hand hides its project there too.
      */
-    close(id) {
+    close(id, opts = {}) {
       const i = indexOf(id);
       if (i < 0) return api.get(active ?? '');
       const [gone] = tabs.splice(i, 1);
+      if (!opts.keepOnSidebar) hidden.add(gone.projectId);
       closed.push({ projectId: gone.projectId, title: gone.title, at: i });
       if (closed.length > REOPEN_KEPT) closed.shift();
       if (!tabs.length) active = null;
@@ -184,8 +192,21 @@ export function createTabs({ saved = null, now = Date.now, newId = randomUUID } 
       const kept = new Set(tabs.filter((t) => t.id !== active).sort((a, b) => b.shown - a.shown).slice(0, Math.max(0, keep)).map((t) => t.id));
       return tabs.filter((t) => t.id !== active && !kept.has(t.id) && t0 - t.shown >= ms && !t.working && !t.generating && t.exporting == null).map((t) => t.id);
     },
+    /** Projects hidden from the sidebar, as ids. → string[] */
+    offSidebar: () => [...hidden],
+    /**
+     * Take a project off the projects sidebar (it has no tab, or its tab was just closed). Opening it again puts it
+     * back. → whether it was newly hidden
+     * @param {string} projectId
+     */
+    hideFromSidebar(projectId) {
+      if (typeof projectId !== 'string' || !projectId || hidden.has(projectId)) return false;
+      hidden.add(projectId);
+      return true;
+    },
     /** As kept for next time. @returns {SavedTabs} */
-    saved: () => ({ tabs: tabs.map((t) => ({ projectId: t.projectId, title: t.title })), active: tabs.length ? indexOf(active ?? '') : 0 }),
+    saved: () => ({ tabs: tabs.map((t) => ({ projectId: t.projectId, title: t.title })), active: tabs.length ? indexOf(active ?? '') : 0,
+      offSidebar: [...hidden] }),
   };
   return api;
 }
