@@ -11,12 +11,12 @@
 </p>
 
 <p align="center">
-  <a href="http://127.0.0.1:4510"><img alt="前往官網" src="docs/buttons/website.zh-TW.svg" /></a>
-  <a href="http://127.0.0.1:4510/community"><img alt="Discord 中文社群" src="docs/buttons/discord.zh-TW.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="前往官網" src="docs/buttons/website.zh-TW.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Discord 中文社群" src="docs/buttons/discord.zh-TW.svg" /></a>
   <a href="https://www.youtube.com/@bobbyfilm"><img alt="在 YouTube 觀看" src="docs/buttons/youtube.zh-TW.svg" /></a>
 </p>
 
-[![BobbyFilm：代理做片子，你在旁邊看著，再親手修改](docs/bobbyfilm.webp)](http://127.0.0.1:4510)
+[![BobbyFilm：代理做片子，你在旁邊看著，再親手修改](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
 
 ---
 
@@ -32,7 +32,7 @@ BobbyFilm 讓任何程式設計代理都能做影片，再配上編輯器，它�
 
 ### 安裝
 
-**桌面版。** [下載 macOS 或 Windows 版](http://127.0.0.1:4510/)。需要的一切都已經裝好，包括內建代理；你在用 Claude Code 或 Codex 的話，也能直接接上。
+**桌面版。** [下載 macOS 或 Windows 版](https://github.com/bobby663698/bobbyfilm/releases/latest)。需要的一切都已經裝好，包括內建代理；你在用 Claude Code 或 Codex 的話，也能直接接上。
 
 **你自己的程式設計代理。** 安裝技能（需要 Node 22.2+ 和 ffmpeg），然後請它做一部片子：
 
@@ -62,7 +62,7 @@ npx skills add bobbyfilm/bobbyfilm
 - **素材**包括音樂、音效、轉場、特效、文字樣式、貼圖和範本。
 - **範例**是完整的專案，可以照著學，也可以拿來改。
 
-每一樣都是一個普通資料夾。在 BobbyFilm 的社群視窗裡加入，或者自己做：[做外掛](plugins/README.md)、[寫技能](http://127.0.0.1:4510/docs/community/skills/)、[分享素材](http://127.0.0.1:4510/docs/community/)，或把成片當作範例分享，然後提交到 [BobbyFilm 社群](http://127.0.0.1:4510/community/)。
+每一樣都是一個普通資料夾。在 BobbyFilm 的社群視窗裡加入，或者自己做：[做外掛](plugins/README.md)、[寫技能](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/)、[分享素材](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)，或把成片當作範例分享，然後提交到 [BobbyFilm 社群](https://github.com/bobby663698/bobbyfilm/)。
 
 ### 原理
 

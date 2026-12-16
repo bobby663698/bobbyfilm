@@ -11,15 +11,15 @@
 </p>
 
 <p align="center">
-  <a href="http://127.0.0.1:4510"><img alt="访问官网" src="docs/buttons/website.zh-CN.svg" /></a>
-  <a href="http://127.0.0.1:4510/community"><img alt="Discord 中文社区" src="docs/buttons/discord.zh-CN.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="访问官网" src="docs/buttons/website.zh-CN.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Discord 中文社区" src="docs/buttons/discord.zh-CN.svg" /></a>
   <img alt="微信 bobbyfilm，加好友进群" src="docs/buttons/wechat.zh-CN.svg" />
-  <a href="http://127.0.0.1:4510/community/bilibili"><img alt="B 站" src="docs/buttons/bilibili.zh-CN.svg" /></a>
-  <a href="http://127.0.0.1:4510/community/douyin"><img alt="抖音" src="docs/buttons/douyin.zh-CN.svg" /></a>
-  <a href="http://127.0.0.1:4510/community/rednote"><img alt="小红书" src="docs/buttons/xiaohongshu.zh-CN.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="B 站" src="docs/buttons/bilibili.zh-CN.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm/douyin"><img alt="抖音" src="docs/buttons/douyin.zh-CN.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm/rednote"><img alt="小红书" src="docs/buttons/xiaohongshu.zh-CN.svg" /></a>
 </p>
 
-[![BobbyFilm：智能体做片子，你在旁边看着，再亲手修改](docs/bobbyfilm.webp)](http://127.0.0.1:4510)
+[![BobbyFilm：智能体做片子，你在旁边看着，再亲手修改](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
 
 ---
 
@@ -35,7 +35,7 @@ BobbyFilm 让任何编程智能体都能做视频，再配上编辑器，它做�
 
 ### 安装
 
-**桌面版。** [下载 macOS 或 Windows 版](http://127.0.0.1:4510/)。需要的一切都已经装好，包括内置智能体；你在用 Claude Code 或 Codex 的话，也能直接接上。
+**桌面版。** [下载 macOS 或 Windows 版](https://github.com/bobby663698/bobbyfilm/releases/latest)。需要的一切都已经装好，包括内置智能体；你在用 Claude Code 或 Codex 的话，也能直接接上。
 
 **你自己的编程智能体。** 安装技能（需要 Node 22.2+ 和 ffmpeg），然后让它做一部片子：
 
@@ -65,7 +65,7 @@ npx skills add bobbyfilm/bobbyfilm
 - **素材**包括音乐、音效、转场、特效、文字样式、贴纸和模板。
 - **示例**是完整的项目，可以照着学，也可以拿来改。
 
-每一样都是一个普通文件夹。在 BobbyFilm 的社区窗口里添加，或者自己做：[做插件](plugins/README.md)或[写技能](http://127.0.0.1:4510/docs/community/skills/)，然后在 BobbyFilm 的社区页里分享它、你的素材或成片；BobbyFilm 的审核员读过之后才上架（[分享指南](http://127.0.0.1:4510/docs/community/)）。
+每一样都是一个普通文件夹。在 BobbyFilm 的社区窗口里添加，或者自己做：[做插件](plugins/README.md)或[写技能](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/)，然后在 BobbyFilm 的社区页里分享它、你的素材或成片；BobbyFilm 的审核员读过之后才上架（[分享指南](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)）。
 
 ### 原理
 

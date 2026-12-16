@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <a href="http://127.0.0.1:4510"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
 </p>
 
-[![BobbyFilm：エージェントが動画を作るのを見守り、そのあと自分の手で直す](docs/bobbyfilm.webp)](http://127.0.0.1:4510)
+[![BobbyFilm：エージェントが動画を作るのを見守り、そのあと自分の手で直す](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
 
 ---
 
@@ -30,7 +30,7 @@ BobbyFilm は、どんなコーディングエージェントも動画エージ�
 
 ### インストール
 
-**デスクトップ版。** [macOS 版または Windows 版をダウンロード](http://127.0.0.1:4510/)。必要なものは内蔵エージェントまですべて同梱。Claude Code や Codex をすでに使っているなら、そのまま組み合わせて使えます。
+**デスクトップ版。** [macOS 版または Windows 版をダウンロード](https://github.com/bobby663698/bobbyfilm/releases/latest)。必要なものは内蔵エージェントまですべて同梱。Claude Code や Codex をすでに使っているなら、そのまま組み合わせて使えます。
 
 **手持ちのコーディングエージェント。** スキルを追加して（Node 22.2+ と ffmpeg が必要）、動画を頼みましょう。
 
@@ -60,7 +60,7 @@ npx skills add bobbyfilm/bobbyfilm
 - **アセット**は、音楽、効果音、トランジション、エフェクト、テキストスタイル、ステッカー、テンプレートです。
 - **サンプル**は、学んだりリミックスしたりできる完成済みのプロジェクトです。
 
-どれもただのフォルダです。BobbyFilm のコミュニティウィンドウから追加するか、自分で作りましょう。[プラグインを作る](plugins/README.md)、[スキルを書く](http://127.0.0.1:4510/docs/community/skills/)、[アセットを共有する](http://127.0.0.1:4510/docs/community/)、または完成した動画をサンプルとして共有し、[BobbyFilm コミュニティ](http://127.0.0.1:4510/community/) に登録します。
+どれもただのフォルダです。BobbyFilm のコミュニティウィンドウから追加するか、自分で作りましょう。[プラグインを作る](plugins/README.md)、[スキルを書く](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/)、[アセットを共有する](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)、または完成した動画をサンプルとして共有し、[BobbyFilm コミュニティ](https://github.com/bobby663698/bobbyfilm/) に登録します。
 
 ### 仕組み
 

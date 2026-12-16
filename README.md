@@ -11,10 +11,10 @@
 </p>
 
 <p align="center">
-  <a href="http://127.0.0.1:4510"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
+  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
 </p>
 
-[![BobbyFilm: an agent makes a film while you watch, then you change it by hand](docs/bobbyfilm.webp)](http://127.0.0.1:4510)
+[![BobbyFilm: an agent makes a film while you watch, then you change it by hand](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
 
 ---
 
@@ -37,7 +37,7 @@ yourself.
 
 ### Installation
 
-**Desktop app.** [Download it for macOS or Windows](http://127.0.0.1:4510/). Everything
+**Desktop app.** [Download it for macOS or Windows](https://github.com/bobby663698/bobbyfilm/releases/latest). Everything
 you need comes with it, down to a built-in agent, and it works with Claude Code or Codex if you already use them.
 
 **Your own coding agent.** Add the skill (needs Node 22.2+ and ffmpeg), then ask for a film:
@@ -89,9 +89,9 @@ The Community is an open standard for everything you can add to BobbyFilm, and a
 - **Examples** are complete projects to learn from and remix.
 
 Each is a plain folder. Add one from the Community window in BobbyFilm, or build your own:
-[make a plugin](plugins/README.md) or [write a skill](http://127.0.0.1:4510/docs/community/skills/), then
+[make a plugin](plugins/README.md) or [write a skill](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/), then
 share it, your assets or a finished film from BobbyFilm's Community page; BobbyFilm's reviewers read it before it is
-listed ([how sharing works](http://127.0.0.1:4510/docs/community/)).
+listed ([how sharing works](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)).
 
 ### How it works
 
