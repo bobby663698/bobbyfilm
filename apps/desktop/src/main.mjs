@@ -29,6 +29,7 @@ import { appLanguage } from './i18n/language.mjs';
 import { PAGE_FAILURE_WORDS } from './i18n/page-failure.mjs';
 import { QUIT_BUSY_WORDS } from './i18n/quit-busy.mjs';
 import { START_FAILED_WORDS } from './i18n/start-failed.mjs';
+import { shouldRestartOnGpuCrash, softwareGpuEnv } from './gpu-fallback.mjs';
 import { applicationMenuTemplate } from './menu.mjs';
 import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
 import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
@@ -75,6 +76,8 @@ const overlayColours = (t) => ({ color: '#00000000', symbolColor: t === 'dark' ?
 /* BOBBYFILM_SOFTWARE_GPU=1: a computer whose graphics driver cannot start Chromium's GPU process (it exits and
    Chromium ends the app: a black window) draws everything on the CPU instead. Slower previews, but the app opens. */
 const softwareGpu = ['1', 'true', 'yes'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '').toLowerCase());
+/* set when a dying GPU process has already triggered one restart into software rendering; no second restart */
+let gpuRestarted = false;
 
 /* The engine's switches, the same as exports draw with (the `bobbyfilm` package's src/engine.mjs, used by host.mjs
    launch): HTML-in-Canvas, pages rastered on the GPU, and on a Mac Skia Graphite with a 2D canvas flushed in small
@@ -2061,6 +2064,20 @@ app.on('child-process-gone', (_event, details) => {
     const what = `GPU process gone (${details.reason}, ${details.exitCode})`;
     log(`${new Date().toISOString()} ${what}\n`);
     editorProblem('GPU process', what, String(details.exitCode));
+    /* A driver that keeps killing the GPU process ends with a black window and "GPU isn't usable. Goodbye.".
+       Restart once into software rendering: the app opens on every computer, previews are slower there. The env var
+       is carried into the new process, so softwareGpu is true there and this cannot loop. */
+    if (shouldRestartOnGpuCrash({ softwareGpu, restarted: gpuRestarted, reason: details.reason })) {
+      gpuRestarted = true;
+      log(`${new Date().toISOString()} Restarting with software rendering (BOBBYFILM_SOFTWARE_GPU=1)\n`);
+      try {
+        app.relaunch({ args: process.argv.slice(1), env: softwareGpuEnv(process.env) });
+        app.exit(0);
+      } catch (error) {
+        log(`Could not restart into software rendering: ${error}\n`);
+      }
+      return;
+    }
     setTimeout(() => checkEveryPicture('GPU process gone'), 1000);
     return;
   }
