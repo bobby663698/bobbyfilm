@@ -36,6 +36,7 @@
   # the CLI and the templates' seeding, written beside the program by scripts/extract-cli.mjs
   !insertmacro ${DO} "bobbyfilm.cmd"
   !insertmacro ${DO} "seed-projects.cmd"
+  !insertmacro ${DO} "resources\黑屏诊断.cmd"
   !insertmacro ${DO} "resources\app.asar"
   !insertmacro ${DO} "community-url.txt"
   !insertmacro ${DO} "resources\app-update.yml"
