@@ -15,7 +15,7 @@ cd <安装目录>
 
 ## 2 实测（2026-12-15 00:13，本机）
 
-项目：`D:/bobbyfilm_tools/render-ok`（一个 `<section>` 放 `<iframe>` 标签页 + 一个 `<section>` 放静音 `m4a`）。
+项目：`<your-project>`（一个 `<section>` 放 `<iframe>` 标签页 + 一个 `<section>` 放静音 `m4a`）。
 
 ```
 rendering 90 frames with 1 browser…

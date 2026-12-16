@@ -38,7 +38,7 @@
 | 32 | 项目 / 模板 / 资源库 / 社区 | 左导航四视图，八套模板一键开项目，素材导入 | 新增 |
 | 33 | 同种风格 UI | 中性色阶、Inter/PingFang、12px 圆角、片段类型色板 | 重写 |
 
-验收：`python verify_features.py D:/bobbyfilm`，退出码 0 才算全在且品牌字符串清零。
+验收：`python verify_features.py .`，退出码 0 才算全在且品牌字符串清零。
 
 ## 完整版能力对照（2026-12-15）
 

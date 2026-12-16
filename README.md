@@ -160,7 +160,7 @@ cd apps/desktop
 corepack pnpm exec vite build --config shell/vite.config.ts   # 出 shell/dist（Editor + chat 同页）
 corepack pnpm exec electron .                                  # 起窗口，本机验证
 cd ../.. && python scripts/release_win.py                      # 出 Windows 安装包
-python verify_app.py D:/bobbyfilm                              # 完整版 21 项验收
+python verify_app.py .                              # 完整版 21 项验收
 ```
 
 产物在 `apps/desktop/.release/win-x64/out/`：`bobbyfilm-Setup-x64.exe`（NSIS，按用户安装，不要管理员）
@@ -212,7 +212,7 @@ corepack pnpm install --frozen-lockfile   # 安装 workspace 依赖
 node scripts/fetch_electron.mjs           # 取 Electron Windows 运行时
 node scripts/build_shell.mjs              # 构建新编辑器界面到 dist/
 python scripts/pack.py                    # 产出 release/bobbyfilm-win-x64-v1.0.0.zip
-python verify_features.py D:/bobbyfilm    # 44 项功能与品牌清零验收
+python verify_features.py .    # 44 项功能与品牌清零验收
 ```
 
 桌面壳入口 `desktop/main.cjs`，本地文件桥 `desktop/preload.cjs`，界面 `index.html` +

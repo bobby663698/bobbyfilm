@@ -34,10 +34,10 @@ elif "--no-runtime" in sys.argv:
 else:
     env["BOBBYFILM_NODE_DIST"] = "https://npmmirror.com/mirrors/node/v24.22.3"
     # 本机已备好的 ffmpeg/ffprobe（npm 镜像取的）与浏览器（Playwright 缓存改 revision）
-    local_ffmpeg = Path("D:/bobbyfilm_tools/ffmpeg-win64")
+    local_ffmpeg = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ffmpeg-win64"
     if (local_ffmpeg / "ffmpeg.exe").is_file():
         env["BOBBYFILM_FFMPEG_DIR"] = str(local_ffmpeg)
-    local_browsers = Path("D:/bobbyfilm_tools/ms-playwright")
+    local_browsers = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ms-playwright"
     if (local_browsers / "chromium_headless_shell-1248").is_dir():
         env["BOBBYFILM_BROWSERS_DIR"] = str(local_browsers)
 
