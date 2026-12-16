@@ -74,7 +74,7 @@ export function programBin(dir, { node, cli, names, electron, platform = process
   }
   const asNode = electron ? 'ELECTRON_RUN_AS_NODE=1 ' : '';
   for (const [name, line] of [['node', `${asNode}exec ${sq(node)} --import ${sq(names)} "$@"`], ['bobbyfilm', `${asNode}exec ${sq(node)} ${sq(cli)} "$@"`]]) {
-    writeFileSync(join(dir, name), `#!/bin/sh\n# written by BobbyFilm BobbyFilm for what plugins start (changes are lost)\n${line}\n`);
+    writeFileSync(join(dir, name), `#!/bin/sh\n# written by BobbyFilm for what plugins start (changes are lost)\n${line}\n`);
     chmodSync(join(dir, name), 0o755);
   }
   return dir;

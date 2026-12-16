@@ -64,7 +64,7 @@ delete process.env.BOBBYFILM_HOST_SECRET;
 delete process.env.BOBBYFILM_HOST_FILM;
 delete process.env.BOBBYFILM_HOST_GROUP;
 if (!SECRET.length || !FILM || !process.send) {
-  console.error('This is BobbyFilm BobbyFilm\'s plugin host: BobbyFilm starts it.');
+  console.error('This is BobbyFilm\'s plugin host: BobbyFilm starts it.');
   process.exit(2);
 }
 

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nodeProxyVariables } from './environment.mjs';
 
-const ENTRY = fileURLToPath(new URL('./bobbyfilm-process.mjs', import.meta.url));
+const ENTRY = fileURLToPath(new URL('./film-process.mjs', import.meta.url));
 const QUIT_WAIT_MS = 10_000;
 const START_WAIT_MS = 30_000;
 const EXPORT_RETRY_MS = 5_000;
@@ -92,7 +92,7 @@ async function takeOver(home, log) {
 function fork({ port, env, secrets = null, ffmpegSetup, onOpen, onBrowser, onExportActivity, onExportCompleted, onAsk, onRelease, log }) {
   return new Promise((resolve, reject) => {
     const child = utilityProcess.fork(ENTRY, [], {
-      serviceName: 'BobbyFilm BobbyFilm',
+      serviceName: 'BobbyFilm Film',
       env: { ...env, ...nodeProxyVariables(env), BOBBYFILM_FILM_PORT: String(port) },
       stdio: 'pipe',
     });

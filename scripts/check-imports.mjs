@@ -15,7 +15,12 @@ import { fileURLToPath } from 'node:url';
 import ts from '../packages/bobbyfilm/node_modules/typescript/lib/typescript.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const SRC = resolve(ROOT, 'apps/desktop/src');
+const SRC_DIRS = [
+  'apps/desktop/src',
+  'packages/bobbyfilm/src',
+  'packages/bobbyfilm/editor/server',
+  'scripts',
+];
 
 /** @param {string} dir @param {string[]} out */
 function walk(dir, out) {
@@ -81,8 +86,7 @@ function moduleFile(from, spec) {
 const args = process.argv.slice(2).map((p) => resolve(ROOT, p));
 const files = args.length ? args : (() => {
   const list = [];
-  walk(SRC, list);
-  list.push(resolve(ROOT, 'scripts/check-main-api.mjs'));
+  for (const dir of SRC_DIRS) walk(resolve(ROOT, dir), list);
   return list;
 })();
 const problems = [];
@@ -101,6 +105,8 @@ for (const file of files) {
       problems.push(`${file.replace(ROOT + '\\', '').replace(ROOT + '/', '')} imports '${spec}' but the file does not exist`);
       continue;
     }
+    /* a file outside the repo's own sources (node_modules, a vendored bundle) is not a repo export to check */
+    if (/[\\/]node_modules[\\/]/.test(target)) continue;
     const clause = stmt.importClause;
     if (!clause) continue;
     const names = [];
