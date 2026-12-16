@@ -22,4 +22,4 @@ know what comes from the BobbyFilm project and what does not.
 
 ## Questions
 
-Write to support@127.0.0.1:4510. If you are not sure whether a use is fine, ask: most are.
+Write to https://github.com/bobby663698/bobbyfilm/issues. If you are not sure whether a use is fine, ask: most are.

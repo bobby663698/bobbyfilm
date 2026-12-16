@@ -13,7 +13,7 @@ of them to feel welcome here: in issues, pull requests, Discussions and anywhere
 
 ## Reporting
 
-If someone makes you or others feel unwelcome, write to **support@127.0.0.1:4510**. Say what happened and where, with
+If someone makes you or others feel unwelcome, write to https://github.com/bobby663698/bobbyfilm/issues. Say what happened and where, with
 links if you have them. Reports are read by the maintainers and kept private.
 
 ## What maintainers may do

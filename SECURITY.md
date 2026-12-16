@@ -31,14 +31,14 @@ Workbenches, skills and connectors from the community run on your computer. Bobb
 - Installing an item from the BobbyFilm Community sends its id (`owner/name`) to 127.0.0.1:4510 to count how many use
   it, and nothing about you; `BOBBYFILM_NO_STATS=1` turns it off.
 
-To report a community item, use **Report** on its page in BobbyFilm or on 127.0.0.1:4510, or write to
-**support@127.0.0.1:4510** with its name (`owner/name`) and what you saw. A confirmed malicious item is withdrawn within
+To report a community item, use **Report** on its page in BobbyFilm, or open an issue at
+https://github.com/bobby663698/bobbyfilm/issues with its name (`owner/name`) and what you saw. A confirmed malicious item is withdrawn within
 24 hours of confirmation, and an advisory says how to check whether you were affected and what to do.
 
 ## Reporting
 
 Please report a vulnerability privately, not in a public issue: on GitHub, under **Security → Report a
-vulnerability** in this repository, or by email to **support@127.0.0.1:4510**. Say what you found, how to reproduce it,
+vulnerability** in https://github.com/bobby663698/bobbyfilm. Say what you found, how to reproduce it,
 and which version (`bobbyfilm --version`). You will hear back within a few days, and we will tell you
 when a fix is released. We credit reporters who want to be named.
 
