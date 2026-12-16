@@ -109,6 +109,16 @@ export function saveSessions(project, { sessions, last }) {
   writeAtomic(join(dir, 'sessions.json'), `${JSON.stringify({ version: 1, last: typeof last === 'string' ? last : null, sessions: Array.isArray(sessions) ? sessions : [] }, null, 1)}\n`);
 }
 
+/** Keep the page's list over the one on disk; only a delete takes a conversation off it. */
+export function keepSessions(project, { sessions, last }) {
+  const disk = readSessions(project);
+  const given = Array.isArray(sessions) ? sessions.filter((s) => s && typeof s?.id === 'string') : [];
+  const ids = new Set(given.map((s) => s.id));
+  const kept = [...given, ...disk.sessions.filter((s) => !ids.has(s.id))];
+  const shown = typeof last === 'string' && last ? last : disk.last;
+  saveSessions(project, { sessions: kept, last: shown });
+}
+
 export function saveTurn(project, entry) {
   const id = entry?.turn?.id;
   if (typeof id !== 'string' || !ID.test(id) || !Array.isArray(entry.items)) throw new Error('not a turn');

@@ -48,3 +48,10 @@ export function createLinks(page) {
     take() { const link = waiting; waiting = null; return link; },
   };
 }
+
+export function schemeOf(flavor, bundleId) {
+  if (flavor === 'release') return PROTOCOL;
+  if (flavor === 'bench') return null;
+  const rest = bundleId.startsWith('com.bobbyfilm.desktop.dev.') ? bundleId.slice('com.bobbyfilm.desktop.dev.'.length) : '';
+  return /^[a-z][a-z0-9.-]*$/.test(rest) ? `${PROTOCOL}-${rest.replace(/\./g, '-')}` : null;
+}

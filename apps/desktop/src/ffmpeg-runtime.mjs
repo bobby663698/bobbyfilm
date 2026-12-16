@@ -12,6 +12,7 @@
  * Reads no Electron module, so `node --test` can use it.
  */
 import { createHash } from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -194,4 +195,21 @@ export async function retried(attempt) {
   for (let i = 1; ; i++) {
     try { return await attempt(); } catch (e) { if (i >= TRIES) throw e; }
   }
+}
+
+export function ffmpegInstallation(recovered = () => false) {
+  const events = new EventEmitter();
+  /** @type {string | null | undefined} */
+  let error;
+  return {
+    /** @param {string | null} result */
+    finish(result) { error = result; events.emit('ready'); },
+    /** @param {AbortSignal} signal */
+    async wait(signal) {
+      signal.throwIfAborted();
+      if (error === undefined) await once(events, 'ready', { signal });
+      else if (error !== null && recovered()) error = null;
+      if (error !== null) throw new Error(error);
+    },
+  };
 }

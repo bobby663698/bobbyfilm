@@ -43,3 +43,10 @@ export function programDialogOptions(options, platform = process.platform) {
     properties: [o.kind === 'folder' ? 'openDirectory' : 'openFile', 'showHiddenFiles', ...(o.kind === 'folder' && platform === 'darwin' ? ['treatPackageAsDirectory'] : [])],
   };
 }
+
+export function filesDialogOptions(options) {
+  const o = options && typeof options === 'object' ? /** @type {Record<string, unknown>} */ (options) : {};
+  const text = (/** @type {unknown} */ v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
+  const title = text(o.title) ?? 'Choose files';
+  return { title, message: title, ...(text(o.button) ? { buttonLabel: text(o.button) } : {}), properties: ['openFile', 'multiSelections'] };
+}
