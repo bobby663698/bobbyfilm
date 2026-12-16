@@ -8,4 +8,4 @@ import { buildPromptDisplay, type Turn } from '@bobbyfilm/shared';
 import { scanMarkdownBlocks } from '@bobbyfilm/shared/markdown';
 ```
 
-Part of [BobbyFilm](https://github.com/bobbyfilm/bobbyfilm). MIT licensed.
+Part of [BobbyFilm](https://github.com/bobby663698/bobbyfilm). MIT licensed.

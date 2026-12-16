@@ -97,5 +97,5 @@ window.bobby = {
 
 ### 参与贡献
 
-想从源码运行 BobbyFilm 或提交 PR，请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 提到 [Issues](https://github.com/bobbyfilm/bobbyfilm/issues)，附上 设置 → 开发者 → 复制报告 里的报告；安全问题按 [SECURITY.md](SECURITY.md) 的说明报告。
+想从源码运行 BobbyFilm 或提交 PR，请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 提到 [Issues](https://github.com/bobby663698/bobbyfilm/issues)，附上 设置 → 开发者 → 复制报告 里的报告；安全问题按 [SECURITY.md](SECURITY.md) 的说明报告。
 

@@ -92,5 +92,5 @@ window.bobby = {
 
 ### コントリビュート
 
-ソースから BobbyFilm を動かしたり、プルリクエストを送ったりするには、[CONTRIBUTING.md](CONTRIBUTING.md) を読んでください。バグは「設定 → 開発者 → レポートをコピー」で得られるレポートを添えて [Issues](https://github.com/bobbyfilm/bobbyfilm/issues) へ、セキュリティの問題は [SECURITY.md](SECURITY.md) の手順で報告してください。
+ソースから BobbyFilm を動かしたり、プルリクエストを送ったりするには、[CONTRIBUTING.md](CONTRIBUTING.md) を読んでください。バグは「設定 → 開発者 → レポートをコピー」で得られるレポートを添えて [Issues](https://github.com/bobby663698/bobbyfilm/issues) へ、セキュリティの問題は [SECURITY.md](SECURITY.md) の手順で報告してください。
 

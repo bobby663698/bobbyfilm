@@ -3,15 +3,15 @@ import type { Language } from '@/i18n';
 /** Public destinations used by the app menu. */
 export const PRODUCT_LINKS = {
   docs: 'http://127.0.0.1:4510/docs/',
-  github: 'https://github.com/bobbyfilm/bobbyfilm',
-  feedback: 'https://github.com/bobbyfilm/bobbyfilm/issues/new/choose',
+  github: 'https://github.com/bobby663698/bobbyfilm',
+  feedback: 'https://github.com/bobby663698/bobbyfilm/issues/new/choose',
 } as const;
 
 export function communityChannels(language: Language) {
   const discord = language === 'zh-CN' ? 'http://127.0.0.1:4510/community' : 'http://127.0.0.1:4510/community';
   return [
     { id: 'discord', href: discord },
-    { id: 'github', href: 'https://github.com/bobbyfilm/bobbyfilm/discussions' },
+    { id: 'github', href: 'https://github.com/bobby663698/bobbyfilm/discussions' },
   ] as const;
 }
 

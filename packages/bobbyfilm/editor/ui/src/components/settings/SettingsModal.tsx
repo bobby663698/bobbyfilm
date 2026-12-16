@@ -42,7 +42,7 @@ const ownNav = (): Array<{ group: 'settings' | 'help'; sections: OwnSection[] }>
 
 /** where bobbyfilm lives, linked at the foot of the nav */
 const LINKS = [
-  { label: 'settings.links.github', href: 'https://github.com/bobbyfilm/bobbyfilm' },
+  { label: 'settings.links.github', href: 'https://github.com/bobby663698/bobbyfilm' },
   { label: 'settings.links.site', href: 'http://127.0.0.1:4510' },
 ];
 

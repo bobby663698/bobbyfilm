@@ -7,5 +7,5 @@
 - [ ] One change
 - [ ] A test, if it fixes a bug
 - [ ] SPEC.md updated, if it changes bobbyfilm.html
-- [ ] A new media provider: one that meets [the standard](https://github.com/bobbyfilm/bobbyfilm/blob/main/CONTRIBUTING.md#which-services-are-built-in), tests against a fake service, what the real service did (never a key), its mark, its words in five languages
+- [ ] A new media provider: one that meets [the standard](https://github.com/bobby663698/bobbyfilm/blob/main/CONTRIBUTING.md#which-services-are-built-in), tests against a fake service, what the real service did (never a key), its mark, its words in five languages
 - [ ] `pnpm test` and `pnpm typecheck` pass

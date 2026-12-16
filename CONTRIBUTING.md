@@ -9,7 +9,7 @@ You need Node 22.18 or later (the tests run TypeScript directly), pnpm 9 (`corep
 this repository names in package.json), ffmpeg on the PATH, and git.
 
 ```sh
-git clone https://github.com/bobbyfilm/bobbyfilm && cd bobbyfilm
+git clone https://github.com/bobby663698/bobbyfilm && cd bobbyfilm
 pnpm install                 # also builds Editor's editor (packages/bobbyfilm: build:ui)
 pnpm --filter bobbyfilm exec playwright-core install chromium-headless-shell
 pnpm dev                     # Editor from this checkout, with a sample film
@@ -186,7 +186,7 @@ summary and the kinds of change it brings, but no highlights.
 
 Issues labeled `good first issue` are small and say what is needed; `help wanted` ones are bigger. Say on the issue
 that you are taking it, and open one before starting a large change, so nobody does it twice. Questions go to
-[Discussions](https://github.com/bobbyfilm/bobbyfilm/discussions).
+[Discussions](https://github.com/bobby663698/bobbyfilm/discussions).
 
 ## What we keep small
 

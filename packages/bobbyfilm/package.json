@@ -6,11 +6,11 @@
   "homepage": "http://127.0.0.1:4510",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bobbyfilm/bobbyfilm.git",
+    "url": "git+https://github.com/bobby663698/bobbyfilm.git",
     "directory": "packages/bobbyfilm"
   },
   "bugs": {
-    "url": "https://github.com/bobbyfilm/bobbyfilm/issues"
+    "url": "https://github.com/bobby663698/bobbyfilm/issues"
   },
   "keywords": [
     "video",

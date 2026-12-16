@@ -94,5 +94,5 @@ window.bobby = {
 
 ### 參與貢獻
 
-想從原始碼執行 BobbyFilm 或提交 PR，請先讀 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 請回報到 [Issues](https://github.com/bobbyfilm/bobbyfilm/issues)，附上 Settings → Developer → Copy report 裡的報告；安全問題請依 [SECURITY.md](SECURITY.md) 的說明回報。
+想從原始碼執行 BobbyFilm 或提交 PR，請先讀 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 請回報到 [Issues](https://github.com/bobby663698/bobbyfilm/issues)，附上 Settings → Developer → Copy report 裡的報告；安全問題請依 [SECURITY.md](SECURITY.md) 的說明回報。
 

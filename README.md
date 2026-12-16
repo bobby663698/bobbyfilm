@@ -128,7 +128,7 @@ your changes still apply. The full format is in [SPEC.md](plugins/film/SPEC.md).
 ### Contributing
 
 To run BobbyFilm from source or send a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in
-[Issues](https://github.com/bobbyfilm/bobbyfilm/issues) with the report from Settings → Developer → Copy report, and
+[Issues](https://github.com/bobby663698/bobbyfilm/issues) with the report from Settings → Developer → Copy report, and
 security issues as [SECURITY.md](SECURITY.md) describes.
 
 ### 完整版（原版 Editor + 智能体对话栏）

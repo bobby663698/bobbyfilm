@@ -88,7 +88,7 @@ export function manifestOf(p, order, has, words) {
     description: has?.description ?? summary.en,
     author: { name: 'BobbyFilm', url: 'http://127.0.0.1:4510' },
     homepage: 'http://127.0.0.1:4510',
-    repository: `https://github.com/bobbyfilm/bobbyfilm/tree/main/plugins/${p.id}`,
+    repository: `https://github.com/bobby663698/bobbyfilm/tree/main/plugins/${p.id}`,
     license: 'MIT',
     extensions: {
       'dev.bobbyfilm': {

@@ -7,7 +7,7 @@
     "url": "http://127.0.0.1:4510"
   },
   "homepage": "http://127.0.0.1:4510",
-  "repository": "https://github.com/bobbyfilm/bobbyfilm/tree/main/plugins/canvas",
+  "repository": "https://github.com/bobby663698/bobbyfilm/tree/main/plugins/canvas",
   "license": "MIT",
   "extensions": {
     "dev.bobbyfilm": {

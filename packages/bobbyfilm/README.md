@@ -31,7 +31,7 @@ bobbyfilm doctor                   # what this computer has for BobbyFilm, to pa
 
 `SYSTEM_PROMPT.md` (in this package) is what `bobbyfilm` tells your agent, and `SPEC.md` is the film format, for anyone
 building a player, renderer or editor. Settings, how it works and the source:
-[github.com/bobbyfilm/bobbyfilm](https://github.com/bobbyfilm/bobbyfilm).
+[github.com/bobby663698/bobbyfilm](https://github.com/bobby663698/bobbyfilm).
 
 ## License
 
