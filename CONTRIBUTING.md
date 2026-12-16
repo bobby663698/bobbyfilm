@@ -186,7 +186,7 @@ summary and the kinds of change it brings, but no highlights.
 
 Issues labeled `good first issue` are small and say what is needed; `help wanted` ones are bigger. Say on the issue
 that you are taking it, and open one before starting a large change, so nobody does it twice. Questions go to
-[Discussions](https://github.com/bobby663698/bobbyfilm/discussions).
+[Discussions](https://github.com/bobby663698/bobbyfilm).
 
 ## What we keep small
 

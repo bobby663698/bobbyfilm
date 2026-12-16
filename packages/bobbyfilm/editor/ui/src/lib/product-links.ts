@@ -11,7 +11,7 @@ export function communityChannels(language: Language) {
   const discord = language === 'zh-CN' ? 'http://127.0.0.1:4510/community' : 'http://127.0.0.1:4510/community';
   return [
     { id: 'discord', href: discord },
-    { id: 'github', href: 'https://github.com/bobby663698/bobbyfilm/discussions' },
+    { id: 'github', href: 'https://github.com/bobby663698/bobbyfilm' },
   ] as const;
 }
 
