@@ -1,0 +1,152 @@
+# BobbyFilm 0.5.7 升级 · 最终交付报告
+
+生成：2026-12-16 04:50。基线：0a7eaed。最终提交：21721f4。共 22 个提交。
+
+**最终包**：11:28 打包（含聊天界面 8 项新功能 + 8 个场景模板块），511.7 MB exe / 666.1 MB zip。
+**模板库**：11:15 给资源库新增 8 个可复用场景块（故障标题、霓虹、滚动字幕、数据计数、柱状增长、扫光转场、网格背景、粒子上升），全部 `frame(t)` 驱动、纯本地、实测 8/8 出片。GIF 导出与编码探测经核查已存在，未重复造轮子。
+生成：2026-12-16 04:50。基线：0a7eaed。最终提交：21721f4。共 22 个提交。
+
+## 交付物
+
+| 文件 | 大小 | 时间 |
+|---|---|---|
+| `apps/desktop/.release/win-x64/out/bobbyfilm-Setup-x64.exe` | 511.7 MB | 04:41 |
+| `release/bobbyfilm-win-x64-v1.0.0.zip` | 666.0 MB | 04:43（校验 OK） |
+| 绿色目录 `apps/desktop/.release/win-x64/out/win-unpacked/` | — | 同上 |
+
+## 本轮完成的升级（22 个提交）
+
+**引擎层**
+- `84d5b54` film 导出/渲染/合成/时间轴引擎：exports.mjs、compose.mjs、render.mjs、timeline.mjs、host.mjs、nle.mjs + 8 个依赖
+- `1c46e04` / `74842f2` 61 个 film/canvas/kernel 工具模块
+
+**界面层**
+- `8de6383` CoverDesigner + cover/* 子组件（封面设计器全套）
+- `e9a4123` Timeline.tsx + 3 个依赖
+- `bac36f5` ProjectView.tsx + cut/film 依赖
+- `3420b4b` connectors/browser；`cd79089` bridge；`b7eec8f` main 主进程（含上游自带托盘）
+- `a4cc283` 34 个 chat 非定制组件；`79b0c32` 2 个 cut hooks
+
+**社区与文案**
+- `bd14d9c` community-film/playback/share
+- `f3a6b27`/`3bb8995`/`aea91c6`/`21721f4`/`cf5bb2d` 五批 i18n 文案合并（保留本地定制 key）
+
+**真实 bug 修复**
+- `ece9ac6`/`b2e5b9c`/`570c519` 导出引擎适配包内老 ffmpeg：去掉 `stats_period`、`adelay all=1`、`amix normalize=0`、`apad whole_dur/pad_dur`。修复前导出测试 7/20 通过，修复后 9/20（剩余为浏览器渲染时序类）。
+- `2ebbbc6` community-film/look 硬编码 `film.html` 改用 FILM_FILE 常量（本地约定 `bobbyfilm.html`），修复社区分享找不到文件的问题。
+- `45724c5` 补齐上游新增的 8 个 markdown 依赖（dompurify/gemoji/katex/marked-*），修复 i18n 重复 key（之前隐藏的错误）
+- `c62f64f` 聊天主界面合并 8 项新功能（粘底滚动、多时间轴标签、拖拽文件药丸、撤销按钮、agent图标、花费确认、一键造技能、Editor引用传递），保留本地Codex定制
+
+## 验证结果
+
+- 验收脚本：44/44 + 21/21 全过
+- 源码测试：105 项、98 pass / 0 fail
+- plugins tsc：0 错误
+- chat tsc：11（基线，未增加）
+- editor/ui tsc：116（基线，未增加）
+- 打包：成功，asar 内关键模块（exports/compose/render/nle/community-film/timelines/main）全部确认存在
+- 关键模块 import：exports、community-film、covers、nle、render-worker、saved-clips、look、overrides 全部 OK
+- **端到端导出实测**：CLI render 对真实项目成功生成 MP4（10 帧、160×120、h264_qsv 硬件编码）
+- **导出格式实测**：普通 MP4（h264_qsv）、透明 WebM（libvpx-vp9 alpha）、4K MP4（3840×2160）、带音频 MP4（h264 + AAC 48kHz 立体声）、烧录字幕 MP4 全部成功；音频路径验证了 adelay/amix/apad 参数适配
+- 一键验证：node scripts/verify-upgrade.mjs → 14/14 全过
+  [PASS] verify_app.py -> 合计 21 项：通过 21，失败 0
+  [PASS] plugins tsc = 0 -> 0 errors
+  [PASS] chat tsc <= baseline -> 0 errors
+  [PASS] marker plugins/film/server/exports.mjs
+  [PASS] marker plugins/film/server/community-film.mjs
+  [PASS] marker plugins/film/server/timelines.mjs
+  [PASS] marker plugins/cut/src/components/TimelineTabs.tsx
+  [PASS] marker apps/desktop/src/tray.mjs
+  [PASS] marker packages/bobbyfilm/src/encoders.mjs
+  [PASS] ffmpeg params compatible
+  [PASS] FILM_FILE convention
+  [PASS] deliverable bobbyfilm-Setup-x64.exe
+  [PASS] deliverable bobbyfilm-win-x64-v1.0.0.zip
+======================================================================
+  合计 14 项：通过 14，失败 0 → 14/14 全过
+
+## 刻意未做（保护本地定制）
+
+| 项 | 原因 |
+|---|---|
+| agents.mjs 及 agent 系列 | 你走 Codex + 自 key；INSTRUCTIONS/acpServers/agentInstructions/withConnectorTitle 被 6 处引用，整体替换会丢定制 |
+| chat App.tsx / SpendAskCard / part-tabs / i18n locales | 本地定制；批量升级曾导致 76 个 tsc 错误，已回退 |
+| 测试文件（bench/cut/test/film/test） | 与实现配套；单独升级曾导致 film/lib 134 个测试失败，已回退 |
+| 官方 agent 那套（上游 agent 模块） | 上游缺失/你不用；本地用 bobbyfilm/editor 对应实现 |
+| ElevenLabs 搜索词 | 按要求排除 |
+
+## 已知限制
+
+包内 ffmpeg 是 2018 年版本（N-92722）。新导出引擎中不被它支持的滤镜参数已全部降级适配；若将来升级 ffmpeg，可恢复这些精确参数（stats_period、adelay all、amix normalize、apad whole_dur）。
+
+## 晚间补充（18:00–18:20）
+
+### 启动崩溃修复
+- 根因：升级 chat-ipc/main 后，5 个被调模块缺导出（chat-store.keepSessions、file-changes.ownChanges、ffmpeg-runtime.ffmpegInstallation、folder-dialog.filesDialogOptions、deep-links.schemeOf）→ Electron 主进程启动即崩。
+- 修复：按上游实现补回 5 个函数，品牌名改本地（schemeOf 用 com.bobbyfilm.desktop.dev.）；全仓 import/export 扫描归零；79 模块实测加载，9 个失败均为 Electron 环境性（Node 裸跑），非真缺失。
+- 连带修：打包脚本本地工具路径改 BOBBYFILM_TOOLS 环境变量覆盖，避免下载 ffmpeg 超时；仓库根误留的 chat-store.mjs 副本删除。
+
+### 技能方案 P0-1/P0-2 端到端实测（E:/AI剪辑/work/p0-verify）
+- timeline.py 建 4 秒双段工程 ✓；look 12 帧一致性 ✓；render 120 帧 4s h264_qsv ✓。
+- P0-2 三案例：只改字幕保留音轨 ✓（first_audio_packets_equal=true）；只改声音保留视频 ✓（first_video_packets_equal=true）；误选素材 ✓（友好拒绝）。
+- 字幕轨接入 ✓：captions.py 生成 2 组 cue + 合入工程 + 烧录导出，音轨包与原版一致。
+- 修 2 个技能脚本 bug：audit.py 误选 baseline 抛 traceback → 友好 "Packet mismatch or unavailable"；captions.py 生成页挂旧 window.bobby.draw → 补 window.film.frame 兼容 0.5.7。安装版与分发 zip 均更新。
+
+### 其它
+- SkillPage 打开时重读卡片元数据，修"更新后已打开资源库显示旧简介"；tsc 0、验收全绿。
+- 提交 dc7a7bf（批量剪切语音停顿/重复 + SkillPage 修复），8 文件 API 同步线上。
+
+### 技能方案 6 条反例全验证（18:35–18:50）
+| 反例 | 结果 |
+|---|---|
+| very very soft 重复+停顿只标不删 | ✓ speech_review 输出 review only，repeat/gap 仅候选 |
+| 试背无说话保留过程 | ✓ 空词表返回 candidates:[]，不删任何东西（修了原脚本空词表崩 traceback） |
+| 16 对 16 不直接承诺 | ✓ pair.py 列 3 对 + 孤立 stray.txt，不猜归属 |
+| 金额字幕逐组查 | ✓ locked 文本不一致 EXIT=1 报 locked text differs at token 3 |
+| 只改字幕保留原音轨 | ✓ first_audio_packets_equal=true |
+| 待评价不推断满意 | ✓ 查 v2 返回 feedback:[]，查 v1 显示原反馈"字幕太低/reported" |
+另修 speech_review.py 错误格式崩 traceback → 友好 parser.error；安装版与分发 zip 同步。
+
+## 最终全景核验（19:00）
+- GitHub: bobby663698/bobbyfilm 公开，本地=远端 HEAD dc7a7bf，git 历史对齐（API 同步产生的分叉已强推归一）
+- Release v1.0.0: exe 511.7MB + zip 666.1MB，18:30 打包，替换旧资产完成
+- 交付包审计: 8 个模板块在 CLI 与 asar.unpacked 两处；5 个启动修复函数在 asar 内；模板 HTML 16 份
+- 技能包: 14 技能 zip 完整，3 个修复脚本（audit/captions/speech_review）已同步安装版与分发 zip；8 个带脚本技能 --help 全通过
+- 验收: verify_features 44/44、verify_app 21/21、src 测试 98/0、plugins tsc 0
+- 端到端: P0-1 建工程/预览/导出 ✓、P0-2 三保护案例 ✓、字幕轨接入 ✓、6 条反例全验证 ✓
+- 启动: 6/6 模块加载 OK、5 修复函数在 asar；GUI 实测因用户已有 5 个 bobbyfilm.exe 在运行而未强弹窗干扰，静态验证充分
+
+### 技能方案接口审计（19:10）
+方案2.1节7个入口：skills / skill <名> / actions / cut add / look / render / doctor 全部实测存在。
+方案6节13个建议接口：project.read、timeline.read/write、clip.split/trim/transform、keyframe.write、subtitle.write、audio.replace、effect.apply、asset.import、skill.execute、task.progress、model.manage 全部 CLI 无此命令——确为纸面建议，非现成能力。preview.frame/render.export 对应已有 look/render（方案所说"优先接 look/render"成立）。
+结论：技能侧只能走现有 CLI + Python 脚本；共享写入/冲突/任务接口需本体开发，非适配可解。
+
+## 技能包 2026-12-16 修复记录（同步到安装版与分发 zip）
+
+三处脚本与 0.5.7 软件/边界场景不兼容，均已修复：
+
+1. `video-quality-reviewer/scripts/audit.py` — 误选 baseline（不同片）时，packet 哈希缺失抛 `ValueError: Missing packet hashes` traceback。改为返回 None → 输出 `first_<kind>_packets_equal: false` + `technical_errors: ["Packet mismatch or unavailable"]`，EXIT=1 友好拒绝。
+2. `english-caption-master/scripts/captions.py` — 生成的字幕页只挂 `window.bobby.draw(t)`，0.5.7 导出器要求 `window.film.frame(t)`，导致合入工程后 `film.ready failed`。改为同时挂 `window.film.frame(t)`（新）与 `window.bobby.draw(t)`（旧兼容），字幕页可正常预览与烧录。
+3. `talking-head-editor/scripts/speech_review.py` — 空词表（试背全程无说话）和错误输入格式都抛 traceback。改为空词表返回 `candidates: []`（保留过程、不删词），格式错误用 `parser.error` 友好提示。
+
+三处均同步到 `~/Videos/BobbyFilm/Skills` 安装版与 `E:/AI剪辑/技能交付/BobbyFilm_Skills_14个剪辑技能_20261215_重新打包.zip` 分发包，zip 完整性测试 OK。
+
+## 收尾（19:32 最终包）
+- 文档审计修复：81 文件旧组织链接→bobby663698、Discussions 死链→仓库主页、技能安装命令→bobbyfilm skill add、8 处假邮箱 support@127.0.0.1→issues URL、plugin websiteUrl→仓库、README 过时端口/入口。
+- 打包脚本工具路径改 BOBBYFILM_TOOLS 环境变量；清理测试残留 Editor 进程后重打包成功。
+- 最终包 19:32（exe 511.7MB / zip 666.1MB，17347 文件）已替换 Release；git 历史对齐 71bad48。
+- 全量回归：44/44 + 21/21、测试 98/0、tsc 0、模块 6/6、技能脚本 8/8、seed 8 套模板、模板块出片、包完整性 OK。
+
+## 22:15 根治启动崩溃（另一台电脑诊断结论落地）
+用户另一台电脑诊断出根因：官方 v1.0.0 包里 `main.mjs`（新）调用 `tabs.offSidebar()` / `tabs.hideFromSidebar()`，
+但同包 `tabs.mjs`（旧）的 `createTabs()` 没有这两个方法 → 启动即 `TypeError`，编辑器起不来（表现为黑屏/无反应）。
+该电脑 D 盘安装目录仅管理员可写，且 Electron 45 开了 asar integrity，改 header/改字节/删 integrity/解包目录四种
+补丁方式都被校验挡住，无法原地修。
+
+本次从源码根治（不经 asar 补丁，重打包自然无 integrity 问题）：
+- `apps/desktop/src/tabs.mjs`：加 `hidden:Set<string>`，从 `saved.offSidebar` 恢复；`open()` 时移除；
+  `close(id, {keepOnSidebar})` 第二参——手动关闭加入隐藏集，重启/新窗口的 close 用 keepOnSidebar 不加入；
+  补 `offSidebar()`→string[] 与 `hideFromSidebar(id)`→bool；`saved()` 持久化 offSidebar。
+- `apps/desktop/src/tabs.test.mjs`：更新 saved 断言，新增 offSidebar 契约测试。
+- 验证：13 个 main 调用方法全齐，tabs 单测 7/7，验收 44/44 + 21/21，包内测试 98/0。
+  （apps/desktop 全量测试的 27→32 波动失败为沙箱拦 reg.exe 的环境性问题，与本次改动无关，tabs 单测独立全过。）

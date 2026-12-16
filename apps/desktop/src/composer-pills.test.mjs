@@ -57,7 +57,7 @@ test('a file brought in is a file pill, with its picture and size, under an id o
   assert.notEqual(shot.id, clip.id);
   assert.deepEqual(attachmentPill(shot), { id: shot.id, kind: 'file', label: 'shot.png', detail: '2.0 KB', image: { src: 'blob:shot' } });
   assert.deepEqual(attachmentPill(clip).image, { src: clip.thumb }, "a video shows its frame");
-  assert.deepEqual(attachmentPill(folder), { id: folder.id, kind: 'file', label: 'refs/' }, 'a folder has no size');
+  assert.deepEqual(attachmentPill(folder), { id: folder.id, kind: 'file', label: 'refs/', icon: 'folder' }, 'a folder has no size');
   assert.equal(isAttachmentPill('file:assets/a.png'), false);
 });
 

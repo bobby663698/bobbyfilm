@@ -16,6 +16,7 @@
     "typecheck": "pnpm -r --if-present typecheck && node packages/bobbyfilm/node_modules/typescript/bin/tsc -p plugins",
     "audit:public": "node scripts/audit-public.mjs",
     "check:pack": "node scripts/check-pack.mjs",
+    "check:main-api": "node scripts/check-main-api.mjs",
     "changeset": "changeset"
   },
   "devDependencies": {

@@ -28,6 +28,7 @@ import { closeTabOrWindow, keepWindowOnClose, quitAfterEditor } from './window-l
 import { appLanguage } from './i18n/language.mjs';
 import { PAGE_FAILURE_WORDS } from './i18n/page-failure.mjs';
 import { QUIT_BUSY_WORDS } from './i18n/quit-busy.mjs';
+import { START_FAILED_WORDS } from './i18n/start-failed.mjs';
 import { applicationMenuTemplate } from './menu.mjs';
 import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
 import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
@@ -160,7 +161,18 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', (_event, argv) => { focusWindow(); links.came(linkFromArgv(argv, SCHEME)); });
   app.whenReady().then(start).catch((error) => {
+    /* A startup failure used to leave only a black window: the person saw nothing but a blank frame while editor.log
+       held a TypeError (v1.0.0: tabs.offSidebar was missing from the shipped tabs.mjs). Say what broke, in the
+       person's language, and point at the log and the fix instead of exiting in silence. */
     console.error(error);
+    const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    try { log(`${new Date().toISOString()} Startup failed: ${detail.split('\n')[0]}\n${detail}\n`); } catch { /* no log */ }
+    const [title, message, hint] = START_FAILED_WORDS[appLanguage(state.language, app.getPreferredSystemLanguages())] ?? START_FAILED_WORDS.en;
+    const shown = detail.length > 600 ? `${detail.slice(0, 599)}…` : detail;
+    try {
+      const logPath = join(DATA, 'logs', 'editor.log');
+      dialog.showErrorBox(`${title} — ${PRODUCT_NAME}`, `${message}\n\n${shown}\n\n${hint}\n${logPath}`);
+    } catch { /* no display yet: the log still says what happened */ }
     app.exit(1);
   });
 }

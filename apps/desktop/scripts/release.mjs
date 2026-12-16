@@ -232,7 +232,10 @@ await builder.build({
     files: ['src/**/*', 'shell/dist/**/*', 'build/icon.png', 'package.json', 'node_modules/**/*'],
     /* ffmpeg, the headless browser and Node (2b), as files of their own beside the archive: they run as programs */
     /* the templates (templates/ at the repo root) seed the project library on a machine with no Community service */
-    extraResources: [{ from: runtime, to: 'runtime' }, { from: join(desktop, '..', '..', 'templates'), to: 'templates' }, { from: join(desktop, 'scripts', 'community-service'), to: 'community' }],
+    extraResources: [{ from: runtime, to: 'runtime' }, { from: join(desktop, '..', '..', 'templates'), to: 'templates' }, { from: join(desktop, 'scripts', 'community-service'), to: 'community' },
+      /* the black-screen self-help script: an installer puts it in resources/ where the person can find it, the zip
+         carries it beside bobbyfilm.exe (check-pack and the zip build add that copy). */
+      { from: join(desktop, '..', '..', '黑屏诊断.cmd'), to: '黑屏诊断.cmd' }],
     directories: { output: out, buildResources: join(desktop, 'build') },
     electronFuses: {
       /* the app never runs as Node: its Node programs have a Node of their own (2b, src/node-runtime.mjs) */

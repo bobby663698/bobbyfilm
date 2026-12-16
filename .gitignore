@@ -37,7 +37,6 @@ packages/bobbyfilm/plugins/
 
 # internal work logs, delivery notes and local verification tooling (kept on disk, not published)
 WORK_QUEUE.md
-docs/FINAL-DELIVERY-2026-12-16.md
 docs/FULL-UPGRADE-PLAN.md
 docs/UPSTREAM-0.5.3-TO-0.5.7.md
 docs/UPSTREAM-0.5.7-PORTED.md

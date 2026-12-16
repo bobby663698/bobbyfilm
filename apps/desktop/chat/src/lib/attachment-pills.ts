@@ -45,7 +45,7 @@ export function formatFileSize(bytes: number): string {
 
 /** The same folder mark as project references. Only the path sent to the agent needs a trailing slash. */
 export function attachmentPill(file: AttachmentRecord): PromptReference & { kind: 'file' } {
-  if (file.folder) return { id: file.id, kind: 'file', label: file.name, icon: 'folder' };
+  if (file.folder) return { id: file.id, kind: 'file', label: file.name.replace(/[\\/]+$/, '') + '/', icon: 'folder' };
   const picture = file.kind === 'image' ? file.previewUrl ?? file.thumb : file.thumb;
   return {
     id: file.id,
@@ -95,6 +95,26 @@ export function sentPill<R extends PromptReference>(reference: R): R {
   if (!isAttachmentPill(reference.id) || !reference.image) return reference;
   const { image: _image, ...rest } = reference;
   return rest as R;
+}
+
+/**
+ * The thumbs to put back on a sent message's file pills. A sent pill keeps its id and name but not the picture (its
+ * blob address lives only in the composer); the message's attachments carry the thumbnails. Pair them by name, in the
+ * order the pills are in. A message with no file pills, no attachments, or no display keeps its attachments' own row
+ * instead (null): there is nothing here to pair.
+ */
+export function attachmentPillPictures(
+  display: PromptDisplay | undefined,
+  attachments: readonly { kind: string; name: string; thumb?: string }[],
+): [string, string][] | null {
+  if (!display || !attachments?.length || !Array.isArray(display.references)) return null;
+  const byName = new Map(attachments.map((a) => [a.name, a.thumb]));
+  const found = display.references.flatMap((ref) => {
+    if (!isAttachmentPill(ref.id)) return [];
+    const thumb = byName.get(ref.label);
+    return thumb ? [[ref.id, thumb] as [string, string]] : [];
+  });
+  return found.length ? found : null;
 }
 
 const pathName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;

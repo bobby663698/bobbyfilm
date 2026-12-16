@@ -107,6 +107,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:pack
 
+  # main.mjs must not call a method its helper lacks: v1.0.0 shipped calling tabs.offSidebar() on a tabs.mjs that had
+  # no such method, and the desktop opened to a black window. Check the call contract before anything is packed.
+  main-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-main-api.mjs
+
   audit:
     runs-on: ubuntu-latest
     env:

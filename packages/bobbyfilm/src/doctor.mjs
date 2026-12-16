@@ -55,7 +55,10 @@ export function logTrouble(text, count = 10) {
   /** @type {{ line: string, times: number }[]} */
   const kept = [];
   for (const line of text.split(/\r?\n/)) {
-    if (!/error|fail|uncaught|cannot|EACCES|EPERM|ENOENT|EADDRINUSE/i.test(line)) continue;
+    /* `is not a function` is how a shipped build whose main process calls a method its helper lacks announces itself
+       (v1.0.0: `tabs.offSidebar is not a function`, a black window). It has no "error" in the line: match it here so a
+       report says why the app will not open instead of showing an empty log. */
+    if (!/error|fail|uncaught|cannot|is not a function|EACCES|EPERM|ENOENT|EADDRINUSE/i.test(line)) continue;
     const short = line.length > 300 ? `${line.slice(0, 299)}…` : line;
     /* the same line again (a retry, a stack's head) counts once, with how many times */
     if (kept.at(-1)?.line === short) kept[kept.length - 1].times += 1;
@@ -239,6 +242,11 @@ export async function doctor({ run = 'bobbyfilm', env = process.env, editor = nu
   /* the report promises no keys or accounts: a log line is tidied the way a recorded problem is (home as ~, keys and
      email addresses taken out), not only its paths. */
   const trouble = existsSync(log) ? logTrouble(redact(readFileSync(log, 'utf8'), home)) : [];
+  /* A black window on start is most often the main process calling a helper method the shipped build does not have.
+     Name it plainly in the report, with the one fix a person can do (install the release that has the fix). */
+  const apiMismatch = trouble.find((line) => /is not a function/i.test(line));
+  if (apiMismatch) checks.push({ label: 'Desktop', text: 'a startup call is missing from the shipped code',
+    problem: `the installed build is broken: ${apiMismatch.slice(0, 160)}. Install the latest release (bobbyfilm update or a fresh download)` });
   const recent = problemLines({ file: problemsFile(data) });
   const extra = [
     ...recent,
