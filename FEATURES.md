@@ -22,7 +22,7 @@
 | 16 | 生成配音/音乐/图片/视频 | models.json 直连 | 保留 |
 | 17 | 本地优先、无账号 | 全本地，断网可用 | 保留 |
 | 18 | 任意编程智能体 | npx bobbyfilm + AGENTS.md | 保留 |
-| 19 | Skill | npx skills add <账号>/bobbyfilm | 重写 |
+| 19 | Skill | bobbyfilm skill add <账号>/bobbyfilm | 重写 |
 | 20 | 双向实时同步 | ws://127.0.0.1:4510/bridge，200 ms | 重写 |
 | 21 | MCP 工具 | 9 个 bobbyfilm.* 工具 | 重写 |
 | 22 | 一句话成片 | bobbyfilm make | 保留 |

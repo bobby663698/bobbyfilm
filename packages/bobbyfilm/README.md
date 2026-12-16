@@ -12,7 +12,7 @@ change anything you like, by hand or by asking.
 Requires Node 22.2+ and ffmpeg, on macOS, Windows or Linux; the first run downloads a headless Chromium.
 
 ```sh
-npx skills add bobbyfilm/bobbyfilm
+bobbyfilm skill add bobby663698/bobbyfilm
 ```
 
 Then ask your agent for a film. If your agent has no skills, tell it: "Run `npx -y bobbyfilm@latest` and follow the

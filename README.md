@@ -43,7 +43,7 @@ you need comes with it, down to a built-in agent, and it works with Claude Code 
 **Your own coding agent.** Add the skill (needs Node 22.2+ and ffmpeg), then ask for a film:
 
 ```bash
-npx skills add bobbyfilm/bobbyfilm
+bobbyfilm skill add bobby663698/bobbyfilm
 ```
 
 > Make a 20-second launch video for my CLI, with music.

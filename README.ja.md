@@ -35,7 +35,7 @@ BobbyFilm は、どんなコーディングエージェントも動画エージ�
 **手持ちのコーディングエージェント。** スキルを追加して（Node 22.2+ と ffmpeg が必要）、動画を頼みましょう。
 
 ```bash
-npx skills add bobbyfilm/bobbyfilm
+bobbyfilm skill add bobby663698/bobbyfilm
 ```
 
 > 私の CLI のローンチ動画を、音楽付きで 20 秒で作って。

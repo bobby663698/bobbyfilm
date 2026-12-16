@@ -40,7 +40,7 @@ BobbyFilm 让任何编程智能体都能做视频，再配上编辑器，它做�
 **你自己的编程智能体。** 安装技能（需要 Node 22.2+ 和 ffmpeg），然后让它做一部片子：
 
 ```bash
-npx skills add bobbyfilm/bobbyfilm
+bobbyfilm skill add bobby663698/bobbyfilm
 ```
 
 > 给我的命令行工具做一个 20 秒的发布视频，配上音乐。

@@ -37,7 +37,7 @@ BobbyFilm 讓任何程式設計代理都能做影片，再配上編輯器，它�
 **你自己的程式設計代理。** 安裝技能（需要 Node 22.2+ 和 ffmpeg），然後請它做一部片子：
 
 ```bash
-npx skills add bobbyfilm/bobbyfilm
+bobbyfilm skill add bobby663698/bobbyfilm
 ```
 
 > 幫我的命令列工具做一支 20 秒的發表影片，配上音樂。
