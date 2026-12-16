@@ -60,7 +60,7 @@ npx skills add bobbyfilm/bobbyfilm
 - **アセット**は、音楽、効果音、トランジション、エフェクト、テキストスタイル、ステッカー、テンプレートです。
 - **サンプル**は、学んだりリミックスしたりできる完成済みのプロジェクトです。
 
-どれもただのフォルダです。BobbyFilm のコミュニティウィンドウから追加するか、自分で作りましょう。[プラグインを作る](plugins/README.md)、[スキルを書く](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/)、[アセットを共有する](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)、または完成した動画をサンプルとして共有し、[BobbyFilm コミュニティ](https://github.com/bobby663698/bobbyfilm/) に登録します。
+どれもただのフォルダです。BobbyFilm のコミュニティウィンドウから追加するか、自分で作りましょう。[プラグインを作る](plugins/README.md)、[スキルを書く](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/skills/)、[アセットを共有する](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/)、または完成した動画をサンプルとして共有し、[BobbyFilm コミュニティ](https://github.com/bobby663698/bobbyfilm/) に登録します。
 
 ### 仕組み
 

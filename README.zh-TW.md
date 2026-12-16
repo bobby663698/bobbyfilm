@@ -62,7 +62,7 @@ npx skills add bobbyfilm/bobbyfilm
 - **素材**包括音樂、音效、轉場、特效、文字樣式、貼圖和範本。
 - **範例**是完整的專案，可以照著學，也可以拿來改。
 
-每一樣都是一個普通資料夾。在 BobbyFilm 的社群視窗裡加入，或者自己做：[做外掛](plugins/README.md)、[寫技能](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/)、[分享素材](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)，或把成片當作範例分享，然後提交到 [BobbyFilm 社群](https://github.com/bobby663698/bobbyfilm/)。
+每一樣都是一個普通資料夾。在 BobbyFilm 的社群視窗裡加入，或者自己做：[做外掛](plugins/README.md)、[寫技能](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/skills/)、[分享素材](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/)，或把成片當作範例分享，然後提交到 [BobbyFilm 社群](https://github.com/bobby663698/bobbyfilm/)。
 
 ### 原理
 

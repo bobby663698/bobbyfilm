@@ -89,9 +89,9 @@ The Community is an open standard for everything you can add to BobbyFilm, and a
 - **Examples** are complete projects to learn from and remix.
 
 Each is a plain folder. Add one from the Community window in BobbyFilm, or build your own:
-[make a plugin](plugins/README.md) or [write a skill](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/skills/), then
+[make a plugin](plugins/README.md) or [write a skill](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/skills/), then
 share it, your assets or a finished film from BobbyFilm's Community page; BobbyFilm's reviewers read it before it is
-listed ([how sharing works](https://github.com/bobby663698/bobbyfilm/releases/latestdocs/community/)).
+listed ([how sharing works](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/)).
 
 ### How it works
 
