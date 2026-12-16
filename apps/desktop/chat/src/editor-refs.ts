@@ -107,3 +107,13 @@ export function editorReferencesText(refs: Reference[], { pictures = [] }: { pic
   });
   return `\n\n<editor_references>\n${lines.join('\n')}\n</editor_references>`;
 }
+
+/** The text of the local references a turn was given, kept with it for the log and a later undo. */
+export function withLocalReferences(text: string, refs: readonly PromptReference[] = []): string {
+  return refs.length ? `${text}\n\n${refs.map((r) => r.label).filter(Boolean).join('\n')}` : text;
+}
+
+/** The words of the local references in a turn, for the log and the composer's undo. */
+export function localReferencesText(refs: readonly PromptReference[] = []): string {
+  return refs.map((r) => r.label).filter(Boolean).join('\n');
+}

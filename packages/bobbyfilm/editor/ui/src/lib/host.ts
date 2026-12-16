@@ -356,7 +356,8 @@ export interface EditorHost {
 }
 
 /** A question about spending, worded for the person (see `asks`). */
-export interface HostAsk { id: string; title: string; body: string | null; allowLabel: string; denyLabel: string }
+export interface HostAsk { id: string; title: string; body: string | null; allowLabel: string; denyLabel: string; feedback?: { label: string; placeholder?: string; submitLabel?: string } }
+export const FILM_REF_TYPE = 'application/x-bobbyfilm-film-ref';
 
 /**
  * Where the app's update is: `off` (this build never updates) · idle · checking · current · available · downloading

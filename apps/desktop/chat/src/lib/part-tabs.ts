@@ -1,5 +1,5 @@
 /**
- * The chat's side of a project's parts as BobbyFilm's tabs show them (a film's timelines: BobbyFilm's lib/part-tabs). With
+ * The chat's side of a project's parts as Editor's tabs show them (a film's timelines: Editor's lib/part-tabs). With
  * two or more, the tabs say which ones the message being written changes (App tells them: the one in front, or those
  * named) and its @ menu names them. The chat's own messages say nothing of them: the chat is any project's
  * (River, 2026-12-04: no "changed timeline 01" in its replies: the chat is for any project).
@@ -7,7 +7,7 @@
 import React from 'react';
 import { app, type PartTab, type PartTabsShown } from '@/app-bridge';
 
-/** The parts of `projectId` (the chat's project) as BobbyFilm shows them now; null while it has fewer than two. */
+/** The parts of `projectId` (the chat's project) as Editor shows them now; null while it has fewer than two. */
 export function usePartTabsOfChat(projectId: string): PartTabsShown | null {
   const [parts, setParts] = React.useState<PartTabsShown | null>(() => app.partTabs?.() ?? null);
   React.useEffect(() => {

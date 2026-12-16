@@ -1,7 +1,7 @@
 import React from 'react';
 import { Coins } from 'lucide-react';
-import { SpendFeedbackInput } from 'bobbyfilm/bobbyfilm-ui/components/SpendFeedbackInput.tsx';
-import type { HostAsk } from 'bobbyfilm/bobbyfilm-ui/lib/host.ts';
+import { SpendFeedbackInput } from 'bobbyfilm/editor-ui/components/SpendFeedbackInput.tsx';
+import type { HostAsk } from 'bobbyfilm/editor-ui/lib/host.ts';
 import { app } from '../app-bridge';
 import { CardActions, CardButton, ComposerCard } from './ComposerCard';
 

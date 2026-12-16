@@ -3,7 +3,7 @@
 import React from 'react';
 import { AGENT_DEFINITIONS, isAgentId } from '../../../src/agent-definitions.mjs';
 import type { PublicProgressSnapshot, TurnAttachment } from '@bobbyfilm/shared';
-import { BellRing, Check, ChevronRight, Copy, KeyRound, Undo2 } from 'lucide-react';
+import { BellRing, Check, ChevronRight, Copy, FolderOpen, KeyRound, Undo2 } from 'lucide-react';
 import { AgentActivityList, formatWorkDuration, StatusLine, type AgentActivityItem } from './AgentActivityRow';
 import { AgentIcon, hasAgentIcon } from './AgentIcons';
 import { BrandLogo } from './BrandLogo';
@@ -31,7 +31,7 @@ import { ChatProjectContext, useDeveloperMode, useShowChanges } from '@/lib/deve
 import { isVideoAttachment } from '@/lib/composer-attachments';
 import { desktopBridge } from '@/lib/desktop-bridge';
 import { attachmentPlace } from '@/lib/attachment-place';
-import { attachmentPillPictures } from '@/lib/attachment-pills';
+import { displayWithAttachments, storedFolderPath, withoutAttachmentTargets } from '@/lib/attachment-pills';
 import { ATTACHMENT_CARD, ATTACHMENT_THUMB, AttachmentCardBody, PlayMark } from './AttachmentCard';
 
 /** What past turns get as "no live process". One constant: a new array each time would defeat the memo. */
@@ -84,7 +84,7 @@ export const ProjectConversation = React.memo(function ProjectConversation({
    * and the text grows on its own, with no need to narrate it below (see useLiveActivity).
    */
   liveActivity: string | null;
-  /** Measures the last turn's height, which sizes the space below it (see useTailSpacer). */
+  /** Measures the last turn's height, which a running reply holds so it never shrinks (see useLiveTurnHold). */
   lastTurnRef?: (node: HTMLDivElement | null) => void;
 }) {
   const store = useLiveTranscriptStore(liveTranscript);
@@ -272,8 +272,11 @@ const ConversationTurn = React.memo(function ConversationTurn({
   /* Finished (not live, not still running): the changes card and footer go below */
   const settled = !live && entry.status !== 'active';
   const running = entry.status === 'active';
-  /* an earlier turn's changes undone from its file list (App: asked on the composer first) */
-  const revert = React.useContext(TurnRevertContext);
+  /* its file list shown, which holds the last turn's Undo (the footer's otherwise) */
+  const listed = Boolean(settled && showChanges && entry.fileChanges?.length);
+  /* the last turn's Undo, at the head of its file list (App: asked on the composer first); an earlier turn has none
+     (River, 2026-12-04: only the latest message has an Undo button) */
+  const undo = React.useContext(TurnUndoContext);
   // Leave the latest reply in place when it finishes. Older turns open with their process folded.
   const watched = React.useRef(live);
   if (live || running) watched.current = true;
@@ -287,11 +290,10 @@ const ConversationTurn = React.memo(function ConversationTurn({
      defeats the memo of the whole list below (see toTraceLogItems). */
   const rows = React.useMemo(() => (items.length ? toTraceLogItems(items) : null), [items]);
   /* Two users need this node: one measures its distance from the viewport (whether to fetch the process), the
-     other the last turn's height (the space below). One callback rather than a wrapper div, which would change
+     other the last turn's height (held while it runs). One callback rather than a wrapper div, which would change
      the flex gaps. */
-  /* the thumbnails of the files brought in, by their pills (null for a message from before they were pills) */
-  const pillPictures = React.useMemo(
-    () => attachmentPillPictures(entry.promptDisplay, entry.attachments),
+  const attachedDisplay = React.useMemo(
+    () => displayWithAttachments(entry.promptDisplay, entry.attachments),
     [entry.promptDisplay, entry.attachments],
   );
   const attach = React.useCallback((node: HTMLDivElement | null) => {
@@ -342,7 +344,7 @@ const ConversationTurn = React.memo(function ConversationTurn({
         <div className="flex max-w-[88%] flex-col gap-1.5 rounded-[12px] border border-[var(--border)] bg-[var(--chat-message-bg)] px-3 py-2">
           {/* files brought in are pills in the sentence, with their thumbnails; a message from before that shows
               them in a row of their own */}
-          {entry.attachments.length > 0 && !pillPictures && <TurnAttachments items={entry.attachments} />}
+          {entry.attachments.length > 0 && !attachedDisplay && <TurnAttachments items={entry.attachments} />}
           {/* The sent message must look like it did in the composer: an asset picked there is a pill, and turning
               it into a bare workspace path after Enter would disown what the user saw. With the original text,
               render the pills; otherwise the expanded prompt, which is the same for plain text and is all that
@@ -350,7 +352,7 @@ const ConversationTurn = React.memo(function ConversationTurn({
           {entry.promptDisplay || entry.prompt.trim() ? (
             <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.65] text-[var(--text)]">
               {entry.promptDisplay
-                ? <PromptWithPills display={entry.promptDisplay} {...(pillPictures ? { pictures: pillPictures } : {})} />
+                ? <PromptWithPills display={attachedDisplay ?? withoutAttachmentTargets(entry.promptDisplay)} />
                 : entry.prompt}
             </p>
           ) : null}
@@ -389,12 +391,12 @@ const ConversationTurn = React.memo(function ConversationTurn({
 
       {/* What this turn changed in the project's files, as a coding agent's app lists them (Settings → Developer
           turns it off). No "version N · switch to it" link: going back belongs to the top bar's history. */}
-      {settled && showChanges && entry.fileChanges?.length ? (
-        <FileChangesList changes={entry.fileChanges} undone={entry.changesUndone === true}
-          onUndo={!isLast && !running && entry.undoable && revert ? () => revert(entry) : undefined} />
+      {listed ? (
+        <FileChangesList changes={entry.fileChanges!} undone={entry.changesUndone === true}
+          onUndo={isLast && !running && entry.undoable && undo ? () => undo(entry) : undefined} />
       ) : null}
 
-      <TurnFooter entry={entry} items={items} running={running} last={isLast} />
+      <TurnFooter entry={entry} items={items} running={running} last={isLast} listed={listed} />
       </div>
     </div>
   );
@@ -463,6 +465,7 @@ function TurnAttachments({ items }: { items: TurnAttachment[] }) {
           : (item.thumb
             ? { name: item.name, kind: item.kind, url: item.thumb, thumbOnly: true }
             : null);
+        const folderPath = storedFolderPath(item);
         /* as each was in the composer: a square for a picture, a card for anything else */
         const shell = `${item.thumb ? ATTACHMENT_THUMB : ATTACHMENT_CARD} border-[var(--border)]`;
         /* a video's thumbnail is a frame of it: a play mark says it is not a picture */
@@ -474,14 +477,13 @@ function TurnAttachments({ items }: { items: TurnAttachment[] }) {
           </>
         ) : (
           <AttachmentCardBody
-            icon={<AttachmentTypeIcon file={item} size={14} />}
-            name={item.name.replace(/\/$/, '')}
-            detail={item.path ? attachmentPlace(item.path) : null}
+            icon={folderPath ? <FolderOpen size={14} /> : <AttachmentTypeIcon file={item} size={14} />}
+            name={item.name.replace(/\/$/, '') || item.name}
+            detail={folderPath ? attachmentPlace(folderPath) : null}
           />
         );
 
         /* a folder stays where it was on the disk: clicked, it is shown there */
-        const folderPath = item.path;
         return preview || folderPath ? (
           <button
             key={`${item.name}-${index}`}
@@ -642,7 +644,7 @@ function CopyButton({ text }: { text: string }) {
  * It appears on hover over the reply and keeps its space (h-6), independently of the status above it.
  * The time is how long ago; how long it worked is in the "Worked …" line.
  */
-function TurnFooter({ entry, items, running = false, last = false }: { entry: ProjectVersion; items: TranscriptItem[] | null; running?: boolean; last?: boolean }) {
+function TurnFooter({ entry, items, running = false, last = false, listed = false }: { entry: ProjectVersion; items: TranscriptItem[] | null; running?: boolean; last?: boolean; listed?: boolean }) {
   const t = useT();
   const locale = useUiLocale();
   const now = useMinuteTick();
@@ -685,7 +687,7 @@ function TurnFooter({ entry, items, running = false, last = false }: { entry: Pr
       {entry.outcome === 'balance' && entry.balance?.url ? (
         <a href={entry.balance.url} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-[var(--text)]">{t('balance.manage')}</a>
       ) : null}
-      {last && !running && entry.undoable ? <UndoButton entry={entry} /> : null}
+      {last && !running && entry.undoable && !listed ? <UndoButton entry={entry} /> : null}
     </div>
   );
 }
@@ -696,13 +698,7 @@ function TurnFooter({ entry, items, running = false, last = false }: { entry: Pr
  */
 export const TurnUndoContext = React.createContext<((entry: ProjectVersion) => void) | null>(null);
 
-/**
- * The conversation's way to undo what an earlier turn changed in the files, the turn kept (App: asked on the composer,
- * then taken back by Editor, what changed since kept); none while one runs.
- */
-export const TurnRevertContext = React.createContext<((entry: ProjectVersion) => void) | null>(null);
-
-/** At the footer's end: undo this turn, once confirmed on the composer. */
+/** At the footer's end, when the turn's file list is not shown: undo this turn, once confirmed on the composer. */
 function UndoButton({ entry }: { entry: ProjectVersion }) {
   const t = useT();
   const undo = React.useContext(TurnUndoContext);

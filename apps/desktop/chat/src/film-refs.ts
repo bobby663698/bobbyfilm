@@ -10,7 +10,7 @@
  *
  * Pure: no React, no bridge, so `node --test` runs it (src/bobbyfilm-refs.test.mjs).
  */
-import type { PromptPillCard, PromptReference } from '@/components/prompt-bobbyfilm';
+import type { PromptPillCard, PromptReference } from '@/components/prompt-editor';
 import type { Reference, ReferenceSelection } from './app-bridge';
 
 /** Reserve the attachment delimiter even inside quoted conversation history, file names and BobbyFilm notes. */
