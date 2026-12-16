@@ -76,7 +76,7 @@ test("the person's own skills, as each agent keeps them, never its maker's", asy
   const { home, project } = world();
   assert.deepEqual((await ownSkills('claude', { cwd: project, home })).map((s) => [s.name, s.dirName]),
     [['research', 'research'], ['team-style', 'team-style'], ['voice', 'chatcut-voice']], 'not claude.ai\'s synced ones');
-  assert.deepEqual((await ownSkills('codex', { cwd: project, home })).map((s) => s.name), ['notes', 'bobbyfilm', 'pet'], 'not .system, not OpenAI\'s plugins');
+  assert.deepEqual((await ownSkills('codex', { cwd: project, home })).map((s) => s.name), ['bobbyfilm', 'notes', 'pet'], 'not .system, not OpenAI\'s plugins');
   assert.deepEqual((await ownSkills('qwen', { cwd: project, home })).map((s) => s.name), ['notes', 'qwen-notes']);
   assert.deepEqual((await ownSkills('cursor', { cwd: project, home })), [], 'an agent whose skills are not read');
 });
@@ -86,7 +86,7 @@ test("Claude Code: BobbyFilm's skills as a plugin for each owner (owner:name); t
   const s = await sessionSkills('claude', { cwd: w.project, home: w.home, dataDir: w.dataDir, mine: join(w.bobbyfilmHome, 'skills'), allowed: ['research'], mcpAllowed: ['notes'] });
   assert.ok(s.claude.plugins.every((p) => p.type === 'local'));
   const named = Object.fromEntries(s.claude.plugins.map((p) => [JSON.parse(readFileSync(join(p.path, '.claude-plugin', 'plugin.json'), 'utf8')).name, p.path]));
-  assert.deepEqual(Object.keys(named).sort(), ['local', 'bobbyfilm', 'project'], 'one plugin for each owner: BobbyFilm, the person, the project');
+  assert.deepEqual(Object.keys(named).sort(), ['bobbyfilm', 'local', 'project'], 'one plugin for each owner: BobbyFilm, the person, the project');
   assert.equal(realpathSync(join(named.project, 'skills', 'brand')), realpathSync(join(w.project, 'skills', 'brand')), 'project:brand, linked to the skill\'s own folder');
   assert.ok(existsSync(join(named.bobbyfilm, 'skills', 'replicate', 'SKILL.md')), 'bobbyfilm:replicate');
   assert.ok(existsSync(join(dirname(dirname(named.local)), '.agents', 'skills', 'local-lyric-pv', 'SKILL.md')), 'and readable as a skills folder by its full name');
@@ -114,7 +114,7 @@ test("OpenCode: every skill denied but its own, BobbyFilm's and those let in; Pi
   const config = JSON.parse(oc.env.OPENCODE_CONFIG_CONTENT);
   /* BobbyFilm's own first, a skill after those it builds on (how a film is written, its media, its canvas); then the project's brand and
      lyric-pv and the one installed from Discover */
-  const names = ['bobbyfilm-film', 'bobbyfilm-media', 'bobbyfilm-canvas', 'project-brand', 'local-lyric-pv', 'bobbyfilm-replicate'];
+  const names = ['bobbyfilm-film', 'bobbyfilm-media', 'bobbyfilm-cut', 'bobbyfilm-canvas', 'bobbyfilm-browser', 'project-brand', 'local-lyric-pv', 'bobbyfilm-replicate'];
   assert.deepEqual(config.permission.skill, { '*': 'deny', 'customize-opencode': 'allow', ...Object.fromEntries([...names, 'research'].sort().map((n) => [n, 'allow'])) });
   assert.deepEqual(config.mcp, { search: { enabled: false } });
   assert.match(config.skills.paths[0], /agent-skills[\\/].+[\\/]skills$/);

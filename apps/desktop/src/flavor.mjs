@@ -30,7 +30,7 @@ export const FLAVORS = Object.freeze({
     editorHome: join(homedir(), '.bobbyfilm-preview'), library: null, sharedHome: join(homedir(), '.bobbyfilm'),
   },
   dev: {
-    productName: 'bobbyfilm Dev', bundleId: 'com.bobbyfilm.desktop.dev', editorPort: 4757,
+    productName: 'BobbyFilm Dev', bundleId: 'com.bobbyfilm.desktop.dev', editorPort: 4757,
     editorHome: join(homedir(), '.bobbyfilm-dev'), library: null, sharedHome: join(homedir(), '.bobbyfilm'),
   },
 });
@@ -49,7 +49,7 @@ export function devIdentity(lane) {
   let hash = 0;
   for (const c of lane) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
   return Object.freeze({
-    productName: `bobbyfilm Dev ${lane}`, bundleId: `com.bobbyfilm.desktop.dev.${lane}`, editorPort: 4800 + (hash % 66) * 3,
+    productName: `BobbyFilm Dev ${lane}`, bundleId: `com.bobbyfilm.desktop.dev.${lane}`, editorPort: 4800 + (hash % 66) * 3,
     editorHome: join(homedir(), `.bobbyfilm-dev-${lane}`), library: null, sharedHome: join(homedir(), '.bobbyfilm'),
   });
 }

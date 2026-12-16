@@ -53,7 +53,7 @@ test('a turn is undone after the app starts again: removed and changed back, foo
     writeFileSync(join(dir, 'end.html'), '<h1>End</h1>');
     const found = await invoke('desktop:chat:changes', { project: dir, turnId: 'local:t1', agent: 'claude', session: 's1' });
     assert.equal(found.undoable, true, 'kept by Editor');
-    assert.deepEqual(found.files.map((f) => [f.path, f.change]), [['end.html', 'added'], ['bobbyfilm.html', 'removed'], ['media/shot.mp4', 'removed'], ['title.html', 'changed']]);
+    assert.deepEqual(found.files.map((f) => [f.path, f.change]), [['bobbyfilm.html', 'removed'], ['end.html', 'added'], ['media/shot.mp4', 'removed'], ['title.html', 'changed']]);
     await invoke('desktop:chat:turn', { project: dir, turn: { id: 'local:t1', createdAt: '2026-11-26T10:00:00.000Z' }, items: [] });
     /* the app starts again: its snapshots and links are gone, the record is in the project's history */
     rmSync(join(dir, '.bobbyfilm', 'cache', 'turn-files'), { recursive: true, force: true });

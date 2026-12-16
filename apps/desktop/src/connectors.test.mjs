@@ -232,14 +232,23 @@ test('the page reaches the connectors only from the window\'s own page, by a con
   const calls = [];
   const fake = { states: async () => [{ id: 'notion', connected: false }], connect: async (id) => { calls.push(['connect', id]); return { ok: true }; },
     cancel: (id) => calls.push(['cancel', id]), disconnect: (id) => calls.push(['disconnect', id]) };
-  registerConnectorsIpc({ handle: (channel, fn) => handlers.set(channel, fn) }, fake, { trusted: (event) => event === 'page' });
+  const added = [];
+  registerConnectorsIpc({ handle: (channel, fn) => handlers.set(channel, fn) }, fake, { trusted: (event) => event === 'page',
+    add: (given) => { added.push(given); return { id: 'local--linear' }; } });
   const call = (channel, opts, event = 'page') => handlers.get(channel)(event, opts);
-  assert.deepEqual([...handlers.keys()], ['desktop:connectors:list', 'desktop:connectors:connect', 'desktop:connectors:cancel', 'desktop:connectors:disconnect']);
+  assert.deepEqual([...handlers.keys()], ['desktop:connectors:list', 'desktop:connectors:connect', 'desktop:connectors:cancel', 'desktop:connectors:disconnect', 'desktop:connectors:add']);
   assert.deepEqual(await call('desktop:connectors:list'), [{ id: 'notion', connected: false }]);
   await assert.rejects(call('desktop:connectors:list', {}, 'another page'), /not the window's page/);
   await assert.rejects(call('desktop:connectors:connect', { id: '../x' }), /no such connector/);
   assert.deepEqual(await call('desktop:connectors:connect', { id: 'notion' }), { ok: true });
   await call('desktop:connectors:cancel', { id: 'notion' });
   await call('desktop:connectors:disconnect', { id: 'notion' });
-  assert.deepEqual(calls, [['connect', 'notion'], ['cancel', 'notion'], ['disconnect', 'notion']]);
+  /* one from the Community or the person's own, by its owner and name */
+  assert.deepEqual(await call('desktop:connectors:connect', { id: 'local--linear' }), { ok: true });
+  assert.deepEqual(calls, [['connect', 'notion'], ['cancel', 'notion'], ['disconnect', 'notion'], ['connect', 'local--linear']]);
+  /* one of the person's own, by its address */
+  assert.deepEqual(await call('desktop:connectors:add', { url: 'https://mcp.linear.app/mcp', title: 'Linear' }), { id: 'local--linear' });
+  await assert.rejects(call('desktop:connectors:add', { title: 'x' }), /address/);
+  await assert.rejects(call('desktop:connectors:add', { url: 'https://x' }, 'another page'), /not the window's page/);
+  assert.deepEqual(added, [{ url: 'https://mcp.linear.app/mcp', title: 'Linear' }]);
 });

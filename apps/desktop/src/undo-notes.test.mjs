@@ -33,11 +33,11 @@ test("an earlier turn's changes undone are told to its agent with the files, eac
   const notes = undoNotes();
   notes.reverted('c1', 'codex', ['bobbyfilm.html', 'a.css']);
   assert.equal(notes.take('c1', 'claude'), '');
-  assert.match(notes.take('c1', 'codex'), /undid what an earlier turn of yours changed in the project's files \(film\.html, a\.css\): they are back as that turn found them, with what changed since kept\. Read them again/);
+  assert.match(notes.take('c1', 'codex'), /undid what an earlier turn of yours changed in the project's files \(bobbyfilm\.html, a\.css\): they are back as that turn found them, with what changed since kept\. Read them again/);
 
   notes.reverted('c1', 'codex', ['bobbyfilm.html', 'a.css']);
   notes.reverted('c1', 'codex', ['a.css', 'b.css']);
-  assert.match(notes.take('c1', 'codex'), /undid what 2 earlier turns of yours changed in the project's files \(film\.html, a\.css, b\.css\): they are back as those turns found them/);
+  assert.match(notes.take('c1', 'codex'), /undid what 2 earlier turns of yours changed in the project's files \(bobbyfilm\.html, a\.css, b\.css\): they are back as those turns found them/);
 
   notes.reverted('c1', 'codex', Array.from({ length: 10 }, (_, i) => `f${i}.css`));
   assert.match(notes.take('c1', 'codex'), /\(f0\.css, f1\.css, f2\.css, f3\.css, f4\.css, f5\.css, f6\.css, f7\.css, …\)/);

@@ -25,6 +25,21 @@ function harness() {
     agents: {}, localAgents: {}, chat: {}, skills: {},
     conversations: { onSelect() {}, onEdit() {} },
     setTheme() {}, setLanguage() {}, onFullScreen() {}, onToggleChat() {},
+    /* bridge.ts gained these after this harness was written: zoom, preferences, the workbench windows, links and the
+       per-file helpers. Each one is the least it needs to draw its page, not a test double for a behaviour. */
+    zoomFactor: () => 1, zoomed() {}, saveLayout() {},
+    prefs: { get: async () => ({}), set: async () => {}, onChange: () => () => {} },
+    onOpenSettings: () => () => {}, onOpenLink: () => () => {}, onEditorBrowser: () => () => {},
+    onFfmpeg: () => () => {}, onUpdate: () => () => {},
+    takeLink: async () => null, updateState: async () => null, checkForUpdate: async () => null,
+    restartToUpdate: async () => ({ ok: true }),
+    pathForFile: (f) => f, pickFiles: async () => [], pickFolder: async () => null,
+    revealPath() {}, capture: async () => null, window: null,
+    windows: {
+      list: async () => [], onChange: () => () => {},
+      open: async () => ({}), show: async () => ({}), dock: async () => ({}), raise: async () => ({}),
+      title() {}, toChat() {}, toMain() {}, onFromWindow: () => () => {}, toWindows() {}, onToEditor: () => () => {},
+    },
   };
   const context = vm.createContext({
     window: { bobbyfilmNative: native },
@@ -44,6 +59,12 @@ function harness() {
     workspaceChatWidth,
     addEventListener: (name, listener) => events.set(name, listener),
     flushSync: (fn) => fn(),
+    /* symbols bridge.ts imports from modules the harness strips lines from (the import line is cut, the name stays) */
+    linkIntoPart: (link) => link, referenceIntoPart: (ref) => ref, referenceOutOfPart: (ref) => ref,
+    typedAddress: (text) => (String(text).includes(' ') ? `https://search/${encodeURIComponent(text)}` : text),
+    macInset: () => 0, windowsInset: () => 0, windowRect: (rect) => rect,
+    partTabs: { get: () => null, subscribe: () => () => {} },
+    answerPartTabs: () => () => {}, setPartAim: () => {}, setRunningTurns: () => {}, showPart: () => {},
     fetch: (url, init) => new Promise((resolve) => {
       requests.push({ url, init, respond: (body, status = 200) => resolve({ ok: status < 400, status, json: async () => body }) });
     }),

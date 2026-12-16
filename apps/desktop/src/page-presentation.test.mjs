@@ -343,7 +343,7 @@ test('native readiness includes a submitted compositor surface, with a bounded t
   const ready = paintPage(contents, { readySelector: '[data-titlebar]' }).then(() => { done = true; });
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   assert.equal(done, false);
-  submitted(); await ready; assert.equal(done, true);
+  submitted({ isEmpty: () => false }); await ready; assert.equal(done, true);
   await paintPage({ ...contents, capturePage: () => new Promise(() => {}) }, { paintTimeoutMs: 5 });
 });
 

@@ -347,7 +347,7 @@ test("an agent is told to run the app's bobbyfilm by its whole path: its shell m
   assert.match(INSTRUCTIONS, /run `bobbyfilm` with no arguments/);
   assert.match(INSTRUCTIONS, /The `bobbyfilm` on your PATH is this app's own/);
   /* by its name to the agents whose PATH the app keeps: its own, Claude Code (CLAUDE_ENV_FILE), Codex (its config) */
-  assert.deepEqual([...PATH_KEPT].sort(), ['byok', 'claude', 'codex', 'bobbyfilm']);
+  assert.deepEqual([...PATH_KEPT].sort(), ['bobbyfilm', 'byok', 'claude', 'codex']);
 });
 
 test("Codex keeps the session's PATH for each command, the app's bobbyfilm first, after the person's own instructions", () => {
