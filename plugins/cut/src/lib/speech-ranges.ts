@@ -13,7 +13,7 @@ export function speechRanges(input: unknown): SpeechRange[] {
   for (const word of words) {
     if (!word || typeof word.text !== 'string' || !word.text.trim() ||
         !Number.isFinite(word.start) || !Number.isFinite(word.end) ||
-        word.start < (previous?.end ?? 0) || word.end <= word.start) throw new Error('Invalid word timings.');
+        word.start < (previous?.start ?? 0) || word.end < word.start) throw new Error('Invalid word timings.');
     if (previous) {
       const context = previous.text + ' … ' + word.text;
       if (word.start - previous.end >= 0.65) {
@@ -21,11 +21,11 @@ export function speechRanges(input: unknown): SpeechRange[] {
       }
       const normalized = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
       const token = normalized(word.text);
-      if (token && token === normalized(previous.text)) {
+      if (word.start >= previous.end && word.end > word.start && token && token === normalized(previous.text)) {
         ranges.push({ startMs: word.start * 1000, endMs: word.end * 1000, reason: 'repeat', context });
       }
     }
-    previous = word;
+    previous = { ...word, end: Math.max(word.end, previous?.end ?? 0) };
   }
   return ranges;
 }

@@ -108,9 +108,10 @@ export function useEditorTools({
     const load = () => { void filmApi.markers(projectId).then(take, () => {}); };
     readAgain.current = load;
     load();
-    const stopHistory = projectEvents(projectId, (event) => { if (historyMoved(event)) load(); });
-    const stopChanges = (filmApi as any).markerChanges(projectId, take);
-    return () => { live = false; stopHistory(); stopChanges(); };
+    const stopEvents = projectEvents(projectId, (event) => {
+      if (historyMoved(event) || (event.type === 'followed' && event.file === '.bobbyfilm/markers.json')) load();
+    });
+    return () => { live = false; stopEvents(); };
   }, [projectId, showMarkers]);
   /** `base` made into `next`: shown at once on the markers as they are, written, then shown as the server kept them. */
   const writeMarkers = React.useCallback((next: Marker[], base: Marker[]): Promise<string | null> => {
