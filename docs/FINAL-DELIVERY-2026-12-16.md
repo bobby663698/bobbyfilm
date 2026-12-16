@@ -194,3 +194,8 @@
 - 顺带修 3 处品牌重复词 "BobbyFilm BobbyFilm"（film.mjs serviceName→'BobbyFilm Film'、plugin-host-main 提示语、plugin-host shim 注释），及 film.mjs 的 ENTRY 指向不存在文件 bobbyfilm-process.mjs→film-process.mjs。
 - 打包 01:14，产物 atomic.mjs 与源码一致、app.asar 无旧副本；zip/校验和重建，Release 三资产替换，F 盘同步。
 - 验证：check-imports 2442 imports OK；包内测试 100/0；editor/server 模块加载扫查 101 个 5 个（均为需 env/workerData 的入口，预期）；plugin-programs 1/1；media-transfer 7/7。
+
+## 01:45-02:20 测试基线与测试陈旧修复（desktop 全量 27–32 失败 → 2，仅剩 reg.exe 沙箱环境项）
+- project-bridge.test.mjs harness mock 补全 native 新接口（zoom/prefs/windows/benchApi/tabs 等）+ 被剥离 import 的 stub（partTabs/showPart/setPartAim 等）→ 13/13（此前 0/13）。
+- 品牌改名导致的排序/字面量断言修复：agents（PATH_KEPT 排序）、agent-skills（name/dirName 排序、OpenCode names 含 cut/browser 本仓库默认打开）、turn-undo（排序）、undo-notes（film.html→bobbyfilm.html 正则）、connectors（0.5.7 新增 desktop:connectors:add 通道断言）、page-presentation（captured image 参数）、preview-top（titlebar 常量断言）、flavor（dev lane productName 大写 BobbyFilm）。
+- desktop 全量：603 pass / 2 fail（reg.exe 被沙箱拦，environment.test.mjs 两项，环境问题）。
