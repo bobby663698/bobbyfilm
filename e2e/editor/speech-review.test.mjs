@@ -72,12 +72,17 @@ test('review three speech suggestions, apply two, and undo both together', { tim
       }
       addEventListener('DOMContentLoaded', place); addEventListener('resize', place);
     }, false);
+    page.on('console', (msg) => { if (msg.type() === 'error' || msg.type() === 'warning') console.error(msg.text().slice(0, 560)); });
+    page.on('response', (res) => { const pathname=new URL(res.url()).pathname; if (pathname.startsWith('/api/projects/')) console.error(res.status(), pathname); });
     page.on('pageerror', (error) => console.error(error.message));
     await page.goto(editor.origin + '/projects/' + project.id + '?key=' + editor.key);
     page.setDefaultTimeout(12000);
     await showWorkbench(page, 'cut');
+    const pluginResult = await fetch(editor.origin + '/api/plugins', { headers: { 'x-editor-key': editor.key } });
+    const cut = (await pluginResult.json()).plugins.find((plugin) => plugin.id === 'cut');
+    assert.ok(cut?.on && cut.element, 'Cut must be enabled and have a workbench');
     const timeline = page.locator('[data-timeline-scope="main"]');
-    await timeline.locator('[data-block-id]').first().click({ timeout: 12000 }).catch(async (error) => { console.error(await page.evaluate(() => Array.from(document.querySelectorAll('[data-work-mode], [data-workspace-timeline], [data-viewer-pane], [data-workbench-tab], [data-block-id], [data-timeline-scope]')).slice(0, 20).map((e) => e.outerHTML.slice(0, 270)))); throw error; });
+    await timeline.locator('[data-block-id]').first().click({ timeout: 12000 }).catch(async (error) => { console.error(await page.evaluate(() => Array.from(document.querySelectorAll('*')).filter(e => e.tagName.includes('-') || e.shadowRoot).slice(0, 25).map(e => [e.tagName, e.getAttribute('project-id'), e.shadowRoot?.innerHTML.slice(-600), e.innerHTML.slice(-600)]))); throw error; });
     const words = [
       { text: 'very', start: 0.1, end: 0.4 },
       { text: 'very', start: 0.4, end: 0.7 },

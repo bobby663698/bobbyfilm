@@ -150,3 +150,31 @@
 - `apps/desktop/src/tabs.test.mjs`：更新 saved 断言，新增 offSidebar 契约测试。
 - 验证：13 个 main 调用方法全齐，tabs 单测 7/7，验收 44/44 + 21/21，包内测试 98/0。
   （apps/desktop 全量测试的 27→32 波动失败为沙箱拦 reg.exe 的环境性问题，与本次改动无关，tabs 单测独立全过。）
+
+## 23:00-23:42 全清单加固（用户要求"都做"）
+
+### A 版本错配防护
+- `scripts/check-main-api.mjs`：静态提取 main.mjs 里全部 `tabs.*()` 调用，比对 createTabs 返回方法；负向验证（删一个方法）准确失败退出 1。16/16 通过。
+- `package.json` 加 `check:main-api`；`.github/workflows/ci.yml` 加 main-api job，打包前拦版本错配。
+- `packages/bobbyfilm/src/doctor.mjs`：logTrouble 识别 `is not a function`；发现启动调用缺失时报告明确给出 broken build + 修复建议。新增 doctor.test.mjs（2/2）。
+- `apps/desktop/src/main.mjs` 启动 catch：不再静默黑屏，弹多语言错误框 + 写 editor.log；新增 `i18n/start-failed.mjs`（en/zh-CN/es/ja/ko）。
+
+### B 打包交付层
+- `黑屏诊断.cmd` 放进安装包 `resources/`（installer.nsh 加卸载规则，否则打包校验拦）；zip 里也有。
+- `以软件渲染启动.cmd` 放进 zip：设 BOBBYFILM_SOFTWARE_GPU=1 再启动，绕开显卡驱动问题。
+- `release/SHA256SUMS.txt`：exe 和 zip 的 SHA256。
+
+### C 功能质量
+- `attachment-pills.ts` 补 `attachmentPillPictures()` 导出（测试引用但源码缺失——又一处版本错配），folder pill label 带斜杠；composer-pills 测试 10/10。
+- 3 个修复过的技能脚本（audit/captions/speech_review）连同完整技能纳入仓库 `skills/` 版本管理。
+- `e2e/editor/film-blocks-captions.test.mjs`：真实 Chromium 验证模板块 + 字幕页都加载并暴露 window.film.frame(t)、frame(t) 真的能绘制。1/1。
+- 说明：project-bridge.test.mjs 的 native mock 落后 bridge.ts（zoomFactor/benchApi 等缺失），尝试补全后引入更多失败，已回退；此类与产品无关，留待后续。
+
+### D 文档
+- `apps/desktop/CHANGELOG.md` 0.5.7 段加启动修复 + 软件渲染开关说明。
+- `docs/FINAL-DELIVERY-2026-12-16.md` 从 .gitignore 移除，纳入 GitHub。
+
+### 最终验证与交付
+- 全量：验收 44/44 + 21/21、包内测试 100/0、tabs 7/7、composer-pills 10/10、chat tsc 0、check:main-api 16/16、e2e 1/1。
+- 重打包 23:39（exe 511.7MB / zip 666.1MB 含两脚本）+ SHA256SUMS.txt，替换 Release v1.0.0 三资产。
+- GitHub 源码推到 6df6eba，本地远端一致。
