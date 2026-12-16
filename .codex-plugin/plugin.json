@@ -27,5 +27,6 @@
     "privacyPolicyUrl": "http://127.0.0.1:4510/privacy/",
     "termsOfServiceUrl": "http://127.0.0.1:4510/terms/",
     "logo": "./.claude-plugin/icon.png"
-  }
+  },
+  "websiteUrl": "https://github.com/bobby663698/bobbyfilm"
 }
