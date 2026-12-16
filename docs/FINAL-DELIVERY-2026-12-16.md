@@ -178,3 +178,10 @@
 - 全量：验收 44/44 + 21/21、包内测试 100/0、tabs 7/7、composer-pills 10/10、chat tsc 0、check:main-api 16/16、e2e 1/1。
 - 重打包 23:39（exe 511.7MB / zip 666.1MB 含两脚本）+ SHA256SUMS.txt，替换 Release v1.0.0 三资产。
 - GitHub 源码推到 6df6eba，本地远端一致。
+
+## 00:10 自动降级：每台电脑默认能开（用户指出别的电脑仍黑屏）
+用户指出黑屏在别的电脑，且 exe 安装包不会更新已解压目录——发布物必须开箱即用，不能靠用户手动设环境变量。
+- `apps/desktop/src/gpu-fallback.mjs` + `gpu-fallback.test.mjs`（3/3）：GPU 进程崩溃时是否重启到软件渲染的纯决策函数——正常退出不重启、已在软件模式不重启、一个进程只重启一次。
+- `main.mjs` 的 `child-process-gone` GPU 分支接入：`app.relaunch({args, env: softwareGpuEnv(process.env)})` + `app.exit(0)`，环境变量 `BOBBYFILM_SOFTWARE_GPU=1` 带进新进程，不循环。
+- 卡死的是 Chromium 连续 4 次 GPU 崩溃后 FATAL "GPU process isn't usable. Goodbye."——现在第一次崩溃就抢先重启到 CPU 渲染。
+- 验证：gpu-fallback 3/3、tabs 7/7、包内 100/0、验收 44/44 + 21/21、chat tsc 0。
