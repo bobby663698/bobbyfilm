@@ -134,7 +134,7 @@ security issues as [SECURITY.md](SECURITY.md) describes.
 ### 完整版（原版 Editor + 智能体对话栏）
 
 仓库里带着完整的桌面应用：`apps/desktop`（Electron 主进程、多标签、更新、ffmpeg、智能体管理）、
-`packages/bobbyfilm/editor`（编辑器服务与 517 个 UI 文件）、`apps/desktop/chat`（对话面板）。
+`packages/bobbyfilm/editor`（编辑器服务与 UI）、`apps/desktop/chat`（对话面板）。
 
 ```bash
 corepack pnpm install --frozen-lockfile --registry=https://registry.npmmirror.com
