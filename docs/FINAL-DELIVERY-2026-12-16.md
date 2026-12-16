@@ -185,3 +185,12 @@
 - `main.mjs` 的 `child-process-gone` GPU 分支接入：`app.relaunch({args, env: softwareGpuEnv(process.env)})` + `app.exit(0)`，环境变量 `BOBBYFILM_SOFTWARE_GPU=1` 带进新进程，不循环。
 - 卡死的是 Chromium 连续 4 次 GPU 崩溃后 FATAL "GPU process isn't usable. Goodbye."——现在第一次崩溃就抢先重启到 CPU 渲染。
 - 验证：gpu-fallback 3/3、tabs 7/7、包内 100/0、验收 44/44 + 21/21、chat tsc 0。
+
+## 01:00-01:15 导入契约检查 + atomic.mjs 版本错配修复
+- 新增 `scripts/check-imports.mjs`（TS AST）：检查 apps/desktop/src、packages/bobbyfilm/src、packages/bobbyfilm/editor/server、scripts 共 178+ 个 .mjs 的本地命名导入是否都有导出，242 文件→460 文件 / 2442 个导入全部通过；负向验证通过。接入 `package.json` `check:imports` 与 CI main-api job。
+- 扫出 3 个 editor 服务端模块导入 atomic.mjs 不存在的 4 个导出（tellWrites / writingFor / toldPlaced / toldWrite）——与 tabs 同类的版本错配（`atomic.mjs` 来自 1.0.0 基座，这 3 个文件来自 0.5.7 移植）。
+  - 从 upgit057 对象库找回上游新版 `atomic.mjs`（blob 13c46b9f，5818 字节），品牌替换后写入；`atomic.mjs` 现导出 tellWrites/toldWrite/toldPlaced/writingFor/writingSession/noteWrites，replaceFile 支持 follows。
+  - 3 个模块（plugin-host-main.mjs / program-film.mjs / turn-journal.mjs）import 恢复 OK。
+- 顺带修 3 处品牌重复词 "BobbyFilm BobbyFilm"（film.mjs serviceName→'BobbyFilm Film'、plugin-host-main 提示语、plugin-host shim 注释），及 film.mjs 的 ENTRY 指向不存在文件 bobbyfilm-process.mjs→film-process.mjs。
+- 打包 01:14，产物 atomic.mjs 与源码一致、app.asar 无旧副本；zip/校验和重建，Release 三资产替换，F 盘同步。
+- 验证：check-imports 2442 imports OK；包内测试 100/0；editor/server 模块加载扫查 101 个 5 个（均为需 env/workerData 的入口，预期）；plugin-programs 1/1；media-transfer 7/7。
