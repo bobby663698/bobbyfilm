@@ -66,8 +66,12 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
      `getContext('2d', { willReadFrequently: true })`, the same pixels as the switch gives */
   const featuresOf = (/** @type {string} */ a) => (a.startsWith('--enable-features=') ? a.slice('--enable-features='.length).split(',').filter(Boolean) : []);
   const features = [...(process.env.PLAYWRIGHT_LEGACY_SCREENSHOT ? [] : ['CDPScreenshotNewSurface']), ...extra.flatMap(featuresOf)];
-  const args = ['--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars',
-    ...engineArgs(process.platform, { features }), ...extra.filter((a) => !featuresOf(a).length)];
+  const softwareGpu = ['1', 'true', 'yes'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '').toLowerCase());
+  const args = ['--autoplay-policy=no-user-gesture-required', '--hide-scrollbars',
+    ...(softwareGpu
+      ? ['--disable-gpu', '--use-gl=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--ignore-gpu-blocklist', ...engineArgs(process.platform, { features })]),
+    ...extra.filter((a) => !featuresOf(a).length)];
   const open = async (/** @type {string[]} */ angle) => {
     const switches = [...args, ...angle];
     const backend = switches.findLast((arg) => arg.startsWith('--use-angle='));

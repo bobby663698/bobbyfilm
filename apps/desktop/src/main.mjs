@@ -71,21 +71,33 @@ let titlebarZoom = 1;
 /** Let Editor paint the title bar and its bottom edge under the Windows buttons. Match the other icons (--text-muted). */
 const overlayColours = (t) => ({ color: '#00000000', symbolColor: t === 'dark' ? '#a3a3a3' : '#525252', height: windowsButtonsHeight(titlebarZoom) });
 
+/* BOBBYFILM_SOFTWARE_GPU=1: a computer whose graphics driver cannot start Chromium's GPU process (it exits and
+   Chromium ends the app: a black window) draws everything on the CPU instead. Slower previews, but the app opens. */
+const softwareGpu = ['1', 'true', 'yes'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '').toLowerCase());
+
 /* The engine's switches, the same as exports draw with (the `bobbyfilm` package's src/engine.mjs, used by host.mjs
    launch): HTML-in-Canvas, pages rastered on the GPU, and on a Mac Skia Graphite with a 2D canvas flushed in small
    batches. Chromium keeps only the last `--enable-features`, so the engine's join any given before. */
-for (const [name, value] of engineSwitches()) app.commandLine.appendSwitch(name, value);
-if (engineFeatures().length) {
-  const features = app.commandLine.getSwitchValue('enable-features');
-  app.commandLine.appendSwitch('enable-features', [features, ...engineFeatures()].filter(Boolean).join(','));
+if (!softwareGpu) {
+  for (const [name, value] of engineSwitches()) app.commandLine.appendSwitch(name, value);
+  if (engineFeatures().length) {
+    const features = app.commandLine.getSwitchValue('enable-features');
+    app.commandLine.appendSwitch('enable-features', [features, ...engineFeatures()].filter(Boolean).join(','));
+  }
 }
 /* The preview is drawn, and its videos decoded, by the graphics chip: on a computer with two (a laptop's own beside a
    stronger one) the stronger one, as an editor asks of it, where Chromium by itself takes the one that saves power. A
-   chip Chromium knows to be faulty is still left out (its blocklist stays). */
-app.commandLine.appendSwitch('force_high_performance_gpu');
+   chip Chromium knows to be faulty is still left out (its blocklist stays). On a computer that asks for software
+   rendering there is no chip to prefer, so this switch is left out with the rest. */
+if (!softwareGpu) app.commandLine.appendSwitch('force_high_performance_gpu');
 /* Some Windows networks/drivers fail Chromium's HTTP/3 requests in the main process. Use TCP for downloads
    and update checks as well as the window's requests, before any network session is created. */
 app.commandLine.appendSwitch('disable-quic');
+if (softwareGpu) {
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('use-gl', 'swiftshader');
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+}
 
 /* each flavour its own name, data folder and single-instance lock (flavor.mjs) */
 app.setName(PRODUCT_NAME);
