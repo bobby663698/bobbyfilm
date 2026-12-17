@@ -46,6 +46,14 @@ async function forward(res, path, method) {
       cache: 'no-store',
     });
     const text = await r.text();
+    /* A throttled or broken upstream must not put the editor's panels into an error state: treat it like an
+       unreachable upstream and answer in the shape the editor expects, so the community banner stays away. */
+    if (r.status === 429 || r.status >= 500) {
+      if (path.startsWith('/v1/community/index')) {
+        return json(res, 200, { version: 1, skills: [], examples: [], news: [], tutorials: [], collections: [], featured: { shelves: [], makers: [], pins: [] } });
+      }
+      return json(res, 200, { items: {}, comments: [], count: 0, results: [], films: [], skills: [], plugins: [], packs: [], assets: [], creators: [] });
+    }
     res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
     res.end(text);
   } catch (e) {

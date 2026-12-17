@@ -231,3 +231,15 @@
   - 社区面板：插件/技能/素材/创作者/模型榜单全部渲染，"读不到社区"横幅消失（本地 4510 服务 HTTP 200）。
 - git：`git push origin main` → origin/main == HEAD == 37307eb（ace5dcb、37307eb 一并推送）。
 - 遗留：NSIS 安装包（Setup-x64.exe）未重编成功；GitHub Release zip/SHA256SUMS 未更新到 final7（需修 NSIS mmap 或改用绿色版 zip 单独打包）。
+
+## 12-17 17:20-18:00 一键启动（双击即用，无需任何手动步骤）
+- 根因：`apps/desktop/src/community-auto.mjs`（ensureCommunityService）与 `community-url.mjs`（applyCommunityUrl）早已实现却从未接入 main.mjs —— 所以社区服务一直要手动跑 python 脚本；GPU/no-sandbox 也只能靠启动参数手带。
+- 三处接线（main.mjs，提交 5fb6586）：
+  1. `softwareGpu` 默认 true（变量设 0/false/no 才退回 GPU）：双击即软件渲染。
+  2. `app.commandLine.appendSwitch('no-sandbox')` 无条件加：双击不因沙箱黑屏。
+  3. `start()` 启动 editor 前调 `applyCommunityUrl()` + `ensureCommunityService()`，退出 `markQuitting()` 里 `stopCommunityService()`：社区服务随应用生灭，不再有孤儿进程。
+- 打包坑：前两次失败报 `npm pack` status -255，真因 `ENOSPC` —— C 盘 0 字节、npm 临时目录在 C。解决：TMP/TEMP/TMPDIR/npm_config_cache 全指 D:\bobbyfilm_tools\tmp-build，第三次打包一次成功（含 NSIS Setup-x64.exe 536MB，mmap 错误不再复现）。为腾空间删了 npm-cache/_cacache 里 12 个最大 blob（约 1GB，纯下载缓存可重建）。
+- 产物：17:43 win-unpacked/app.asar 27871108 字节（含 ensureCommunityService×3、no-sandbox×2），17:46 Setup-x64.exe。F 盘已同步。
+- 纯双击验证（先停掉手动 python 服务、停掉旧进程，`./bobbyfilm.exe` 不带任何参数/环境变量）：5 个进程起、窗口标题正常；社区端口由软件自己拉起 `resources/community/community-proxy.mjs`（PID 记录于日志），HTTP 200 且为官方完整数据（28 skills / 55 examples / 1 news / featured）—— 比旧 python 服务的空数据更全。
+- CDP 逐页验证（同 asar，仅加 --remote-debugging-port 观测）：首页 root=2；项目页 cut-v01 root=2、时间线/cue/素材条全渲染；社区面板插件/技能/创作者/模型榜单齐全，横幅消失，无原始 i18n key，无 pageerror。
+- 最终留在用户面前的实例：纯双击启动（无参数），无需记 cmd、无需手动跑社区服务、重启也不用管。git push → origin/main == HEAD == 5fb6586。
