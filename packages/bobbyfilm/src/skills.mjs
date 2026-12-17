@@ -212,7 +212,7 @@ export const SOURCE_FILE = '.source.json';
  * @param {string} owner
  */
 export const hostedRepo = (owner) => `http://127.0.0.1:4510/@${owner}`;
-const HOSTED_REPO = /^https:\/\/bobbyfilm\.dev\/@([a-z0-9][a-z0-9_-]{1,38}[a-z0-9])$/;
+const HOSTED_REPO = /^https?:\/\/(?:bobbyfilm\.dev|127\.0\.0\.1:4510)\/@([a-z0-9][a-z0-9_-]{1,38}[a-z0-9])$/;
 /**
  * Where an installed skill (or one in the catalog) came from, or null. @param {string} folder
  * @returns {{ repo: string, path: string, commit: string, version: string | null, via?: 'bobbyfilm', owner?: string } | null}
