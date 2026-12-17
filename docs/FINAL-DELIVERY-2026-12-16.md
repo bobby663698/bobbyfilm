@@ -199,3 +199,11 @@
 - project-bridge.test.mjs harness mock 补全 native 新接口（zoom/prefs/windows/benchApi/tabs 等）+ 被剥离 import 的 stub（partTabs/showPart/setPartAim 等）→ 13/13（此前 0/13）。
 - 品牌改名导致的排序/字面量断言修复：agents（PATH_KEPT 排序）、agent-skills（name/dirName 排序、OpenCode names 含 cut/browser 本仓库默认打开）、turn-undo（排序）、undo-notes（film.html→bobbyfilm.html 正则）、connectors（0.5.7 新增 desktop:connectors:add 通道断言）、page-presentation（captured image 参数）、preview-top（titlebar 常量断言）、flavor（dev lane productName 大写 BobbyFilm）。
 - desktop 全量：603 pass / 2 fail（reg.exe 被沙箱拦，environment.test.mjs 两项，环境问题）。
+
+## 12-17 11:30-12:15 换账号后收尾（人格文件 + 测试对齐）
+- 旧账号人格文件（SOUL/IDENTITY/USER/MEMORY.md）复制到新账号目录 user-152a36e8-...，新模板留 .bak-20261217-113034，BOOTSTRAP.md 移为 .bak。
+- 发现并修 HOSTED_REPO 正则只认 https://bobbyfilm.dev/@owner，而 hostedRepo() 已改本地 http://127.0.0.1:4510/@owner → skillOwner 解析不出 owner（uid 变 bobbyfilm/beat）。正则改为兼容两者，skill-catalog 17/17。
+- 测试对齐：core-skills（本仓库插件多 cut/browser/blender/davinci-resolve 技能）、library（多 8 个 motions）、subtitle-segments（BobbyFilm 比 OpenFilm 长 1 字符 to:14→15）。
+- 带 ffmpeg PATH 后 editor/server：232 pass / 17 fail；剩余为本地直连 stub（sign-in/accounts）、locale（own-packs zh-CN 排序）、ffmpeg 版本。
+- 重要发现：打包内置 ffmpeg 是 2018 年老版（无 -fps_mode，需 ≥5.1），而上游钉死 win32 ffmpeg 应为 gyan.dev 9.0.2（sha256 60f46726…）。proxies 等测试失败即由此；打包脚本用了 BOBBYFILM_TOOLS 本地旧版。9.0.2 下载被代理掐断（curl 56/502），未替换。
+- 重打包 12:05（含 HOSTED_REPO 修复）；zip/SHA256SUMS 更新、Release 三资产替换、F 盘同步、API 同步源码（git 通道 502 用 API）。
