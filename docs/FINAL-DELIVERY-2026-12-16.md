@@ -248,3 +248,12 @@
 - 反复验证把官方社区接口打到 429（ThrottlerException）：proxy 原样透传 429 → editor 面板报错、横幅条件性复现。
 - 修 `scripts/community-service/community-proxy.mjs`：上游返回 429 或 ≥500 时按"上游不可达"处理，返回 index-shaped 空答案（version 1 + 空数组），UI 照常渲染、横幅不出现；限流窗口过去后自动恢复官方完整数据。
 - 该文件是 extraResource（包外），无需重打包：语法检查后直接覆盖 F 盘 `resources/community/community-proxy.mjs`，重启纯双击实例验证 HTTP 200 + 空索引兜底生效，进程 5 个正常。git push → origin/main == HEAD == e6cd66e。
+
+## 12-17 18:00-18:20 GitHub Release 最终资产上传
+- 提交 3921964（docs）推送完，origin/main == HEAD == 3921964。
+- 重建便携 zip：用 17:43 的 win-unpacked（17348 文件）压成 `release/bobbyfilm-win-x64-v1.0.0.zip`（698441761 字节），顶层目录 `bobbyfilm-win-x64-v1.0.0/`；再把 429 兜底补丁写进 zip 内 `resources/community/community-proxy.mjs`（默认 win-unpacked 里是旧版，因为该补丁当时只覆盖了 F 盘）。zip 内 app.asar 27871108 字节含 ensureCommunityService×3 / no-sandbox×2，proxy 含 429 兜底，zip 完整性 OK。
+- SHA256SUMS.txt 按最终 exe/zip 重算：
+  - exe `8f94e94221613652c6c60058cd3be63c81a0a616c10f059c0e781f3469fd31cd`
+  - zip `beb3ace1af13d16ad8e347d9c6fbe86cc2df2b2c1043aaef0c61f6408494b800`
+- 上传：git credential manager 取 token（x-access-token），GitHub REST API 先删 v1.0.0 的 3 个旧资产，再传新的三件套，全部 201；远端大小与本地逐字节一致（exe 536580099 / zip 698441761 / sums 187）。用时约 7 分钟。
+- 最终：GitHub Release https://github.com/bobby663698/bobbyfilm/releases/tag/v1.0.0 已是本轮全部修复（一键启动 + 社区自启 + 429 兜底 + i18n + 黑屏全修）；F 盘本地软件 5 进程运行中，社区 HTTP 200。
