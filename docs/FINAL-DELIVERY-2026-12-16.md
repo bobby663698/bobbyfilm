@@ -207,3 +207,10 @@
 - 带 ffmpeg PATH 后 editor/server：232 pass / 17 fail；剩余为本地直连 stub（sign-in/accounts）、locale（own-packs zh-CN 排序）、ffmpeg 版本。
 - 重要发现：打包内置 ffmpeg 是 2018 年老版（无 -fps_mode，需 ≥5.1），而上游钉死 win32 ffmpeg 应为 gyan.dev 9.0.2（sha256 60f46726…）。proxies 等测试失败即由此；打包脚本用了 BOBBYFILM_TOOLS 本地旧版。9.0.2 下载被代理掐断（curl 56/502），未替换。
 - 重打包 12:05（含 HOSTED_REPO 修复）；zip/SHA256SUMS 更新、Release 三资产替换、F 盘同步、API 同步源码（git 通道 502 用 API）。
+
+## 12-17 14:20-15:10 黑屏修复（preload 0.5.7 接口补齐）
+- 现象：窗口能开但全黑，日志 page: raised without a frame / still no frame。
+- 定位：CDP 连 renderer 报 `TypeError: te.zoomFactor is not a function`，React 未挂载（#root 空）。preload.cjs 是旧版，缺 0.5.7 bridge.ts 需要的 native 成员：zoomFactor()/zoomed()、window（解析 --bobbyfilm-window= argv）、windows{list/onChange/open/show/dock/raise/title/toChat/toMain/onFromWindow/toWindows/onToEditor}、pickFiles、conversations.switching。
+- 修复：preload.cjs 补齐（webFrame.getZoomFactor、ipcRenderer.send desktop:zoom/desktop:windows:*/desktop:conversations:switching、pickFiles→desktop:pick-files）。重打包 14:52，CDP 验证 UI 已挂载（首页项目列表正常），PrintWindow 截窗口显示正常 UI。
+- 启动注意：这台机器需 `--no-sandbox`（GPU 进程 exit 5，软件渲染也崩；加后正常），启动方式 python subprocess DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|CREATE_BREAKAWAY_FROM_JOB → F盘实例。
+- Release 三资产更新为 14:52 构建，F 盘同步；git a8f7caf。
