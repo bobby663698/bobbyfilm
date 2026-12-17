@@ -6,6 +6,7 @@
 //   node community-proxy.mjs --host 127.0.0.1 --port 4510 --upstream <url>
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 
 const arg = (name, fallback) => {
@@ -36,6 +37,27 @@ const writeCache = (value) => {
 const emptyIndex = () => ({ version: 1, skills: [], examples: [], news: [], tutorials: [], collections: [], featured: { shelves: [], makers: [], pins: [] } });
 const emptyList = () => ({ items: {}, comments: [], count: 0, results: [], films: [], skills: [], plugins: [], packs: [], assets: [], creators: [] });
 
+/* Every public read is kept, not just the index: on an offline machine (or under upstream rate limiting) the editor
+   asks for skills, examples, search, collections and the rest separately, and each of them is answered from what
+   was seen last time. The file is named after the path and its query, so one does not stand in for another. */
+const RESPONSE_DIR = join(DATA, 'responses');
+/** The file a path's last good answer is kept in. */
+const responseFile = (path) => join(RESPONSE_DIR, `${createHash('sha256').update(path).digest('hex').slice(0, 32)}.json`);
+const readResponse = (path) => {
+  try {
+    const d = JSON.parse(readFileSync(responseFile(path), 'utf8'));
+    return d && d.path === path && typeof d.body === 'string' ? d : null;
+  } catch { return null; }
+};
+const writeResponse = (path, body) => {
+  try {
+    mkdirSync(RESPONSE_DIR, { recursive: true });
+    const file = responseFile(path);
+    writeFileSync(`${file}.tmp`, JSON.stringify({ path, body, at: Date.now() }));
+    renameSync(`${file}.tmp`, file);
+  } catch { /* a read-only install still works, just without a persistent cache */ }
+};
+
 const json = (res, code, value) => {
   const out = JSON.stringify(value);
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(out), 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
@@ -55,9 +77,17 @@ const PUBLIC = [
   /^\/v1\/community\/skills(?:\?|$)/,
 ];
 
-/** Upstream unreachable or throttled: the cached full index beats an empty one; lists fall back to empty. */
+/** Upstream unreachable or throttled: what was seen last time beats an empty one; the index beats an empty list. */
 function fallback(res, path) {
   if (path.startsWith('/v1/community/index')) return json(res, 200, readCache() ?? emptyIndex());
+  /* what this path was answered with last time, if it was answered at all: the same bytes, as they came */
+  const kept = readResponse(path);
+  if (kept) {
+    const out = Buffer.from(kept.body, 'utf8');
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-length': out.length, 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+    res.end(out);
+    return;
+  }
   return json(res, 200, emptyList());
 }
 
@@ -78,6 +108,10 @@ async function forward(res, path, method) {
     if (r.status === 429 || r.status >= 500) return fallback(res, path);
     if (path === '/v1/community/index' && r.status === 200) {
       try { writeCache(JSON.parse(text)); } catch { /* not JSON: forward it as the upstream sent it */ }
+    }
+    /* every public read is kept, so the next time the upstream is not there it is answered from here */
+    if (r.status === 200 && method === 'GET') {
+      try { writeResponse(path, text); } catch { /* not JSON: forward it as the upstream sent it */ }
     }
     res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
     res.end(text);

@@ -22,7 +22,7 @@ import { childEnvironment, lastPathSource, loginShellEnvironment, regQuery } fro
 import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
 import { applyCommunityUrl } from './community-url.mjs';
-import { ensureCommunityService, stopCommunityService } from './community-auto.mjs';
+import { ensureCommunityService, stopCommunityService, watchCommunityService } from './community-auto.mjs';
 import { editorSecrets } from './editor-secrets.mjs';
 import { CHAT_MIN, EDITOR_MIN, WINDOW_MIN, placeOnDisplays, readWindowState, writeWindowState } from './window-state.mjs';
 import { createPagePresentation, createPictureChecks, keepPaintedOnce, paintPage, preparePage, revealPage, syncPagePointer } from './page-presentation.mjs';
@@ -250,9 +250,13 @@ let quitting = false;
 let editorRestartsOnExit;
 /** the local Community service this process started (null: none, or one somebody else started): stopped on quit */
 let communityChild = null;
+/** keeps the Community service answering while the app runs: stopped on quit */
+let communityWatch = null;
 function markQuitting() {
   quitting = true;
   editorRestartsOnExit?.stop();
+  communityWatch?.stop();
+  communityWatch = null;
   stopCommunityService(communityChild);
 }
 let cancelWindowClose = () => {};
@@ -1233,6 +1237,9 @@ async function start() {
     const service = await ensureCommunityService({ address: communityAddress, node: appNode, log });
     communityChild = service.child ?? null;
   } catch (error) { log(`community: could not start: ${error?.message ?? error}\n`); }
+  /* the service is watched while the app runs: one that died is started again, so the community panels do not stay
+     empty until the app is restarted */
+  communityWatch = watchCommunityService({ address: communityAddress, node: appNode, log }, { isAlive: () => !quitting });
 
   const env = childEnvironment({
     shell: shellEnv,

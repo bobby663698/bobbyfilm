@@ -79,3 +79,53 @@ export function stopCommunityService(child) {
   if (!child || child.exitCode !== null) return;
   try { child.kill(); } catch { /* already gone */ }
 }
+
+/**
+ * Keeps the Community service answering while the app runs: a service that died (it crashed, the computer was out
+ * of memory) is started again, so the community panels do not stay empty until the app is restarted.
+ *
+ * The service is only started again when this app is the one that had it: a service someone else started (by
+ * hand, or by another copy of the app) is left alone, and so is one that was never started (a remote address).
+ * @param {{ address: string|null, node: {command:string, env?:object}, resources?:string, dataDir?:string, log?:Function }} options
+ * @param {{ intervalMs?: number, isAlive?: () => boolean }} [watch]
+ * @returns {{ stop: () => void }} how to stop watching
+ */
+export function watchCommunityService(options, { intervalMs = 15_000, isAlive = () => true } = {}) {
+  const { log = () => {} } = options;
+  /* the service this app started: only that one is watched, and only that one is started again */
+  let own = null;
+  let stopped = false;
+  let busy = false;
+
+  const tick = async () => {
+    if (stopped || busy || !isAlive()) return;
+    const port = Number(/:(\d+)(?:\/|$)/.exec(options.address ?? '')?.[1] ?? 4510);
+    /* nothing answers: the service is gone (it was ours, or someone else's) */
+    if (await listening('127.0.0.1', port)) return;
+    if (own && own.exitCode === null) return; /* it is on its way out; wait for it */
+    busy = true;
+    try {
+      const service = await ensureCommunityService(options);
+      own = service.child ?? own;
+      if (service.started) log('community: the service is not answering; started it again');
+      else if (service.why === 'already-listening') log('community: the service is answering again');
+    } catch (e) {
+      log(`community: could not start it again: ${e?.message ?? e}\n`);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const timer = setInterval(() => { void tick(); }, intervalMs);
+  timer.unref?.();
+  return {
+    stop() {
+      stopped = true;
+      clearInterval(timer);
+      /* the service this watch started is stopped with it: it must not outlive the app that made it */
+      if (own) { try { own.kill(); } catch { /* already gone */ } own = null; }
+    },
+    /** The service this watch started (null: none, or one somebody else started). */
+    get child() { return own; },
+  };
+}
