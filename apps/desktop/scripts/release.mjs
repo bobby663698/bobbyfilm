@@ -42,7 +42,7 @@
  * release pipeline.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -90,13 +90,25 @@ const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit'
 const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
 
 /* 1. the window's page, and Editor's editor for the package */
+/* The output folder is cleared before the build (release_win.py), so the build does not clear it again: emptying a
+   folder is the one thing a build must not do on its own (it removes what is there when it fails). */
 const vite = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
-run(process.execPath, [vite, 'build', '--config', 'shell/vite.config.ts', '--logLevel', 'warn'], { cwd: desktop });
+run(process.execPath, [vite, 'build', '--config', 'shell/vite.config.ts', '--emptyOutDir=false', '--logLevel', 'warn'], { cwd: desktop });
 /* the old assets stay: a Editor already running from this checkout keeps loading the pages it has open */
 run(process.execPath, [vite, 'build', '--config', 'editor/ui/vite.config.ts', '--emptyOutDir=false', '--logLevel', 'warn'], { cwd: protocol });
 
 /* 2. the stage */
-rmSync(work, { recursive: true, force: true });
+/* Only what is made again is cleared: the stage (the app's own files) and the output (the installer). The runtime
+   beside them (ffmpeg, the browser, Node) is kept: it takes a long time to fetch and does not change between builds.
+   A folder that is there is moved aside rather than removed: removing thousands of files in one go is slow, and
+   what is moved aside is gone with the next build anyway. */
+for (const dir of [stage, out]) {
+  if (existsSync(dir)) {
+    /* the one that was there is moved aside under a name of its own: what is moved aside is gone with the next
+       build anyway, and a folder that is emptied in one go is slow */
+    renameSync(dir, `${dir}.old-${Date.now()}`);
+  }
+}
 mkdirSync(stage, { recursive: true });
 cpSync(join(desktop, 'src'), join(stage, 'src'), { recursive: true, filter: (from) => !from.endsWith('.test.mjs') });
 cpSync(join(desktop, 'shell/dist'), join(stage, 'shell/dist'), { recursive: true });
