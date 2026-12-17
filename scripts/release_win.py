@@ -70,14 +70,29 @@ else:
     # 本机已备好的 ffmpeg/ffprobe（npm 镜像取的）与浏览器（Playwright 缓存改 revision）
     # 只有版本够新才用本地的：很多镜像的 "ffmpeg-win64" 其实是 2018 年老版（无 -fps_mode），
     # 用了它导出会坏。不合格就让 release.mjs 按钉死的 9.0.2 从 gyan.dev 下载。
-    local_ffmpeg = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ffmpeg-win64"
-    if (local_ffmpeg / "ffmpeg.exe").is_file() and ffmpeg_new_enough(local_ffmpeg / "ffmpeg.exe"):
-        env["BOBBYFILM_FFMPEG_DIR"] = str(local_ffmpeg)
+    # 指名道姓给的（BOBBYFILM_FFMPEG_DIR / BOBBYFILM_BROWSERS_DIR）先看：那是人自己指的。
+    given_ffmpeg = os.getenv("BOBBYFILM_FFMPEG_DIR")
+    if given_ffmpeg:
+        local_ffmpeg = Path(given_ffmpeg)
+        if (local_ffmpeg / "ffmpeg.exe").is_file() and ffmpeg_new_enough(local_ffmpeg / "ffmpeg.exe"):
+            env["BOBBYFILM_FFMPEG_DIR"] = str(local_ffmpeg)
+            print(f"ffmpeg as it was given: {local_ffmpeg}")
+        else:
+            print(f"the ffmpeg given is missing or too old: {local_ffmpeg}")
     else:
-        print("local ffmpeg missing or too old; release will fetch the pinned 9.0.2")
-    local_browsers = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ms-playwright"
-    if (local_browsers / "chromium_headless_shell-1248").is_dir():
-        env["BOBBYFILM_BROWSERS_DIR"] = str(local_browsers)
+        local_ffmpeg = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ffmpeg-win64"
+        if (local_ffmpeg / "ffmpeg.exe").is_file() and ffmpeg_new_enough(local_ffmpeg / "ffmpeg.exe"):
+            env["BOBBYFILM_FFMPEG_DIR"] = str(local_ffmpeg)
+        else:
+            print("local ffmpeg missing or too old; release will fetch the pinned 9.0.2")
+    given_browsers = os.getenv("BOBBYFILM_BROWSERS_DIR")
+    if given_browsers:
+        env["BOBBYFILM_BROWSERS_DIR"] = given_browsers
+        print(f"browsers as they were given: {given_browsers}")
+    else:
+        local_browsers = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ms-playwright"
+        if (local_browsers / "chromium_headless_shell-1248").is_dir():
+            env["BOBBYFILM_BROWSERS_DIR"] = str(local_browsers)
 
 # pnpm 在 corepack 缓存里只有 pnpm.cjs，生成 .cmd shim 让 release.mjs 的 execFileSync 能找到
 local = Path(os.environ.get("LOCALAPPDATA", ""))

@@ -57,6 +57,29 @@ if (existsSync(proxy)) {
 }
 ok('ffmpeg runtime bundled', existsSync(join(ffmpegDir, 'ffmpeg.exe')) && existsSync(join(ffmpegDir, 'ffprobe.exe')));
 
+/* the ffmpeg must be new enough to export with: -fps_mode came with 5.1, and an older build says
+   "Unrecognized option" and every export fails */
+if (existsSync(join(ffmpegDir, 'ffmpeg.exe'))) {
+  const { spawnSync } = await import('node:child_process');
+  const run = (args) => spawnSync(join(ffmpegDir, 'ffmpeg.exe'), args, { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
+  const version = run(['-hide_banner', '-version']);
+  const m = /^ffmpeg version n?(\d+)(?:\.(\d+))?/m.exec(String(version.stdout ?? ''));
+  ok('ffmpeg says its version', !!m, m ? `${m[1]}.${m[2] ?? '0'}` : String(version.stdout ?? '').slice(0, 80));
+  ok('ffmpeg is 5.1 or newer', !!m && (Number(m[1]) > 5 || (Number(m[1]) === 5 && Number(m[2] ?? 0) >= 1)),
+    m ? `${m[1]}.${m[2] ?? '0'}` : 'unknown');
+  /* the export's own options, run for real: the version alone does not say they are there */
+  const out = join(ROOT, 'apps/desktop/.release/ffmpeg-smoke.mp4');
+  const smoke = run(['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=0.3',
+    '-fps_mode', 'passthrough', '-enc_time_base', 'demux', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', out]);
+  const said = String(smoke.stderr ?? '');
+  ok('ffmpeg exports with the options the export uses', smoke.status === 0 && existsSync(out),
+    said ? said.split('\n')[0].slice(0, 90) : 'the file was written');
+  if (existsSync(out)) {
+    const { unlinkSync } = await import('node:fs');
+    unlinkSync(out);
+  }
+}
+
 // 2. checksums, when the sums file is beside the build
 const sums = join(ROOT, 'release/SHA256SUMS.txt');
 if (existsSync(sums)) {
@@ -107,7 +130,14 @@ if (PAGES) {
         }));
         ok(`page mounted: ${url.slice(0, 70)}`, info.root > 0, `root=${info.root}`);
         ok(`no community banner: ${url.slice(0, 50)}`, !/现在读不到社区|读不到社区的插件和技能/.test(info.text));
-        ok(`no raw i18n key: ${url.slice(0, 50)}`, !/plugin\.cut\.speechReview\./.test(info.text));
+        /* any word the interface shows that looks like a dotted path is a word that is missing from the tables
+           (a key shown as itself); the ones that are meant to be there are not */
+        const raw = info.text.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+){1,4}\b/g) ?? [];
+        const allowed = ['bobbyfilm.com', 'bobbyfilm.dev', 'bobbyfilm://', '127.0.0.1', 'localhost', 'example.com',
+          'dev.bobbyfilm', 'plugin.cut', 'file.name', 'README.md', 'package.json', 'plugin.json'];
+        const rawKeys = [...new Set(raw)].filter((k) => !allowed.some((a) => k.startsWith(a) || k === a))
+          .filter((k) => /^[a-z]/.test(k) && k.includes('.'));
+        ok(`no raw i18n key: ${url.slice(0, 50)}`, rawKeys.length === 0, rawKeys.slice(0, 5).join(', '));
         ok(`no page errors: ${url.slice(0, 50)}`, errors.length === 0, errors.join(' | '));
       }
       await browser.close();
