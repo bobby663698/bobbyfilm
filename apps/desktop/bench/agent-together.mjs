@@ -371,7 +371,7 @@ export class Session {
       if (shows && want.shows.test(shows)) return shows;
       if (shows) {
         await page.locator('[data-bench-picker]').click();
-        const row = page.locator('.of-menu .of-menu-item').filter({ hasText: new RegExp(`^\\s*${want.menu}\\s*$`) }).first();
+        const row = page.locator('.bf-menu .bf-menu-item').filter({ hasText: new RegExp(`^\\s*${want.menu}\\s*$`) }).first();
         if (await row.count()) await row.click();
         await sleep(500);
         await page.keyboard.press('Escape');
@@ -512,10 +512,10 @@ export class Session {
     const page = await this.pageOf(p);
     const act = { t: Date.now(), what: 'undo last turn', project: p.name };
     this.person.push(act);
-    const card = page.locator('#of-chat [data-file-changes]').last().getByRole('button', { name: /^undo$/i });
+    const card = page.locator('#bf-chat [data-file-changes]').last().getByRole('button', { name: /^undo$/i });
     if (await card.count()) await card.click();
     else {
-      const footer = page.locator('#of-chat [data-turn-footer]').last();
+      const footer = page.locator('#bf-chat [data-turn-footer]').last();
       await footer.hover();
       await sleep(400);
       await footer.locator('button[aria-label="Undo"]').click();
@@ -524,7 +524,7 @@ export class Session {
     const back = await this.until(() => page.evaluate((said) => (document.querySelector('[data-prompt-bobbyfilm]')?.textContent ?? '').includes(said) || null, text.slice(0, 16)), 15_000);
     act.back = Boolean(back);
     act.doneMs = Date.now() - act.t;
-    act.said = await page.evaluate(() => ((document.querySelector('#of-chat')?.innerText ?? '').match(/(?:Undone|This turn can no longer|Undo failed)[^\n]*/) ?? [])[0] ?? '').catch(() => '');
+    act.said = await page.evaluate(() => ((document.querySelector('#bf-chat')?.innerText ?? '').match(/(?:Undone|This turn can no longer|Undo failed)[^\n]*/) ?? [])[0] ?? '').catch(() => '');
     return act;
   }
 

@@ -434,9 +434,9 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   /* the composer's Add menu, and one of its lines (its key, or the character that opens the same, on the right) */
   const [addOpen, setAddOpen] = React.useState(false);
   const addItem = (icon: React.ReactNode, text: string, run: () => void, keys?: string) => (
-    <button type="button" role="menuitem" onClick={() => { setAddOpen(false); run(); }} className="of-menu-item">
-      <span className="of-menu-icon">{icon}</span><span className="min-w-0 flex-1 truncate">{text}</span>
-      {keys ? <span className="of-menu-hint">{keys}</span> : null}
+    <button type="button" role="menuitem" onClick={() => { setAddOpen(false); run(); }} className="bf-menu-item">
+      <span className="bf-menu-icon">{icon}</span><span className="min-w-0 flex-1 truncate">{text}</span>
+      {keys ? <span className="bf-menu-hint">{keys}</span> : null}
     </button>
   );
   const attachKeys = /mac/i.test(navigator.platform) ? '⌘ U' : 'Ctrl+U';
@@ -1602,13 +1602,13 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
                 </button>
               </Tooltip>
             )}>
-            {/* the popup menu (Editor's globals.css .of-menu) */}
-            <div role="menu" aria-label={t('project.addMenu')} className="of-menu flex w-max min-w-[224px] max-w-[320px] flex-col">
-              <div className="of-menu-header">{t('project.referenceHere')}</div>
+            {/* the popup menu (Editor's globals.css .bf-menu) */}
+            <div role="menu" aria-label={t('project.addMenu')} className="bf-menu flex w-max min-w-[224px] max-w-[320px] flex-col">
+              <div className="bf-menu-header">{t('project.referenceHere')}</div>
               {addItem(<AtSign aria-hidden />, t('project.addReference'), () => typeTrigger('@'), '@')}
               {addItem(<Paperclip aria-hidden />, t('project.addAttachment'), () => attachInputRef.current?.click(), attachKeys)}
               {app.pickFolder ? addItem(<Folder aria-hidden />, t('project.addFolder'), () => void attachFolder()) : null}
-              <div role="separator" className="of-menu-sep" />
+              <div role="separator" className="bf-menu-sep" />
               {addItem(<BookOpenText aria-hidden />, t('project.addSkillRef'), () => typeTrigger('/'), '/')}
             </div>
           </Popover>

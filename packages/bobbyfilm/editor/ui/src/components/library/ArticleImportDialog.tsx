@@ -40,7 +40,7 @@ export function ArticleImportDialog({ busy, into, onFile, onClose }: {
   };
   React.useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('.of-menu')) return;
+      if (e.key !== 'Escape' || document.querySelector('.bf-menu')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       onClose();

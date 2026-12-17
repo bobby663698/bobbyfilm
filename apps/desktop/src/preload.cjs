@@ -55,7 +55,8 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
   },
   tabs: {
     list: () => ipcRenderer.invoke('desktop:tabs:list'),
-    onChange: on('desktop:tabs'),
+    /* main tells what changed as { tabs, offSidebar }: the page's listeners take the tabs themselves */
+    onChange: (listener) => on('desktop:tabs')((value) => listener(Array.isArray(value) ? value : value?.tabs ?? [])),
     show: (id) => ipcRenderer.invoke('desktop:tabs:show', { id }),
     close: (id) => ipcRenderer.invoke('desktop:tabs:close', { id }),
     open: (projectId) => ipcRenderer.invoke('desktop:tabs:new', { projectId }),

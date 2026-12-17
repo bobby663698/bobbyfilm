@@ -155,8 +155,8 @@ export function MenuSelect({
         aria-label={label}
         onKeyDown={onKeyDown}
         onMouseLeave={() => show(undefined)}
-        /* the popup menu (globals.css .of-menu) */
-        className="of-menu relative overflow-y-auto"
+        /* the popup menu (globals.css .bf-menu) */
+        className="bf-menu relative overflow-y-auto"
         style={{
           width: menuWidth === 'content' ? 'max-content' : Math.max(width, 160),
           minWidth: Math.max(width, 160),
@@ -166,8 +166,8 @@ export function MenuSelect({
       >
         {groups.map((group, g) => (
           <div key={group.label ?? g} role="group" aria-label={group.label}>
-            {g > 0 ? <div aria-hidden className="of-menu-sep" /> : null}
-            {group.label ? <div className="of-menu-header">{group.label}</div> : null}
+            {g > 0 ? <div aria-hidden className="bf-menu-sep" /> : null}
+            {group.label ? <div className="bf-menu-header">{group.label}</div> : null}
             {group.choices.map((choice) => {
               index += 1;
               const i = index;
@@ -185,12 +185,12 @@ export function MenuSelect({
                   data-active={i === active ? '' : undefined}
                   data-two-line={choice.sub ? '' : undefined}
                   disabled={choice.disabled}
-                  className="of-menu-item"
+                  className="bf-menu-item"
                 >
                   {choice.sub ? (
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{choice.label}</span>
-                      <span className="of-menu-sub">{choice.sub}</span>
+                      <span className="bf-menu-sub">{choice.sub}</span>
                     </span>
                   ) : <span className="min-w-0 flex-1 truncate">{choice.label}</span>}
                   {chosen ? <Check aria-hidden /> : null}

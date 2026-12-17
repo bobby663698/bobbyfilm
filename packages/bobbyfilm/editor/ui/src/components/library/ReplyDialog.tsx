@@ -112,7 +112,7 @@ function ReplyDialog({ article, onClose, onSent }: { article: CommunityTutorial;
   latest.current = { leave, stay, asking };
   React.useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('[data-emoji-panel], [data-sign-in-ask], .of-menu')) return;
+      if (e.key !== 'Escape' || document.querySelector('[data-emoji-panel], [data-sign-in-ask], .bf-menu')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (latest.current.asking) latest.current.stay(); else latest.current.leave();

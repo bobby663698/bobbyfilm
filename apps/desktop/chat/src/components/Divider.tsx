@@ -7,7 +7,7 @@ import React from 'react';
 import { app as desktop } from '../app-bridge';
 
 const STEP = 24;
-const direction = (el: Element) => el.closest('#of-chat')?.getAttribute('data-side') === 'right' ? -1 : 1;
+const direction = (el: Element) => el.closest('#bf-chat')?.getAttribute('data-side') === 'right' ? -1 : 1;
 
 /** the chat's column: its width is what the seam changes */
 const columnWidth = (el: Element) => (el.closest('[data-editor-host-panel]') ?? el.parentElement ?? el).getBoundingClientRect().width;

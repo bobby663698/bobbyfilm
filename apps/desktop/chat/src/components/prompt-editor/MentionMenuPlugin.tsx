@@ -352,8 +352,8 @@ function MentionMenu({
     };
     if (option.entry.footer) {
       return (
-        <div {...common} className="of-menu-item cursor-pointer text-[var(--menu-muted)]">
-          <span className="of-menu-icon"><Settings2 aria-hidden /></span>
+        <div {...common} className="bf-menu-item cursor-pointer text-[var(--menu-muted)]">
+          <span className="bf-menu-icon"><Settings2 aria-hidden /></span>
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
         </div>
       );
@@ -362,7 +362,7 @@ function MentionMenu({
     if (option.entry.detailed) {
       /* a name over a line about it: the skill's tile, its name and where it comes from, then what it does */
       return (
-        <div {...common} data-two-line="" className={`of-menu-item !items-start ${item.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+        <div {...common} data-two-line="" className={`bf-menu-item !items-start ${item.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
           <span className={`mt-[2px] flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--menu-line)] ${selected && !item.disabled ? 'bg-[var(--bg-pressed)]' : 'bg-[var(--bg-field)]'}`}>
             <Icon size={15} />
           </span>
@@ -371,14 +371,14 @@ function MentionMenu({
               <span className="truncate font-medium">{item.label}</span>
               {item.badge ? <span className="shrink-0 rounded-[5px] border border-[var(--menu-line)] px-1.5 text-[11px] leading-[16px] text-[var(--menu-muted)]">{item.badge}</span> : null}
             </span>
-            {item.disabled && item.disabledHint ? <span className="of-menu-sub truncate" title={item.disabledHint}>{item.disabledHint}</span>
-              : item.detail ? <span className="of-menu-sub truncate" title={item.detail}>{item.detail}</span> : null}
+            {item.disabled && item.disabledHint ? <span className="bf-menu-sub truncate" title={item.disabledHint}>{item.disabledHint}</span>
+              : item.detail ? <span className="bf-menu-sub truncate" title={item.detail}>{item.detail}</span> : null}
           </span>
         </div>
       );
     }
     return (
-      <div {...common} className={`of-menu-item ${item.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+      <div {...common} className={`bf-menu-item ${item.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
         {/* a line of the menu, its 24 px tile in place of the icon's box */}
         <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${selected && !item.disabled ? 'bg-[var(--bg-pressed)]' : 'bg-[var(--bg-field)]'}`}>
           <Icon size={13} />
@@ -387,13 +387,13 @@ function MentionMenu({
         <span className={`truncate ${item.disabled || item.describes ? 'max-w-[60%] shrink-0' : 'min-w-0 flex-1'}`}>{item.label}</span>
         {/* Disabled: why. Otherwise: the file size or timecode. */}
         {item.disabled && item.disabledHint ? (
-          <span className="of-menu-hint min-w-0 flex-1 truncate text-right" title={item.disabledHint}>
+          <span className="bf-menu-hint min-w-0 flex-1 truncate text-right" title={item.disabledHint}>
             {item.disabledHint}
           </span>
         ) : item.detail && item.describes ? (
-          <span className="of-menu-hint min-w-0 flex-1 truncate" title={item.detail}>{item.detail}</span>
+          <span className="bf-menu-hint min-w-0 flex-1 truncate" title={item.detail}>{item.detail}</span>
         ) : item.detail ? (
-          <span className="of-menu-hint tabular-nums">
+          <span className="bf-menu-hint tabular-nums">
             {item.detail}
           </span>
         ) : null}
@@ -408,8 +408,8 @@ function MentionMenu({
       /* Marks the open mention menu. */
       data-prompt-menu=""
       style={style}
-      /* the popup menu (Editor's globals.css .of-menu): the list pads itself, the key hints run under it edge to edge */
-      className="of-menu z-[10000] flex flex-col overflow-hidden p-0"
+      /* the popup menu (Editor's globals.css .bf-menu): the list pads itself, the key hints run under it edge to edge */
+      className="bf-menu z-[10000] flex flex-col overflow-hidden p-0"
     >
       {/* the group's search: what is typed after `/` finds one (the composer is where it is typed) */}
       {search != null ? (
@@ -424,10 +424,10 @@ function MentionMenu({
           const { groupLabel, firstOfGroup } = option.entry;
           return (
             <React.Fragment key={option.key}>
-              {firstOfGroup && index > 0 ? <div role="presentation" className="of-menu-sep" /> : null}
+              {firstOfGroup && index > 0 ? <div role="presentation" className="bf-menu-sep" /> : null}
               {/* the group's title; a group with its search line has it said there */}
               {firstOfGroup && search == null ? (
-                <div role="presentation" className="of-menu-header">
+                <div role="presentation" className="bf-menu-header">
                   {groupLabel}
                 </div>
               ) : null}

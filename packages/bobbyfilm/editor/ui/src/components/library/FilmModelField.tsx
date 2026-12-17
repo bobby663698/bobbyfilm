@@ -90,15 +90,15 @@ export function FilmModelField({ models, onChange, placeholder }: { models: stri
       </div>
       {open && !full && options.length ? (
         /* the list keeps the box's focus: a click on a line adds it */
-        <div ref={list} id={listId} role="listbox" aria-label={t('filmPublish.models')} className={`of-menu ${styles.list}`} onMouseDown={(e) => e.preventDefault()} data-film-models-list="">
+        <div ref={list} id={listId} role="listbox" aria-label={t('filmPublish.models')} className={`bf-menu ${styles.list}`} onMouseDown={(e) => e.preventDefault()} data-film-models-list="">
           {options.map((o, i) => (
             <React.Fragment key={`${o.choice ? 'm' : 'own'}:${o.name}`}>
-              {!typed && o.choice && o.choice.maker !== options[i - 1]?.choice?.maker ? <div role="presentation" className="of-menu-header">{o.choice.maker}</div> : null}
-              <div id={`${listId}-${i}`} role="option" aria-selected={lighted && i === at} data-active={(lighted && i === at) || undefined} className="of-menu-item"
+              {!typed && o.choice && o.choice.maker !== options[i - 1]?.choice?.maker ? <div role="presentation" className="bf-menu-header">{o.choice.maker}</div> : null}
+              <div id={`${listId}-${i}`} role="option" aria-selected={lighted && i === at} data-active={(lighted && i === at) || undefined} className="bf-menu-item"
                 onMouseMove={() => { if (i !== at) { setLit(i); setMoved(true); } }} onClick={() => add(o.name)} data-film-model-option={o.choice ? o.name : 'own'}>
-                <span className="of-menu-icon">{o.choice ? <ModelMark name={o.name} size={16} /> : <Plus aria-hidden />}</span>
+                <span className="bf-menu-icon">{o.choice ? <ModelMark name={o.name} size={16} /> : <Plus aria-hidden />}</span>
                 <span className={styles.optionName}>{o.choice ? o.name : t('filmPublish.modelsCustom').replace('{name}', o.name)}</span>
-                {o.choice && typed ? <span className="of-menu-hint">{o.choice.maker}</span> : null}
+                {o.choice && typed ? <span className="bf-menu-hint">{o.choice.maker}</span> : null}
               </div>
             </React.Fragment>
           ))}

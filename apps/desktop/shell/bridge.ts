@@ -112,7 +112,7 @@ const workbench = signal<HostWorkbench | null>(null);
 
 /* ── the chat's column, left of Editor: open or not, how wide, and the assets drawer over it ── */
 const TOP_BAR = DESKTOP_TITLEBAR_HEIGHT;
-const column = document.getElementById('of-chat')!;
+const column = document.getElementById('bf-chat')!;
 const layout = { open: true, width: 420, min: 340, editorMin: 640, side: 'left' as 'left' | 'right', libraryDock: 'left' as 'left' | 'right' | 'bottom' | 'chat' | 'top' };
 /** the assets open in the column (Editor draws them, above the composer); `bottom`: the composer's height, all the
     chat shows then */

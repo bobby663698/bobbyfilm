@@ -77,7 +77,7 @@ export function CanvasModelPicker({ triggerClassName, isolated, onSelection, ini
   /** isolated: the agent and options it opens on (a choice kept elsewhere, as Settings › Services › Translate's); else the chat's */
   initial?: { agent: string; options: Record<string, string | number | boolean> } | null;
 }) {
-  return <div className="of-chat min-w-0" data-canvas-writing-model="">
+  return <div className="bf-chat min-w-0" data-canvas-writing-model="">
     {isolated ? <IsolatedModelPicker triggerClassName={triggerClassName} onSelection={onSelection} initial={initial ?? null} />
       : <ModelPopover placement="top" triggerClassName={triggerClassName} />}
   </div>;
@@ -261,8 +261,8 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
   }, [open, choosing?.id, cardShift, sidePainted, room]);
 
   const sideMenu = open && choosing && typeof document !== 'undefined' ? createPortal(
-    /* the popup menu (Editor's globals.css .of-menu) */
-    <div ref={sideRef} onMouseEnter={() => showSide(choosing.id)} onMouseLeave={hideSideSoon} className="of-menu"
+    /* the popup menu (Editor's globals.css .bf-menu) */
+    <div ref={sideRef} onMouseEnter={() => showSide(choosing.id)} onMouseLeave={hideSideSoon} className="bf-menu"
       style={{ overflowY: 'auto', ...(sideStyle ?? { position: 'fixed', left: -9999, top: 0 }) }}>
       {/* The model's maker for BobbyFilm, then its name; the choices follow Settings' order and visibility. */}
       {rowChoices(agent, choosing, chosenValue(choosing)).map((choice) => {
@@ -270,14 +270,14 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
         return (
           <button key={String(choice.value)} type="button" onMouseDown={keepFocus}
             disabled={choice.disabled} title={choice.disabled ? t('composer.modelUnavailableInfo') : undefined}
-            onClick={() => pickChoice(choosing, choice.value)} className="of-menu-item disabled:cursor-default">
+            onClick={() => pickChoice(choosing, choice.value)} className="bf-menu-item disabled:cursor-default">
             {agent === 'bobbyfilm' && choosing.category === 'model' ? (
-              <span aria-hidden className="of-menu-icon">
+              <span aria-hidden className="bf-menu-icon">
                 {MODEL_PROVIDER_ICONS.get(String(choice.value).split('/', 1)[0])}
               </span>
             ) : null}
             <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-            {choice.disabled ? <span className="of-menu-hint">{t('composer.modelUnavailable')}</span> : null}
+            {choice.disabled ? <span className="bf-menu-hint">{t('composer.modelUnavailable')}</span> : null}
             {/* the tick on the one in use; its room kept on the others, so the menu keeps its width as it changes */}
             <Check aria-hidden className={selected ? undefined : 'invisible'} />
           </button>
@@ -312,8 +312,8 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
         </Tooltip>
       }
     >
-      {/* the popup menu (Editor's globals.css .of-menu) */}
-      <div ref={cardRef} className="of-menu" style={{ width: Math.min(shown.length > 1 ? CARD_W : CARD_W_ONE_AGENT, Math.max(CARD_MIN_W, Math.floor(room / 2))), transform: cardShift ? `translateX(-${cardShift}px)` : undefined }}>
+      {/* the popup menu (Editor's globals.css .bf-menu) */}
+      <div ref={cardRef} className="bf-menu" style={{ width: Math.min(shown.length > 1 ? CARD_W : CARD_W_ONE_AGENT, Math.max(CARD_MIN_W, Math.floor(room / 2))), transform: cardShift ? `translateX(-${cardShift}px)` : undefined }}>
         {shown.length === 0 && la.roster ? (
           <div className={NOTE}>
             {t('composer.agentNoneShown')}{' '}
@@ -322,7 +322,7 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
         ) : (
           <>
             {/* the heading, and Settings → Agents beside it (where agents are switched on, connected and signed in) */}
-            <div className="of-menu-header gap-2 pr-0.5">
+            <div className="bf-menu-header gap-2 pr-0.5">
               <span className="min-w-0 flex-1 truncate">{shown.length > 1 ? t('composer.agentSection') : current ? nameOf(current) : t('composer.agentSection')}</span>
               <Tooltip label={t('composer.openSettings')}>
                 <button type="button" aria-label={t('composer.openSettings')} onMouseDown={keepFocus} onMouseEnter={hideSideSoon} onClick={openSettings}
@@ -336,16 +336,16 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
                 {shown.map((a) => {
                   const status = statusOf(a);
                   return (
-                    <button key={a.id} type="button" onMouseDown={keepFocus} onMouseEnter={hideSideSoon} onClick={() => chooseAgent(a)} className="of-menu-item">
+                    <button key={a.id} type="button" onMouseDown={keepFocus} onMouseEnter={hideSideSoon} onClick={() => chooseAgent(a)} className="bf-menu-item">
                       {/* an agent not ready yet reads so: its mark and name muted, what it needs on the right */}
-                      <span className={`of-menu-icon ${status ? 'text-[var(--menu-muted)]' : ''}`}><ChatAgentIcon id={a.id} /></span>
+                      <span className={`bf-menu-icon ${status ? 'text-[var(--menu-muted)]' : ''}`}><ChatAgentIcon id={a.id} /></span>
                       <span className={`min-w-0 flex-1 truncate ${status ? 'text-[var(--menu-muted)]' : ''}`}>{nameOf(a)}</span>
                       {agent === a.id && !status ? <Check aria-hidden />
-                        : status ? <span className="of-menu-hint min-w-0 max-w-[55%] truncate" title={status}>{status}</span> : null}
+                        : status ? <span className="bf-menu-hint min-w-0 max-w-[55%] truncate" title={status}>{status}</span> : null}
                     </button>
                   );
                 })}
-                <div className="of-menu-sep" />
+                <div className="bf-menu-sep" />
               </>
             ) : null}
             {!ready(agent) ? (
@@ -367,14 +367,14 @@ export function ModelPopover({ placement = 'bottom', align = 'start', agent: con
               </p>
             ) : rows.map((o, i) => (
               <React.Fragment key={o.id}>
-                {i > 0 ? <div className="of-menu-sep" /> : null}
+                {i > 0 ? <div className="bf-menu-sep" /> : null}
                 {/* its name, its value as the line's hint, the arrow to its choices */}
                 <button type="button" data-agent-option={o.id} ref={(el) => { rowRefs.current[o.id] = el; }} aria-haspopup="menu" aria-expanded={side === o.id}
                   onMouseDown={keepFocus} onMouseEnter={() => showSide(o.id)} onMouseLeave={hideSideSoon} onFocus={() => showSide(o.id)}
                   onClick={() => showSide(o.id)}
-                  data-active={side === o.id ? '' : undefined} className="of-menu-item">
+                  data-active={side === o.id ? '' : undefined} className="bf-menu-item">
                   <span className="shrink-0">{rowLabel(o)}</span>
-                  <span className="of-menu-hint min-w-0 flex-1 truncate text-right">{valueOf(o)}</span>
+                  <span className="bf-menu-hint min-w-0 flex-1 truncate text-right">{valueOf(o)}</span>
                   <ChevronRight aria-hidden />
                 </button>
               </React.Fragment>

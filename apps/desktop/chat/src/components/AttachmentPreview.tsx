@@ -269,11 +269,11 @@ function ImageViewer({ item, onClose }: { item: AttachmentPreviewItem; onClose: 
         }} />
       {item.thumbOnly ? <p className="max-w-[90vw] text-center text-[11.5px] text-white/60">{t('composer.thumbOnly')}</p> : null}
       {menu ? (
-        /* the popup menu (Editor's globals.css .of-menu) */
-        <div ref={menuBox} role="menu" className="of-menu fixed min-w-[140px]" style={{ left: menu.x, top: menu.y }}
+        /* the popup menu (Editor's globals.css .bf-menu) */
+        <div ref={menuBox} role="menu" className="bf-menu fixed min-w-[140px]" style={{ left: menu.x, top: menu.y }}
           onClick={(event) => event.stopPropagation()}>
-          <a role="menuitem" href={item.url} download={item.name} onClick={() => setMenu(null)} className="of-menu-item">
-            <span className="of-menu-icon"><Download aria-hidden /></span>{t('assets.download')}
+          <a role="menuitem" href={item.url} download={item.name} onClick={() => setMenu(null)} className="bf-menu-item">
+            <span className="bf-menu-icon"><Download aria-hidden /></span>{t('assets.download')}
           </a>
         </div>
       ) : null}
