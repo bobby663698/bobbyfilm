@@ -391,11 +391,19 @@ export function ArticlesPage() {
   /* how many there are, and how many came this week (as Reddit's community card counts its members) */
   const pinned = new Set(pins.map((p) => p.toLowerCase()));
   /* the strip over the posts: what bobbyfilm pinned, else the posts with a picture people took to most (three at most) */
-  const inShown = (a: CommunityTutorial) => shown === 'all' || a.type === shown;
-  const pinnedPosts = pins.map((p) => (articles ?? []).find((a) => articleSub(a).toLowerCase() === p.toLowerCase())).filter((a): a is CommunityTutorial => Boolean(a) && inShown(a!));
-  const highlights = (pinnedPosts.length ? pinnedPosts
-    : [...(articles ?? [])].filter((a) => inShown(a) && hasPicture(a) && postForm(a) !== 'text').sort((a, b) => postPoints(b, social.counts) - postPoints(a, social.counts) || (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 4)).slice(0, 6);
-  const list = postsInOrder((articles ?? []).filter(inShown), sort, social.counts, pins, within);
+  const inShown = React.useCallback((a: CommunityTutorial) => shown === 'all' || a.type === shown, [shown]);
+  /* the posts are sorted and picked over again on every render otherwise: the community has hundreds of them, and
+     the page is drawn again whenever anything here changes (a menu opens, a word is typed in the search) */
+  const pinnedPosts = React.useMemo(
+    () => pins.map((p) => (articles ?? []).find((a) => articleSub(a).toLowerCase() === p.toLowerCase())).filter((a): a is CommunityTutorial => Boolean(a) && inShown(a!)),
+    [articles, pins, inShown]);
+  const highlights = React.useMemo(
+    () => (pinnedPosts.length ? pinnedPosts
+      : [...(articles ?? [])].filter((a) => inShown(a) && hasPicture(a) && postForm(a) !== 'text').sort((a, b) => postPoints(b, social.counts) - postPoints(a, social.counts) || (b.at ?? '').localeCompare(a.at ?? '')).slice(0, 4)).slice(0, 6),
+    [articles, pinnedPosts, inShown, social.counts]);
+  const list = React.useMemo(
+    () => postsInOrder((articles ?? []).filter(inShown), sort, social.counts, pins, within),
+    [articles, inShown, sort, social.counts, pins, within]);
   const board = shown === 'all' ? null : shown;
   const sortItems: ContextMenuEntry[] = [
     ...(['hot', 'new'] as const).map((s) => ({ id: s, label: t(SORT_WORD[s]), checked: sort === s, onSelect: () => setSort(s) })),

@@ -1225,8 +1225,12 @@ async function start() {
   /* Windows' registered apps, read from now on: the first look at the agents and a conversation reopened at once wait for them */
   if (windows) void firstWindowsApps();
 
-  const shellEnv = await loginShellEnvironment();
-  launched('shell environment read');
+  /* The login shell's environment is read while the rest of the opening goes on: reading it starts a shell of its
+     own, which takes a moment (700 ms and more on Windows), and the window does not wait for it to show. */
+  const shellEnvReady = loginShellEnvironment().then((shell) => {
+    launched('shell environment read');
+    return shell;
+  });
   const appNode = nodeRuntime();
 
   /* Community: read community-url.txt (the address beside the installed app) and, when it names a local service that
@@ -1242,7 +1246,7 @@ async function start() {
   communityWatch = watchCommunityService({ address: communityAddress, node: appNode, log }, { isAlive: () => !quitting });
 
   const env = childEnvironment({
-    shell: shellEnv,
+    shell: await shellEnvReady,
     extra: {
       BOBBYFILM_HOME: EDITOR_HOME,
       /* an update replaces the Mac app whole, so nothing of the person's may be kept inside it (locations.mjs). On
