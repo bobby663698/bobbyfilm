@@ -21,8 +21,8 @@ export {
 };
 
 /**
- * A film argument (a project folder with film.html, a folder inside one, a folder with index.html, or an .html file)
- * → { root, entry, dir, name }. `root` is what gets served: the film's project (the nearest folder with film.html, up
+ * A film argument (a project folder with bobbyfilm.html, a folder inside one, a folder with index.html, or an .html file)
+ * → { root, entry, dir, name }. `root` is what gets served: the film's project (the nearest folder with bobbyfilm.html, up
  * to the current folder), so a scene page can load ../fonts like the film that holds it; else the film's own
  * folder. Never a plain folder above it: a web page runs code from anywhere, and the files beside its project (other
  * projects, the person's own) are none of its business. A host that keeps an edit elsewhere in a project names the
@@ -35,8 +35,8 @@ export function locate(target = '.', base = undefined) {
   const abs = resolve(target);
   if (!existsSync(abs)) throw new UsageError(`${target}: no such file or folder`);
   const isDir = statSync(abs).isDirectory();
-  // A folder is its film.html (the edit) when it has one, otherwise its index.html (a single page). Run from a
-  // folder inside a project (scenes/), it is the project around it: the nearest film.html above.
+  // A folder is its bobbyfilm.html (the edit) when it has one, otherwise its index.html (a single page). Run from a
+  // folder inside a project (scenes/), it is the project around it: the nearest bobbyfilm.html above.
   let file = isDir ? (existsSync(join(abs, FILM_FILE)) ? join(abs, FILM_FILE) : join(abs, 'index.html')) : abs;
   if (!existsSync(file) && isDir) {
     for (let up = dirname(abs); up !== dirname(up); up = dirname(up)) {
@@ -55,7 +55,7 @@ export function locate(target = '.', base = undefined) {
   return { root, entry: encodeURI(entry), dir, name, isFilm: basename(file) === FILM_FILE };
 }
 
-/** The nearest folder with film.html from `dir` up to the current folder, else `dir`. */
+/** The nearest folder with bobbyfilm.html from `dir` up to the current folder, else `dir`. */
 function projectOf(dir) {
   const cwd = resolve(process.cwd());
   for (let up = dir; up === cwd || up.startsWith(cwd + sep); up = dirname(up)) if (existsSync(join(up, FILM_FILE))) return up;
@@ -110,7 +110,7 @@ export async function open(target, opts = {}) {
   const located = opts.timeline !== undefined && dir === base
     ? { root: served, entry: encodeURI(relative(served, join(base, FILM_FILE)).split(sep).join('/')), dir: base, name: basename(base), isFilm: true }
     : locate(target, opts.root);
-  /* the film the frozen text and the ranges are of: the project's own (`film.html`), or a part's (`timelines/<name>/film.html`)
+  /* the film the frozen text and the ranges are of: the project's own (`bobbyfilm.html`), or a part's (`timelines/<name>/bobbyfilm.html`)
      drawn alone or around which the page drawn (`root`) is */
   const own = opts.root !== undefined ? base : located.isFilm && outerProject(located.dir) !== resolve(located.dir) ? located.dir : located.root;
   const loc = { ...located, main: encodeURI(relative(located.root, join(own, FILM_FILE)).split(sep).join('/')) };

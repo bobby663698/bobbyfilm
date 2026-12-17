@@ -5,7 +5,7 @@
  * Each section works on a `Look`: one or more things, each read and written as standard CSS properties (see
  * lib/clip-look). A control turns what it is given into the properties to write for each thing (`LookEdit`), from
  * that thing's own values — so `+10` on several opacities raises each. What the properties are stored in (a clip's
- * `style` in film.html, a layer's override) is the panel's business, not the section's.
+ * `style` in bobbyfilm.html, a layer's override) is the panel's business, not the section's.
  */
 import * as React from 'react';
 import {

@@ -30,7 +30,7 @@
  * The film runs on its own origin: everything about its DOM (what is under a point, where a layer is drawn, showing
  * a change before it is kept, the in-place text box) is asked of the film's stage through the picture's handle
  * (Preview `stage`, plugins/film/server/stage.js). Hover asks at most once a frame, one question at a time, the latest
- * point winning. What is written is always film.html: a clip's `box`, a page's `overrides`, through the callbacks.
+ * point winning. What is written is always bobbyfilm.html: a clip's `box`, a page's `overrides`, through the callbacks.
  */
 import * as React from 'react';
 import { doubleClickAim, keepPress, type Press } from '../lib/double-press';
@@ -161,7 +161,7 @@ interface StageOutline {
   of?: string;
 }
 
-/** A clip's edit from the stage: its film.html `box`, its own CSS (`style`: a crop), the `size` a page is laid out at,
+/** A clip's edit from the stage: its bobbyfilm.html `box`, its own CSS (`style`: a crop), the `size` a page is laid out at,
     or its `overrides` (a line of words' size, kept as it was while its box grows). */
 export interface StageClipEdit {
   loc: string;
@@ -266,7 +266,7 @@ const rectInside = (r: Rect, area: Rect) => r.x >= area.x - 1 && r.y >= area.y -
 const clientOf = (r: Rect): ClientBox => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
 /**
- * A picture clip as film.html and the preview's spans have it: `box` is its picture's own size, once known; `crop`
+ * A picture clip as bobbyfilm.html and the preview's spans have it: `box` is its picture's own size, once known; `crop`
  * what its clip-path leaves showing.
  */
 interface ClipInfo { loc: string; id: string; kind: 'mg' | 'video'; t: MgTransform; box: MgBox | null; crop: Crop }
@@ -275,7 +275,7 @@ interface ClipInfo { loc: string; id: string; kind: 'mg' | 'video'; t: MgTransfo
 const UNMEASURED: MgTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotate: 0 };
 
 /**
- * `live`: CSS the inspector shows on it, not kept yet, while film.html's style is still the one it was shown over.
+ * `live`: CSS the inspector shows on it, not kept yet, while bobbyfilm.html's style is still the one it was shown over.
  * `poseOf`: where its keyframes have its picture now; its numbers are where it shows (boxOut takes them back).
  */
 function clipInfo(
@@ -301,7 +301,7 @@ function cropOfStyle(style: string, look: ClipLook | undefined): Crop {
   return cropOf(declared(style, 'clip-path') ?? look?.clip) ?? NO_CROP;
 }
 
-/** A clip's written box as JSON ('null' without one), to tell when film.html's place for it changed. */
+/** A clip's written box as JSON ('null' without one), to tell when bobbyfilm.html's place for it changed. */
 function writtenBoxOf(doc: FilmDoc, loc: string): string {
   const at = parseFilmDocLoc(loc);
   return JSON.stringify((at ? doc.tracks[at.track]?.clips[at.clip]?.box : undefined) ?? null);
@@ -316,7 +316,7 @@ function clipLocOf(doc: FilmDoc, id: string): string | undefined {
 }
 
 /** A whole clip in hand: its box is the part that shows. */
-/** The largest a page is laid out at (film.html refuses more). */
+/** The largest a page is laid out at (bobbyfilm.html refuses more). */
 const MAX_PAGE = 8192;
 
 /** A line of words' `--size` in `overrides`, in vh of its height (the page's own 62vh when it has none); null in another unit. */
@@ -377,7 +377,7 @@ interface FilmStageSelectProps {
   previewRef: React.RefObject<PreviewHandle | null>;
   /** The film's own size: everything asked of the film is in its px. */
   stage: { w: number; h: number };
-  /** film.html now: clips' boxes and places. */
+  /** bobbyfilm.html now: clips' boxes and places. */
   doc: FilmDoc;
   /** Where each clip sits and its source's size, as the preview reports (a clip's box needs it). */
   spans: readonly ClipSpan[];
@@ -394,7 +394,7 @@ interface FilmStageSelectProps {
   onSelectElement?: (element: StageElement | null, rowClipLocs?: readonly string[]) => void;
   /** A whole clip moved / scaled / turned on the stage: its box written. Refused: an error message. */
   onEditClip?: (edits: StageClipEdit[]) => Promise<string | null>;
-  /** The clips selected elsewhere (`film.html#<track>.<clip>`): one is in hand here, several are outlined. */
+  /** The clips selected elsewhere (`bobbyfilm.html#<track>.<clip>`): one is in hand here, several are outlined. */
   linkedLocs?: readonly string[];
   /** Select these clips whole (a marquee around several): the timeline selects them, and they are outlined here. */
   onSelectClips?: (locs: readonly string[]) => void;
@@ -482,7 +482,7 @@ function FilmStageSelectImpl({
   const [draft, setDraft] = React.useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   /** The marquee's own copy: a press and a release can land in one batch of updates, so decisions never read state. */
   const draftRef = React.useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-  /** Layers (by loc) whose override was just written and is not in film.html yet. */
+  /** Layers (by loc) whose override was just written and is not in bobbyfilm.html yet. */
   const committing = React.useRef(new Set<string>());
   /** Since when the selected layer could not be found (see syncPick). */
   const lostSince = React.useRef<number | null>(null);
@@ -509,7 +509,7 @@ function FilmStageSelectImpl({
   } | null>(null);
   const [filmOffset, setFilmOffset] = React.useState({ left: 0, top: 0, width: 0, height: 0 });
   const liveTRef = React.useRef<MgTransform | null>(null);
-  /** For an inspector preview in `liveT`: film.html's box of the clip when it began, as JSON. */
+  /** For an inspector preview in `liveT`: bobbyfilm.html's box of the clip when it began, as JSON. */
   const liveBoxRef = React.useRef<string | null>(null);
   const [liveT, setLiveT] = React.useState<MgTransform | null>(null);
   const [liveGuides, setLiveGuides] = React.useState<readonly MgGuide[]>(NO_GUIDES);
@@ -593,7 +593,7 @@ function FilmStageSelectImpl({
   const poseOfRef = React.useRef(poseOf);
   poseOfRef.current = poseOf;
   /**
-   * A clip's numbers as written to film.html's box (`clip`: its id or loc): the frame is drawn where its keyframes have
+   * A clip's numbers as written to bobbyfilm.html's box (`clip`: its id or loc): the frame is drawn where its keyframes have
    * it, its box is under them.
    */
   const boxOut = (clip: string, t: MgTransform, own: MgBox) => {
@@ -602,13 +602,13 @@ function FilmStageSelectImpl({
     return compactBox(unposed(t, own, id ? poseOfRef.current?.(id) ?? null : null), own);
   };
   /**
-   * The inspector's look preview (a clip's CSS not kept yet) and film.html's style it was shown over: the frame follows
-   * a crop being dragged there, and stops once film.html's style is another (kept, undone).
+   * The inspector's look preview (a clip's CSS not kept yet) and bobbyfilm.html's style it was shown over: the frame follows
+   * a crop being dragged there, and stops once bobbyfilm.html's style is another (kept, undone).
    */
   const [lookLive, setLookLive] = React.useState<{ clipLoc: string; css: string; written: string } | null>(null);
   const lookLiveRef = React.useRef(lookLive);
   lookLiveRef.current = lookLive;
-  /* film.html's style changed under it (kept, undone): over for good, so another load of the film does not show it */
+  /* bobbyfilm.html's style changed under it (kept, undone): over for good, so another load of the film does not show it */
   React.useEffect(() => {
     if (lookLiveRef.current && !liveLookStands(doc, lookLiveRef.current)) setLookLive(null);
   }, [doc]);
@@ -765,7 +765,7 @@ function FilmStageSelectImpl({
   }) | null>(null);
   /** The frame around several clips while they are turned: the frame they had, turned as far. */
   const [groupTurn, setGroupTurn] = React.useState<{ box: ClientBox; turn: number } | null>(null);
-  /** Where the clips being dragged are drawn now (their outlines follow the hand; film.html is written at the release). */
+  /** Where the clips being dragged are drawn now (their outlines follow the hand; bobbyfilm.html is written at the release). */
   const [clipsMoved, setClipsMoved] = React.useState<readonly LinkedMark[] | null>(null);
   const multiItemsNow = (): MultiDragItem[] => {
     const vs = viewScaleNow();
@@ -904,7 +904,7 @@ function FilmStageSelectImpl({
       lostSince.current = null;
       setPickLost(false);
       const next = elementOf(fresh);
-      /* a change just written: the film shows it, film.html has it a moment later; until then the numbers in hand stand */
+      /* a change just written: the film shows it, bobbyfilm.html has it a moment later; until then the numbers in hand stand */
       if (el.loc && committing.current.has(el.loc)) next.override = el.override ?? null;
       const changed = next.loc !== el.loc || next.clipLoc !== el.clipLoc || next.clipId !== el.clipId
         || next.text?.value !== el.text?.value || next.text?.loc !== el.text?.loc
@@ -918,7 +918,7 @@ function FilmStageSelectImpl({
       const info = infoOf(held.element.clipLoc);
       if (!info?.box) return;
       const rect = clientOf(frameAabb(visibleFrame(info.t, info.box, info.crop)));
-      /* the inspector's preview has been written: the clip is drawn by film.html again. Told by film.html's box
+      /* the inspector's preview has been written: the clip is drawn by bobbyfilm.html again. Told by bobbyfilm.html's box
          having changed since the preview began, not only by the numbers matching: a typed width moves the place by
          float noise (y 60.00000000000003) and the written box is rounded, so they may never match, and the frame and
          the inspector would keep the preview's place through every later write (a Reset among them) */
@@ -976,7 +976,7 @@ function FilmStageSelectImpl({
     syncGeomSoon();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, poseKey, syncGeomSoon]);
-  /* film.html changed (an edit, an undo, the agent): the picture follows it a moment later. A layer whose clip is not
+  /* bobbyfilm.html changed (an edit, an undo, the agent): the picture follows it a moment later. A layer whose clip is not
      in the film any more (pasted layers undone) lets go */
   React.useEffect(() => {
     const held = pickedRef.current;
@@ -1186,7 +1186,7 @@ function FilmStageSelectImpl({
   const typingFitRef = React.useRef(typingFitNow);
   typingFitRef.current = typingFitNow;
   const typingFit = React.useMemo(() => new Latest<number>(() => typingFitRef.current()), []);
-  /** The whole clip of a line of words in hand again (its one frame), drawn at `shownT` until film.html has it. */
+  /** The whole clip of a line of words in hand again (its one frame), drawn at `shownT` until bobbyfilm.html has it. */
   const pickWholeText = (clipLoc: string, shownT?: MgTransform) => {
     const info = infoOf(clipLoc);
     if (!info) return;
@@ -1589,7 +1589,7 @@ function FilmStageSelectImpl({
       const pose = poseOfRef.current?.(outer.clipId) ?? null;
       const next = patch ? posed({ ...unposed(outer.transform, outer.mgBox, pose), ...patch }, outer.mgBox, pose) : outer.transform;
       void ask('place', { clip: outer.clipId, box: patch ? boxOut(outer.clipId, next, outer.mgBox) : null });
-      /* film.html's box as the preview began (kept through the preview's every step): once it changes, the preview
+      /* bobbyfilm.html's box as the preview began (kept through the preview's every step): once it changes, the preview
          is over (see syncPick) */
       if (patch && !liveBoxRef.current) liveBoxRef.current = writtenBoxOf(docRef.current, clipLoc);
       if (!patch) liveBoxRef.current = null;
@@ -1907,7 +1907,7 @@ function FilmStageSelectImpl({
       setPicked((now) => (now?.element?.clipLoc === g.clipLoc ? { ...now, rect, element } : now));
       onSelectElement?.(element);
     }
-    /* the linked outline moves with it at once (film.html follows a moment later) */
+    /* the linked outline moves with it at once (bobbyfilm.html follows a moment later) */
     setLinkedMarks((marks) => (marks.some((m) => m.loc === g.clipLoc) ? marks.map((m) => (m.loc === g.clipLoc ? { ...m, t: at } : m)) : marks));
   };
   /**
@@ -1978,7 +1978,7 @@ function FilmStageSelectImpl({
     const el = info ? describeClip(info, stage).element : null;
     const size = textSizeOf(clipLoc);
     if (!el?.clipId || !el.mgBox || !el.transform || !size || !isTextClipId(el.clipId)) return null;
-    /* worked out once for the clip as film.html has it, and kept until that changes: read again while a preview is on
+    /* worked out once for the clip as bobbyfilm.html has it, and kept until that changes: read again while a preview is on
        the picture (another size, another font), it would start from the preview, and each preview from the last */
     const at = parseFilmDocLoc(clipLoc);
     const clip = at ? docRef.current.tracks[at.track]?.clips[at.clip] : undefined;
@@ -2090,16 +2090,16 @@ function FilmStageSelectImpl({
     if (w === Math.round(g.box.w)) return null;
     return { size: { w, h: Math.round(g.box.h) }, box: compactBox({ ...t, scaleX: t.scaleY }, { ...g.box, w }) };
   };
-  /** Written as film.html's `box`; refused, it goes back where it started (the caller says why). */
+  /** Written as bobbyfilm.html's `box`; refused, it goes back where it started (the caller says why). */
   const commitClipBox = (g: { clipLoc: string; clipId: string; box: MgBox; crop: Crop; origin: MgTransform }, t: MgTransform) => {
     const live = textLive.current?.g === g ? textLive.current : null;
     textLive.current = null;
-    /* a line of words grown as it was pulled: held as tall as it was shown until film.html has it */
+    /* a line of words grown as it was pulled: held as tall as it was shown until bobbyfilm.html has it */
     holdClipAt(g, live ? { ...t, y: t.y - ((live.h - live.h0) * t.scaleY) / 2, scaleY: (t.scaleY * live.h) / live.h0 } : t);
     if (!onEditClip) return;
     const side = textSideways(g, t);
     const write = (edits: StageClipEdit[]) => void onEditClip(edits).then((failed) => {
-      /* its words' size shown as it was pulled: film.html's own now (a changed size lets it go by itself) */
+      /* its words' size shown as it was pulled: bobbyfilm.html's own now (a changed size lets it go by itself) */
       if (live && (failed || !edits.some((e) => e.prop === 'overrides'))) void ask('release', { clip: g.clipId });
       if (!failed) return;
       clipPlace.push({ clip: g.clipId, box: null });
@@ -2318,7 +2318,7 @@ function FilmStageSelectImpl({
       ? croppedCss(s.css0, { crop: s.crop0, position: s.pos0 }, { crop: cropOfRect(s.rect, s.size.w, s.size.h), position: s.pos }, s.radius)
       : null;
     if (css == null || !onEditClip) { cropPaint.push({ clip: s.clipId, css: null }); return; }
-    /* the preview stays until film.html has the crop (the film then wears it): put back first, the old one would flash */
+    /* the preview stays until bobbyfilm.html has the crop (the film then wears it): put back first, the old one would flash */
     void cropPaint.idle()
       .then(() => onEditClip([{ loc: s.clipLoc, prop: 'style', value: css || null }]))
       .then((failed) => { if (failed) cropPaint.push({ clip: s.clipId, css: null }); });
@@ -2804,7 +2804,7 @@ function FilmStageSelectImpl({
       }
       const moved = cd.items.map((it) => ({ ...it, t: groupDragged(cd, it.t0, it.box) }));
       setGroupTurn(null);
-      /* the outlines stay where they were let go (film.html follows a moment later) */
+      /* the outlines stay where they were let go (bobbyfilm.html follows a moment later) */
       setLinkedMarks((marks) => marks.map((m) => moved.find((it) => it.loc === m.loc) ? { ...m, t: moved.find((it) => it.loc === m.loc)!.t } : m));
       setClipsMoved(null);
       void clipsPlace.idle().then(() => onEditClip?.(moved.map((it) => ({ loc: it.loc, prop: 'box' as const, value: boxOut(it.loc, it.t, it.box) })))).then((failed) => {
@@ -3596,7 +3596,7 @@ export const FilmStageSelect = React.memo(FilmStageSelectImpl, (a, b) => (
   && Boolean(a.playing) === Boolean(b.playing)
   && staleBucket(a.timeMs) === staleBucket(b.timeMs)
   && a.poseKey === b.poseKey
-  /* by content: the list is rebuilt with every film.html change while the selection is the same clips */
+  /* by content: the list is rebuilt with every bobbyfilm.html change while the selection is the same clips */
   && sameLocs(a.linkedLocs, b.linkedLocs)
   && a.selectRequest?.seq === b.selectRequest?.seq
   && a.clipPreviewRef === b.clipPreviewRef

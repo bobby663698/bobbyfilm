@@ -1431,7 +1431,7 @@
   "project": {
     "close": "닫기",
     "dropOnPicture": "놓으면 재생 헤드 위치에 영상으로 넣습니다",
-    "changedMeanwhile": "편집하는 동안 필름의 이 부분이 바뀌어(에이전트가 film.html을 저장함) 이번 편집은 적용되지 않았습니다. 타임라인이 지금의 필름으로 바뀌었으니 다시 해 주세요.",
+    "changedMeanwhile": "편집하는 동안 필름의 이 부분이 바뀌어(에이전트가 bobbyfilm.html을 저장함) 이번 편집은 적용되지 않았습니다. 타임라인이 지금의 필름으로 바뀌었으니 다시 해 주세요.",
     "editsLeaveOut": "제외",
     "editsRestore": "복원",
     "editsUndone": "Editor 외부의 변경(에이전트가 bobbyfilm.html을 저장함)으로 내 편집 {n}개가 되돌려졌습니다.",

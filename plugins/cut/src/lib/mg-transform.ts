@@ -1,5 +1,5 @@
 /**
- * A clip's box on the stage, as five numbers over the picture's own size (see stage-clip for film.html's `box`).
+ * A clip's box on the stage, as five numbers over the picture's own size (see stage-clip for bobbyfilm.html's `box`).
  *
  * x / y place the unrotated box's top-left corner from its origin (px). scaleX / scaleY scale the picture's own size.
  * rotate turns it clockwise, in degrees, about its center. Resizing is stage-gesture's resizedFrame, on the part of the

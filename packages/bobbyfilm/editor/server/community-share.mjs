@@ -16,7 +16,7 @@
  *   withdrawSubmission(id)                    takes back one of them
  *   deleteWork(id)                            deletes for good the work one of them is of
  *
- * And a film, a whole project others open as their own: the person picks what of it goes. Its edit always (film.html
+ * And a film, a whole project others open as their own: the person picks what of it goes. Its edit always (bobbyfilm.html
  * and every file it plays, with how its subtitles look and the timeline's settings); its canvas when they say so (the
  * boards, with the notes and prompts on them, and the files they show); the rest of its media when they say so. Never
  * its history, its conversations, its logs or its cache.

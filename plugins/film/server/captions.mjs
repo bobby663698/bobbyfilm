@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A film's subtitles: what is said in it, line by line, at the film's own times, made from film.html and the
+ * A film's subtitles: what is said in it, line by line, at the film's own times, made from bobbyfilm.html and the
  * transcripts of its media (a WebVTT beside each file, transcripts.mjs). An agent places voices and footage, the person
  * styles the lines (`.bobbyfilm/subtitles.json`) and corrects their words, and Editor draws them over the picture and into
  * exports.
@@ -274,7 +274,7 @@ function heardClips(root, doc) {
     return !clip.disabled && !clip.reverse && (kind === 'sound' || kind === 'video') && !(clip.volume !== undefined && clip.volume <= 0) && inProject(root, clip.src) !== null;
   })));
   /* a file's transcript is the file's: its sounds placed together (a recording's microphone and computer sound, each
-     a clip of its own, film.html's #track=) say its words once, whichever of them is heard */
+     a clip of its own, bobbyfilm.html's #track=) say its words once, whichever of them is heard */
   const placed = new Set();
   return heard.filter((clip) => {
     const key = JSON.stringify([clip.src, clip.at ?? 0, clip.time ?? null, clip.speed ?? 1]);
@@ -309,13 +309,13 @@ export function transcriptOutlasts(lines, seconds) {
 }
 
 /**
- * The film's subtitles as film.html is now.
+ * The film's subtitles as bobbyfilm.html is now.
  *   cues           every line, sorted by start (film ms), with `alt` translations, the `clip` id it comes from and the
  *                  `src` and `line` it shows
  *   sourceLanguage the voices' language as far as the script tells (null for Latin scripts: "Original")
  *   languages      the languages any line has a translation in
  *   untranscribed  the speech heard in the film that has no transcript yet
- * A film.html that cannot be read has no subtitles (its problems are shown elsewhere).
+ * A bobbyfilm.html that cannot be read has no subtitles (its problems are shown elsewhere).
  * @param {string} root
  * @param {{ duration?: (src: string) => Promise<number | undefined>, timeline?: string, forExport?: boolean }} [options] the length of a source in seconds
  *   when the clip's trim does not say it (ffprobe by default)
@@ -390,7 +390,7 @@ async function outlastsItsFile(root, src) {
 
 /**
  * The project's subtitle style (`.bobbyfilm/subtitles.json`), or null when the person never changed it (the editor then
- * starts from the look they used last, or the default). It is the person's look of this project: beside film.html,
+ * starts from the look they used last, or the default). It is the person's look of this project: beside bobbyfilm.html,
  * not in it, so an agent rewriting the film never resets it; each version in the history keeps it (closure.mjs).
  * @param {string} root @returns {Promise<FilmSubtitleStyle | null>}
  */

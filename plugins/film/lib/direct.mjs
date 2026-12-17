@@ -173,7 +173,7 @@ const pageFacts = (/** @type {boolean} */ checkBox) => {
  * and otherwise plain is read from its graded copy (`graded`: the copy of a file graded by those LUTs, of the part
  * `time` plays, and the source second it starts at; seekable.mjs), which is what its page plays too. Null when the
  * page is not a film's, or says something this reading does not know: the film is drawn in the browser.
- * @param {{ page: import('playwright-core').Page }} film the film's page, ready @param {string} root the folder served @param {string} entry film.html, from it
+ * @param {{ page: import('playwright-core').Page }} film the film's page, ready @param {string} root the folder served @param {string} entry bobbyfilm.html, from it
  * @param {(file: string, luts: string[], time: number[] | null) => { file: string, from: number } | null} [graded]
  * @param {string} [timeline] the frozen edit served to this page, when rendering a queued export
  * @param {readonly [number, number][]} [renderRanges] the source windows already expanded to cover the rounded output frames

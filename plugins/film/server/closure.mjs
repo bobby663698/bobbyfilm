@@ -1,9 +1,9 @@
 // @ts-check
 /**
- * What a film is made of: the files a version of a project holds (history.mjs). It is read from film.html, so it
+ * What a film is made of: the files a version of a project holds (history.mjs). It is read from bobbyfilm.html, so it
  * follows the film and nothing else:
  *
- *   film.html                  and what its own head loads (styles, fonts, scripts)
+ *   bobbyfilm.html                  and what its own head loads (styles, fonts, scripts)
  *   every clip's file          video, sound, picture or page, and a picture an override draws in a page (`url()`)
  *   what a page loads          relative `src` / `href` / `srcset` and the like in its HTML, `url()` and `@import` in
  *                              its CSS, imports in its scripts (an import map is followed), and any string in its
@@ -71,7 +71,7 @@ export function projectPath(/** @type {string} */ ref, /** @type {string} */ bas
 }
 
 /**
- * A clip's src (its file's path from film.html, as film-doc reads it: any character a name has) made a project path;
+ * A clip's src (its file's path from bobbyfilm.html, as film-doc reads it: any character a name has) made a project path;
  * null for another site, or outside the folder.
  */
 export function clipFile(/** @type {string} */ src) {

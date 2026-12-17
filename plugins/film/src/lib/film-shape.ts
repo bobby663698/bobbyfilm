@@ -1,7 +1,7 @@
 /**
- * film.html as the timeline reads it (`TimelineFilm`, see timeline-layout's layoutTracks): every clip placed in
- * film milliseconds, with its location in the file (`film.html#<track>.<clip>`), its id, how far it can be trimmed,
- * and its track's flags. The preview reports what film.html can't say on its own: each clip's span on the film and
+ * bobbyfilm.html as the timeline reads it (`TimelineFilm`, see timeline-layout's layoutTracks): every clip placed in
+ * film milliseconds, with its location in the file (`bobbyfilm.html#<track>.<clip>`), its id, how far it can be trimmed,
+ * and its track's flags. The preview reports what bobbyfilm.html can't say on its own: each clip's span on the film and
  * its source's own length and picture size (`spans`); media facts (whether a video has sound) come from probing.
  */
 import { nestedFilmSrc } from '../../server/compound.mjs';
@@ -43,18 +43,18 @@ type Track = TimelineFilm['scenes'][number]['track'];
 
 const ms = (sec: number) => Math.round(sec * 1000);
 
-/** The source seconds a clip starts at and plays to, and its speed (film.html `time`, `speed`). */
+/** The source seconds a clip starts at and plays to, and its speed (bobbyfilm.html `time`, `speed`). */
 function trimOf(clip: Record<string, unknown>) {
   const time = Array.isArray(clip.time) ? (clip.time as number[]) : [];
   const speed = typeof clip.speed === 'number' && clip.speed > 0 ? clip.speed : 1;
   return { from: time[0] ?? 0, speed };
 }
 
-/** How long a clip whose length the preview never told (the preview failed) is drawn, when film.html says none. */
+/** How long a clip whose length the preview never told (the preview failed) is drawn, when bobbyfilm.html says none. */
 const GUESS_SEC = 5;
 
 /**
- * Where film.html alone puts a clip, for when the preview has not placed it: its `at`, and its `time`'s length at its
+ * Where bobbyfilm.html alone puts a clip, for when the preview has not placed it: its `at`, and its `time`'s length at its
  * speed; without an end in `time`, up to the end of its file as probing found it (`native`, s), else GUESS_SEC. The
  * clip can then still be found, selected and removed.
  */
@@ -72,7 +72,7 @@ export function filmShape(
   doc: FilmDoc,
   spans: readonly ClipSpan[],
   media: MediaFacts = new Map(),
-  /** the preview could not draw the film: clips it never placed are drawn where film.html alone puts them */
+  /** the preview could not draw the film: clips it never placed are drawn where bobbyfilm.html alone puts them */
   guess = false,
 ): TimelineFilm {
   const byId = new Map(spans.map((s) => [s.id, s]));
@@ -82,7 +82,7 @@ export function filmShape(
   /* videos whose file was not probed (yet): whether they carry sound is not known */
   let unprobed = 0;
   /* a <video> of a sound alone (a song kept as an .mp4) is shown as the sound it is: a sound's block with its
-     waveform, on a track of sounds when that is all its track holds. film.html is left as it is: it plays as it should
+     waveform, on a track of sounds when that is all its track holds. bobbyfilm.html is left as it is: it plays as it should
      (the film waits on no picture from it), and the file may yet be replaced by one with a picture */
   const heard = (clip: FilmClip): FilmClip => (clip.sound !== true && filmSrcKind(clip.src) === 'video' && media.get(clip.src)?.soundOnly ? { ...clip, sound: true } : clip);
   const trackKindOf = (track: FilmTrack) => filmTrackKind({ clips: track.clips.map(heard) });
@@ -102,13 +102,13 @@ export function filmShape(
       const probed = filmSrcIsStill(clip.src) ? undefined : media.get(clip.src)?.duration;
       const placed = clip.at == null || typeof clip.at === 'number';
       /* not drawn by the preview yet (an undo just put it back, a split's second half, a drop, a page still loading):
-         where film.html says it is when its `time` gives its length, or its file's does (a clip to the end of its
+         where bobbyfilm.html says it is when its `time` gives its length, or its file's does (a clip to the end of its
          file); a gap would show where it goes, to click into. Else not on the timeline yet */
       const plain = placed && ((Array.isArray(clip.time) && clip.time.length === 2 && clip.time[1] > clip.time[0])
         || (!(Array.isArray(clip.time) && clip.time.length === 2) && probed != null && probed > 0));
       /* the preview could not draw the film, and this clip has no length at all: no `time` to say one, and nothing of
          its own (a still, a page without a duration). That is why it could not; the length it was drawn with before
-         is gone with the `time`, so it is drawn where film.html puts it and marked (`noLength`), not at the old one */
+         is gone with the `time`, so it is drawn where bobbyfilm.html puts it and marked (`noLength`), not at the old one */
       const noLength = guess && !(Array.isArray(clip.time) && clip.time.length === 2)
         && (filmSrcIsStill(clip.src) || (filmClipKind(clip.src) === 'mg' && known != null && known.native == null));
       const span = known && known.end > known.at && !noLength ? known : guess || plain ? guessedSpan(clip as unknown as Record<string, unknown> & { src: string }, probed) : undefined;
@@ -143,7 +143,7 @@ export function filmShape(
       };
 
       if (kind === 'audio') {
-        /* which of its file's sounds (film.html's #track=), of how many */
+        /* which of its file's sounds (bobbyfilm.html's #track=), of how many */
         const stream = typeof raw.stream === 'number' && raw.stream > 1 ? raw.stream : undefined;
         const of = media.get(clip.src)?.sounds;
         sounds.push({

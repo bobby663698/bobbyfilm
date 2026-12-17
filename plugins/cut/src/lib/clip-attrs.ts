@@ -13,7 +13,7 @@
  * A picture's groups go onto pictures, the sound's onto clips with sound, the words' onto lines of words; what a clip
  * cannot take is left out.
  *
- * Pure: the editor reads the copy from film.html and writes the edits it gives back (lib/film-clip-edits).
+ * Pure: the editor reads the copy from bobbyfilm.html and writes the edits it gives back (lib/film-clip-edits).
  */
 import { declared, filmSrcKind, isLibraryText, LOOK_VARS, MOTION_VARS, RUN_STYLE, withDeclarations, withoutRunKeys, withVars } from '@bobbyfilm/film/page';
 import { fadeMsOf } from './clip-fade.ts';
@@ -23,7 +23,7 @@ import type { ClipEdit } from './film-clip-edits';
 export type AttrGroup = 'place' | 'blend' | 'mask' | 'volume' | 'fade' | 'text' | 'textMotion';
 
 type Box = { x: number; y: number; w?: number; h?: number; r?: number };
-/** What a clip's attributes are read from: its row in film.html (lib/film's FilmClip, api's Clip). */
+/** What a clip's attributes are read from: its row in bobbyfilm.html (lib/film's FilmClip, api's Clip). */
 export interface AttrClip {
   id: string;
   src: string;
@@ -70,7 +70,7 @@ function sides(clip: Pick<AttrClip, 'src' | 'sound'>): { picture: boolean; sound
 /** The box a mask is drawn in, when the clip's is sized (only its proportions count). */
 const maskBoxOf = (box: Box | null | undefined): MaskBox | null => (box?.w && box.h ? { w: box.w, h: box.h } : null);
 
-/** The attributes of a clip, as film.html has them. */
+/** The attributes of a clip, as bobbyfilm.html has them. */
 export function attrsOf(clip: AttrClip): CopiedAttrs {
   const style = clip.style ?? '';
   const [fadeIn, fadeOut] = fadeMsOf(clip);

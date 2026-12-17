@@ -1,9 +1,9 @@
 /**
- * The person's changes inside pages (film.html `overrides`) that a write from outside Editor left out.
+ * The person's changes inside pages (bobbyfilm.html `overrides`) that a write from outside Editor left out.
  *
- * Agents rewrite film.html whole. One that never read the `overrides` a person made in Editor writes the file back
+ * Agents rewrite bobbyfilm.html whole. One that never read the `overrides` a person made in Editor writes the file back
  * without them, and the edits vanish with no word (version history still has them, but nobody looks there). When
- * film.html changes on disk from outside, Editor compares the clips that are still there: an override whose target
+ * bobbyfilm.html changes on disk from outside, Editor compares the clips that are still there: an override whose target
  * (`at` + `n`) is gone entirely was dropped; one the writer changed was meant, and stays as written.
  *
  * A clip is the same clip when its name matches: its `id`, or, without one, the name the format gives it (its file's
@@ -16,7 +16,7 @@
 import { clipIdFor, filmDocLoc, type FilmClip, type FilmDoc, type FilmOverride } from '@bobbyfilm/film/page';
 
 export interface DroppedEdits {
-  /** the clip as it is now: `film.html#<track>.<clip>` */
+  /** the clip as it is now: `bobbyfilm.html#<track>.<clip>` */
   loc: string;
   src: string;
   /** what was dropped, in its old order */
@@ -83,7 +83,7 @@ export interface PersonEdit {
   value: unknown;
 }
 
-/** A clip field as film.html holds it, for a prop the editor sends (`start` and `end` are the two ends of `time`). */
+/** A clip field as bobbyfilm.html holds it, for a prop the editor sends (`start` and `end` are the two ends of `time`). */
 function fieldOf(clip: FilmClip, prop: string): unknown {
   const raw = clip as unknown as Record<string, unknown>;
   const time = Array.isArray(raw.time) ? (raw.time as number[]) : [];
@@ -106,7 +106,7 @@ function editValueOf(e: PersonEdit): unknown {
 }
 
 /**
- * Two field values alike as film.html means them: key order and rounding aside (`{ x, y }` is `{ y, x }`; film.html
+ * Two field values alike as bobbyfilm.html means them: key order and rounding aside (`{ x, y }` is `{ y, x }`; bobbyfilm.html
  * writes times to the millisecond, and 1.2 written back as 1.2000000001 is 1.2), so a writer that only reformats
  * changes nothing.
  */
@@ -125,7 +125,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The person's own edits that a write from outside changed: an agent that wrote film.html back from what it read
+ * The person's own edits that a write from outside changed: an agent that wrote bobbyfilm.html back from what it read
  * before sets the fields the person changed back to what they were, with no word.
  *
  * `edits` are every field edit the person has made (their undo history, oldest first); only the latest of each clip

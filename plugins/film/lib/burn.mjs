@@ -37,7 +37,7 @@ export function frameBox(stage, frame, fill) {
 
 /**
  * The film inside its delivery frame with its subtitles drawn over it: a web page (SPEC.md: `window.film`) in the
- * project's .bobbyfilm showing the film (film.html's timeline, or the project's page) fitted into the frame, with bars or
+ * project's .bobbyfilm showing the film (bobbyfilm.html's timeline, or the project's page) fitted into the frame, with bars or
  * cropped as asked, and over the whole frame each moment's subtitle line as the editor draws it (film-subtitle.mjs
  * `filmSubtitleFrameHtml`). It is rendered like the film itself, and its sound is the film's. `box` is the frame in the
  * film's pixels; `remove()` when done.
@@ -105,7 +105,7 @@ window.__filmSounds = () => inner?.__filmSounds?.() ?? [];
   return { dir, box, remove: () => tidy(dir) };
 }
 
-/** The film's stage, from film.html (or, for a single page, from the page). @param {string} root @param {string} [timeline] */
+/** The film's stage, from bobbyfilm.html (or, for a single page, from the page). @param {string} root @param {string} [timeline] */
 export async function stageOf(root, timeline) {
   const file = join(root, FILM_FILE);
   if (timeline !== undefined || existsSync(file)) {

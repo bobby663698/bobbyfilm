@@ -208,10 +208,10 @@ export async function pageFrame(root, base, rel, ms, width, overrides = null, si
     /* its facts, learnt on the way: the editor asks them of every page, and need not have it opened again for them */
     if (facts && current && rel !== FILM_PAGE && !tweaks) await keepFacts(root, rel, { facts }, deps).catch(() => {});
     if (rel === FILM_PAGE) {
-      /* the whole film's length, learnt on the way: the projects list shows it while film.html is as it was then
+      /* the whole film's length, learnt on the way: the projects list shows it while bobbyfilm.html is as it was then
          (project-facts.mjs) */
       if (Number.isFinite(duration)) await writeProjectFacts(root, { duration }, { [FILM_FILE]: info });
-      /* the film's poster, kept as its last whatever film.html becomes (filmPoster) */
+      /* the film's poster, kept as its last whatever bobbyfilm.html becomes (filmPoster) */
       if (ms < 0 && w === POSTER_W) await writeAtomic(join(root, TOOL_DIR, 'cache', ms === FIRST_FRAME ? FILM_FIRST : FILM_POSTER), jpeg);
     }
     /* the stamp last: a request that finds it takes the frame as made, the film's length and poster written too */
@@ -237,7 +237,7 @@ async function stampOf(/** @type {string} */ root, /** @type {string[]} */ files
 const copied = new Map();
 /**
  * The copies the film's footage needs to be drawn by this browser (seekable.mjs), made once for each version of
- * film.html (`info`); a footage file changed since gets its own when it is drawn next with a changed film.html.
+ * bobbyfilm.html (`info`); a footage file changed since gets its own when it is drawn next with a changed bobbyfilm.html.
  * @param {string} root @param {string} base @param {import('node:fs').Stats} info
  */
 async function filmCopies(root, base, info) {
@@ -285,7 +285,7 @@ export function designedCoverFrame(root, base, path, width = POSTER_W) {
 /**
  * The film's poster (pageFrame of the whole film at -1: its fullest moment around the middle), for the project's card
  * in the projects list. Drawing it takes seconds (the whole film opens, every page in it, one frame at a time behind
- * the open project's own thumbnails), and any change to film.html makes a new one, so a card waiting for it showed
+ * the open project's own thumbnails), and any change to bobbyfilm.html makes a new one, so a card waiting for it showed
  * nothing. The current poster comes when it is drawn already; else the last one comes at once while the current one
  * is drawn for next time; a film never drawn is waited for a moment (FIRST_WAIT_MS), then null: it is still being
  * drawn, ask again.
@@ -347,7 +347,7 @@ export function warmFilmPoster(root, base) {
   }, WARM_MS).unref());
 }
 
-/** Where the whole film's length is kept, in `.bobbyfilm/cache/`: `{ film: '<film.html mtime>:<size>', duration }`. */
+/** Where the whole film's length is kept, in `.bobbyfilm/cache/`: `{ film: '<bobbyfilm.html mtime>:<size>', duration }`. */
 
 /** The page `rel` of the folder served at `base`, on the film's origin. */
 const pageUrl = (/** @type {string} */ base, /** @type {string} */ rel) => `${base.replace(/\/$/, '')}/${rel.split('/').map(encodeURIComponent).join('/')}`;

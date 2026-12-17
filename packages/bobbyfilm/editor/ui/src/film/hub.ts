@@ -40,12 +40,12 @@ export interface Workbench {
   /** A command meant for it alone. */
   command?: (command: WorkbenchCommand) => void;
   /**
-   * The files it shows, as patterns of paths in the project (lib/links matchesPattern: `film.html`, `boards/*.json`,
+   * The files it shows, as patterns of paths in the project (lib/links matchesPattern: `bobbyfilm.html`, `boards/*.json`,
    * `**` + `/*.cube`): a link to one of them opens it (`open`). Remembered once said, so a link opens it while it is
    * not in the page.
    */
   opens?: readonly string[];
-  /** Show what a link to one of its files names (`film.html#t=12.5`, `boards/main.json#<node>`); it is shown already. */
+  /** Show what a link to one of its files names (`bobbyfilm.html#t=12.5`, `boards/main.json#<node>`); it is shown already. */
   show?: (link: string) => void;
   /**
    * What a link to one of its files names, as a reference for the app's chat (lib/references: its pill's words and

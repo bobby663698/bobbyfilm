@@ -1,19 +1,19 @@
 /**
- * The film being edited: film.html as the server last wrote it, plus the edits made here since, already applied.
+ * The film being edited: bobbyfilm.html as the server last wrote it, plus the edits made here since, already applied.
  *
  * An edit shows at once: it is applied here with the server's own code (server/ops.mjs), the picture is told, and the
  * edit is sent to be written, one request at a time, each against the revision the last one produced. When the
  * server answers that the film moved on without it (the agent removed the clip), the film here becomes the server's;
  * so it does when the folder's film, once every edit here is written, is not the one here (the agent wrote it a moment
- * before, and the server applied the edit on top). A film.html that cannot be read (the agent is halfway through
+ * before, and the server applied the edit on top). A bobbyfilm.html that cannot be read (the agent is halfway through
  * writing it, or wrote it wrong) is `broken`: the film here stays as it last was, and edits wait for it to be whole.
  *
  * Undo and redo are edits too, worked out by clip id from the film before and after (`inverse`), so undoing a move
  * puts that clip back without putting back what the agent changed meanwhile.
  *
- * A project need not have a film (src/project-folder.mjs). While it has none yet (`noFilmYet`: film.html was not there
+ * A project need not have a film (src/project-folder.mjs). While it has none yet (`noFilmYet`: bobbyfilm.html was not there
  * as the project opened, and has not been since), the film here is an empty one, edited as any: the first edit written
- * starts the film (the server writes film.html). One that goes missing once it was there is waited for, as a film that
+ * starts the film (the server writes bobbyfilm.html). One that goes missing once it was there is waited for, as a film that
  * does not read is.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,10 +39,10 @@ type FilmCandidate = FilmState & { head?: string; before: FilmState | null };
 
 /**
  * One edit a person made here, undoable: what undoes it, what makes it again, and what to call it in the history.
- * `outside`: an edit of another file than film.html (a subtitle's times, in its transcript), undone and made again by
+ * `outside`: an edit of another file than bobbyfilm.html (a subtitle's times, in its transcript), undone and made again by
  * its own calls, which resolve to null or why they could not; its `undo` and `redo` are empty, unless the edit changed
- * film.html too (a layer pasted into a page of its own): then the other file is undone or made again first, and
- * film.html only once it is.
+ * bobbyfilm.html too (a layer pasted into a page of its own): then the other file is undone or made again first, and
+ * bobbyfilm.html only once it is.
  */
 export type Step = { undo: Op[]; redo: Op[]; label: string; at: number; outside?: OutsideStep };
 export type OutsideStep = { undo: () => Promise<string | null>; redo: () => Promise<string | null> };
@@ -53,7 +53,7 @@ export type OutsideStep = { undo: () => Promise<string | null>; redo: () => Prom
  * (its revision); one Editor refuses as what it changes was changed since (409: an agent wrote it) says
  * `changedMeanwhile`, the film as it is then shown.
  */
-export function useFilm(projectId: string, initial: FilmState | null, onChange: (value: Film, kind: 'edit' | 'server', head?: string, presented?: boolean) => void, onRead: (latest: ProjectFilm) => void, { presentOnDraw = false, editUnavailable = 'film.html cannot be read right now.', changedMeanwhile = 'What this edit changes was changed in film.html meanwhile: try again.', noFilmYet = () => false }: { presentOnDraw?: boolean; editUnavailable?: string; changedMeanwhile?: string; noFilmYet?: () => boolean } = {}) {
+export function useFilm(projectId: string, initial: FilmState | null, onChange: (value: Film, kind: 'edit' | 'server', head?: string, presented?: boolean) => void, onRead: (latest: ProjectFilm) => void, { presentOnDraw = false, editUnavailable = 'bobbyfilm.html cannot be read right now.', changedMeanwhile = 'What this edit changes was changed in bobbyfilm.html meanwhile: try again.', noFilmYet = () => false }: { presentOnDraw?: boolean; editUnavailable?: string; changedMeanwhile?: string; noFilmYet?: () => boolean } = {}) {
   const noneYet = useRef(noFilmYet);
   noneYet.current = noFilmYet;
   const [state, setState] = useState<FilmState | null>(presentOnDraw ? null : initial);
@@ -337,13 +337,13 @@ export function useFilm(projectId: string, initial: FilmState | null, onChange: 
   }, [setSteps]);
   /* a step of the film: one whose ops cannot be applied or written now (the agent removed its clip since) leaves both
      lists, as one of another file does, so the next undo takes the step before it and the history ends at the oldest.
-     Resolves once the next step can be taken: at once for film.html alone, once written for another file. */
+     Resolves once the next step can be taken: at once for bobbyfilm.html alone, once written for another file. */
   const step = useCallback((one: Step, kind: 'undo' | 'redo'): Promise<void> => {
     const ops = kind === 'undo' ? one.undo : one.redo;
     if (ops.length && brokenRev.current) { setError(editUnavailable); return Promise.resolve(); }
     const drop = (why: string | null) => { if (why && why !== editUnavailable) setSteps((s) => dropStep(s, one)); };
     if (one.outside && !ops.length) return runOutside(one, kind).then(() => {});
-    /* film.html and another file: the other file first, both ways (it can be refused: written since), film.html only
+    /* bobbyfilm.html and another file: the other file first, both ways (it can be refused: written since), bobbyfilm.html only
        once it is written, so the two never disagree */
     if (one.outside) return runOutside(one, kind).then((ok) => (ok ? run(ops, kind).then(drop) : undefined));
     /* nothing to apply (an edit that changed nothing): it only moves */

@@ -376,7 +376,7 @@ export async function render(args, opts = {}) {
   /* `holdStill`: a frame whose picture its pages' documents say is the one before's is not drawn again (encode) */
   const holdStill = !!opts.holdStill && !frameHolds && samples === 1;
   const alpha = !!opts.alpha;
-  /* the whole film is the person's, beside film.html; a stretch rendered to check something stays in the tool's folder */
+  /* the whole film is the person's, beside bobbyfilm.html; a stretch rendered to check something stays in the tool's folder */
   const out = resolve(opts.out ?? (range
     ? join(outDir(dir, 'render'), `${name}-${from}-${to}${alpha ? '.webm' : '.mp4'}`)
     : join(dir, `${name}${alpha ? '.webm' : '.mp4'}`)));
@@ -700,7 +700,7 @@ export async function render(args, opts = {}) {
   const uncopied = [];
   /* the videos get copies this browser plays: those it does not decode here (ProRes; HEVC without a chip for it), and
      for a render of more than a moment those that seek slowly (seekable.mjs). A film's video clips load only when
-     their time comes, so they are read from film.html (a page drawn around the project's film, as a burned-in
+     their time comes, so they are read from bobbyfilm.html (a page drawn around the project's film, as a burned-in
      subtitle export is, reads the project's); a page's own videos are the ones it asked for */
   /* a video only ever graded plays its graded copy: it needs no other; a file whose every frame in this render is
      read straight needs no copy: no browser plays it */

@@ -7,7 +7,7 @@
  * and the film's frame rate, its picture only, into the project's cache. Paused, scrubbed or edited, the preview draws
  * the film itself; exports always do.
  *
- * A render is named by everything its picture depends on: film.html, every file of the project but its sounds, the
+ * A render is named by everything its picture depends on: bobbyfilm.html, every file of the project but its sounds, the
  * stretch, the rate and the size. Any change makes another name, so a stale render is never played; renders asked for
  * under names no longer current are let go.
  */
@@ -39,7 +39,7 @@ export const previewDir = (root) => join(root, TOOL_DIR, 'cache', 'preview');
 export const isPreviewKey = (key) => /^[0-9a-f]{20}$/.test(key);
 
 /**
- * What the project's files are now, as far as a picture can tell: every file but its sounds and film.html, by path,
+ * What the project's files are now, as far as a picture can tell: every file but its sounds and bobbyfilm.html, by path,
  * size and time changed (dot folders, the tools' own, left out).
  * @param {string} root
  */
@@ -75,11 +75,11 @@ export function projectPrint(root) {
   return hash.digest('hex');
 }
 
-/** The last film.html read of each project, and what it says: asked again and again while the film plays, read once. */
+/** The last bobbyfilm.html read of each project, and what it says: asked again and again while the film plays, read once. */
 const films = new Map();
 
 /**
- * A project's film.html as a render's name takes it: its text, its head (filmHead) and the film it says (null when it
+ * A project's bobbyfilm.html as a render's name takes it: its text, its head (filmHead) and the film it says (null when it
  * says none). Read again only when the text changed.
  * @param {string} root @returns {{ text: string, head: string, doc: any }}
  */
@@ -97,7 +97,7 @@ function filmOf(root) {
 /**
  * The name of a render of film seconds [a, b) at `fps` and `height` (its short side), for the project as it is now.
  * @param {string} root @param {number} a @param {number} b @param {number} fps @param {number} height @param {string} [print]
- * @param {{ text: string, head: string, doc: any }} [film] its film.html as filmOf reads it
+ * @param {{ text: string, head: string, doc: any }} [film] its bobbyfilm.html as filmOf reads it
  */
 export function previewKey(root, a, b, fps, height, print = projectPrint(root), film = filmOf(root)) {
   let named = film.text;
@@ -247,7 +247,7 @@ function renderApart(root, a, b, fps, height, out, signal, progress) {
   });
 }
 
-/** The film's stage, as film.html says it. @param {string} root */
+/** The film's stage, as bobbyfilm.html says it. @param {string} root */
 function filmStage(root) {
   try { return readFilmFile(readFileSync(join(root, FILM_FILE), 'utf8')).doc?.stage ?? DEFAULT_STAGE; } catch { return DEFAULT_STAGE; }
 }

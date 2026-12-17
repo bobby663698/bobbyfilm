@@ -8,7 +8,7 @@
  * The rules:
  *   · Frames: a clip starts at round(at × fps) and ends at round(end × fps). Two clips back to back compute the same
  *     number for the cut, so there is never a one-frame gap.
- *   · Tracks reversed: film.html's first track is on top; xmeml's V1 is at the bottom. Clips overlapping on one track
+ *   · Tracks reversed: bobbyfilm.html's first track is on top; xmeml's V1 is at the bottom. Clips overlapping on one track
  *     are spread over several (an editor's track shows one clip a frame).
  *   · A web page (a motion graphic) is always rendered: a full-frame MOV with alpha (`alpha`: ProRes 4444 or PNG;
  *     footage with alpha that has to be converted is written the same way), its placement in the
@@ -20,7 +20,7 @@
  *   · Sound comes as clips (each its own, with its level, footage's sound linked to its picture) on footage, voice,
  *     sound-effect and music tracks, or as those four mixed stems. FCPXML clips instead retain their source rows.
  *   · A hidden track's clips and a muted track's sounds are not dropped: they come disabled, one click from back on.
- *   · Fades (film.html `overrides`' `fade`): a picture that fades is rendered, its fades in its alpha; a sound that
+ *   · Fades (bobbyfilm.html `overrides`' `fade`): a picture that fades is rendered, its fades in its alpha; a sound that
  *     fades comes as a WAV of its own part, from its first frame, with Audio Levels keyframes for its ramps (counted
  *     from the file's start, which is the clip's, so editors that count keyframes from either agree). A sound's volume
  *     over its time (the `overrides`' `volume`) is keyframes too, on the same Audio Levels, its fades on top: at each of
@@ -48,7 +48,7 @@ import { draftTimedRange } from './draft-timed-footage.mjs';
  * @typedef {import('../lib/film-doc.mjs').FilmBox} FilmBox
  * @typedef {{ w?: number, h?: number, duration?: number, fps?: number, hasVideo?: boolean, hasAudio?: boolean,
  *   channels?: number, sampleRate?: number, audioCodec?: string, timedSourceTicks?: number, alpha?: boolean, timecode?: NleTimecode, sounds?: number }} SourceFacts
- *   `sounds`: how many sounds the file holds, when more than one (film.html's #track= names one)
+ *   `sounds`: how many sounds the file holds, when more than one (bobbyfilm.html's #track= names one)
  * @typedef {{ opacity: number, rotation: number, exactPixels?: boolean, rectangle?: { left: number, top: number, right: number, bottom: number } }} DraftClipLook
  * @typedef {{ id: string, kind: 'page' | 'video' | 'still', src: string, path: string, at: number, end: number,
  *   from: number, writtenFrom?: number, timedAudio?: string, to?: number, speed: number, reverse?: boolean, box?: FilmBox, track: number, hidden: boolean, styled?: boolean, faded?: boolean,

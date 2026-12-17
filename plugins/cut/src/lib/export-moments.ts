@@ -14,7 +14,7 @@ export const MOMENTS_MAX: Record<MomentsKind, number> = { images: 500, slides: 2
 
 /**
  * The film drawn at `ms`, `w` px wide, as Editor's server draws it for an export (pageframes.mjs); `rev`, the revision
- * of film.html it is of, so a frame drawn of the film before an edit is never shown for it after. `exact`: a chosen
+ * of bobbyfilm.html it is of, so a frame drawn of the film before an edit is never shown for it after. `exact`: a chosen
  * video frame can start inside a millisecond, so its time is sent as it is; moment-list exports use whole milliseconds.
  */
 export function filmFrameUrl(projectId: string, ms: number, w: number, rev?: string, exact = false): string {

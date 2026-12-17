@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * A film shared with the Community (community-share.mjs shares the rest the same way): a whole project others open as
- * their own. The person picks what of it goes: its edit always (film.html and what it plays, its description and the
+ * their own. The person picks what of it goes: its edit always (bobbyfilm.html and what it plays, its description and the
  * pictures that shows, its render, the film's own state), what another plugin keeps of it (its part: a board and what
  * it shows, the canvas's), its other media. Moved out of community-share.mjs as it was; the film library's routes
  * answer it (plugins/film/server.mjs).
@@ -136,7 +136,7 @@ const PART = /^[a-z][a-z0-9-]{0,39}$/;
  * render, each, and its render (River 2026-11-28: "a finished film up to 1 GB, its files up to 1 GB").
  */
 export const FILM_LIMITS = { files: 1500, bytes: 1024 * MIB, fileBytes: 1024 * MIB, renderBytes: 1024 * MIB };
-/** Its render: `<folder>.mp4` beside film.html, as `bobbyfilm film render` and Publish write it. */
+/** Its render: `<folder>.mp4` beside bobbyfilm.html, as `bobbyfilm film render` and Publish write it. */
 const isRenderOf = (/** @type {string} */ root, /** @type {string} */ name) => !name.includes('/') && /\.(mp4|webm|mov|m4v)$/i.test(name) && name.replace(/\.[^.]+$/, '') === basename(root);
 /** The kinds of video a render may be. */
 const RENDER_KINDS = ['mp4', 'webm', 'mov', 'm4v'];
@@ -188,7 +188,7 @@ async function newestOf(files) {
 }
 
 /**
- * An export of the film put in as its render (`<folder>.<ext>` beside film.html), the render it had moved to the trash
+ * An export of the film put in as its render (`<folder>.<ext>` beside bobbyfilm.html), the render it had moved to the trash
  * first (`trash`): one the person made before (`from.file`, made from the film as it was at `from.madeAt`, which its
  * render is then dated, so a film changed since is said so). The Community plays it, so it must be a video ffprobe
  * reads, of at most a render's size (FILM_LIMITS.renderBytes). River, 2026-12-04, forwarding a person who had exported
@@ -297,7 +297,7 @@ export function readmePictures(text) {
  * A project's files by the part of a shared film each belongs to, in that order: `edit`, then each plugin's that keeps
  * something of it (by its name: the canvas's boards and the files only they show), then `media`. A file the film plays
  * is its edit's, even when a board shows it too, and so are its description (README.md) and the pictures that shows,
- * the film's own render (`<folder>.mp4` beside film.html, as `bobbyfilm film render` writes it), which its page in the
+ * the film's own render (`<folder>.mp4` beside bobbyfilm.html, as `bobbyfilm film render` writes it), which its page in the
  * Community plays, and what the film library shares of Editor's folder; so are the licences, credits and notices at its
  * top and in each folder that holds a file of its edit or above one, and those folders' READMEs (the fonts' OFL.txt
  * beside them, the LICENSE of code it plays), which go wherever what they speak for goes; what another plugin shares of that folder and
@@ -429,7 +429,7 @@ const subtitleWords = (text) => {
 /**
  * What a film's subtitles say, the first few thousand characters, for Publish to tell the language its words are in
  * (River, 2026-12-11: "the language when publishing had better be told from the subtitles; English when none, or when
- * it cannot be told"): its first caption track that says anything (film.html's `<track>`, captions/….vtt), those shown
+ * it cannot be told"): its first caption track that says anything (bobbyfilm.html's `<track>`, captions/….vtt), those shown
  * before those hidden; else the WebVTT and SRT files the project holds (a transcript beside its media, one imported),
  * the edit's first, each before its translations. '' when it has none.
  * @param {string} root @param {FilmFile[]} files the project's, in the order of its parts
@@ -481,7 +481,7 @@ const sum = (/** @type {FilmFile[]} */ files) => ({ files: files.length, bytes: 
 
 /**
  * A project as a film to share: what each part holds, and what stands in the way of sharing its edit (`problem`:
- * `no-film`, there is no film.html or it plays nothing; `too-big` or `too-many`, the edit alone is more than a shared
+ * `no-film`, there is no bobbyfilm.html or it plays nothing; `too-big` or `too-many`, the edit alone is more than a shared
  * film may be; `secret`, a file of the edit holds what looks like a key, named in `file`). `parts`: each that holds
  * something, in its order, the edit always first. `left`: files that cannot go.
  * @param {string} root
@@ -490,14 +490,14 @@ export async function filmShareable(root, /** @type {number | null | undefined} 
   const { parts: byPart, left } = await filmParts(root);
   const parts = { edit: byPart.edit ?? [] };
   const edit = sum(parts.edit);
-  /* its render (`<folder>.mp4` beside film.html, as `bobbyfilm film render` and Publish write it), the film its page plays:
+  /* its render (`<folder>.mp4` beside bobbyfilm.html, as `bobbyfilm film render` and Publish write it), the film its page plays:
      when it was made, and whether the film changed since (what it plays, made after it) */
   const { render, file: renderFile } = await renderOf(root, parts.edit);
   const made = renderFile ? parts.edit.find((f) => f.file === renderFile) : undefined;
   /* how long it is: as Editor learnt it drawing the film, else as its render, the film as it is now, plays */
   const length = seconds ?? (render && !render.stale && renderFile ? await renderLength(renderFile) : null);
   /* the film it was shared as before, kept in the project (sharedFilmOf): shared again, that film's next version;
-     `changed`, whether what it plays changed after it went out (film.html, what it plays and shows; not its render,
+     `changed`, whether what it plays changed after it went out (bobbyfilm.html, what it plays and shows; not its render,
      nor Editor's folder) */
   const was = await sharedFilmOf(root);
   const shared = was ? { ...was, changed: was.at ? await changedAfter(parts.edit.filter((f) => f.file !== renderFile && !f.name.startsWith('.bobbyfilm/')), Date.parse(was.at)) : false } : null;
@@ -509,7 +509,7 @@ export async function filmShareable(root, /** @type {number | null | undefined} 
   const subtitles = await filmSubtitles(root, Object.values(byPart).flat()).catch(() => '');
   /** @type {{ parts: { id: string, files: number, bytes: number, always?: true }[], limits: typeof FILM_LIMITS, left: { path: string, why: string, part: string }[], render: { name: string, bytes: number, at: string, stale: boolean } | null, shared: { name: string, owner?: string, at?: string, changed: boolean } | null, chapters: { title: string, from: number, to: number }[], subtitles?: string, duration?: number, problem?: string, file?: string }} */
   const out = { parts: held, limits: FILM_LIMITS, left, render, shared, chapters, ...(subtitles ? { subtitles } : {}), ...(length ? { duration: length } : {}) };
-  /* a film.html alone plays nothing: what it plays is what is shared */
+  /* a bobbyfilm.html alone plays nothing: what it plays is what is shared */
   if (!parts.edit.some((file) => file.name === FILM_FILE) || parts.edit.filter((file) => !file.name.startsWith('.bobbyfilm/')).length < 2) return { ...out, problem: 'no-film' };
   /* a file the film plays that cannot go (empty, a name the Community does not take, too large): shared without it,
      the film would not play, so it is said before anything is sent, with the file */

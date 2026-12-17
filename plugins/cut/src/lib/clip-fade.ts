@@ -2,7 +2,7 @@
  * A clip's fades on the timeline: the handles at its ends, on the bottom of its picture or the top of its waveform,
  * dragged inward. Where a handle sits is where its fade ends; nothing else is drawn for them.
  *
- * A fade is kept in film.html as the clip's own entry of its `overrides` (`{ "fade": [in, out] }`, seconds; see
+ * A fade is kept in bobbyfilm.html as the clip's own entry of its `overrides` (`{ "fade": [in, out] }`, seconds; see
  * SPEC §1): the timeline writes it with the `fade` prop (plugins/film/server/ops.mjs), one edit for the clip and the clips
  * linked to it, so a picture and the sound taken off it fade together.
  *
@@ -15,7 +15,7 @@ import { type Op } from '@bobbyfilm/film/page';
 export type FadeMs = readonly [number, number];
 export type FadeEdge = 'in' | 'out';
 
-/** A clip's fades in ms (`[0, 0]` without any), from its film.html row. */
+/** A clip's fades in ms (`[0, 0]` without any), from its bobbyfilm.html row. */
 export function fadeMsOf(clip: { overrides?: readonly unknown[] } | null | undefined): FadeMs {
   const fade = clipFade(clip);
   return fade ? [Math.round(fade[0] * 1000), Math.round(fade[1] * 1000)] : [0, 0];
@@ -51,7 +51,7 @@ export interface FadeClip { id: string; startMs: number; endMs: number; fade: Fa
 /**
  * One fade set on a clip and on the clips going with it (`with`: those linked to it, unless ⌥), each that has the same
  * edge within `tolMs` of the clip's: a picture and its sound end together, so they fade together. Fitted to each one's
- * length; none on a locked track. The edits film.html takes, by clip id.
+ * length; none on a locked track. The edits bobbyfilm.html takes, by clip id.
  */
 export function fadeEdits(edge: FadeEdge, ms: number, clip: FadeClip, others: readonly FadeClip[] = [], tolMs = 1): { clip: string; prop: 'fade'; value: [number, number] }[] {
   const at = (c: FadeClip) => (edge === 'in' ? c.startMs : c.endMs);
@@ -71,5 +71,5 @@ export function fadeOp(edits: ReturnType<typeof fadeEdits>): Op | null {
   return edits.length ? { op: 'props', edits } : null;
 }
 
-/** ms → seconds to the millisecond, as film.html keeps them. */
+/** ms → seconds to the millisecond, as bobbyfilm.html keeps them. */
 export const secs = (ms: number): number => Math.round(ms) / 1000;

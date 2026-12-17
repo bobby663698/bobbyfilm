@@ -15,7 +15,7 @@
  *
  * What each is given is the same (`CutState`): the clips in hand, the film as it reads (read only), the playhead; and
  * `cut.edit(…)` changes clips as Cut does, one step of its undo (named for the clips changed) and of the project's
- * version history, as the person's own changes are, with the files beside film.html the change writes (a grade's
+ * version history, as the person's own changes are, with the files beside bobbyfilm.html the change writes (a grade's
  * `.ctf`) in the same step; `cut.preview(…)` shows a clip's colour as such a change would, before it is written. A
  * plugin changes the film only so, in the film's own terms (a clip's style, its keyframes, the files its style names),
  * so the film plays and renders the same once the plugin is off or gone.
@@ -44,7 +44,7 @@ export interface CutState {
   projectId: string;
   /** The clips in hand, in the timeline's order. */
   clips: readonly CutClip[];
-  /** The film as it reads now (film.html's value), read only; null while it does not read. */
+  /** The film as it reads now (bobbyfilm.html's value), read only; null while it does not read. */
   film: FilmValue | null;
   /** The playhead, ms. */
   timeMs: number;
@@ -55,7 +55,7 @@ export interface CutState {
 /** A clip's property changed: the film's own (`style`, `motion`, `volume`…), or taken away (`null`). */
 export interface CutChange { clip: string; prop: string; value: unknown }
 
-/** A text file beside film.html a change writes whole (a grade's `looks/shot-a.ctf`): its path from there, its text. */
+/** A text file beside bobbyfilm.html a change writes whole (a grade's `looks/shot-a.ctf`): its path from there, its text. */
 export interface CutFile { path: string; text: string }
 
 /** What a change shows of a clip before it is written: its style, the files that style names read as `files` say. */
@@ -162,7 +162,7 @@ export const cut = {
   subscribe: (listener: () => void): (() => void) => changed.add(listener),
   /**
    * Change clips' properties, as Cut does: one step of its undo, in the project's version history; a clip on a locked
-   * track, or one not in the film, is refused. `files`: text files beside film.html written in the same step (the undo
+   * track, or one not in the film, is refused. `files`: text files beside bobbyfilm.html written in the same step (the undo
    * puts back what each was, and takes away one there was none of); one someone changed since Cut read it is refused,
    * and nothing is written. Resolves to what went wrong, said for the person, or null.
    */

@@ -3,7 +3,7 @@
  * across the bottom. Every pane floats on the darker board; the seams between them are the board showing through and
  * can be dragged.
  *
- * The film is film.html in the project folder. Edits made here show at once (applied with the server's own code) and
+ * The film is bobbyfilm.html in the project folder. Edits made here show at once (applied with the server's own code) and
  * are written one at a time (see editor/use-film.ts); the agent's writes come in through the folder's events.
  */
 import { speechRanges, type SpeechRange } from '../lib/speech-ranges.ts';
@@ -212,7 +212,7 @@ function keyTimesMs(motion: Motion, from: number, lenMs: number): number[] {
 
 /** A compound clip's folder (`parts/<name>`), from its src; null for any other clip. */
 
-/** The project's id-named clips by their place in film.html (`film.html#t.c`). */
+/** The project's id-named clips by their place in bobbyfilm.html (`bobbyfilm.html#t.c`). */
 function clipIdAt(film: Film | null, loc: string): string | null {
   const at = parseFilmDocLoc(loc);
   return at ? film?.tracks[at.track]?.clips[at.clip]?.id ?? null : null;
@@ -255,7 +255,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /* whether a workbench kept in a box of its own (the canvas) is shown over the cut */
   const keptOver = keptOpen != null;
   /**
-   * film.html not in the folder: `none`, the project has no film yet (it was not there as the project opened, nor since:
+   * bobbyfilm.html not in the folder: `none`, the project has no film yet (it was not there as the project opened, nor since:
    * a project need not have one, src/project-folder.mjs): an empty film is edited, and the first edit written starts it;
    * `gone`, it was there and went (an agent writing it again, or it lost): said on the
    * picture until it is back, and edits wait. Null: it is there.
@@ -263,14 +263,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const [filmMissing, setFilmMissing] = React.useState<'none' | 'gone' | null>(null);
   const filmNoneRef = React.useRef(false);
   filmNoneRef.current = filmMissing === 'none';
-  /* what the shell's first read of the project said of film.html, taken as it is drawn (never painted before it is) */
+  /* what the shell's first read of the project said of bobbyfilm.html, taken as it is drawn (never painted before it is) */
   const [firstReadSeen, setFirstReadSeen] = React.useState<typeof firstRead>(null);
   if (firstRead && firstRead !== firstReadSeen) {
     setFirstReadSeen(firstRead);
     filmNoneRef.current = Boolean(firstRead.filmMissing);
     setFilmMissing(firstRead.filmMissing ? 'none' : null);
   }
-  /** why the picture could not draw the film (shown on the stage; the timeline then places clips by film.html alone) */
+  /** why the picture could not draw the film (shown on the stage; the timeline then places clips by bobbyfilm.html alone) */
   const [previewError, setPreviewError] = React.useState<string | null>(null);
   const previewErrorRef = React.useRef(previewError);
   previewErrorRef.current = previewError;
@@ -281,10 +281,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   React.useEffect(() => {
     const stop = projectEvents(projectId, (event) => {
       /* a picture that could not be drawn is tried again whenever the folder changes: the missing file arrived, or
-         the clip that named it is gone from film.html now that the edit is written */
+         the clip that named it is gone from bobbyfilm.html now that the edit is written */
       const film = event.type === 'followed' && (event.file == null || event.file === FILM);
       if (previewErrorRef.current && ((film && !event.missing) || event.type === 'files')) { preview.current?.reload?.(); }
-      /* film.html alone gone: the project stays open (an agent at work in it goes on), and the picture says so until
+      /* bobbyfilm.html alone gone: the project stays open (an agent at work in it goes on), and the picture says so until
          the film is back; a page opened while it was missing reads it then */
       if (film && event.missing) { setFilmMissing((was) => (was === 'none' ? 'none' : 'gone')); return; }
       if (event.type !== 'files') return;
@@ -701,9 +701,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (want != null && next.duration * 1000 >= want - 1) { seekWhenLonger.current = null; seek(want); }
   }, [loaded, seek, dropSpansSoon]);
 
-  /* ── the timeline: film.html + where the preview placed each clip ── */
+  /* ── the timeline: bobbyfilm.html + where the preview placed each clip ── */
   const spans = React.useMemo(() => info?.spans ?? [], [info]);
-  /* the Layers panel reads its tree again when film.html changes, when the preview drew the film anew (a page
+  /* the Layers panel reads its tree again when bobbyfilm.html changes, when the preview drew the film anew (a page
      written: a layer pasted into it, or the agent's edit), and when a page that came on is shown (it is in the tree
      only once drawn; the picture says so, and nothing else is rebuilt for it) */
   const [pageShown, setPageShown] = React.useState(0);
@@ -846,7 +846,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelineTracks, selectedKeys]);
   const selectedIds = React.useMemo(() => selectedBlocks.map((b) => b.id), [selectedBlocks]);
-  /* the clips of film.html among them: a caption track's cues are picked with them, and have their own inspector */
+  /* the clips of bobbyfilm.html among them: a caption track's cues are picked with them, and have their own inspector */
   const selectedClips = React.useMemo(() => selectedBlocks.filter((b) => !b.cue), [selectedBlocks]);
   /* the timeline's commands (⌘B, Q / W, ⌥← / →, its switches), for the keys bound here */
   const timelineCommands = React.useRef<TimelineCommands | null>(null);
@@ -1062,7 +1062,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       return box ? { ...op, clip: { ...op.clip, box, size: { w: box.w, h: box.h } } as never } : op;
     });
     /* the caption tracks' cues are clips of the timeline (lib/caption-blocks): what an edit does to them is written to
-       their files first, and is one undo step with what it does to film.html */
+       their files first, and is one undo step with what it does to bobbyfilm.html */
     const current = filmRef.current;
     if (!current || outside || !current.tracks.some((tr) => tr.captions)) return filmEdit(ops, label, quiet, outside);
     const split = cueEditOf(current as never, ops, (src) => captionTrackNow(projectId, src), copiedClips.get()?.cues ?? NO_CUES);
@@ -1182,7 +1182,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const asked = changes.map((c) => ({ loc: blocksRef.current.find((b) => b.clipId === c.clip)?.loc, prop: c.prop, value: c.value }));
     if ((!asked.length && !files?.length) || asked.some((c) => !c.loc || typeof c.prop !== 'string' || !c.prop)) return t('plugin.cut.timeline.editFail');
     if (!files?.length) return editBlocks(asked as ClipEdit[]);
-    /* the files first, then film.html with them as one step (lib/color-files: one changed since it was read is refused) */
+    /* the files first, then bobbyfilm.html with them as one step (lib/color-files: one changed since it was read is refused) */
     if (lockedEdits(asked as ClipEdit[], filmRef.current).length) return t('plugin.cut.timeline.trackLocked');
     const step = await writeColorFiles(projectId, files);
     if (typeof step === 'string') return step;
@@ -1666,7 +1666,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     writeLayerClipboard(board);
     setLayerBoard(board);
   }, []);
-  /* the clips copied as film.html had them then (a clip cut, ⌘X, is gone from the film, and is pasted from these), and
+  /* the clips copied as bobbyfilm.html had them then (a clip cut, ⌘X, is gone from the film, and is pasted from these), and
      the captions copied, as their files had them (a cue cut is pasted from these): the page's clipboard's */
   const copyBlocks = React.useCallback((blocks: readonly TimelineBlock[]) => {
     const clips = new Map((filmRef.current?.tracks ?? []).flatMap((tr) => tr.clips.map((c) => [c.id, c] as const)));
@@ -1719,7 +1719,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /**
    * The copied layers pasted (lib/layer-clipboard pasteGoals): each written into a page (lib/layer-paste), into its
    * own page as itself, into another page as it looks, the files it loads brought in first from another project.
-   * Every page written and film.html's changes are one step: one undo takes them all back. The pasted layers are
+   * Every page written and bobbyfilm.html's changes are one step: one undo takes them all back. The pasted layers are
    * selected together, to be moved as one. Null, or why not.
    */
   const pasteLayers = React.useCallback((intoLoc: string | null): Promise<string | null> => {
@@ -2007,7 +2007,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     try { ({ folder } = await filmApi.writePartFilm(projectId, name, inner as unknown as Film)); } catch (e) { toast.showError(e instanceof Error ? e.message : String(e)); return; }
     keepTemplateFilm(folder, inner);
     const before = new Set(blocksRef.current.flatMap((b) => (b.clipId ? [b.clipId] : [])));
-    const failed = await edit([{ op: 'insert', clip: { src: `${folder}/film.html`, time: [0, len] } as never, at, track: track ?? { insert: 0 } }] as never, 'plugin.cut.history.stepDrop');
+    const failed = await edit([{ op: 'insert', clip: { src: `${folder}/bobbyfilm.html`, time: [0, len] } as never, at, track: track ?? { insert: 0 } }] as never, 'plugin.cut.history.stepDrop');
     if (failed) { toast.show(failed); return; }
     toast.show(t('plugin.cut.assetDrawer.added').replace('{name}', nameOf(item.name, language)));
     pickNewClip(before);
@@ -2026,7 +2026,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     try { ({ folder } = await filmApi.writePartFilm(projectId, part, inner as unknown as Film)); } catch (e) { return e instanceof Error ? e.message : String(e); }
     keepTemplateFilm(folder, inner);
     const before = new Set(blocksRef.current.flatMap((b) => (b.clipId ? [b.clipId] : [])));
-    const failed = await edit([{ op: 'insert', clip: { src: `${folder}/film.html`, time: [0, filmLength(inner.tracks as never)], attrs: { [PRESET_ATTR]: part } } as never, at, track: track ?? { insert: 0 } }] as never, 'plugin.cut.history.stepDrop');
+    const failed = await edit([{ op: 'insert', clip: { src: `${folder}/bobbyfilm.html`, time: [0, filmLength(inner.tracks as never)], attrs: { [PRESET_ATTR]: part } } as never, at, track: track ?? { insert: 0 } }] as never, 'plugin.cut.history.stepDrop');
     if (!failed) pickNewClip(before);
     return failed;
   }, [projectId, edit, pickNewClip]);
@@ -2818,7 +2818,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   });
   /*
    * ── Change film speed (lib/clip-retime planRetime): every track faster or slower by one factor, picture and sound in
-   * sync. film.html, the caption tracks' files and the film's markers change in one undo step. ──
+   * sync. bobbyfilm.html, the caption tracks' files and the film's markers change in one undo step. ──
    */
   const [retimeOpen, setRetimeOpen] = React.useState(false);
   const openRetime = React.useCallback(() => setRetimeOpen(true), []);
@@ -2963,7 +2963,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       let made: string;
       try { ({ folder: made } = await filmApi.writePartFilm(projectId, name, next as unknown as Film)); } catch (e) { toast.showError(e instanceof Error ? e.message : String(e)); return; }
       keepTemplateFilm(made, next);
-      const err = await edit([{ op: 'props', edits: [{ clip: block.clipId!, prop: 'src', value: `${made}/film.html` }, ...also.map((x) => ({ clip: block.clipId!, ...x }))] }] as never, label);
+      const err = await edit([{ op: 'props', edits: [{ clip: block.clipId!, prop: 'src', value: `${made}/bobbyfilm.html` }, ...also.map((x) => ({ clip: block.clipId!, ...x }))] }] as never, label);
       if (err) toast.showError(err);
     };
     const rewrite = (ops: Op[], label: string) => rewriteFilm(applyOps(film, ops as never) as FilmValue, label);
@@ -3142,7 +3142,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         try { ({ folder: made } = await filmApi.writePartFilm(projectId, dir.split('/').pop()!.replace(/-\d+$/, ''), retimedTemplate(film as never, len) as unknown as Film)); } catch { continue; }
         keepTemplateFilm(made, retimedTemplate(film as never, len));
         for (let i = edits.length - 1; i >= 0; i--) if (edits[i]!.clip === id && (edits[i]!.prop === 'start' || edits[i]!.prop === 'end')) edits.splice(i, 1);
-        edits.push({ clip: id, prop: 'src', value: `${made}/film.html` }, { clip: id, prop: 'start', value: 0 }, { clip: id, prop: 'end', value: len });
+        edits.push({ clip: id, prop: 'src', value: `${made}/bobbyfilm.html` }, { clip: id, prop: 'start', value: 0 }, { clip: id, prop: 'end', value: len });
       }
       out.push({ ...op, edits } as Op);
     }
@@ -3300,7 +3300,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (edits.length) { const failed = await editBlocks(edits); if (failed) toast.show(failed); }
   }, [dropped, undone, film, editBlocks, toast]);
 
-  /* ── the picture: what is selected in it, and its edits (film.html `overrides` on the page clip, `box` on a clip) ── */
+  /* ── the picture: what is selected in it, and its edits (bobbyfilm.html `overrides` on the page clip, `box` on a clip) ── */
   const clipPreviewRef = React.useRef<((clipLoc: string, patch: Partial<MgTransform> | null) => void) | null>(null);
   const lookPreviewRef = React.useRef<((clipLoc: string, css: string | null) => void) | null>(null);
   /* where the thing in hand is, for the inspector only: it changes every frame of a drag */
@@ -3422,7 +3422,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     return () => clearTimeout(timer);
   }, [flashRange]);
   rangeNowRef.current = markedRange;
-  /* the film's stage, for boxes in stage px (film.html's, set below with the picture) */
+  /* the film's stage, for boxes in stage px (bobbyfilm.html's, set below with the picture) */
   const stageRef = React.useRef({ w: 1920, h: 1080 });
   /* the app's chat, told of the film's things as the film library makes them references (lib/film-chat) */
   const refChat = React.useMemo(() => filmChat(() => stageRef.current), []);
@@ -3623,7 +3623,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
      that pointed only at them, or inside them, gone too (the stage tells which); one write, one undo step */
   const deleteLayers = React.useCallback(async (elements: readonly StageElement[]): Promise<string | null> => {
     type Clip = NonNullable<ReturnType<typeof pageClipOf>>['clip'];
-    /* the layers by the clip they are in (its place in film.html) */
+    /* the layers by the clip they are in (its place in bobbyfilm.html) */
     const byClip = (doc: FilmDoc) => {
       const out = new Map<string, { clip: Clip; targets: OverrideTarget[] }>();
       for (const element of elements) {
@@ -3846,7 +3846,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [film.film, filmClipById, motionOfBlock]);
   /* a clip that is another timeline: its mark's word on the timeline */
   const nestedWord = React.useCallback((b: TimelineBlock) => (nestedTimelineOf(b.src) ? t('plugin.cut.timelines.nestedClip') : null), [nestedTimelineOf, t]);
-  /* a clip that is another timeline is called by that timeline's name (its file is film.html) */
+  /* a clip that is another timeline is called by that timeline's name (its file is bobbyfilm.html) */
   const withTimelineName = React.useCallback((b: TimelineBlock): TimelineBlock => {
     const timeline = nestedTimelineOf(b.src);
     return timeline ? { ...b, title: timelineLabel(t, timeline) } : b;
@@ -3855,7 +3855,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const previewClip = React.useCallback((clipLoc: string, patch: Partial<MgTransform> | null) => clipPreviewRef.current?.(clipLoc, patch), []);
   const previewLook = React.useCallback((clipLoc: string, css: string | null) => lookPreviewRef.current?.(clipLoc, css), []);
   /* a video clip's color (inspector-color): shown on the picture as dragged, baked there from the files as changed;
-     written as the files and film.html's styles in one undo step, the draft kept on the picture until that is drawn */
+     written as the files and bobbyfilm.html's styles in one undo step, the draft kept on the picture until that is drawn */
   const colorHost = React.useMemo<ColorHost>(() => ({
     projectId,
     preview(write, ids) {
@@ -3991,7 +3991,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       point: (target) => setPointedLayer(target ? { clipId: clip, loc: target.n ? `${target.at}#${target.n}` : target.at } : null),
     };
   }, [askStage, pickReplacement, pictureActions, clipPropsOf, writeClipProps, playTextMotion]);
-  /* a clip's own CSS as film.html has it, and the look the player measured (the Inspector's Look section) */
+  /* a clip's own CSS as bobbyfilm.html has it, and the look the player measured (the Inspector's Look section) */
   const clipLookOf = React.useCallback((clipLoc: string) => {
     const at = parseFilmDocLoc(clipLoc);
     const clip = at ? filmRef.current?.tracks[at.track]?.clips[at.clip] : undefined;
@@ -4405,7 +4405,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const waveUrl = React.useCallback((src: string, stream?: number) => {
     const mtime = mtimeOf.get(src) ?? 0;
     const version = nestedFilmSrc(src) ? `${mtime}.${waveEpoch.current}.${pageFilesTick}` : mtime;
-    /* another of its file's sounds than the first: that one's (film.html's #track=) */
+    /* another of its file's sounds than the first: that one's (bobbyfilm.html's #track=) */
     const track = stream && stream > 1 ? `&track=${stream}` : '';
     return `/api/projects/${encodeURIComponent(projectId)}/media?what=wave&path=${encodeURIComponent(src)}${track}&v=${version}`;
   }, [projectId, mtimeOf, pageFilesTick]);
@@ -4763,7 +4763,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const stage = film.film?.stage ?? { w: 1920, h: 1080 };
   stageRef.current = stage;
   const empty = !film.film?.tracks.some((tr) => tr.clips.length);
-  /* the canvas (the stage in film.html), from the viewer's ratio button or the inspector: another shape
+  /* the canvas (the stage in bobbyfilm.html), from the viewer's ratio button or the inspector: another shape
      keeps the canvas's short side (canvasFor; a typed size is that size), and every picture on it is scaled by one
      factor into the new canvas, centered, in the same edit (one undo). Laying the film out again for the new canvas
      is the agent's (the inspector gives the words) */

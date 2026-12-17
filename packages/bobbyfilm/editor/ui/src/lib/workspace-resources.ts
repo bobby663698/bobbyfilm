@@ -14,7 +14,7 @@ export type WorkspaceResourceKind = 'video' | 'image' | 'audio' | 'mg' | 'other'
 
 /** One file of the project: a media file under assets/, or a web page (`kind: 'mg'`, one of the film's scenes). */
 export interface WorkspaceResource {
-  /** Project-relative path (`assets/clips/a.mp4`, `scenes/intro.html`): what clips name in film.html. */
+  /** Project-relative path (`assets/clips/a.mp4`, `scenes/intro.html`): what clips name in bobbyfilm.html. */
   path: string;
   /** What the pane calls it: the file name, or a scene's name (see `pageName`). */
   name: string;

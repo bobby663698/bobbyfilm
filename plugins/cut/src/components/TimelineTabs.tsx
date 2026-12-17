@@ -222,7 +222,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
   const visible = React.useMemo(() => list?.filter((x) => x.id === shown?.id || !closed?.has(x.id)) ?? [], [list, closed, shown]);
   /* one made or deleted outside the editor (an agent's), or one put in another: the project's own folder says so */
   React.useEffect(() => (main ? projectEvents(main.id, (e) => {
-    if (e.type === 'files' && (!e.paths || e.paths.some((path) => path.startsWith('timelines/') || path === 'film.html'))) load();
+    if (e.type === 'files' && (!e.paths || e.paths.some((path) => path.startsWith('timelines/') || path === 'bobbyfilm.html'))) load();
   }) : undefined), [main?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
   /** A timeline's film as the shown one names it, for a clip of it. */
   const srcFor = React.useCallback((timeline: FilmTimeline) => (shown?.folder ? srcInto(filmOf(timeline.folder), shown.folder) : filmOf(timeline.folder)), [shown?.folder]);

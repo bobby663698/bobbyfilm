@@ -20,7 +20,7 @@ export type CopiedClips = {
   /** its film's folder in the project: '' the main film, `timelines/<name>`; null where that is not known */
   folder: string | null;
   items: readonly TimelineClipboardItem[];
-  /** the clips as film.html had them then, by id */
+  /** the clips as bobbyfilm.html had them then, by id */
   clips: ReadonlyMap<string, Clip>;
   /** the caption cues as their files had them then, by their clip id */
   cues: ReadonlyMap<string, KeptCue>;

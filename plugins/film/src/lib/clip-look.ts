@@ -1,6 +1,6 @@
 /**
  * How a picture looks, as CSS: what the inspector reads and writes for a whole clip (the `style` of its element in
- * film.html, past its place) and for a layer inside a page (its override's `style`) alike. Each control is one or two
+ * bobbyfilm.html, past its place) and for a layer inside a page (its override's `style`) alike. Each control is one or two
  * standard CSS properties — `object-fit`, `object-position`, `clip-path: inset()`, `border-radius`, `opacity`,
  * `mix-blend-mode`, `filter`, `border`, `mask-image` — and everything else written there is kept as it is.
  *

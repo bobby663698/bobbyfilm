@@ -13,7 +13,7 @@ import { DISPLAY_FPS, exactRate } from './timecode.ts';
 import { trimFence } from './timeline-drag.ts';
 
 /**
- * What film.html says about a clip beyond its placement. Only drag gestures and menus read these; placement never
+ * What bobbyfilm.html says about a clip beyond its placement. Only drag gestures and menus read these; placement never
  * does.
  */
 export interface TimelineClipMeta {
@@ -27,7 +27,7 @@ export interface TimelineClipMeta {
   noLength?: boolean;
 }
 
-/** A row's kind on film.html: the kind of clip it holds. */
+/** A row's kind on bobbyfilm.html: the kind of clip it holds. */
 export type FilmLaneRole = 'mg' | 'video' | 'audio';
 export type TimelineLaneKind = 'visual' | 'audio';
 
@@ -350,7 +350,7 @@ export interface TimelineBlock {
   generation?: 'running' | 'failed';
   /** The library's text (isLibraryText): the words it says, as its overrides set them; absent when they are its own. */
   words?: string;
-  /** A caption track's cue (lib/caption-blocks): its file and its id there. No clip of film.html, edited as one. */
+  /** A caption track's cue (lib/caption-blocks): its file and its id there. No clip of bobbyfilm.html, edited as one. */
   cue?: { src: string; id: string };
   /** Its title is the name the person gave it (ownName), shown over its words or the library's name for it. */
   named?: boolean;
@@ -366,7 +366,7 @@ export interface TimelineBlock {
   /** This clip alone is disabled; a hidden track is represented separately by `off`. */
   disabled?: boolean;
   /**
-   * Where the clip is written in film.html (`film.html#track.clip`). Without it the clip can be selected but not
+   * Where the clip is written in bobbyfilm.html (`bobbyfilm.html#track.clip`). Without it the clip can be selected but not
    * edited: there is nowhere to write a change.
    */
   loc?: string;
@@ -387,7 +387,7 @@ export interface TimelineBlock {
    */
   room?: { headMs: number; tailMs?: number };
   /**
-   * Where the next clip on its film.html track starts (ms of film): a clip made longer stops there, from the timeline
+   * Where the next clip on its bobbyfilm.html track starts (ms of film): a clip made longer stops there, from the timeline
    * (see timeline-drag trimFence) or the inspector — clips on one track do not overlap. Absent = nothing after it.
    */
   nextMs?: number;
@@ -404,7 +404,7 @@ export interface TimelineBlock {
   reverse?: boolean;
   /** Gain in dB. */
   gainDb?: number;
-  /** Linear volume from film.html; 1 = as is. */
+  /** Linear volume from bobbyfilm.html; 1 = as is. */
   volume?: number;
   /** Music: ducks under voices. */
   duck?: boolean;
@@ -414,15 +414,15 @@ export interface TimelineBlock {
   ownAudio?: boolean;
   /**
    * A sound of a file that holds several (a recording with the microphone and the computer's sound apart): which one it
-   * plays, from 1 (film.html's #track=), and how many the file has when known. Its waveform is that sound's.
+   * plays, from 1 (bobbyfilm.html's #track=), and how many the file has when known. Its waveform is that sound's.
    */
   stream?: number;
   streams?: number;
   /** A video whose file has sounds after its first that no clip linked to it plays (lib/clip-streams missingStreams). */
   streamsMissing?: readonly number[];
-  /** The clip's id in film.html. */
+  /** The clip's id in bobbyfilm.html. */
   clipId?: string;
-  /** film.html's `box`: where its picture sits. */
+  /** bobbyfilm.html's `box`: where its picture sits. */
   box?: FilmBox;
   /** The source's own size (a page's width × height, a video's frame), when known: where its picture lands. */
   size?: { w: number; h: number };
@@ -439,7 +439,7 @@ export interface TimelineBlock {
 
 export interface TimelineTrack {
   lane: string;
-  /** The film.html track's kind (mg / video / audio). */
+  /** The bobbyfilm.html track's kind (mg / video / audio). */
   role: FilmLaneRole;
   /** Which row of the same track (overlapping clips spread into extra rows). */
   index: number;
@@ -451,13 +451,13 @@ export interface TimelineTrack {
    */
   badge?: string;
   kind: TimelineLaneKind;
-  /** The film.html track index. Rows spread by overlap share it. Absent = a row not on film.html (a pending drop). */
+  /** The bobbyfilm.html track index. Rows spread by overlap share it. Absent = a row not on bobbyfilm.html (a pending drop). */
   docIndex?: number;
   muted?: boolean;
   hidden?: boolean;
   locked?: boolean;
   /**
-   * film.html has clips on this track that are not drawn yet (just put back by an undo, the preview still evaluating
+   * bobbyfilm.html has clips on this track that are not drawn yet (just put back by an undo, the preview still evaluating
    * them). What is worked out from the drawn clips alone — closing a gap — would move clips onto them.
    */
   incomplete?: boolean;
@@ -494,7 +494,7 @@ type DocTrackRef = {
   hidden?: boolean; muted?: boolean; locked?: boolean;
 };
 
-/** The evaluated film, as the timeline needs it: every clip with its time, file, track and film.html location. */
+/** The evaluated film, as the timeline needs it: every clip with its time, file, track and bobbyfilm.html location. */
 export interface TimelineFilm {
   scenes: readonly {
     key: string; label: string; startMs: number; durMs: number;
@@ -564,7 +564,7 @@ export interface TimelineFilm {
   /** Video clips whose file was not probed (yet): whether they carry sound is not known. */
   unprobed?: number;
   /**
-   * film.html as on disk. The evaluated lists only hold clips with a length, so an empty track vanishes from them;
+   * bobbyfilm.html as on disk. The evaluated lists only hold clips with a length, so an empty track vanishes from them;
    * the timeline still draws it, as a place to drop onto.
    */
   doc?: unknown;
@@ -634,12 +634,12 @@ export function blockTitleOf(block: { title: string; atRef?: string | undefined;
 const layered = layerBlocks;
 
 /**
- * Each clip where film.html puts it now.
+ * Each clip where bobbyfilm.html puts it now.
  *
- * The evaluated spans can be an edit behind film.html: an edit (or an undo) applies to film.html at once, the preview
+ * The evaluated spans can be an edit behind bobbyfilm.html: an edit (or an undo) applies to bobbyfilm.html at once, the preview
  * evaluates it a moment later. Drawn from the old spans, a ripple delete just undone still shows its closed gap — and
  * the next edit, worked out from those clips, writes the wrong times (two clips overlapping on one track). So where
- * film.html says a clip's timing plainly (a numeric `at`, a length by its `#t=`, read by the format's own clipSpan),
+ * bobbyfilm.html says a clip's timing plainly (a numeric `at`, a length by its `#t=`, read by the format's own clipSpan),
  * that wins; when both agree, nothing changes.
  */
 function withDocTimes(film: TimelineFilm): TimelineFilm {
@@ -662,7 +662,7 @@ function withDocTimes(film: TimelineFilm): TimelineFilm {
     let length: number | null = null;
     try {
       length = clipSpan(clip as Parameters<typeof clipSpan>[0], entry.sourceDurMs != null ? entry.sourceDurMs / 1000 : undefined).length;
-    } catch { /* film.html alone cannot say (or says something impossible): the preview's length stands */ }
+    } catch { /* bobbyfilm.html alone cannot say (or says something impossible): the preview's length stands */ }
     const startMs = at != null && Math.abs(at * 1000 - entry.startMs) >= 1 ? Math.round(at * 1000) : entry.startMs;
     /* the end rounded as one (start and length rounded apart can end a millisecond late: into the next clip) */
     const durMs = length != null && Number.isFinite(length) && length > 0 && Math.abs(length * 1000 - entry.durMs) >= 1
@@ -703,7 +703,7 @@ function docTracksOf(doc: unknown): readonly Record<string, unknown>[] {
   return tracks.filter((row): row is Record<string, unknown> => !!row && typeof row === 'object');
 }
 
-/** A film.html track's kind: written on older films, otherwise worked out from its clips (see filmTrackKind). */
+/** A bobbyfilm.html track's kind: written on older films, otherwise worked out from its clips (see filmTrackKind). */
 function docTrackKind(track: Record<string, unknown>): string {
   if (typeof track.kind === 'string') return track.kind;
   const clips = Array.isArray(track.clips) ? track.clips : [];
@@ -716,7 +716,7 @@ function docTrackKind(track: Record<string, unknown>): string {
  * Row badges: V1, V2… for picture tracks (footage, stills, pages, captions), A1… for sound tracks, counted
  * from position and kind, never read from the film (filmTrackBadges).
  *
- * Counted per drawn row, not per film.html track: a track spread into four rows by overlap is A2, A3, A4, A5 and the
+ * Counted per drawn row, not per bobbyfilm.html track: a track spread into four rows by overlap is A2, A3, A4, A5 and the
  * music under it is A6. Four rows all called A2 could not be pointed at.
  */
 function badgeRows<T extends { role: string; captions?: unknown }>(rows: readonly T[]): (T & { badge: string })[] {
@@ -725,14 +725,14 @@ function badgeRows<T extends { role: string; captions?: unknown }>(rows: readonl
   return rows.map((row, i) => ({ ...row, badge: badges[i]! }));
 }
 
-/** A film.html track's caption file and name, when it is a caption track. */
+/** A bobbyfilm.html track's caption file and name, when it is a caption track. */
 function captionsOf(track: Record<string, unknown>): { src: string; label?: string } | null {
   const c = track.captions as { src?: unknown; label?: unknown } | undefined;
   return c && typeof c.src === 'string' ? { src: c.src, ...(typeof c.label === 'string' && c.label ? { label: c.label } : {}) } : null;
 }
 
 /**
- * A badge for rows not on film.html yet — the see-through row of a drop in flight (see withPendingBlocks), which
+ * A badge for rows not on bobbyfilm.html yet — the see-through row of a drop in flight (see withPendingBlocks), which
  * layoutTracks cannot count. Rows with a badge keep it; a new row takes the lowest free number of its prefix. It is
  * a placeholder: when the drop is written, the whole column is renumbered.
  */
@@ -863,7 +863,7 @@ function videoBlockOf(
 }
 
 /**
- * The rows a film shows on the timeline: one per film.html track, in film.html order, a track spread into extra rows
+ * The rows a film shows on the timeline: one per bobbyfilm.html track, in bobbyfilm.html order, a track spread into extra rows
  * where its clips overlap (see layered) — no overlap within a row is what makes a timeline readable.
  *
  * A video clip is reported twice, as a window (scene) and as footage (video), with the same loc: the timeline draws
@@ -894,7 +894,7 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
     if (t.locked) row.locked = true;
     return row;
   };
-  /* the clip ids seen on each evaluated track, to pin the row back to film.html's current index (see below) */
+  /* the clip ids seen on each evaluated track, to pin the row back to bobbyfilm.html's current index (see below) */
   const claimed = new Map<number, string[]>();
   const claim = (index: number, clipId: string | undefined): void => {
     if (!clipId) return;
@@ -940,7 +940,7 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
     take(s.track).blocks.push({
       id: s.key,
       ...(words != null ? { words } : {}),
-      /* a clip is called by its file, as in any editor (its id is film.html's, shown in the inspector); a page's
+      /* a clip is called by its file, as in any editor (its id is bobbyfilm.html's, shown in the inspector); a page's
          file name drops the extension: `.html` says what it is written in, not what the clip is */
       title: own ?? (fileStem(s.src ?? '') || s.clipId || fileStem(s.label)),
       ...(own ? { named: true } : {}),
@@ -967,7 +967,7 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
      (its audio band draws the waveform).
 
      Matching by loc alone is not enough: right after a drop the film is evaluated before every clip carries its loc,
-     and an unmatched sound would show as an extra audio track for a second. So a sound with no place in film.html, on
+     and an unmatched sound would show as an extra audio track for a second. So a sound with no place in bobbyfilm.html, on
      the same file over exactly the same span as a video, is that video's sound. */
   const videoSpans = new Map<string, { startMs: number; durMs: number }[]>();
   for (const v of mainVideos) {
@@ -979,7 +979,7 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
   /* a video's own sound stays with its clip */
   const ownAudioOf = (s: TimelineFilm['sounds'][number]): boolean => {
     if (s.loc && videoLocs.has(s.loc)) return true;
-    /* a sound that is a clip of film.html is one of its own, even of a video's file at the video's very seconds (its
+    /* a sound that is a clip of bobbyfilm.html is one of its own, even of a video's file at the video's very seconds (its
        sound taken apart from the picture) */
     if (s.loc) return false;
     return (videoSpans.get(s.src) ?? []).some(
@@ -1010,11 +1010,11 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
   }
 
   /*
-   * film.html and the evaluated lists can be two versions apart: an edit applies to film.html at once (inserting a
+   * bobbyfilm.html and the evaluated lists can be two versions apart: an edit applies to bobbyfilm.html at once (inserting a
    * track shifts every index after it) while the evaluation catches up later. Read by the old indexes, every row would
    * wear the name of the track above it, and the empty-track pass below would add one more row.
    *
-   * Clips know which film.html clip they are (the id is stable), so each row is pinned to film.html's current index by
+   * Clips know which bobbyfilm.html clip they are (the id is stable), so each row is pinned to bobbyfilm.html's current index by
    * them. Rows without a known clip keep their index; when both sides agree this changes nothing.
    */
   const docIndexOfClip = new Map<string, number>();
@@ -1047,7 +1047,7 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
     }
   }
 
-  /* tracks with no evaluated clip (clips: []) are still on film.html, and drawn so things can be dragged onto them;
+  /* tracks with no evaluated clip (clips: []) are still on bobbyfilm.html, and drawn so things can be dragged onto them;
      a track just opened by a drop comes in here too, so the drop's placeholder joins it (see withPendingBlocks) */
   for (const [index, t] of docTracksOf(film.doc).entries()) {
     if (byIndex.has(index)) continue;
@@ -1141,8 +1141,8 @@ export function layoutTracks(evaluated: TimelineFilm): TimelineTrack[] {
 }
 
 /**
- * The name shown on a clip without an id (a row not on film.html): the file name with its extension
- * (`assets/videos/opening.mp4` → `opening.mp4`). A clip on film.html is shown by its id, which names it in the film.
+ * The name shown on a clip without an id (a row not on bobbyfilm.html): the file name with its extension
+ * (`assets/videos/opening.mp4` → `opening.mp4`). A clip on bobbyfilm.html is shown by its id, which names it in the film.
  */
 /**
  * The name a clip was given in Editor (`data-name`, the timeline's Rename), else the preset of the person's own it came

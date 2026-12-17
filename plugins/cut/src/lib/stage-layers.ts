@@ -1,6 +1,6 @@
 /**
- * Layers inside a page as film.html names them: the override target of a selected layer, and the layers a person
- * hid or locked (the stage menu's Show… / Unlock…). Read from film.html, so they can be brought back after the
+ * Layers inside a page as bobbyfilm.html names them: the override target of a selected layer, and the layers a person
+ * hid or locked (the stage menu's Show… / Unlock…). Read from bobbyfilm.html, so they can be brought back after the
  * selection is gone or the project was opened again, even when nothing on the stage can be clicked to reach them.
  */
 import { filmDocLoc, filmSrcIsPage, type FilmDoc, type StageElement } from '@bobbyfilm/film/page';
@@ -17,7 +17,7 @@ export function layerTarget(element: Pick<StageElement, 'loc' | 'instance'>, all
   return { at, ...(!allCopies && n != null ? { n } : {}) };
 }
 
-/** The page clip a layer is in, and its place in film.html (by the clip's id, else its place). */
+/** The page clip a layer is in, and its place in bobbyfilm.html (by the clip's id, else its place). */
 export function pageClipOf(doc: FilmDoc, element: Pick<StageElement, 'clipId' | 'clipLoc'>): { clip: FilmDoc['tracks'][number]['clips'][number]; loc: string } | null {
   for (const [ti, track] of doc.tracks.entries()) {
     for (const [ci, clip] of track.clips.entries()) {

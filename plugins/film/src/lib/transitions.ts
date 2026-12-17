@@ -1,5 +1,5 @@
 /**
- * Transitions, made of what film.html already says: fades (each clip's own `fade`, see lib/clip-fade) and where clips
+ * Transitions, made of what bobbyfilm.html already says: fades (each clip's own `fade`, see lib/clip-fade) and where clips
  * are. Nothing new is written in the file, so an agent reads a transition as two clips that fade.
  *
  *   Cross dissolve   the two shots stay on their track, the incoming one still against the cut: it (with the clips
@@ -31,7 +31,7 @@
  * the outgoing one, on its track when there is room, what follows moving back with `ripple`); resized, the clips
  * move and the fades change by the difference.
  *
- * Pure: every plan is film.html's operations, one write and one undo step.
+ * Pure: every plan is bobbyfilm.html's operations, one write and one undo step.
  */
 import type { Op, PropValue } from './records.ts';
 import { filmTrackBadges } from './film.ts';
@@ -366,7 +366,7 @@ function opsOf(d: Draft, fades: Fades, extra: Op[] = [], lapMs?: number): { ops:
 const fadesIn = (kind: TransitionKind | FoundKind, facts: FactsOf, id: string) => kind !== 'move' || !facts(id)?.picture;
 const secs = (ms: number) => Math.round(ms) / 1000;
 
-/** Synthetic tracks for clips going to a new one: their index is out of film.html's range (planOf writes the insert). */
+/** Synthetic tracks for clips going to a new one: their index is out of bobbyfilm.html's range (planOf writes the insert). */
 let openedSeq = 0;
 function openTrack(d: Draft, clip: EditClip, from: EditTrack, insertAt: number) {
   from.clips = from.clips.filter((c) => c.id !== clip.id);

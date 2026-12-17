@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A project's film.html as Editor changes it: read with its revision, edited by clip id, written atomically over what
+ * A project's bobbyfilm.html as Editor changes it: read with its revision, edited by clip id, written atomically over what
  * it was (what an edit leaves alone keeps its text).
  *
  * The agent and the person edit the same file. Editor never addresses a clip by its place (a track index and a clip
@@ -27,7 +27,7 @@ export { EditError };
 /** What a folder starts as: one 1920×1080 stage and no clips. */
 export const EMPTY_FILM = Object.freeze({ stage: Object.freeze({ w: 1920, h: 1080 }), tracks: Object.freeze([]) });
 
-/** The revision of a film.html text: what an edit is made against. */
+/** The revision of a bobbyfilm.html text: what an edit is made against. */
 export const revOf = (/** @type {string} */ text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 /** Recently read versions that the editor may still be displaying while a new preview loads. */
@@ -45,7 +45,7 @@ export const recentFilm = (/** @type {string} */ root, /** @type {string} */ rev
 
 /**
  * The film as it is on disk: its text, revision, the raw value (clips named, see readFilm) and the checked edit, or the
- * problems that keep it from being one. A folder without film.html reads as an empty film.
+ * problems that keep it from being one. A folder without bobbyfilm.html reads as an empty film.
  * @param {string} root
  */
 export async function readProjectFilm(root) {
@@ -63,7 +63,7 @@ export async function readProjectFilm(root) {
 }
 
 /**
- * How a page clip is drawn, by its id, as film.html has it now: its overrides (SPEC §1, null when none) and the size
+ * How a page clip is drawn, by its id, as bobbyfilm.html has it now: its overrides (SPEC §1, null when none) and the size
  * its page is laid out at (its `size`, null when it has none). What its thumbnails are drawn with; null when no clip
  * has that id.
  * @param {string} root @param {string} id
@@ -79,11 +79,11 @@ export async function pageClipLook(root, id) {
   return null;
 }
 
-/** @type {Map<string, { mtime: number, stage: { w: number, h: number } | null }>} each project's stage, by film.html's time */
+/** @type {Map<string, { mtime: number, stage: { w: number, h: number } | null }>} each project's stage, by bobbyfilm.html's time */
 const stages = new Map();
 /**
- * The film's stage (its picture's size), as film.html has it now: what a page with no size of its own is laid out at,
- * in the preview and the export. Read again only when film.html changed (a thumbnail asks it, many at a time).
+ * The film's stage (its picture's size), as bobbyfilm.html has it now: what a page with no size of its own is laid out at,
+ * in the preview and the export. Read again only when bobbyfilm.html changed (a thumbnail asks it, many at a time).
  * @param {string} root @returns {Promise<{ w: number, h: number } | null>}
  */
 export async function filmStageOf(root) {
@@ -98,7 +98,7 @@ export async function filmStageOf(root) {
   return sized;
 }
 
-/** @type {Map<string, Promise<unknown>>} each project's reads and writes of film.html, one at a time */
+/** @type {Map<string, Promise<unknown>>} each project's reads and writes of bobbyfilm.html, one at a time */
 const queues = new Map();
 /** @template T @param {string} root @param {() => Promise<T>} job @returns {Promise<T>} */
 function serial(root, job) {
@@ -109,7 +109,7 @@ function serial(root, job) {
   return next;
 }
 
-/** How long an outside write of film.html must stay the same bytes to be taken as finished. */
+/** How long an outside write of bobbyfilm.html must stay the same bytes to be taken as finished. */
 const STABLE_MS = 150;
 /** A text cut off inside a tag: a write still on its way. */
 const insideTag = (/** @type {string} */ text) => text.lastIndexOf('<') > text.lastIndexOf('>');
@@ -139,7 +139,7 @@ async function settle(/** @type {string} */ root, stable = false, tries = 0) {
   const merge = await mergeFilmWrite(root, { rev: current.rev, value: current.value });
   if (!merge || !readFilm(merge.value).doc) return current;
   const text = filmHtml(merge.value, current.text);
-  await keepAside(root, { 'agent.html': current.text, 'merged.html': text }, `Kept the person's edits over a write of film.html: ${merge.kept.map((k) => k.words).join('; ')}`);
+  await keepAside(root, { 'agent.html': current.text, 'merged.html': text }, `Kept the person's edits over a write of bobbyfilm.html: ${merge.kept.map((k) => k.words).join('; ')}`);
   /* written again meanwhile: that write is the one to merge */
   if (!(await replaceIfStill(join(root, FILM_FILE), current.text, text, { follows: true }))) return settle(root, stable, tries + 1);
   const rev = revOf(text);
@@ -275,7 +275,7 @@ export async function editProjectFilm(root, base, ops, { undo = false, by } = {}
   /** @type {{ text: string, value: FilmValue } | null} the film the edit was made on, when the file is another now */
   let shown = null;
   const done = await changeProjectFilm(root, (start, current) => {
-    /* a film.html that does not read is the agent's to fix: Editor never writes over it */
+    /* a bobbyfilm.html that does not read is the agent's to fix: Editor never writes over it */
     if (!current.value && (current.text.trim() || (base != null && base !== current.rev))) {
       throw new EditError(current.problems.join('\n'), 'invalid');
     }

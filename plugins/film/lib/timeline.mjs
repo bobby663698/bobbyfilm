@@ -1,4 +1,4 @@
-// The film: film.html, played. The host serves film.html with this module (and, before it, its own start, filmStart
+// The film: bobbyfilm.html, played. The host serves bobbyfilm.html with this module (and, before it, its own start, filmStart
 // in host.mjs); the file's own elements are the clips: an <iframe> a web page, a <video>, an <img> a still, an
 // <audio> a sound for the mix. Where each plays and sits is what film-doc.mjs reads in the file, the same reading
 // Editor plays and exports by; how each looks is the file's own CSS. Track 0, the first <section>, is on top.
@@ -27,7 +27,7 @@ const styleOf = (text) => {
   return out;
 };
 const head = styleOf(filmHead(ownText));
-if (!read.doc) throw new Error(read.problems.length === 1 ? read.problems[0] : `film.html has ${read.problems.length} problems:\n  ${read.problems.join('\n  ')}`);
+if (!read.doc) throw new Error(read.problems.length === 1 ? read.problems[0] : `bobbyfilm.html has ${read.problems.length} problems:\n  ${read.problems.join('\n  ')}`);
 let doc = read.doc;
 /* the film's keyframes as they are now: played inside pages too, by their elements' tweaks (overrides.mjs), and
    telling which pictures are in 3D (place) */
@@ -55,7 +55,7 @@ if (doc.tracks.length !== elements.length || doc.tracks.some((tr, ti) => tr.clip
     location.replace(again.href);
     await new Promise(() => {});
   }
-  throw new Error('film.html changed while it was read, again and again: the page and the file hold other clips');
+  throw new Error('bobbyfilm.html changed while it was read, again and again: the page and the file hold other clips');
 }
 const url = (src) => new URL(srcHref(src), location.href);
 /* an editor's preview (`?film-missing=skip`) plays on past a clip whose file is not there: the clip keeps its time,
@@ -2270,7 +2270,7 @@ async function loaded(c) {
 
 /**
  * Every clip of the film, as loaded: its element, its source's own length (`native`) and picture size, and what
- * film.html says of it now (`row`). A sound has no element. `sounds` is worked out from these, so an edit to a clip's
+ * bobbyfilm.html says of it now (`row`). A sound has no element. `sounds` is worked out from these, so an edit to a clip's
  * fields is applied by changing its record (see update).
  */
 const clips = [];
@@ -2286,7 +2286,7 @@ function placeholderSpan(row) {
   return { from, to: from + length * speed, speed, length };
 }
 
-/** A clip's timing, volume and placement from its film.html row (its source already loaded). */
+/** A clip's timing, volume and placement from its bobbyfilm.html row (its source already loaded). */
 function settle(c, row, track, ti) {
   const where = `clip "${row.id}" (${row.src})`;
   c.row = row;
@@ -2335,7 +2335,7 @@ function settle(c, row, track, ti) {
   }
 }
 
-/** A clip's page that is a film of its own: a folder's film.html. */
+/** A clip's page that is a film of its own: a folder's bobbyfilm.html. */
 const nestedFilm = (src) => /(^|\/)film\.html$/.test(src.replace(/[#?].*$/, '')) && src.includes('/');
 
 /**
@@ -2392,7 +2392,7 @@ function hear() {
       continue;
     }
     if (c.volume <= 0 || (c.kind !== 'sound' && c.kind !== 'video')) continue;
-    /* `stream`: which of its file's sounds (film.html's #track=); the first without one, as a video's own */
+    /* `stream`: which of its file's sounds (bobbyfilm.html's #track=); the first without one, as a video's own */
     sounds.push({ clip: c.id, src: url(c.row.src).pathname, ...(c.kind === 'sound' ? { audioOnly: true } : {}), ...(c.row.stream > 1 ? { stream: c.row.stream } : {}), at: c.at, from: c.span.from, to: c.span.to, volume: c.volume, speed: c.span.speed,
       ...(c.row.reverse ? { reverse: true } : {}), ...(c.fade ? { fade: c.fade } : {}), ...(c.levels ? { levels: c.levels } : {}) });
   }
@@ -2479,7 +2479,7 @@ async function load(row, track, ti, el) {
   } else if (holding(row.src)) {
     throw new Error(`clip "${row.id}" of ${decodeURI(location.pathname).replace(/^\//, '')} plays ${row.src.replace(/#.*$/, '')}, a film this clip is inside: a timeline can't be put in itself or in a timeline it holds. Take that clip out.`);
   } else if (nestedFilm(row.src)) {
-    /* a film in the film (its own folder's film.html): opened now, as it is loaded, for its sound, heard in this one
+    /* a film in the film (its own folder's bobbyfilm.html): opened now, as it is loaded, for its sound, heard in this one
        (see hear) wherever the playhead is */
     c.row = row;
     await wakePage(c);
@@ -3129,7 +3129,7 @@ window.__filmOverrides = () => clips.filter((c) => (c.overrides?.length || c.fad
 
 /* ── for an editor: change the film in place, find what is under a point, show a tweak before it is kept ── */
 
-/** A clip's element as film.html holds it (film-doc's clipTag), for a clip an edit added; its file is not loaded yet. */
+/** A clip's element as bobbyfilm.html holds it (film-doc's clipTag), for a clip an edit added; its file is not loaded yet. */
 function element(row) {
   const shell = document.createElement('template');
   shell.innerHTML = clipTag(row);

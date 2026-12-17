@@ -23,7 +23,7 @@ export const EDITOR_SHUTDOWN = 'editor-shutdown';
 const CHUNKS = 16;
 /** A stopped render's chunks wait this long to be resumed; a later render in the project then removes them. */
 const KEPT_DAYS = 14;
-/** Files up to this size are known by what is in them (a film.html saved again unchanged is the same film); larger ones
+/** Files up to this size are known by what is in them (a bobbyfilm.html saved again unchanged is the same film); larger ones
  * (the footage) by their size, nanosecond time, inode and change time: an atomic replacement keeps the old size
  * and date, but not those. */
 const READ_UP_TO = 2 ** 20;

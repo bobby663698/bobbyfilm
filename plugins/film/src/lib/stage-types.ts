@@ -29,7 +29,7 @@ export interface StageNodeParent {
   kind: StageNodeKind;
 }
 
-/** A layer's override as painted now (film.html `overrides`, see film-doc's FilmOverride). */
+/** A layer's override as painted now (bobbyfilm.html `overrides`, see film-doc's FilmOverride). */
 export interface NodeOverride {
   t?: [number, number];
   /** One factor, or `[x, y]`. */
@@ -61,9 +61,9 @@ export type StageElement = {
   /** Where it comes from (the layer's address); used to find it again after the page reloads. */
   loc: string | null;
   label: string;
-  /** The film.html clip it is in. */
+  /** The bobbyfilm.html clip it is in. */
   clipLoc?: string;
-  /** That clip's film.html `id` (like `hello`): what a person calls it, not its position. */
+  /** That clip's bobbyfilm.html `id` (like `hello`): what a person calls it, not its position. */
   clipId?: string;
   clipKind?: string;
   isMgOuter?: boolean;

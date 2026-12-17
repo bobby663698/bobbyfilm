@@ -67,7 +67,7 @@ export const HOST_FLAG = `window.filmHost={version:'0.1',name:'film',seekNudge:$
 export const GL_COUNT = `(()=>{const H=window.filmHost;if(!H||H.gl!=null)return;H.gl=0;const seen=new WeakSet();for(const C of[window.HTMLCanvasElement,window.OffscreenCanvas]){const P=C&&C.prototype;if(!P||!P.getContext)continue;const get=P.getContext;P.getContext=function getContext(type,...rest){const made=get.call(this,type,...rest);if(made&&/webgl/i.test(String(type))&&!seen.has(this)){seen.add(this);H.gl+=1}return made}}})();`;
 
 const TIMELINE = readFileSync(fileURLToPath(new URL('./timeline.mjs', import.meta.url)), 'utf8');
-/* what film.html says, as Editor reads it too: the timeline imports it from here */
+/* what bobbyfilm.html says, as Editor reads it too: the timeline imports it from here */
 const FILM_DOC = readFileSync(fileURLToPath(new URL('./film-doc.mjs', import.meta.url)), 'utf8');
 /* what kind of media a file is (the kernel's): film-doc imports it from beside it, so a page is served the kernel's own
    file there (Node reads it through ./media-kind.mjs, which re-exports it) */
@@ -116,13 +116,13 @@ const HOLD_MEDIA = `(()=>{const o=new MutationObserver((list)=>{for(const m of l
 
 /** @typedef {(file: string, luts: string[], time: [number, number] | null) => { key: string, from?: number } | { making: true } | null | Promise<{ key: string, from?: number } | { making: true } | null>} Grade */
 
-/** The revision of a film.html not there: an empty text's (plugins/film/server/film.mjs revOf). */
+/** The revision of a bobbyfilm.html not there: an empty text's (plugins/film/server/film.mjs revOf). */
 const NO_FILM_REV = createHash('sha256').update('').digest('hex').slice(0, 16);
 
 /**
  * A handler that serves the files of `root` for one request, at `path` (the part of the URL inside the folder): HTML
  * with `inject` put before any page script (unless `?film-host=0`, the page as a visitor sees it), media with ranges.
- * `headers` go on every response (a host adds its own policy); the film (film.html) is played by the built-in
+ * `headers` go on every response (a host adds its own policy); the film (bobbyfilm.html) is played by the built-in
  * timeline, and gets `timelineInject` instead of `inject` (a host that drives it, like Editor, adds its bridge there). Returns false when the path is not inside
  * `root`, or leads out of it through a link.
  * `swap(file, query, source, referer)` may name another file to serve in a file's place (a render's fast-seeking copy
@@ -134,15 +134,15 @@ const NO_FILM_REV = createHash('sha256').update('').digest('hex').slice(0, 16);
  * `grade(file, luts, time)` says a video graded by LUT files (SPEC.md `--of-lut`), of which a clip plays `time` ([in,
  * out] source seconds, or null): the key of its graded copy (seekable.mjs gradeKey) and the source second it starts at
  * (`from`) once it is made, `making` while it is, null when it is played as it is. Without it, every video is.
- * `noFilm`: what the folder's film.html is served as while it is not there (a project with no film yet: an empty film,
+ * `noFilm`: what the folder's bobbyfilm.html is served as while it is not there (a project with no film yet: an empty film,
  * which a host that edits it fills); the revision asked for (`?film-rev=`) is then the missing file's, an empty text's.
- * Without it, a film.html not there is not found. `film`: the film `timeline` and `renderRanges` are of, in the folder
- * (its own film.html; a timeline's of it, `timelines/<name>/film.html`, served with the project its files are named from).
+ * Without it, a bobbyfilm.html not there is not found. `film`: the film `timeline` and `renderRanges` are of, in the folder
+ * (its own bobbyfilm.html; a timeline's of it, `timelines/<name>/bobbyfilm.html`, served with the project its files are named from).
  * @param {string} root @param {{ inject?: string, timelineInject?: string, staleRevisionPage?: string, headers?: Record<string, string>, prepare?: (file: string, query: URLSearchParams | undefined, source: string, referer?: string) => Promise<void> | undefined, swap?: (file: string, query?: URLSearchParams, source?: string, referer?: string) => string | null, missed?: (file: string) => void, grade?: Grade, timeline?: string, clipView?: { file: string, html: string }, renderRanges?: [number, number][], noFilm?: string, film?: string, parallelMedia?: boolean }} [options]
  */
 export function folderFiles(root, { inject = `<script>${HOST_FLAG}</script>`, timelineInject = inject, staleRevisionPage, headers: extraHeaders = {}, prepare, swap, onSource, missed, grade, timeline, clipView, renderRanges, noFilm, film: mainFilm = FILM_FILE, parallelMedia = false } = {}) {
   root = resolve(root);
-  /* the film `timeline` and `renderRanges` are of: the folder's own, or one of a part of it (`timelines/<name>/film.html`) */
+  /* the film `timeline` and `renderRanges` are of: the folder's own, or one of a part of it (`timelines/<name>/bobbyfilm.html`) */
   const rootFilm = join(root, mainFilm);
   const scope = renderRanges ? `<script>window.filmHost.renderRanges=${JSON.stringify(renderRanges)}</script>` : '';
   const timelinePage = (/** @type {string} */ html, /** @type {boolean} */ main, snapshot = '') =>
@@ -223,7 +223,7 @@ export function folderFiles(root, { inject = `<script>${HOST_FLAG}</script>`, ti
     if (serveVision(req, res, path, extraHeaders)) return true;
     /* beside any film, wherever in the folder it is (its page asks for them relative to itself) */
     if (path.endsWith('/__film/timeline.mjs')) {
-      // the built-in timeline: plays a film.html (see timeline.mjs)
+      // the built-in timeline: plays a bobbyfilm.html (see timeline.mjs)
       res.writeHead(200, { ...extraHeaders, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' }).end(TIMELINE);
       return true;
     }
@@ -909,11 +909,11 @@ export class FilmPage {
       const startedAt = realNow();
       try { await window.film.frame(t, sampling); }
       catch (error) {
-        const page = location.pathname.endsWith('/film.html') && typeof window.__filmFailedPage === 'function'
+        const page = location.pathname.endsWith('/bobbyfilm.html') && typeof window.__filmFailedPage === 'function'
           ? window.__filmFailedPage(error) : null;
         return { frameError: String(error?.message ?? error),
           image: typeof page?.image === 'string' ? page.image : '',
-          localVideoTimedOut: location.pathname.endsWith('/film.html') && typeof window.__filmLocalVideoTimeout === 'function' && window.__filmLocalVideoTimeout(error) === true,
+          localVideoTimedOut: location.pathname.endsWith('/bobbyfilm.html') && typeof window.__filmLocalVideoTimeout === 'function' && window.__filmLocalVideoTimeout(error) === true,
           page: typeof page?.clip === 'string' && typeof page?.source === 'string' ? { clip: page.clip, source: page.source } : null };
       }
       const endedAt = realNow();

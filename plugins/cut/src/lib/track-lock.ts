@@ -10,7 +10,7 @@ const TRACK_PROPS: ReadonlySet<string> = new Set(['locked', 'hidden', 'muted', '
 
 type LockedTracks = { tracks: readonly { locked?: boolean }[] } | null | undefined;
 
-/** Whether the clip at a film.html place (`film.html#2.0`) is on a locked track. */
+/** Whether the clip at a bobbyfilm.html place (`bobbyfilm.html#2.0`) is on a locked track. */
 export function trackLockedAt(doc: LockedTracks, loc: string | null | undefined): boolean {
   const at = loc ? parseFilmDocLoc(loc) : null;
   return Boolean(at && doc?.tracks[at.track]?.locked);
@@ -21,7 +21,7 @@ export function lockedEdits<E extends { loc: string; prop: string }>(edits: read
   return edits.filter((e) => !TRACK_PROPS.has(e.prop) && trackLockedAt(doc, e.loc));
 }
 
-/** Whether any of these clips (by their film.html place) is on a locked track. */
+/** Whether any of these clips (by their bobbyfilm.html place) is on a locked track. */
 export function anyLocked(doc: LockedTracks, locs: readonly (string | null | undefined)[]): boolean {
   return locs.some((loc) => trackLockedAt(doc, loc));
 }

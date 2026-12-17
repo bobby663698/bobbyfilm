@@ -157,7 +157,7 @@ export function soundSources(root, entry, clips, from) {
     const fade = fades || levels
       ? { in: fades ? c.fade[0] : 0, out: fades ? c.fade[1] : 0, length: c.to != null ? (c.to - (c.from ?? 0)) / speed : Infinity, skip, ...(levels ? { levels } : {}) }
       : undefined;
-    /* which of its file's sounds: the first unless it names another (film.html's #track=) */
+    /* which of its file's sounds: the first unless it names another (bobbyfilm.html's #track=) */
     const stream = c.stream > 1 ? { stream: c.stream } : {};
     const file = resolved.get(c.src) ?? fileOf(root, entry, c.src);
     if (process.platform === 'win32') resolved.set(c.src, file);
@@ -174,7 +174,7 @@ export function soundSources(root, entry, clips, from) {
     });
 }
 
-/** ffmpeg's index of a file's `stream`th sound (film.html's #track=, from 1): `a:0` for the first. */
+/** ffmpeg's index of a file's `stream`th sound (bobbyfilm.html's #track=, from 1): `a:0` for the first. */
 export const soundIndex = (stream) => (stream > 1 ? stream - 1 : 0);
 
 const audioStreams = new Map();

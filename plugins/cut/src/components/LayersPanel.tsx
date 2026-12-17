@@ -9,7 +9,7 @@
  * hand and opens the picture's own menu for it, so the two menus are one; dragged up or down its own level, or into the
  * level of a row around it (which then moves, with all it holds: CSS restacks only within a level), it is restacked
  * (z-index overrides, plugins/film/server/stage.js `restack`). Nothing is kept here: the tree is read from the pages each
- * time they may have changed, and every change is an override of the page clip in film.html.
+ * time they may have changed, and every change is an override of the page clip in bobbyfilm.html.
  */
 import React from 'react';
 import {
@@ -48,15 +48,15 @@ export interface LayersPanelProps {
   ask: <T>(op: string, args?: object) => Promise<T | null>;
   timeMs: number;
   playing: boolean;
-  /** Changes with film.html: the pages may have new overrides. */
+  /** Changes with bobbyfilm.html: the pages may have new overrides. */
   filmKey: unknown;
-  /** A clip by its film.html id: how the timeline names it, and its place. */
+  /** A clip by its bobbyfilm.html id: how the timeline names it, and its place. */
   /** `whole`: a thing of the library (a sticker, an effect, words): one row, the parts of its page not shown. `src`
       and `words` (a line of words) tell its icon. */
   clipOf: (clipId: string) => { label: string; kind: string; loc?: string; whole?: boolean; src?: string; words?: boolean } | null;
   /** The layers in hand on the picture: one, several selected together, or none. */
   selected: readonly { clipId?: string; loc: string | null }[];
-  /** The clips selected (film.html places). */
+  /** The clips selected (bobbyfilm.html places). */
   selectedClipLocs: readonly string[];
   /** The captions shown at the playhead (their tracks not hidden); the stage's tree has only clips. */
   captions: readonly LayerCaption[];

@@ -5,9 +5,9 @@
  * page on the picture, several of either, and the film itself when nothing is selected. The same sections in the
  * task categories — position and size, crop and fill, appearance, adjustments, effects,
  * timing, sound, and the raw CSS under Advanced — each with the same controls (inspector-fields) over
- * the same standard CSS (inspector-look, lib/clip-look). What is written is a clip's `style` (film.html), a layer's
+ * the same standard CSS (inspector-look, lib/clip-look). What is written is a clip's `style` (bobbyfilm.html), a layer's
  * override (`overrides`), or a clip's own attributes (`at`, `src`'s fragment, `speed`, `reverse`, `volume`, `class`): nothing
- * film.html does not already say.
+ * bobbyfilm.html does not already say.
  *
  * A write takes a round trip and a repaint of the film, so every field **paints first, then writes**: while a value
  * is dragged or typed only the picture changes; letting go, Enter or leaving the field commits. A refused write
@@ -76,7 +76,7 @@ export type StageEditFailure = {
 /** A text edit made in place on the picture was refused. `seq` goes up by one each time. */
 export type InlineTextFailure = { loc: string; value: string; failure: StageEditFailure; seq: number };
 
-/** A page clip's in-page changes (film.html `overrides`), and the selectors among them its page no longer has. */
+/** A page clip's in-page changes (bobbyfilm.html `overrides`), and the selectors among them its page no longer has. */
 export type PageChanges = { list: readonly FilmOverride[]; lost: readonly string[]; own?: readonly FilmOverride[] };
 
 /** The film as the panel shows it when nothing is selected. */
@@ -88,7 +88,7 @@ export type FilmSummary = {
   clips: number;
   /** Nothing made yet: the stage itself may change shape. */
   empty: boolean;
-  /** Each track's name (V2, V1, A1; see filmTrackBadges), by its place in film.html. */
+  /** Each track's name (V2, V1, A1; see filmTrackBadges), by its place in bobbyfilm.html. */
   badges?: readonly string[];
 };
 
@@ -226,7 +226,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   element: StageElement | null;
   /** The clips selected on the timeline. A layer picked on the picture wins: one selection at a time. */
   clips?: readonly TimelineBlock[];
-  /** The main track's film.html index (timeline-edit mainTrackOf): the magnet acts there alone. */
+  /** The main track's bobbyfilm.html index (timeline-edit mainTrackOf): the magnet acts there alone. */
   mainTrack?: number | null;
   /**
    * How slow a clip's speed can go without the magnet (timeline-edit slowestSpeed): it and the clips linked to it each
@@ -272,7 +272,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   onPreviewClip?: (clipLoc: string, patch: Partial<MgTransform> | null) => void;
   /** The clip's moves made with keyframes: the timeline shown animating, the clip twirled open (its id). */
   onAnimate?: (clipId: string) => void;
-  /** A page clip's in-page changes (film.html `overrides`) and which of them its page no longer has. */
+  /** A page clip's in-page changes (bobbyfilm.html `overrides`) and which of them its page no longer has. */
   pageChangesOf?: (clipLoc: string) => PageChanges | null;
   /** What can take a clip's place (the project's files, one from this computer): the clip's Replace button. */
   replaceEntries?: (block: TimelineBlock) => ContextMenuEntry[];
@@ -284,7 +284,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   templateSection?: (blocks: readonly TimelineBlock[]) => React.ReactNode;
   /** A clip's animation: how it comes in, goes out, moves while shown (ClipMotionSection); null when it takes none. */
   motionSection?: (block: TimelineBlock) => React.ReactNode;
-  /** A clip's own CSS and `class` in film.html and how it looks now (see clip-look): its look sections read them. */
+  /** A clip's own CSS and `class` in bobbyfilm.html and how it looks now (see clip-look): its look sections read them. */
   clipLookOf?: (clipLoc: string) => { css: string; look: ClipLook | null; cls?: string } | null;
   /** Shows a clip in CSS not kept yet while a look value is dragged (null: its own again). */
   onPreviewLook?: (clipLoc: string, css: string | null) => void;
@@ -320,7 +320,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   rate?: { fps: number; fromFootage: boolean; onChange: (fps: number) => void } | null;
   /** Each clip's fades, ms (clip id → [in, out]): the Fades section's values. */
   fades?: ReadonlyMap<string, FadeMs>;
-  /** Each clip's volume over its time (clip id → its points, film.html's): the Volume's keyframes. */
+  /** Each clip's volume over its time (clip id → its points, bobbyfilm.html's): the Volume's keyframes. */
   volumeKeys?: ReadonlyMap<string, VolumeKeys>;
   /** Where the playhead is, and going to a moment: the Volume's keyframes follow it. */
   playhead?: PlayheadHost | null;
@@ -1368,12 +1368,12 @@ function blockHasVolume(b: TimelineBlock): boolean {
   return b.kind === 'voice' || b.kind === 'sfx' || b.kind === 'music' || Boolean(b.ownAudio);
 }
 
-/** The panel shows linear volume only: film.html writes `volume`, a code-shaped film `gainDb`; `1` is as is. */
+/** The panel shows linear volume only: bobbyfilm.html writes `volume`, a code-shaped film `gainDb`; `1` is as is. */
 function linearVolumeOf(b: TimelineBlock): number {
   return b.volume ?? filmGainDbToVolume(b.gainDb ?? 0);
 }
 
-/** One volume for a batch of clips: `volume` in film.html, `gainDb` otherwise (back to as-is removes the key). */
+/** One volume for a batch of clips: `volume` in bobbyfilm.html, `gainDb` otherwise (back to as-is removes the key). */
 function volumeEdits(blocks: readonly TimelineBlock[], apply: FieldApply): ClipEdit[] {
   return blocks.flatMap((b) => {
     if (!b.loc || !blockHasVolume(b)) return [];
@@ -1397,7 +1397,7 @@ function longestSec(block: TimelineBlock, durSec: number, ripple: boolean): numb
   return Number.isFinite(sec) ? Math.floor(sec * 1000 + 1e-6) / 1000 : undefined;
 }
 
-/** A clip whose picture can be placed and dressed in film.html: a page, a video or a still, written there. */
+/** A clip whose picture can be placed and dressed in bobbyfilm.html: a page, a video or a still, written there. */
 function isPicture(b: TimelineBlock): boolean {
   return (b.kind === 'mg' || b.kind === 'video') && b.loc != null && parseFilmDocLoc(b.loc) != null;
 }
@@ -1640,7 +1640,7 @@ function ClipPanel({
                 {t('plugin.cut.voiceChange.inspector')}
               </button>
             ) : null;
-            /* its keyframes where its volume can change over its time: film.html's video or sound, the playhead known */
+            /* its keyframes where its volume can change over its time: bobbyfilm.html's video or sound, the playhead known */
             return playhead && docLoc && block.clipId ? (
               <VolumeKeysSection t={t} title={t('plugin.cut.inspector.sound')} block={block} keys={volumeKeys?.get(block.clipId) ?? null} playhead={playhead} fps={fps}
                 field={(value, onCommit) => <VolumeField value={value} t={t} onCommit={onCommit} />}
@@ -1935,7 +1935,7 @@ let speedKeyed: { id: string; at: number } | null = null;
 function SpeedField({ t, id, speed, min, lengthMs, lengthAt, label, onCommit }: {
   t: T;
   /**
-   * The clip's id in film.html (it stays when the timeline numbers its tracks again): the keyboard comes back to the
+   * The clip's id in bobbyfilm.html (it stays when the timeline numbers its tracks again): the keyboard comes back to the
    * slider of the same clip (speedKeyed).
    */
   id: string;
@@ -2498,7 +2498,7 @@ function MultiClipPanel({
 
 /**
  * Fade in and out, in seconds: how long the clips' picture and sound take to come up from nothing at their start and
- * to go down to nothing at their end (film.html keeps them in each clip's `overrides`, see lib/clip-fade). Each fits in
+ * to go down to nothing at their end (bobbyfilm.html keeps them in each clip's `overrides`, see lib/clip-fade). Each fits in
  * its clip: the other fade gives way only as far as it must.
  */
 function FadeSection({ t, blocks, fades, commit }: { t: T; blocks: readonly TimelineBlock[]; fades: ReadonlyMap<string, FadeMs> | undefined; commit: (edits: ClipEdit[]) => void }) {
@@ -2563,7 +2563,7 @@ function TransitionPanel({ t, pick }: { t: T; pick: TransitionPick }) {
 }
 
 /**
- * A clip's `box` (film.html only — a code-shaped clip has no such section), its picture's own size `own` known.
+ * A clip's `box` (bobbyfilm.html only — a code-shaped clip has no such section), its picture's own size `own` known.
  *
  * The fields: X / Y, W / H in stage px, the angle, and the align row. W and H keep the picture's
  * proportions while locked (typing one sets the other, and the box is written with its width alone); unlocked, a

@@ -156,7 +156,7 @@ const ADDRESS = /^(?:[a-z][a-z0-9+.-]*:|[\\/#?])/i;
 const linkFolder = (within: string) => `${within.replace(/\/+$/, '').replace(/%/g, '%25').replace(/#/g, '%23')}/`;
 
 /**
- * A link of the part shown, named from the project (`film.html#c3` → `timelines/Vertical/film.html#c3`,
+ * A link of the part shown, named from the project (`bobbyfilm.html#c3` → `timelines/Vertical/bobbyfilm.html#c3`,
  * `../../assets/a.mp4` → `assets/a.mp4`). An address (`https:`), or a path that leaves the project, stays as it is.
  */
 export function linkOutOfPart(link: string, within: string): string {
@@ -172,7 +172,7 @@ export function linkOutOfPart(link: string, within: string): string {
 }
 
 /**
- * A link of the project as the part shown names it (`timelines/Vertical/film.html#c3` → `film.html#c3`); null for one
+ * A link of the project as the part shown names it (`timelines/Vertical/bobbyfilm.html#c3` → `bobbyfilm.html#c3`); null for one
  * that is not in the part (the main film, a file of the project's): Editor cannot show it there. An address stays.
  */
 export function linkIntoPart(link: string, within: string): string | null {

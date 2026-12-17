@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Three-way merges of what an agent writes over what the person has, as git merges: film.html by clip, field and
+ * Three-way merges of what an agent writes over what the person has, as git merges: bobbyfilm.html by clip, field and
  * smaller, a text file by lines. Pure: values in, values out (person-edits.mjs keeps the versions and writes the result).
  *
  * The agent writes with its own tools from a copy it read at some point; which, Editor cannot know, so it is inferred:
@@ -668,7 +668,7 @@ export function merge3(base, ours, theirs, doubt = new Set(), owns = (/** @type 
  * The film's @keyframes merged into `film`, one by name (`keyframes␀name`), as a caption track is: a keyframe the
  * person dragged in Editor stands over a write from an older copy, as any edit of theirs (a user, 2026-12-12: what
  * they changed and did not tell the agent of was undone). A clip's own (`<clip id>--…`) go with it: where its clip is
- * kept out or put back, its keyframes are not named apart. None on any side: the film has none said (film.html's
+ * kept out or put back, its keyframes are not named apart. None on any side: the film has none said (bobbyfilm.html's
  * stay as they are).
  * @param {FilmValue} film @param {FilmValue} base @param {FilmValue} ours @param {FilmValue} theirs
  * @param {Set<string>} kept @param {Set<string>} doubt @param {(k: string) => boolean} owns

@@ -10,7 +10,7 @@
  * BobbyFilm's journal of who wrote what (turn-journal.mjs) takes a write to be the turn's whose tool call was running as it
  * was made, and a command may have written any file: a conversation's `ls` or `cat` running while another's command
  * wrote made the file "maybe another conversation's", and an undo of either left it and said so (together bench,
- * 2026-12-07: a look of DeepSeek's running as Codex wrote its titles and film.html, the undo of DeepSeek's turn left its
+ * 2026-12-07: a look of DeepSeek's running as Codex wrote its titles and bobbyfilm.html, the undo of DeepSeek's turn left its
  * music in).
  */
 
@@ -36,7 +36,7 @@ function safeArgv(argv) {
     /* what agents read fonts and sound with while they choose (macOS's afinfo), and a file's test */
     case 'fc-list': case 'afinfo': case 'test': case '[': return true;
     case 'sort': return !args.some((a) => /^(?:-[a-zA-Z]*[oT]|--(?:output|temporary-directory|compress-program))/.test(a));
-    /* `look` writes only in the project's .bobbyfilm/cache, which the journal leaves out, but for `--apply` (in film.html) */
+    /* `look` writes only in the project's .bobbyfilm/cache, which the journal leaves out, but for `--apply` (in bobbyfilm.html) */
     case 'bobbyfilm': return args[0] === 'skill' || args[0] === '--help'
       || (args[0] === 'film' && args[1] === 'look' && !args.some((a) => /^--(?:apply|json)(?:=|$)/.test(a)));
     default: return false;

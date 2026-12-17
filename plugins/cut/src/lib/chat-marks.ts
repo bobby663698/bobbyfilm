@@ -6,7 +6,7 @@
 import type { Ref as EditorRef, StageBox } from 'bobbyfilm/editor';
 import type { FilmRange, FilmRef } from '@bobbyfilm/film/page';
 
-/** A clip as the timeline has it: its film.html id and its place (`film.html#<track>.<clip>`). */
+/** A clip as the timeline has it: its bobbyfilm.html id and its place (`bobbyfilm.html#<track>.<clip>`). */
 export interface ClipKey { clipId?: string | null; loc?: string | null }
 
 /** A box on the picture at its moment of the film (ms). */
@@ -15,7 +15,7 @@ export interface BoxAt { timeMs: number; box: StageBox }
 /** A box is on the picture shown when it was pointed at within this much of the playhead (about a frame). */
 export const BOX_AT_MS = 20;
 
-/** The same clip: by film.html id when both have one (a clip keeps its id when tracks move), else by place. */
+/** The same clip: by bobbyfilm.html id when both have one (a clip keeps its id when tracks move), else by place. */
 export function sameClip(a: ClipKey, b: ClipKey): boolean {
   if (a.clipId && b.clipId) return a.clipId === b.clipId;
   return Boolean(a.loc && a.loc === b.loc);

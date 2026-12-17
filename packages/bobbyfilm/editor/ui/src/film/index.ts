@@ -7,7 +7,7 @@
  * What it gives: the project shown, as a value that is told when it changes (`project`), with its film read and written
  * as the edit does; the toast; Settings opened; the app's chat pointed at (`chat`, in the desktop app); the app's
  * commands (`onCommand`); files put into another plugin's workbench (`addTo`) and what one's own takes (`provide`);
- * the person sent to a thing of the project by its link (`open`: `film.html#<clip>`, `film.html#t=12.5`, a file), shown
+ * the person sent to a thing of the project by its link (`open`: `bobbyfilm.html#<clip>`, `bobbyfilm.html#t=12.5`, a file), shown
  * by the workbench that claims its file (`provide`'s `opens` and `show`), and a link read (`links`);
  * buttons on the top bar (`topBar`); the blocks its workbench is laid out in, drawn where Film places them (`blocks`);
  * a plugin's own server routes and events (`pluginApi`, lib/plugin-api).
@@ -67,7 +67,7 @@ export interface ProjectState {
   name: string;
   /** Its folder on this computer. */
   folder: string;
-  /** The address its files are served from, ending in `/`: `film.html` and every file beside it, by its path. */
+  /** The address its files are served from, ending in `/`: `bobbyfilm.html` and every file beside it, by its path. */
   film: string;
   /** Its media and its pages, as the library lists them (empty until they are listed). */
   files: readonly ProjectFile[];

@@ -1,7 +1,7 @@
 /**
  * Markers: named, colored places on the film (M on the ruler), or on a clip (M with a clip selected under the
  * playhead), which then moves with the clip. Editor's own, kept in `.bobbyfilm/markers.json` (editor/server/markers.mjs),
- * never in film.html: a marker changes nothing in the film.
+ * never in bobbyfilm.html: a marker changes nothing in the film.
  *
  * A film marker is a film second. A clip marker is a second of its clip's file, so it stays on the same moment of the
  * footage when the clip is moved or trimmed; it is shown only while that moment is in the clip.
@@ -25,7 +25,7 @@ export interface Marker {
   id: string;
   /** Film seconds; on a clip, seconds of the clip's file. */
   t: number;
-  /** The clip it is on (film.html id); absent for a marker on the film. */
+  /** The clip it is on (bobbyfilm.html id); absent for a marker on the film. */
   clip?: string;
   name?: string;
   color: MarkerColor;

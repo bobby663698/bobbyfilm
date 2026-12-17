@@ -14,7 +14,7 @@
  * whether proxies are on or not; off, only the proxies that are lighter footage are left out.
  *
  * Editor previews play them. The timeline's sound is mixed from the original, and an export reads the originals.
- * Nothing in film.html changes.
+ * Nothing in bobbyfilm.html changes.
  *
  * A proxy is kept for as long as it is used: each says when it was last used and what it is a proxy of, and the ones no
  * one used for a month, or whose footage changed since, are swept away (sweepProxies, src/cache-sweep.mjs).

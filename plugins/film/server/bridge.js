@@ -45,11 +45,11 @@
   window.addEventListener('error', (e) => fail(e.error ?? e.message));
   window.addEventListener('unhandledrejection', (e) => fail(e.reason));
   /* the page's real clock: the host holds performance.now() at a frame's t while it draws one (plugins/film/lib/host.mjs) */
-  const clock = () => (window.bobbyHost?.now ?? performance.now.bind(performance))();
+  const clock = () => (window.filmHost?.now ?? performance.now.bind(performance))();
 
-  /* window.bobby is set by the page's module script, which runs after this one: wait for it */
+  /* window.film is set by the page's module script, which runs after this one: wait for it */
   const film = new Promise((resolve) => {
-    const look = () => (window.bobby && typeof window.bobby.frame === 'function' ? resolve(window.bobby) : setTimeout(look, 10));
+    const look = () => (window.film && typeof window.film.frame === 'function' ? resolve(window.film) : setTimeout(look, 10));
     look();
   });
   const facts = (f) => ({ duration: f.duration, width: f.width, height: f.height, sounds: window.__filmSounds?.() ?? [], spans: window.__filmSpans?.() ?? [] });

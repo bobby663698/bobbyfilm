@@ -1,7 +1,7 @@
 /**
- * A change to one layer inside a page, kept as the clip's film.html `overrides`.
+ * A change to one layer inside a page, kept as the clip's bobbyfilm.html `overrides`.
  *
- * film.html takes the whole array (a key is replaced whole), so each change works out the next array from the
+ * bobbyfilm.html takes the whole array (a key is replaced whole), so each change works out the next array from the
  * current one: merge into this layer's entry or append one; an entry that is back to nothing (no offset, no scale,
  * no turn, no style, no text, no lock) is removed — an override that does nothing would tell an agent reading the
  * film that someone changed this.

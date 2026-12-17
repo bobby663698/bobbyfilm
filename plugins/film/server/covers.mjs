@@ -166,7 +166,7 @@ async function colorClip(abs, css) {
 }
 
 /**
- * A cover put back as it was when its design began (its film.html as read then): what Cancel does. Written as Editor
+ * A cover put back as it was when its design began (its bobbyfilm.html as read then): what Cancel does. Written as Editor
  * writes the person's edits (film.mjs), so it is one of theirs: a write of anyone else's would have their edits merged
  * back over it. Its other files stay (a picture taken or made meanwhile is the project's to keep).
  * @param {string} root @param {unknown} folder @param {unknown} text
@@ -180,7 +180,7 @@ export async function restoreCover(root, folder, text) {
 }
 
 /**
- * A cover whose moments of the film lost their pictures (`frame-<ms>.jpg`, `frame-<ms>-q.jpg` named in its film.html,
+ * A cover whose moments of the film lost their pictures (`frame-<ms>.jpg`, `frame-<ms>-q.jpg` named in its bobbyfilm.html,
  * not in its folder) has them drawn again from the film, at the cover's size, as the person's edit: what the design
  * does as it opens one, so a cover left pointing at a picture that is gone shows the film again instead of black (one
  * made before 2026-12-09, when the person's edits of an old cover could be merged over a new one in the same folder,
@@ -327,7 +327,7 @@ const KEEP_MS = 60_000;
 let kept = null;
 
 /**
- * `run` on the film's page, opened once and kept open a while (until film.html changes or KEEP_MS passes unused): picking
+ * `run` on the film's page, opened once and kept open a while (until bobbyfilm.html changes or KEEP_MS passes unused): picking
  * one moment after another seeks the open page instead of opening the film again each time. A page kept at a larger
  * scale serves a smaller one as it is (its pictures are taken at the width asked); a larger one opens it again. Runs one
  * at a time.
@@ -633,7 +633,7 @@ async function sharpened(root, abs) {
 
 /**
  * The covers' quick pictures (QUICK_FRAME) drawn again from the film at their cover's own size, filling it as a
- * moment's picture does (frameClip), each cover's film.html written with them: what a design set leaves sharp. Covers
+ * moment's picture does (frameClip), each cover's bobbyfilm.html written with them: what a design set leaves sharp. Covers
  * with none are left as they are. Returns the folders changed.
  * @param {string} root @param {unknown} folders
  */
@@ -674,7 +674,7 @@ export async function coverLook(root, folder, look) {
 /**
  * A cover drawn as a PNG at its own size, as its export is: a quick picture of a moment (QUICK_FRAME, a cover still
  * being designed) drawn sharp as Set as cover would (its film's text given to the page as it would be), the cover
- * itself left as it is. `asDesigned`: its film.html drawn as it is, every picture in it the one the person saw, nothing
+ * itself left as it is. `asDesigned`: its bobbyfilm.html drawn as it is, every picture in it the one the person saw, nothing
  * drawn again from the film.
  * @param {string} root @param {unknown} folder @param {{ asDesigned?: boolean }} [how] @returns {Promise<Buffer>}
  */

@@ -1431,7 +1431,7 @@
   "project": {
     "close": "Cerrar",
     "dropOnPicture": "Suelta para colocarlo en la película en el cabezal de reproducción",
-    "changedMeanwhile": "Esta parte de la película cambió mientras la editabas (tu agente guardando film.html), así que tu edición no se aplicó. La línea de tiempo ya muestra la película tal como está: inténtalo de nuevo.",
+    "changedMeanwhile": "Esta parte de la película cambió mientras la editabas (tu agente guardando bobbyfilm.html), así que tu edición no se aplicó. La línea de tiempo ya muestra la película tal como está: inténtalo de nuevo.",
     "editsLeaveOut": "Descartarlas",
     "editsRestore": "Restaurarlas",
     "editsUndone": "Un cambio externo a Editor (tu agente guardando bobbyfilm.html) deshizo {n} de tus ediciones.",

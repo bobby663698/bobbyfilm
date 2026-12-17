@@ -1,7 +1,7 @@
 /**
  * Edits that change more than one clip: insert and overwrite, ripple, slip, closing gaps, speed, the main track's
  * magnet and linkage, and linked clips. Each works on a plain model of the tracks (film ms, and each clip's own source
- * ms) and comes back as the operations film.html takes (plugins/film/server/ops.mjs), in one batch: one write, one undo step.
+ * ms) and comes back as the operations bobbyfilm.html takes (plugins/film/server/ops.mjs), in one batch: one write, one undo step.
  *
  * Rules every edit here keeps:
  *   · a locked track never changes;
@@ -26,7 +26,7 @@ import type { TimelineTrack } from './timeline-layout';
 import { MIN_BLOCK_MS, newTrackSide } from './timeline-drag.ts';
 import { frameMs } from './timecode.ts';
 
-/** Clips closer than this are touching: film.html rounds each time alone, to the millisecond. */
+/** Clips closer than this are touching: bobbyfilm.html rounds each time alone, to the millisecond. */
 export const TOUCH_MS = 1;
 
 /** What an overwrite leaves of a clip shorter than this goes with the rest: a sliver of a frame is not a shot. */
@@ -34,7 +34,7 @@ const PIECE_MIN_MS = frameMs(1);
 
 /** A clip as an edit sees it. */
 export interface EditClip {
-  /** Its id in film.html. */
+  /** Its id in bobbyfilm.html. */
   id: string;
   startMs: number;
   endMs: number;
@@ -65,7 +65,7 @@ export interface EditClip {
 }
 
 export interface EditTrack {
-  /** Its place in film.html; below 0 for a track an edit opens (see openTrack). */
+  /** Its place in bobbyfilm.html; below 0 for a track an edit opens (see openTrack). */
   index: number;
   /** A track an edit opens: what it was opened for. */
   openKey?: string;
@@ -115,7 +115,7 @@ export function ridesOn(main: Pick<EditTrack, 'clips'>, clip: { startMs: number;
   return crossed <= 1;
 }
 
-/** Where a track goes: one in film.html, or a new one opened at that place. */
+/** Where a track goes: one in bobbyfilm.html, or a new one opened at that place. */
 export type TrackDest = number | { insert: number };
 
 /** Where a clip the edit touched ends up, for drawing it before it is written; null: it goes. */
@@ -132,8 +132,8 @@ export interface EditPlan {
 /* ── the model, from the timeline's rows ── */
 
 /**
- * The model of a timeline: one track per film.html track (rows spread from one track are joined again), the clips
- * that are written in film.html (a drop not written yet is not one). `links`: clip id → its `data-link`.
+ * The model of a timeline: one track per bobbyfilm.html track (rows spread from one track are joined again), the clips
+ * that are written in bobbyfilm.html (a drop not written yet is not one). `links`: clip id → its `data-link`.
  */
 export function editModelOf(tracks: readonly TimelineTrack[], links?: ReadonlyMap<string, string>): EditTrack[] {
   const byIndex = new Map<number, EditTrack>();
@@ -146,7 +146,7 @@ export function editModelOf(tracks: readonly TimelineTrack[], links?: ReadonlyMa
     }
     if (row.locked) track.locked = true;
     for (const b of row.blocks) {
-      /* a cue is no clip of film.html (it has no place there) but is edited as one */
+      /* a cue is no clip of bobbyfilm.html (it has no place there) but is edited as one */
       if (!b.clipId || (!b.loc && !b.cue)) continue;
       const speed = b.speed && b.speed > 0 ? b.speed : 1;
       const still = Boolean(b.anchor?.still || b.cue);
@@ -187,7 +187,7 @@ export interface Draft {
 }
 
 /**
- * A track this edit opens, at film.html place `insert`, for clips put there: one per `key` (a new track per track the
+ * A track this edit opens, at bobbyfilm.html place `insert`, for clips put there: one per `key` (a new track per track the
  * clips came from, say), with an index of its own below 0 so new tracks never share one by accident.
  */
 function openTrack(d: Draft, insert: number, key: string, role?: EditTrack['role']): EditTrack {
@@ -625,12 +625,12 @@ function relocate(d: Draft, from: EditTrack, c: EditClip, main: number | null): 
   opened.clips.push(c);
 }
 
-/* ── the plan: what changed, as film.html's operations ── */
+/* ── the plan: what changed, as bobbyfilm.html's operations ── */
 
 const sec = (ms: number): number => Math.round(ms) / 1000;
 
 /**
- * The source end film.html writes (`#t=in,end`). A still can have a nonzero in point after a split; one with a time of
+ * The source end bobbyfilm.html writes (`#t=in,end`). A still can have a nonzero in point after a split; one with a time of
  * its own (`paced`) plays its seconds at its speed (a picture's is 1).
  */
 const writtenEnd = (c: EditClip): number => (c.still ? c.inMs + lenOf(c) * c.speed : Math.min(srcEndOf(c), c.sourceMs));
@@ -659,7 +659,7 @@ function planOf(d: Draft): EditPlan {
     return opened != null ? { insert: opened } : track;
   };
   /*
-   * A new track takes one clip as it opens (film.html opens a track per clip moved to `{ insert }`); the others on it
+   * A new track takes one clip as it opens (bobbyfilm.html opens a track per clip moved to `{ insert }`); the others on it
    * move onto it in a second step, by the place it has once all are open: the new tracks open in order of place, each
    * before the track that was there, so the i-th (in that order) is at `insert + i`.
    */
@@ -1431,7 +1431,7 @@ export function soundTrackFor(model: EditModel, range: { startMs: number; endMs:
  * sound, the same file's sound alone at the same seconds and speed, on a sound track with room for it. The sounds
  * placed earlier in the edit count, so two that overlap don't land on one track, and a track opened for one is there
  * for the next. Videos not in `model` are left as they are. `more`: the file's other sounds a video has no clip of yet
- * (their numbers, film.html's #track=), taken off with it (planAddStreams).
+ * (their numbers, bobbyfilm.html's #track=), taken off with it (planAddStreams).
  */
 export function planDetachAudio(model: EditModel, videos: readonly Clip[], more: (video: Clip) => readonly number[] = () => []): Op[] {
   return planSounds(model, videos, (video) => [1, ...more(video)], true);

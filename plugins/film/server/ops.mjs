@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Edits to film.html, by clip id: the one implementation both Editor's server (which writes the file) and its editor
+ * Edits to bobbyfilm.html, by clip id: the one implementation both Editor's server (which writes the file) and its editor
  * (which shows the change at once, before the server has written it) apply, so the two never disagree. Pure: no file,
  * no clock, nothing but the film's value.
  */
@@ -474,7 +474,7 @@ function snapTime(/** @type {string} */ prop, /** @type {PropValue} */ v) {
 }
 
 /**
- * A volume over time as film.html keeps it: points `[second of its file, level]` in order of time, each time to the
+ * A volume over time as bobbyfilm.html keeps it: points `[second of its file, level]` in order of time, each time to the
  * millisecond (the later of two at one millisecond kept), each level to a ten-thousandth, and the curve of a point's
  * stretch to the next as a third when it has one (`"ease-in"`, `"ease-out"`, `"ease-in-out"`; linear is none);
  * undefined for none.
@@ -495,7 +495,7 @@ function volumeKeysValue(v) {
   return keys.length ? keys : undefined;
 }
 
-/** One field of a clip, as film.html writes it (defaults are not written). */
+/** One field of a clip, as bobbyfilm.html writes it (defaults are not written). */
 function setField(/** @type {Clip} */ clip, /** @type {string} */ prop, /** @type {PropValue} */ v) {
   const raw = /** @type {Record<string, unknown>} */ (clip);
   if (prop === 'track' || prop === 'trackOrder' || TRACK_FLAGS.has(prop) || prop === 'id' || prop === 'src' && typeof v !== 'string') return;

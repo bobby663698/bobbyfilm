@@ -272,9 +272,9 @@ export async function syncSpeechCaptions(root, { name, label }) {
     if (vtt && madeOfSpeech(vtt)) return {};
   }
   const made = await subtitlesTrack(root, name ?? label);
-  /* made by Editor, not asked for: Editor's own edit, not the person's; the agent is told, so a film.html it wrote from
+  /* made by Editor, not asked for: Editor's own edit, not the person's; the agent is told, so a bobbyfilm.html it wrote from
      an earlier copy is not a surprise */
   await editProjectFilm(root, null, [{ op: 'captions', at: 0, captions: { src: made.src, kind: 'captions', label } }], { by: 'editor' });
-  editorWrote(root, `track\0${made.src}`, `BobbyFilm's automatic captions added a caption track of what is said to film.html: ${made.src}.`);
+  editorWrote(root, `track\0${made.src}`, `BobbyFilm's automatic captions added a caption track of what is said to bobbyfilm.html: ${made.src}.`);
   return { made: made.src };
 }

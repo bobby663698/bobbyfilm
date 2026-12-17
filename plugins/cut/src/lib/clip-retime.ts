@@ -14,7 +14,7 @@
  *     keyframes included), caption cues and the film's markers too. Locked tracks stay as they are. A factor a clip's
  *     speed cannot follow (0.1× to 100×) is out of reach (retimeRange).
  *
- * Both come back as film.html's operations (plugins/film/server/ops.mjs), one write and one undo step. Pure.
+ * Both come back as bobbyfilm.html's operations (plugins/film/server/ops.mjs), one write and one undo step. Pure.
  */
 import { carry, draftOf, emptyPlan, findInDraft, mainTrackOf, planOf, retimedStyle, ridesOf, takesSpeed, SPEED_MAX, SPEED_MIN, TOUCH_MS, vttSeconds, vttTime, type EditClip, type EditModel, type EditPlan, type EditTrack, type Switches, type Vtt } from '@bobbyfilm/film/page';
 import { type Op, type PropValue } from '@bobbyfilm/film/page';
@@ -147,12 +147,12 @@ export interface RetimeFacts {
   speedable: ReadonlySet<string>;
   /** Fades by clip id, ms. */
   fades?: ReadonlyMap<string, FadeMs>;
-  /** A clip's own style (film.html `style`), for its animations. */
+  /** A clip's own style (bobbyfilm.html `style`), for its animations. */
   styleOf?: (id: string) => string | undefined;
 }
 
 /**
- * The whole film `factor` times as fast (see the top of this file): film.html's operations, and how long the film
+ * The whole film `factor` times as fast (see the top of this file): bobbyfilm.html's operations, and how long the film
  * is after them (ms, caption tracks not counted, as the film's length never counts them). Caption tracks are not
  * edited here: their files are retimed by retimeVtt.
  */

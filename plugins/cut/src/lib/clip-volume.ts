@@ -3,7 +3,7 @@
  * the loudest a clip goes (500%, lib/loudness), the bottom silence; as is, it sits a little above the middle.
  *
  * The line goes by a fader's taper, the cube root of the volume: the levels people set most (−20 dB to 0) take most
- * of the height. It writes what the inspector's Volume writes (`volume` in film.html, `gainDb` otherwise), on its
+ * of the height. It writes what the inspector's Volume writes (`volume` in bobbyfilm.html, `gainDb` otherwise), on its
  * 0.1 dB steps: one edit, one undo step.
  *
  * Pure: the timeline draws a drag's line from here while the hand is on it, and writes it on release.
@@ -24,7 +24,7 @@ export interface VolumeClip {
   ownAudio?: boolean;
 }
 
-/** A video clip whose sound can be taken off it onto a track of its own: footage in film.html, not a picture. */
+/** A video clip whose sound can be taken off it onto a track of its own: footage in bobbyfilm.html, not a picture. */
 export function canDetachAudio(block: { kind: string; clipId?: string; src?: string }): boolean {
   return block.kind === 'video' && Boolean(block.clipId) && !(block.src && filmSrcIsStill(block.src));
 }
@@ -39,7 +39,7 @@ export function hasVolume(clip: VolumeClip): boolean {
   return clip.kind === 'voice' || clip.kind === 'sfx' || clip.kind === 'music' || (clip.kind === 'video' && Boolean(clip.ownAudio));
 }
 
-/** A clip's linear volume (1 as is): film.html's `volume`, or a code-shaped film's `gainDb`. */
+/** A clip's linear volume (1 as is): bobbyfilm.html's `volume`, or a code-shaped film's `gainDb`. */
 export function volumeOf(clip: VolumeClip): number {
   return clip.volume ?? filmGainDbToVolume(clip.gainDb ?? 0);
 }
@@ -73,10 +73,10 @@ export function volumeEdit(clip: VolumeClip, volume: number): ClipEdit | null {
   return { loc: clip.loc, prop: 'gainDb', value: filmVolumeToGainDb(v) ?? null };
 }
 
-/* ── volume over time: points on the line (film.html's own entry `volume`, SPEC §1) ── */
+/* ── volume over time: points on the line (bobbyfilm.html's own entry `volume`, SPEC §1) ── */
 
 /**
- * A clip's volume points as film.html keeps them: `[second of its file, level]`, in order of that time, and the curve
+ * A clip's volume points as bobbyfilm.html keeps them: `[second of its file, level]`, in order of that time, and the curve
  * of the stretch to the next when it is not linear (`ease-in`, `ease-out`, `ease-in-out`: as the file plays forward).
  * The level is the clip's own, times its `volume` (Cut writes points with `volume` at 1: the first point takes the
  * clip's volume).
@@ -87,7 +87,7 @@ export type VolumeKeys = readonly VolumeKey[];
 type Point = [number, number, VolumeEase?];
 const point = (x: number, v: number, ease?: VolumeEase): Point => (ease ? [x, v, ease] : [x, v]);
 
-/** A clip's points from its film.html row, or null without any. */
+/** A clip's points from its bobbyfilm.html row, or null without any. */
 export function volumeKeysOf(clip: { overrides?: readonly unknown[] } | null | undefined): Point[] | null {
   return clipVolumeKeys(clip);
 }
@@ -110,7 +110,7 @@ export function keySec(clip: KeyedClip, ms: number): number {
 }
 
 /**
- * A point as the clip shows it: ms into it on the film, its level, which of film.html's points it is, and the curve
+ * A point as the clip shows it: ms into it on the film, its level, which of bobbyfilm.html's points it is, and the curve
  * of the stretch after it along the clip (none: linear; a reversed clip hears its file's stretch before it, backwards).
  */
 export interface ClipKey { ms: number; level: number; i: number; ease?: VolumeEase }
@@ -135,7 +135,7 @@ export function keyLevelAt(keys: readonly ClipKey[], ms: number): number {
 export type VolumeCurve = 'linear' | VolumeEase;
 
 /**
- * Which of film.html's points holds the curve of the stretch after the `i`th along the clip: itself (its file's
+ * Which of bobbyfilm.html's points holds the curve of the stretch after the `i`th along the clip: itself (its file's
  * stretch to the next), or on a reversed clip the one before it in its file (heard backwards). Null: none comes after.
  */
 function curveHolder(keys: VolumeKeys, clip: KeyedClip, i: number): number | null {
@@ -175,7 +175,7 @@ export function pastedVolumeKey(keys: VolumeKeys | null | undefined, clip: Keyed
   return { keys: withCurve(added, clip, i, copied.curve), i };
 }
 
-/** A level to the ten-thousandth, as film.html keeps it. */
+/** A level to the ten-thousandth, as bobbyfilm.html keeps it. */
 const level4 = (v: number) => Math.round(Math.max(0, v) * 1e4) / 1e4;
 
 /**
@@ -191,7 +191,7 @@ export function withKeyAt(keys: VolumeKeys | null | undefined, clip: KeyedClip, 
   return [...rest.map(([x, v, e]) => point(x, v, e)), point(s, level4(level), was?.[2])].sort((a, b) => a[0] - b[0]);
 }
 
-/** The points without the `i`th of film.html's; null when none is left. */
+/** The points without the `i`th of bobbyfilm.html's; null when none is left. */
 export function withoutKey(keys: VolumeKeys, i: number): Point[] | null {
   const rest = keys.filter((_, k) => k !== i).map(([x, v, e]) => point(x, v, e));
   return rest.length ? rest : null;
@@ -215,7 +215,7 @@ export function movedKey(keys: VolumeKeys, clip: KeyedClip, i: number, ms: numbe
 
 /**
  * Which points a press on the line `ms` into the clip takes: the two the stretch is between, or the first before it
- * and the last after it (the line holds their level there). Indices into film.html's points.
+ * and the last after it (the line holds their level there). Indices into bobbyfilm.html's points.
  */
 export function segmentKeys(keys: readonly ClipKey[], ms: number): number[] {
   if (!keys.length) return [];
@@ -225,14 +225,14 @@ export function segmentKeys(keys: readonly ClipKey[], ms: number): number[] {
   return [keys[after - 1]!.i, keys[after]!.i];
 }
 
-/** The points with some at other levels (by index into film.html's points). */
+/** The points with some at other levels (by index into bobbyfilm.html's points). */
 export function withLevels(keys: VolumeKeys, levels: ReadonlyMap<number, number>): Point[] {
   return keys.map(([x, v, e], i) => point(x, levels.has(i) ? level4(levels.get(i)!) : v, e));
 }
 
 /**
  * The edits that give a clip `keys` (null: none), one step: the points, and its `volume` folded in. A clip that gets
- * its first point keeps its volume in it (`volume` goes back to 1, so film.html reads as it sounds); one that loses
+ * its first point keeps its volume in it (`volume` goes back to 1, so bobbyfilm.html reads as it sounds); one that loses
  * its last keeps the level `heard` (as heard where the playhead is), as its `volume`.
  */
 export function volumeKeysEdits(clip: VolumeClip & { loc?: string }, had: VolumeKeys | null | undefined, keys: VolumeKeys | null, heard?: number): ClipEdit[] {

@@ -1451,7 +1451,7 @@
   "project": {
     "close": "关闭",
     "dropOnPicture": "松开即可放入影片中播放头所在的位置",
-    "changedMeanwhile": "你操作时，这部分片子刚被改过（智能体保存了 film.html），这次修改没有生效。时间线已更新为当前的片子，请再操作一次。",
+    "changedMeanwhile": "你操作时，这部分片子刚被改过（智能体保存了 bobbyfilm.html），这次修改没有生效。时间线已更新为当前的片子，请再操作一次。",
     "editsLeaveOut": "不恢复",
     "editsRestore": "恢复它们",
     "editsUndone": "Editor 之外的一次修改（智能体保存了 bobbyfilm.html）撤销了你的 {n} 处编辑。",

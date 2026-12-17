@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The films of compound clips, each a film.html in a folder of its own under `parts/` (compound.mjs): written when
+ * The films of compound clips, each a bobbyfilm.html in a folder of its own under `parts/` (compound.mjs): written when
  * one is made, read when one is taken apart.
  */
 import { existsSync } from 'node:fs';

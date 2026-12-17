@@ -33,7 +33,10 @@ export const scopeOf = (scope: string): string => (scope ? `${scope}\u0000` : ''
  * conversations' elements kept in the page never draw into one place (River, 2026-12-08: Cut shown twice, one above
  * the other). No conversation, or no project named: the project's, as before.
  */
-export const blockScope = (projectId: string, conversation?: string | null): string => (projectId && conversation ? `${projectId}\u0000${conversation}` : projectId);
+/* This build's shell still keys block places without a scope (arrangement/layout/workbenches of 1.0.0): a scoped key
+   from a 0.5.7 workbench (Cut) never meets the slot's place, so the blocks are drawn nowhere. Kept unscoped until the
+   shell knows scopes as 0.5.7 does. */
+export const blockScope = (_projectId: string, _conversation?: string | null): string => '';
 
 const mounts = new Map<string, HTMLElement>();
 /** The place the block `id` of the workbench `owner` is drawn in: the same element for the page's life, taking no room of its own. */

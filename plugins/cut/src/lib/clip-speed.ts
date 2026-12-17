@@ -24,7 +24,7 @@ export function canChangeSpeed(block: { kind: string; src?: string; anchor?: { t
 }
 
 /**
- * The source the clip plays, in source ms: what stays while its speed changes. Whole ms, as film.html writes it: the
+ * The source the clip plays, in source ms: what stays while its speed changes. Whole ms, as bobbyfilm.html writes it: the
  * clip's length on the film is rounded, and times its speed it misses the source by a little.
  */
 const sourceMsOf = (clip: SpeedClip): number => Math.round((clip.endMs - clip.startMs) * (clip.speed && clip.speed > 0 ? clip.speed : 1));

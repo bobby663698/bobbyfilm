@@ -38,7 +38,7 @@ export function assetClipKindOf(file: { path: string; kind: string }): AssetClip
 /**
  * How long a dropped still, or a web page without a duration, stays: four seconds. The number matters less than
  * having one: neither has a length, a drag cannot ask for one, and
- * film.html needs a length for it (`#t=0,4`). A person can pull the edge right after. (An agent writing film.html
+ * bobbyfilm.html needs a length for it (`#t=0,4`). A person can pull the edge right after. (An agent writing bobbyfilm.html
  * gives the fragment itself.)
  */
 export const STILL_DROP_MS = 4000;
@@ -53,7 +53,7 @@ function isEndless(file: { path: string; kind: string; endless?: boolean }): boo
 export function dropDurMsOf(file: { path: string; kind: string; durationMs?: number; endless?: boolean; range?: ResourceDragItem['range'] }): number {
   if (file.range && file.range.outMs > file.range.inMs && !isEndless(file)) return file.range.outMs - file.range.inMs;
   if (file.durationMs && file.durationMs > 0) return Math.max(MIN_BLOCK_MS, file.durationMs);
-  /* for a still this is the `time` written, so preview, placeholder and film.html share it — or the clip would change
+  /* for a still this is the `time` written, so preview, placeholder and bobbyfilm.html share it — or the clip would change
      length once written */
   if (isEndless(file)) return STILL_DROP_MS;
   return Math.max(MIN_BLOCK_MS, 1000);
@@ -93,7 +93,7 @@ export function assetPageFit(
 }
 
 /**
- * The file as a film.html clip: `src` (its kind is the track it lands on, see assetDropInsert); a still, or a page
+ * The file as a bobbyfilm.html clip: `src` (its kind is the track it lands on, see assetDropInsert); a still, or a page
  * without a duration, also gets `time`, which is its length, not a trim. A video or still of another shape than the
  * canvas gets a box in its own shape (assetFitBox), a page without a size of its own its size and box (assetPageFit).
  * A video file the pane calls a sound (a song kept as an .mp4: workspace-resources resourceKindOf) is the sound alone,
@@ -135,14 +135,14 @@ export interface AssetLaneHit {
  * Where a drop lands — the one answer the preview and the drop share.
  *
  * `into`: onto an existing row (the time is free there, or the track is locked: refused, but the slot is still drawn
- * where the user points). `new-track`: a new track at film.html index `docAt`, its insert line drawn at the top of
+ * where the user points). `new-track`: a new track at bobbyfilm.html index `docAt`, its insert line drawn at the top of
  * row `laneIndex` (which may be tracks.length: at the very bottom).
  */
 export type AssetDropSpot =
   | { action: 'into'; laneIndex: number; lane: string; docIndex: number | null; locked: boolean }
   | { action: 'new-track'; laneIndex: number; docAt: number };
 
-/** The time taken on a film.html track (every row spread from it). */
+/** The time taken on a bobbyfilm.html track (every row spread from it). */
 function occupiedOf(
   tracks: readonly TimelineTrack[],
   docIndex: number | null,
@@ -154,7 +154,7 @@ function occupiedOf(
   return rows.flatMap((tr) => tr.blocks.map((b) => ({ startMs: b.startMs, endMs: b.endMs })));
 }
 
-/** A new track at film.html index `docAt`: which row its insert line is drawn on top of. */
+/** A new track at bobbyfilm.html index `docAt`: which row its insert line is drawn on top of. */
 export function newTrackSpot(tracks: readonly TimelineTrack[], docAt: number): AssetDropSpot {
   const i = tracks.findIndex((tr) => tr.docIndex != null && tr.docIndex >= docAt);
   return { action: 'new-track', laneIndex: i >= 0 ? i : tracks.length, docAt };
@@ -242,7 +242,7 @@ export function assetDropSpot(
     }
     /* the time is taken: no stacking, a new track beside this one (newTrackSide) */
     if (target.docIndex != null) return newTrackSpot(tracks, newTrackSide(target.docIndex, target.role));
-    /* a row not on film.html cannot open a track: land on it as it is */
+    /* a row not on bobbyfilm.html cannot open a track: land on it as it is */
     return { action: 'into', laneIndex: hit.lane, lane: target.lane, docIndex: null, locked: false };
   }
 
@@ -257,7 +257,7 @@ export function assetDropSpot(
 export interface AssetDropTarget {
   /** Onto an existing row: its lane name. Null for a new track or without an answer. */
   lane: string | null;
-  /** A new track: its film.html index. */
+  /** A new track: its bobbyfilm.html index. */
   insertTrackAt: number | null;
   /** Onto an existing row: what happens to what is there (an insert pushes it on, an overwrite cuts it out). */
   edit?: EditMode;
@@ -366,7 +366,7 @@ export type AssetDropPreview = {
   /** The row the slot is on; for a new track, where the line is (may be `tracks.length`). */
   laneIndex: number;
   newTrack: boolean;
-  /** A new track's film.html index (the drop uses the same answer); null onto an existing row. */
+  /** A new track's bobbyfilm.html index (the drop uses the same answer); null onto an existing row. */
   docAt: number | null;
   /** The row's lane name; null for a new track. */
   lane: string | null;
@@ -420,13 +420,13 @@ export interface PendingDrop {
   id: string;
   blockKind: TimelineBlockKind;
   title: string;
-  /** film.html's src: the real clip is recognized by it (see withPendingBlocks). */
+  /** bobbyfilm.html's src: the real clip is recognized by it (see withPendingBlocks). */
   src: string;
   startMs: number;
   endMs: number;
   /** Onto an existing row: its lane name. */
   lane: string | null;
-  /** A new track: its film.html index. */
+  /** A new track: its bobbyfilm.html index. */
   insertTrackAt: number | null;
   generation?: 'running' | 'failed';
   trackClips?: readonly string[];
@@ -497,7 +497,7 @@ export function withPendingBlocks(
     const kind = laneKindForHint(drop.blockKind);
     const role = kind === 'audio' ? 'audio' : drop.blockKind === 'mg' ? 'mg' : 'video';
     /*
-     * The new track may already be on film.html, still empty: film.html changes at once, the evaluation catches up
+     * The new track may already be on bobbyfilm.html, still empty: bobbyfilm.html changes at once, the evaluation catches up
      * later, and layoutTracks has drawn an empty row for it. Adding another row here would draw the track twice.
      *
      * Matched by index, kind and emptiness together: the insert shifted every track after it, so in the not yet
@@ -528,7 +528,7 @@ export function withPendingBlocks(
     });
     opened = true;
   }
-  /* rows not on film.html have no badge from layoutTracks; give them one now rather than a blank head */
+  /* rows not on bobbyfilm.html have no badge from layoutTracks; give them one now rather than a blank head */
   return opened ? renumberTracks(out) : out;
 }
 

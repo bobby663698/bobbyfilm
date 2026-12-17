@@ -1,5 +1,5 @@
 /**
- * The picture: the film's timeline page (film.html played by plugins/film/lib/timeline.mjs, with Editor's bridge and stage) on the film's own origin,
+ * The picture: the film's timeline page (bobbyfilm.html played by plugins/film/lib/timeline.mjs, with Editor's bridge and stage) on the film's own origin,
  * scaled to fit. The editor tells it which moment to draw and what changed; it says when the moment is on screen and
  * what is under a point. The stage (plugins/film/server/stage.js) answers the picture-area
  * editing's questions (`stage`) and tells of an in-place text edit ending and of keys pressed in the picture.
@@ -119,7 +119,7 @@ type Props = {
   onError?(message: string | null): void;
   /** An agent is changing the film. Successful loads still replace the current picture as soon as they are drawn. */
   waiting?: boolean;
-  /** The editor is already reporting the state of film.html over this picture. */
+  /** The editor is already reporting the state of bobbyfilm.html over this picture. */
   filmUnavailable?: boolean;
   /** The workbench supplies the initial and subsequent disk revisions. */
   managed?: boolean;
@@ -131,7 +131,7 @@ type Props = {
   onPlayed?(report: PlayedReport): void;
   /** The clips as placed, again: a page opened for the first time said its own length and size (the rest is as it was). */
   onSpans?(spans: ClipSpan[]): void;
-  /** A video this browser could not play (its src as film.html writes it): it shows nothing until it has a copy that plays. */
+  /** A video this browser could not play (its src as bobbyfilm.html writes it): it shows nothing until it has a copy that plays. */
   onUndecoded?(src: string): void;
   /** A page that came on is shown (its first frame drawn): it is in the picture, and in the stage's tree, only now. */
   onShown?(): void;
@@ -254,7 +254,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview({ folde
     post(key, { type: 'play', t: a.t, at: a.at + offset, rate: a.rate, fps: fpsRef.current ?? 0 });
   };
   /*
-   * A frame loads film.html as the folder has it when it starts; the films given since (`update`) are kept, and a frame
+   * A frame loads bobbyfilm.html as the folder has it when it starts; the films given since (`update`) are kept, and a frame
    * that comes up after some is given the latest, so a load in progress never misses an edit.
    */
   const effectModeRef = useRef(effectMode); effectModeRef.current = effectMode;
@@ -738,7 +738,7 @@ export const Preview = forwardRef<PreviewHandle, Props>(function Preview({ folde
             ref={refOf(f.key)}
             /* `film-missing=skip`: a clip whose file is not there keeps its time and plays as nothing, the rest plays on
                (src/timeline.mjs); the timeline marks it and offers to relink it */
-            src={`${folder}film.html?load=${f.key}&film-missing=skip${f.rev ? `&film-rev=${f.rev}` : ''}${scaleOf.current.get(f.key) != null ? `&film-dpr=${scaleOf.current.get(f.key)}` : ''}`}
+            src={`${folder}bobbyfilm.html?load=${f.key}&film-missing=skip${f.rev ? `&film-rev=${f.rev}` : ''}${scaleOf.current.get(f.key) != null ? `&film-dpr=${scaleOf.current.get(f.key)}` : ''}`}
             /* the film's videos play when the person presses play here: another origin needs this to be allowed */
             allow="autoplay"
             scrolling="no"

@@ -330,7 +330,7 @@ function probed(file, still, signal) {
  *   cameraCopies?: Map<string, string>, asIs?: (file: string) => Promise<{ primaries: string, matrix: string } | null>, rate?: Rate, duration?: number,
  *   f0?: number, f1?: number, grid?: number, signal?: AbortSignal, onLayer?: (index: number, total: number) => void,
  *   onFallback?: (from: number, to: number, reason: string) => void }} how
- *   `timeline`: the film.html the page was served (a host's edit, as render's `timeline`), else the one on disk;
+ *   `timeline`: the bobbyfilm.html the page was served (a host's edit, as render's `timeline`), else the one on disk;
  *   `asIs`: the colors a render's browser is given a file in, as a copy it shows as it is that says them with sRGB's
  *   transfer, or null when it is given the file (seekable.mjs playedAsIs); `rate`, `duration`: the export's, at whose
  *   frames a picture that moves is read (without them it is drawn in the browser). If given, [f0, f1) is the export.

@@ -3,9 +3,9 @@
  * Compound clips: clips of the film put into a film of their own (SPEC: a film can be a clip of another), placed
  * where they were as one clip; and one taken apart again, its clips back in the film where it plays them.
  *
- * The film of its own is `parts/<name>/film.html`: its clips' files named from there (`../../assets/a.mp4`), its
+ * The film of its own is `parts/<name>/bobbyfilm.html`: its clips' files named from there (`../../assets/a.mp4`), its
  * clips' own keyframes with them. What the film itself becomes is a list of edits (ops.mjs), so it is written, undone
- * and redone like any other edit; only the new film.html is written apart (server.mjs, POST films).
+ * and redone like any other edit; only the new bobbyfilm.html is written apart (server.mjs, POST films).
  *
  * Pure (no files, no DOM): Editor works its edits out with it, the server and tests run it as it is.
  */
@@ -27,8 +27,8 @@ export const COVERS = 'covers';
 export const TIMELINES = 'timelines';
 
 /**
- * Whether a clip's source is a film played in the film (its own folder's film.html, as the film's timeline reads it):
- * a compound clip's, or another timeline of the project (`timelines/<name>/film.html`, `../<name>/film.html`).
+ * Whether a clip's source is a film played in the film (its own folder's bobbyfilm.html, as the film's timeline reads it):
+ * a compound clip's, or another timeline of the project (`timelines/<name>/bobbyfilm.html`, `../<name>/bobbyfilm.html`).
  */
 export function nestedFilmSrc(/** @type {string | undefined} */ src) {
   const path = beforeMark(src ?? '', '#?');
@@ -74,7 +74,7 @@ export const playedBy = (/** @type {Clip} */ clip) => animationsOf(typeof clip.s
 
 /**
  * The clips `ids` of the film made one compound clip, its film in `folder` (`parts/<name>`, the clip's id its name).
- * `ends`: where each clip of the film ends, in seconds (the editor knows; a file's own length is not in film.html).
+ * `ends`: where each clip of the film ends, in seconds (the editor knows; a file's own length is not in bobbyfilm.html).
  * Its film has a track for each track the clips were on, in their order, their times from the first one's start;
  * the clip stands on the first of those tracks where they were, on a new track above it when another clip there is in
  * the way. Null when none of them is in the film.
@@ -119,7 +119,7 @@ export function compoundOf(value, ids, ends, folder) {
   const first = tracks[0];
   const inTheWay = value.tracks[first].clips.some((c) => !want.has(c.id) && startOf(c) < end && (ends[c.id] ?? startOf(c)) > at);
   const name = folder.split('/').pop() ?? 'compound';
-  const clip = { src: `${folder}/film.html`, id: name };
+  const clip = { src: `${folder}/bobbyfilm.html`, id: name };
   ops.push(inTheWay
     ? { op: 'insert', clip, at, track: { insert: first } }
     : { op: 'insert', clip, at, track: first });

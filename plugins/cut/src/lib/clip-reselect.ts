@@ -4,7 +4,7 @@
  * as the part the clip plays (its length on the film × its speed); a reversed clip's window is picked the same way and
  * still plays backward.
  *
- * It is the slip edit (lib/timeline-edit planEdges `slip`): `#t=start,end` written again, nothing new in film.html.
+ * It is the slip edit (lib/timeline-edit planEdges `slip`): `#t=start,end` written again, nothing new in bobbyfilm.html.
  * The clips linked to it that play the same file (the sound taken off it) slip along, so the picture and its sound
  * stay together; clips riding on it (titles over it) stay where they are on the film.
  */

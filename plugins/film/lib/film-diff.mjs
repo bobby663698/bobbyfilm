@@ -49,7 +49,7 @@ export const entryName = (/** @type {Record<string, unknown>} */ e) => (e && 'at
 export const FLAGS = /** @type {const} */ (['locked', 'hidden', 'muted']);
 /** A caption track as one unit: its `<track>` (SPEC §1 Captions) and the track's flags; undefined for a track of clips. */
 export const captionsUnit = (/** @type {Track} */ t) => (t.captions ? { ...t.captions, ...Object.fromEntries(FLAGS.filter((f) => t[f]).map((f) => [f, true])) } : undefined);
-/** A clip's fields that have a value when left out (film.html writes none for it): left out and that value are alike. */
+/** A clip's fields that have a value when left out (bobbyfilm.html writes none for it): left out and that value are alike. */
 export const DEFAULTS = /** @type {Record<string, unknown>} */ ({ at: 0, volume: 1, speed: 1 });
 export const orDefault = (/** @type {string} */ key, /** @type {unknown} */ v) => (v === undefined ? DEFAULTS[key] : v);
 

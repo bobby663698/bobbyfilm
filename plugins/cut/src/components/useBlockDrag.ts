@@ -1,6 +1,6 @@
 /**
  * Dragging on the timeline: a clip moved (or copied, ⌥), an edge trimmed, a speed changed by an edge. Press, follow the
- * pointer, write the result to film.html on release.
+ * pointer, write the result to bobbyfilm.html on release.
  *
  * Clips are a projection of the evaluated film, not data to change freely: release sends an edit and the timeline
  * redraws from the film that comes back. Two consequences:
@@ -97,7 +97,7 @@ export interface DragPreview {
   drop: TrackDrop;
   /** Rows the whole group moves (negative = up); 0 = no track change. Only for groups. */
   laneDelta: number;
-  /** The clips that change track → film.html index. */
+  /** The clips that change track → bobbyfilm.html index. */
   trackMoves: readonly { id: string; trackIndex: number }[];
   /** Whether it can go here. Only then is a landing drawn and release written; otherwise the clip goes back. */
   droppable: boolean;
@@ -106,7 +106,7 @@ export interface DragPreview {
   mode: GestureMode;
   /** A move: put down (a taken spot opens a track) or inserted (pushing what follows on). */
   editMode: MoveMode;
-  /** Clips in hand the move puts on a new track because their spot is taken: block id → the track's film.html place. */
+  /** Clips in hand the move puts on a new track because their spot is taken: block id → the track's bobbyfilm.html place. */
   opens: ReadonlyMap<string, number>;
   /** An insert onto a track: where it goes in (a line is drawn there). */
   insertAtMs: number | null;
@@ -121,7 +121,7 @@ export interface BlockDrag {
   preview: DragPreview | null;
   /** Where to draw a clip while a gesture changes it; null when it does not. `gone`: the edit takes it out. */
   placedOf: (id: string) => { startMs: number; endMs: number; gone?: boolean } | null;
-  /** Writing the edit (film.html changing, the film evaluating again). */
+  /** Writing the edit (bobbyfilm.html changing, the film evaluating again). */
   saving: boolean;
   error: string | null;
   /**
@@ -141,7 +141,7 @@ function overHostPanel(ev: PointerEvent): boolean {
   return Boolean(document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-editor-host-panel]'));
 }
 
-/** The clips in hand a plan puts on a new track: block id → the track's film.html place. */
+/** The clips in hand a plan puts on a new track: block id → the track's bobbyfilm.html place. */
 function opensOf(
   plan: EditPlan | null,
   blockOfClip: ReadonlyMap<string, TimelineBlock>,

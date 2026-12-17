@@ -19,9 +19,9 @@ export function freezeSourceMs(block: Pick<TimelineBlock, 'startMs' | 'endMs' | 
 }
 
 export interface FreezeSpec extends Partial<Switches> {
-  /** The video clip, as film.html has it. */
+  /** The video clip, as bobbyfilm.html has it. */
   clip: Clip;
-  /** Its track (film.html index). */
+  /** Its track (bobbyfilm.html index). */
   track: number;
   /** The playhead. */
   atMs: number;

@@ -16,7 +16,7 @@
  *       frame    native (default), or a ratio W:H from 1:4 to 4:1 (16:9, 9:16, 4:5, 2.39:1…): a delivery frame around
  *                the film, which is fitted with bars (fill: 'contain', default) or fills it and is cropped (fill: 'cover')
  *       shortEdge the picture's short side in pixels (default: the film's own size)
- *       clip     only this clip of film.html (by id), from its start, at the stage's size × `scale` (default 1)
+ *       clip     only this clip of bobbyfilm.html (by id), from its start, at the stage's size × `scale` (default 1)
  *       bitrate  the picture's average bits a second (BITRATE_RANGE), instead of a quality: a delivery's rate or
  *                size, for h264, hevc and vp9 (see targetEncoding)
  *       maxrate  with a bitrate, its peaks over a second, bitrate to twice it (default: a fifth over); a file size's
@@ -369,7 +369,7 @@ function timelineForQueue(/** @type {string} */ root, /** @type {string | undefi
 }
 
 /**
- * A film.html with its caption tracks hidden, as a render leaves a hidden one out of the picture (timeline.mjs): the
+ * A bobbyfilm.html with its caption tracks hidden, as a render leaves a hidden one out of the picture (timeline.mjs): the
  * picture of a video whose captions a player draws over it (`captions: false`). The file as it is when it has none
  * shown, or cannot be read.
  * @param {string} text
@@ -856,7 +856,7 @@ export async function projectFiles(root, parts, skip, active = FILM_FILE) {
     }
   };
   await walk(root, '');
-  // Include linked footage used by any timeline in the package. A subfolder with a stray film.html is not a tab.
+  // Include linked footage used by any timeline in the package. A subfolder with a stray bobbyfilm.html is not a tab.
   const references = mediaReferences(root);
   const aliases = new Set(references.filter((ref) => ref.directory).map((ref) => projectKey(ref.name)));
   if (linked.size || aliases.size) {
@@ -1134,7 +1134,7 @@ async function filmElsewhere(root, dir, value, timeline = '', privateRate) {
 /**
  * The film with one clip only, from its start: a temporary edit inside the project's .bobbyfilm, whose sources point back
  * at the project's own files. `change`: fields of the clip to change (its `time`); `doc`: the edit to take it from
- * (film.html by default). `remove()` when done.
+ * (bobbyfilm.html by default). `remove()` when done.
  * @param {string} root @param {string} clipId
  * @param {{ change?: Record<string, unknown>, doc?: import('../lib/film-doc.mjs').FilmDoc, timeline?: string, privateRate?: number }} [options]
  */
@@ -1677,7 +1677,7 @@ async function stemSources(clips, signal) {
 }
 
 /**
- * Another than the first of a file's sounds (film.html's #track=), taken out of it into a file of its own in `dir`,
+ * Another than the first of a file's sounds (bobbyfilm.html's #track=), taken out of it into a file of its own in `dir`,
  * once an export: as it is when it is AAC (an .m4a: no time, no loss), else a 48 kHz WAV. Returns its path.
  * @param {string} path @param {number} stream @param {string} dir @param {AbortSignal} signal
  */
@@ -2767,7 +2767,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
           const source = sources[index];
           if (source.hasAudio === undefined) throw unreadableSource(path, row.id, row.src);
           if (kindOf(row) === 'sound' && !source.hasAudio) throw new UnavailableMediaError({ clip: row.id, source: row.src, reason: 'noAudio' });
-          /* another of its file's sounds than the first (film.html's #track=): one the file holds */
+          /* another of its file's sounds than the first (bobbyfilm.html's #track=): one the file holds */
           const stream = /** @type {{ stream?: number }} */ (row).stream ?? 1;
           const held = source.sounds ?? (source.hasAudio ? 1 : 0);
           if (stream > 1 && stream > held) throw new MissingAudioTrackError({ clip: row.id, source: row.src, requested: stream, available: held });
@@ -3061,7 +3061,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
           }
           if (kind === 'sound' || kind === 'video') {
             const f = await factsOf(path);
-            /* another of its file's sounds than the first (film.html's #track=): taken out of it into a file of its
+            /* another of its file's sounds than the first (bobbyfilm.html's #track=): taken out of it into a file of its
                own, which every editor plays (none picks a stream of a file the same way) */
             const stream = /** @type {{ stream?: number }} */ (row).stream ?? 1;
             const own = stream > 1 && f.hasAudio ? await soundOfFile(path, stream, join(scratch, 'sounds'), signal) : null;

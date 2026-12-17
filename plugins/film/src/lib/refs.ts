@@ -162,7 +162,7 @@ export function regionRef(_projectId: string, ms: number, box: StageBox, found: 
   return { kind: 'region', time: sec(ms), box, clipIds: found.clipIds, texts: found.texts, image: { viewer: true, crop: box, stage } };
 }
 
-/** A film.html track (all its rows on the timeline): its clips. */
+/** A bobbyfilm.html track (all its rows on the timeline): its clips. */
 export function trackRef(tracks: readonly TimelineTrack[], docIndex: number): FilmRef | null {
   const rows = tracks.filter((tr) => tr.docIndex === docIndex);
   if (!rows.length) return null;

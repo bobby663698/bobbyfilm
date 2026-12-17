@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The film's videos as a render, a look or a still of it plays them (src/seekable.mjs makes their copies): which files
- * its video clips play, what of each, and which are graded by LUTs. Read from film.html at `film` (a path in `root`, as
+ * its video clips play, what of each, and which are graded by LUTs. Read from bobbyfilm.html at `film` (a path in `root`, as
  * a URL says it), or a timeline given whole.
  */
 import { readFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ function resolveClips(root, film) {
 }
 
 /**
- * The files of a film's video clips: film.html at `film` (a path in `root`, as a URL says it), as a render, a look or
+ * The files of a film's video clips: bobbyfilm.html at `film` (a path in `root`, as a URL says it), as a render, a look or
  * a still of it plays them. `ungraded`: only those of clips not graded by LUTs (a graded one plays its graded copy).
  * @param {string} root @param {string} film @param {{ ungraded?: boolean, timeline?: string, renderRanges?: [number, number][] }} [options]
  */
@@ -103,7 +103,7 @@ export function filmVideoParts(root, film, { timeline, renderRanges, firstUse } 
 }
 
 /**
- * The film's video clips graded by LUTs (lutsOf): film.html at `film` (a path in `root`, as a URL says it), each one's
+ * The film's video clips graded by LUTs (lutsOf): bobbyfilm.html at `film` (a path in `root`, as a URL says it), each one's
  * file, LUT files and the part of the file it plays (gradeRange), once each.
  * @param {string} root @param {string} film @param {{ timeline?: string, renderRanges?: [number, number][] }} [options]
  * @returns {{ file: string, luts: string[], range: { from: number, to: number } | null }[]}

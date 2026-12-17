@@ -1,12 +1,12 @@
 /**
  * The timeline under the picture, with as many tracks as the film has.
  *
- * film.html has tracks of clips; each film.html track is a row here (overlapping clips spread into extra rows, see
+ * bobbyfilm.html has tracks of clips; each bobbyfilm.html track is a row here (overlapping clips spread into extra rows, see
  * layoutTracks), pictures above, sounds below.
  *
  * There is no play button or timecode here: the transport is under the picture (one place for one thing). The
  * timeline shows what the film looks like over time and is the one place to drag the playhead. Everything it changes
- * (move, trim, roll, slip, slide, split, delete, paste, a gap closed) is written back to film.html through the
+ * (move, trim, roll, slip, slide, split, delete, paste, a gap closed) is written back to bobbyfilm.html through the
  * callbacks; what an edit does to the other clips is planned in lib/timeline-edit: a delete or a move leaves a gap and
  * a clip put down covers what is there, unless the edit is a ripple or an insert, which moves what follows on every
  * unlocked track.
@@ -629,14 +629,14 @@ export interface TimelineProps {
   onSkimPreview?: (ms: number | null) => void;
   /** A single seek: the keyboard. */
   onSeek: (ms: number) => void;
-  /** Delete a clip from film.html. Null = done. */
+  /** Delete a clip from bobbyfilm.html. Null = done. */
   onRemove?: (block: TimelineBlock) => Promise<string | null>;
   /** Delete several at once (a selection), as one edit; without it they go one by one through onRemove. */
   onRemoveMany?: (blocks: readonly TimelineBlock[]) => Promise<string | null>;
-  /** Write a track toggle or reorder back to film.html. Null = done; a sentence = shown to the user. */
+  /** Write a track toggle or reorder back to bobbyfilm.html. Null = done; a sentence = shown to the user. */
   onEditBlocks?: (edits: ClipEdit[]) => Promise<string | null>;
   /**
-   * Write an edit planned here (lib/timeline-edit: a drag, a trim, a ripple, a link) as film.html's operations by
+   * Write an edit planned here (lib/timeline-edit: a drag, a trim, a ripple, a link) as bobbyfilm.html's operations by
    * clip id, in one write and one undo step; `label` names it in the edit history. Without it clips can be selected
    * but not dragged — a read-only film, rather than a drag that does nothing. Null = done; a sentence = shown.
    */
@@ -691,11 +691,11 @@ export interface TimelineProps {
   onRelink?: (block: TimelineBlock, path: string | null) => void;
   /** What is in view and at what density: thumbnail shooting only shoots what can be seen (the zoom is ours). */
   onViewChange?: (view: { fromMs: number; toMs: number; pxPerMs: number }) => void;
-  /** A clip's waveform address, from its src (and which of the file's sounds, film.html's #track=). Without it no waveforms are drawn. */
+  /** A clip's waveform address, from its src (and which of the file's sounds, bobbyfilm.html's #track=). Without it no waveforms are drawn. */
   waveUrl?: (src: string, stream?: number) => string;
   /** Copy clips (the clipboard lives outside, so it survives across tracks and projects). */
   onCopy?: (blocks: readonly TimelineBlock[]) => void;
-  /** Export this clip alone (MG only), by film.html clip id. */
+  /** Export this clip alone (MG only), by bobbyfilm.html clip id. */
   onExportBlock?: (clipId: string) => void;
   onExportMedia?: (ids: string[]) => void;
   /**
@@ -727,7 +727,7 @@ export interface TimelineProps {
   selected?: readonly string[];
   onSelectedChange?: (ids: readonly string[]) => void;
   onTargetChange?: (track: number | null) => void;
-  /** Solo (Editor's playback only): the tracks soloed (film.html indexes), and a click on a head's S (⌥: alone). */
+  /** Solo (Editor's playback only): the tracks soloed (bobbyfilm.html indexes), and a click on a head's S (⌥: alone). */
   solo?: { tracks: ReadonlySet<number>; onToggle: (docIndex: number, only: boolean) => void };
   /** The markers' row under the ruler, while there are any. */
   markerLane?: { shown: boolean; render: (lane: MarkerLaneView) => React.ReactNode };
@@ -754,7 +754,7 @@ export interface TimelineProps {
    */
   fades?: ReadonlyMap<string, FadeMs>;
   /**
-   * Each clip's volume over its time (clip id → its points, film.html's: [second of its file, level]; lib/clip-volume):
+   * Each clip's volume over its time (clip id → its points, bobbyfilm.html's: [second of its file, level]; lib/clip-volume):
    * drawn on its volume line, and moved, added and taken away there (written through onEditBlocks).
    */
   volumeKeys?: ReadonlyMap<string, VolumeKeys>;
@@ -848,7 +848,7 @@ export interface TimelineCommands {
   zoomFit: () => void;
   /** + / − / ⌘0 pressed in the picture (the film's frame passes its keys on): the timeline zoomed, as from the window. */
   zoom: (action: 'zoom-in' | 'zoom-out' | 'zoom-reset') => void;
-  /** The targeted track (film.html index): the one last pressed; null when none is. */
+  /** The targeted track (bobbyfilm.html index): the one last pressed; null when none is. */
   target: () => number | null;
   /** A clip's name typed in on its bar (a clip's menu's Rename): its own name, or its file's again when emptied. */
   rename: (blockId: string) => void;
@@ -1208,7 +1208,7 @@ export const Timeline = React.memo(function Timeline({
   const model = React.useMemo(() => editModelOf(tracks, links), [tracks, links]);
   const modelRef = React.useRef(model);
   modelRef.current = model;
-  /** The main track's film.html index: the magnet and linkage act there. */
+  /** The main track's bobbyfilm.html index: the magnet and linkage act there. */
   const mainDoc = React.useMemo(() => mainTrackOf(model), [model]);
   const lockedIds = React.useMemo(() => new Set(tracks.filter((track) => track.locked).flatMap((track) => track.blocks.map((b) => b.id))), [tracks]);
   /** Block ids → the same clips with every clip linked to them, unless `alone` (⌥). */
@@ -2469,7 +2469,7 @@ export const Timeline = React.memo(function Timeline({
     if (!onRemove) return;
     const ordered = [...targets].sort((a, b) => (a.loc! < b.loc! ? 1 : -1));
     for (const one of ordered) {
-      // One at a time: each delete changes film.html, locations sent together would be stale.
+      // One at a time: each delete changes bobbyfilm.html, locations sent together would be stale.
       // eslint-disable-next-line no-await-in-loop
       await onRemove(one);
     }
@@ -2969,7 +2969,7 @@ export const Timeline = React.memo(function Timeline({
     gap?: { track: number; startMs: number; endMs: number };
     /** A transition's mark right-clicked. */
     transition?: FilmTransition;
-    /** A point of a clip's volume over its time right-clicked (film.html's index). */
+    /** A point of a clip's volume over its time right-clicked (bobbyfilm.html's index). */
     volumeKey?: { block: TimelineBlock; i: number };
   }
   | null>(null);
@@ -3078,7 +3078,7 @@ export const Timeline = React.memo(function Timeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeMs]);
 
-  /** Reorder tracks by dragging their heads: changes film.html's order; spread rows go along. */
+  /** Reorder tracks by dragging their heads: changes bobbyfilm.html's order; spread rows go along. */
   const [laneOrder, setLaneOrder] = React.useState<{
     fromLane: number;
     hoverLane: number;
@@ -3123,10 +3123,10 @@ export const Timeline = React.memo(function Timeline({
         toDoc = tracks[hoverLane]?.docIndex;
       }
       if (toDoc == null || toDoc === fromDoc) return;
-      /* the track itself moved: a caption track has no clip of film.html to say it through */
+      /* the track itself moved: a caption track has no clip of bobbyfilm.html to say it through */
       if (onEditOps) { void onEditOps([{ op: 'reorder', from: fromDoc, to: toDoc }], 'plugin.cut.history.stepTrackOrder'); return; }
       void onEditBlocks?.([{
-        loc: `film.html#${fromDoc}.0`,
+        loc: `bobbyfilm.html#${fromDoc}.0`,
         prop: 'trackOrder',
         value: { from: fromDoc, to: toDoc },
       }]);
@@ -3141,14 +3141,14 @@ export const Timeline = React.memo(function Timeline({
   );
 
   const toggleTrack = React.useCallback((track: TimelineTrack, prop: 'locked' | 'hidden' | 'muted') => {
-    /* the track's own switch; a caption track has no clip of film.html to say it through */
+    /* the track's own switch; a caption track has no clip of bobbyfilm.html to say it through */
     if (onEditOps && track.docIndex != null) {
       void onEditOps([{ op: 'track', track: track.docIndex, field: prop, value: !track[prop] }], trackFlagStep(prop, !track[prop], track.badge ?? ''));
       return;
     }
     if (!onEditBlocks) return;
     const loc = track.blocks.find((b) => b.loc && !b.cue)?.loc ?? (
-      track.docIndex != null ? `film.html#${track.docIndex}.0` : null
+      track.docIndex != null ? `bobbyfilm.html#${track.docIndex}.0` : null
     );
     if (!loc) return;
     void onEditBlocks([{ loc, prop, value: track[prop] ? null : true }]);
@@ -3491,16 +3491,16 @@ export const Timeline = React.memo(function Timeline({
     window.addEventListener('pointercancel', up);
   }, [onEditBlocks, pickForTrim]);
 
-  /* ── volume over time: the points on a clip's volume line (lib/clip-volume), each clip's from film.html ── */
+  /* ── volume over time: the points on a clip's volume line (lib/clip-volume), each clip's from bobbyfilm.html ── */
   const volumeKeysRef = React.useRef(volumeKeys);
   volumeKeysRef.current = volumeKeys;
-  /** A point picked (whose clip, which of film.html's points): ⌫ takes it away, Esc lets it go. */
+  /** A point picked (whose clip, which of bobbyfilm.html's points): ⌫ takes it away, Esc lets it go. */
   const [pickedKey, setPickedKey] = React.useState<{ block: string; i: number } | null>(null);
   const pickedKeyRef = React.useRef(pickedKey);
   pickedKeyRef.current = pickedKey;
   /** Points in hand: whose, as the hand has them now, and the label beside it (x: px along the clip). */
   const [keysDrag, setKeysDrag] = React.useState<{ block: string; keys: VolumeKeys; x: number; text: string } | null>(null);
-  /** A clip's points as drawn: film.html's, or the ones in hand. */
+  /** A clip's points as drawn: bobbyfilm.html's, or the ones in hand. */
   const keysOfBlock = React.useCallback((b: TimelineBlock): VolumeKeys | null => (
     keysDrag?.block === b.id ? keysDrag.keys : (b.clipId ? volumeKeys?.get(b.clipId) ?? null : null)
   ), [volumeKeys, keysDrag]);
@@ -3855,7 +3855,7 @@ export const Timeline = React.memo(function Timeline({
           {track.extra && layers ? <div className="absolute inset-x-0" style={{ top: h, height: track.extra }}>{layers.extraBody(track, pxPerMs)}</div>
             : track.extra && clipLanes ? <div className="absolute inset-x-0" style={{ top: h, height: track.extra }} data-clip-lanes="">{clipLanes.body(pxPerMs)}</div> : null}
           {track.blocks.map((block) => {
-            /* while dragging, drawn where the preview says (film.html only updates after the write); a clip the edit
+            /* while dragging, drawn where the preview says (bobbyfilm.html only updates after the write); a clip the edit
                takes out is drawn faint where it is */
             const clipHeight = h - 2 * CLIP_INSET_Y;
             if (block.generation) {
@@ -4164,7 +4164,7 @@ export const Timeline = React.memo(function Timeline({
                     {block.src && transcribed?.has(block.src.replace(/#.*$/, '')) ? (
                       <span data-clip-transcribed="" role="img" aria-label={t('plugin.cut.timeline.hasTranscript')} className="flex shrink-0 text-white/90"><CcMark size={12} /></span>
                     ) : null}
-                    {/* which of its file's sounds it plays, when the file holds several (film.html's #track=) */}
+                    {/* which of its file's sounds it plays, when the file holds several (bobbyfilm.html's #track=) */}
                     {block.stream && width > 28 ? (
                       <span data-clip-stream={block.stream}
                         title={(block.streams ? t('plugin.cut.timeline.streamOfTitle') : t('plugin.cut.timeline.streamTitle')).replace('{n}', String(block.stream)).replace('{m}', String(block.streams ?? ''))}
@@ -5027,7 +5027,7 @@ export const Timeline = React.memo(function Timeline({
         onSelect: () => { void onEditBlocks(enableEdits); },
       });
     }
-    /* a clip's own sound: film.html's `volume` 0 is silent; unmuted it plays as is (the inspector sets a level) */
+    /* a clip's own sound: bobbyfilm.html's `volume` 0 is silent; unmuted it plays as is (the inspector sets a level) */
     const sounding = picked.filter((b) => b.loc && parseFilmDocLoc(b.loc) != null
       && (b.kind === 'voice' || b.kind === 'sfx' || b.kind === 'music' || Boolean(b.ownAudio)));
     if (onEditBlocks && sounding.length) {
@@ -5107,7 +5107,7 @@ export const Timeline = React.memo(function Timeline({
         id: 'export',
         label: t('plugin.cut.timeline.menuExportClip'),
         icon: <Download size={14} />,
-        /* a clip without an id is not on film.html and cannot be found by it */
+        /* a clip without an id is not on bobbyfilm.html and cannot be found by it */
         disabled: !one.clipId,
         hint: t('plugin.cut.timeline.menuExportNoId'),
         onSelect: () => { if (one.clipId) onExportBlock(one.clipId); },

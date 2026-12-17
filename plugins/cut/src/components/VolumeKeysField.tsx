@@ -34,7 +34,7 @@ export interface PlayheadHost {
 export interface VolumeKeysFieldProps {
   t: T;
   block: TimelineBlock;
-  /** Its points (film.html's), or none. */
+  /** Its points (bobbyfilm.html's), or none. */
   keys: VolumeKeys | null;
   playhead: PlayheadHost;
   fps: number;

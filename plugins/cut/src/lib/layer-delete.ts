@@ -4,7 +4,7 @@
  * `display: none` (applied with priority, it takes the layer out of the page's flow as if it were not written), the
  * one entry its clip keeps for it. Every other change pointing only at it or at what is inside it goes too — its own
  * moves and styles, those of the layers inside it, the component properties made of them — so nothing is left that
- * changes nothing. It is one edit of film.html: an undo puts it all back.
+ * changes nothing. It is one edit of bobbyfilm.html: an undo puts it all back.
  *
  * Pure: no React, no DOM, so `node --test` runs it.
  */

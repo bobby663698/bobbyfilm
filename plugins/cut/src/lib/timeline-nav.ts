@@ -11,7 +11,7 @@ import { canChangeSpeed } from './clip-speed.ts';
 
 /**
  * Every clip edge on the tracks that can be cut (not locked) and are seen (not hidden), in order, once each: what
- * ↑ / ↓ go to. Clips not on film.html yet (a drop being written) are left out.
+ * ↑ / ↓ go to. Clips not on bobbyfilm.html yet (a drop being written) are left out.
  */
 export function cutPoints(tracks: readonly TimelineTrack[]): number[] {
   const out = new Set<number>();

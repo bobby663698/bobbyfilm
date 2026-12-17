@@ -4,7 +4,7 @@
  */
 
 /** The film of the timeline in `folder` ('' the main one), as the project names it. */
-export const filmOf = (folder: string) => (folder ? `${folder}/film.html` : 'film.html');
+export const filmOf = (folder: string) => (folder ? `${folder}/bobbyfilm.html` : 'bobbyfilm.html');
 
 /**
  * Whether the timeline in `from` holds the one in `to` as a clip, at any depth, or is it. `list`: each timeline's

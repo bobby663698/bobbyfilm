@@ -1451,7 +1451,7 @@
   "project": {
     "close": "Close",
     "dropOnPicture": "Drop to put it in the film at the playhead",
-    "changedMeanwhile": "This part of the film changed while you were editing it (your agent saving film.html), so your edit wasn’t made. The timeline now shows the film as it is: please try again.",
+    "changedMeanwhile": "This part of the film changed while you were editing it (your agent saving bobbyfilm.html), so your edit wasn’t made. The timeline now shows the film as it is: please try again.",
     "editsLeaveOut": "Leave them out",
     "editsRestore": "Restore them",
     "editsUndone": "A change from outside Editor (your agent saving bobbyfilm.html) undid {n} of your edits.",

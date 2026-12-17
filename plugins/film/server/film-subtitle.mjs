@@ -43,7 +43,7 @@
  * @typedef {{ mode: FilmSubtitleKaraokeMode, color: string }} FilmSubtitleKaraoke
  */
 /**
- * How a project's subtitles look and where they sit. The person's look, kept with the project but not in film.html
+ * How a project's subtitles look and where they sit. The person's look, kept with the project but not in bobbyfilm.html
  * (plugins/film/server/captions.mjs: `.bobbyfilm/subtitles.json`): an agent rewriting the film never touches it.
  *
  * `pos` is a fraction of the frame (0..1): where the line nearest the frame's edge sits. It is dragged on the picture;

@@ -1177,8 +1177,8 @@
   const listenAll = () => { listen(window); for (const c of clips()) if (c.win) listen(c.win); };
   listen(window);
   (async () => {
-    while (!window.bobby) await new Promise((r) => setTimeout(r, 20));
-    try { await window.bobby.ready; } catch { return; }
+    while (!window.film) await new Promise((r) => setTimeout(r, 20));
+    try { await window.film.ready; } catch { return; }
     listenAll();
     const h = hooks();
     /* an update may have added pages: their keys are heard too */
@@ -2367,7 +2367,7 @@
     const fn = Object.hasOwn(ops, op) ? ops[op] : null;
     let result = null;
     try {
-      if (window.bobby) await window.bobby.ready;
+      if (window.film) await window.film.ready;
       listenAll();
       /* the line being typed was drawn anew (an undo, the page rewritten): what was typed is kept, the box closes */
       if (editing && !editing.el.isConnected) finishText(true);

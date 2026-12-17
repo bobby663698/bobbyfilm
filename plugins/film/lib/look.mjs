@@ -58,7 +58,7 @@ export async function look(args, opts = {}) {
     if (!(Number.isInteger(m.width) && m.width > 0 && Number.isInteger(m.height) && m.height > 0)) errors.push('film.width and film.height, when set, must both be positive whole numbers of CSS pixels');
     for (const clip of m.sounds) if (!existsSync(fileOf(s.root, s.entry, clip.src))) errors.push(`sound not found: ${clip.src}`);
     /* a page plays no sound of its own: what it still lists in `audio` is heard nowhere until it is a clip */
-    for (const page of await pagesWithAudio()) warnings.push(`${page}: window.film.audio is not played: a sound is a clip in film.html`);
+    for (const page of await pagesWithAudio()) warnings.push(`${page}: window.film.audio is not played: a sound is a clip in bobbyfilm.html`);
     const gpu = await film.gpu();
     if (SOFTWARE_GL.test(gpu)) warnings.push(`WebGL runs in software (${gpu}): slow, and pictures may differ from a GPU`);
     if (errors.length) return finish();
@@ -70,7 +70,7 @@ export async function look(args, opts = {}) {
     }
     const missing = await film.page.evaluate(() => [...(document.fonts ?? [])].filter((f) => f.status === 'error').map((f) => f.family)).catch(() => []);
     for (const family of new Set(missing)) errors.push(`font failed to load: ${family}`);
-    /* what film.html's `overrides` change in a clip (the person's edits in Editor, Motion's keyframes, an agent's fades):
+    /* what bobbyfilm.html's `overrides` change in a clip (the person's edits in Editor, Motion's keyframes, an agent's fades):
        said, so a page that draws differently from its source is not a surprise, and a change that lost its element
        (the page was rewritten) is caught. Not said to be the person's: an agent took its own fades for theirs; what
        the person changed while it worked comes in Editor's note */
@@ -171,7 +171,7 @@ export async function look(args, opts = {}) {
     }
     /* --loudness: how far the mix is from the target, and the one change to every volume that gets as close as volume can */
     if (opts.loudness != null && s.mixLoudness) sounds.push(`♪ target  ${towards(s.mixLoudness, opts.loudness, heard)}`);
-    /* --apply: those volumes set in film.html at once, so the mix is done in one look, not by hand (an agent multiplied
+    /* --apply: those volumes set in bobbyfilm.html at once, so the mix is done in one look, not by hand (an agent multiplied
        a dozen volumes with string replaces and looked again, three times, 12-06) */
     if (opts.apply) sounds.push(applyLoudness(s, heard, /** @type {number} */ (opts.loudness), opts.timeline));
   }
@@ -211,7 +211,7 @@ export async function look(args, opts = {}) {
   }
 
   /* clips on one track follow each other: one that starts before the one before it ends (by more than the
-     millisecond rounding can make, SPEC) is a mistake in film.html, and what plays there is undefined */
+     millisecond rounding can make, SPEC) is a mistake in bobbyfilm.html, and what plays there is undefined */
   async function checkOverlaps() {
     const spans = await film.page.evaluate(() => window.__filmSpans?.() ?? []).catch(() => []);
     const byTrack = new Map();
@@ -328,7 +328,7 @@ function listSounds(s, m, [a, b], warnings, heard = []) {
       warnings.push(`${name}: the file has ${sounds} sound${sounds === 1 ? '' : 's'}, so its sound ${c.stream} plays nothing`);
       continue;
     }
-    /* named as film.html names it: a clip's id, else its file (a sound inside a film used as a clip is `outer/inner`) */
+    /* named as bobbyfilm.html names it: a clip's id, else its file (a sound inside a film used as a clip is `outer/inner`) */
     heard.push({ name: c.clip ? `#${c.clip}` : basename(c.src), volume: c.volume ?? 1, clip: c.clip });
     const source = Number(facts.format?.duration) || 0;
     const length = Math.max(0, Math.min(c.to ?? source, source) - (c.from ?? 0)) / (c.speed ?? 1);
@@ -394,29 +394,29 @@ export function volumeFactor(mix, target) {
 const VOLUME_MOST = 5;
 
 /**
- * look --apply: the change towards() names, made in the project's film.html to the clips heard, and said as the line
+ * look --apply: the change towards() names, made in the project's bobbyfilm.html to the clips heard, and said as the line
  * under it.
  * @param {{ isFilm?: boolean, entry: string, main: string, dir: string, mixLoudness?: { lufs: number, peak: number } }} s
  * @param {{ clip?: string }[]} heard the sounds heard (listSounds) @param {number} target @param {unknown} timeline
  */
 function applyLoudness(s, heard, target, timeline) {
-  if (!s.isFilm || s.entry !== s.main || timeline !== undefined) return '! --apply sets the volumes of the project\'s own film.html: look at the film itself';
+  if (!s.isFilm || s.entry !== s.main || timeline !== undefined) return '! --apply sets the volumes of the project\'s own bobbyfilm.html: look at the film itself';
   if (!s.mixLoudness) return '! --apply: the film has no sound to set';
   const step = volumeFactor(s.mixLoudness, target);
   if (!step) return '♪ applied  nothing: the volumes stay as they are';
-  /* the clips of film.html that are heard (a video with no sound track is not): each sound's own, or the film used as
+  /* the clips of bobbyfilm.html that are heard (a video with no sound track is not): each sound's own, or the film used as
      a clip that a sound plays inside */
   const ids = new Set(heard.map((c) => String(c.clip ?? '').split('/')[0]).filter(Boolean));
   const changed = applyVolumes(join(s.dir, FILM_FILE), step.k, ids);
-  if (!changed.length) return '! --apply: no clip of film.html has a volume to set';
+  if (!changed.length) return '! --apply: no clip of bobbyfilm.html has a volume to set';
   const most = changed.filter((c) => c.most).map((c) => c.id);
   const num = (/** @type {number} */ v) => Number(v.toFixed(3));
   const to = `${(s.mixLoudness.lufs + step.gain).toFixed(1)} LUFS · true peak ${(s.mixLoudness.peak + step.gain).toFixed(1)} dBTP`;
-  return `♪ applied  every sound's volume ×${step.k.toFixed(2)} in film.html: ${changed.map((c) => `${c.id} ${num(c.from)} → ${num(c.to)}`).join(', ')}; ${most.length ? `that brings the mix towards ${to}, short of it: ${most.join(', ')} at the most a volume goes (${VOLUME_MOST})` : `that brings the mix to ${to}`}`;
+  return `♪ applied  every sound's volume ×${step.k.toFixed(2)} in bobbyfilm.html: ${changed.map((c) => `${c.id} ${num(c.from)} → ${num(c.to)}`).join(', ')}; ${most.length ? `that brings the mix towards ${to}, short of it: ${most.join(', ')} at the most a volume goes (${VOLUME_MOST})` : `that brings the mix to ${to}`}`;
 }
 
 /**
- * Every clip of film.html in `ids` that has a volume (a sound, a video) at `k` times it, at most VOLUME_MOST: its volume
+ * Every clip of bobbyfilm.html in `ids` that has a volume (a sound, a video) at `k` times it, at most VOLUME_MOST: its volume
  * over time and its fades go with it, being of its volume. Read and written at once, so what anyone changed before is
  * kept. The clips changed: each one's volume before and after, and whether it stopped at the most (`most`).
  * @param {string} file @param {number} k @param {Set<string>} ids
@@ -570,7 +570,7 @@ async function sheet(browser, shots, meta, from, to, wave, marks, label = 'sound
 }
 
 /**
- * `look --full` of a project: its rendered film (what `render` wrote beside film.html, the newest when there are
+ * `look --full` of a project: its rendered film (what `render` wrote beside bobbyfilm.html, the newest when there are
  * several), looked at as a video file with every frame watched (lookMedia).
  */
 async function lookRendered(target, at, range, opts) {

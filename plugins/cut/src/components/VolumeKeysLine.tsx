@@ -28,7 +28,7 @@ export interface VolumeKeysLineProps {
   edge?: number;
   /** The line and its points take the hand (the clip under the pointer, in select mode, not locked). */
   live: boolean;
-  /** The point picked (film.html's index), drawn lit. */
+  /** The point picked (bobbyfilm.html's index), drawn lit. */
   picked: number | null;
   /** In hand: drawn plainly, without its hover. */
   held: boolean;

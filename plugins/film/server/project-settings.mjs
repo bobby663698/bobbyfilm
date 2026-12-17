@@ -1,12 +1,12 @@
 // @ts-check
 /**
  * A project's editor settings (`.bobbyfilm/settings.json`): what Editor keeps about a project that is not the film. Beside
- * film.html, not in it (SPEC §1: an editor's own state lives in `.bobbyfilm/`), so an agent rewriting the film never resets
+ * bobbyfilm.html, not in it (SPEC §1: an editor's own state lives in `.bobbyfilm/`), so an agent rewriting the film never resets
  * them; each version in the history keeps them with the film (closure.mjs).
  *
  *   fps          the frame rate the editor counts in: its timecode, frame steps and the grid edits land on, and the
  *                export's default rate. One of FRAME_RATES. Absent: the editor takes the first footage's rate.
- *   trackNames   names given to tracks on the timeline, each with the clips its track had when it was named (film.html
+ *   trackNames   names given to tracks on the timeline, each with the clips its track had when it was named (bobbyfilm.html
  *                gives a track no id, so a moved track is found by them; see the editor's lib/timeline-nav.ts).
  *   trackHeights how tall tracks are drawn on the timeline, px, each with the clips its track had then (as trackNames;
  *                see the editor's lib/track-heights.ts).

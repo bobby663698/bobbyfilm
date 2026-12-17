@@ -21,7 +21,7 @@ export type SourceRange = { inMs: number; outMs: number };
 export interface PlaceSpec extends Partial<Switches> {
   file: PlaceFile;
   range?: SourceRange | null;
-  /** The targeted track (film.html index), or null for the lowest picture track. */
+  /** The targeted track (bobbyfilm.html index), or null for the lowest picture track. */
   target: number | null;
   /** Where: the playhead (ms), or `end`, after the last clip of the track it goes on. */
   at: number | 'end';
@@ -35,7 +35,7 @@ export type PlacePlan = { ops: Op[]; track: TrackDest; startMs: number; durMs: n
 
 const isSoundTrack = (role: string | undefined) => role === 'audio';
 
-/** The clip as film.html takes it: the file, trimmed to the part marked (a still keeps its length). */
+/** The clip as bobbyfilm.html takes it: the file, trimmed to the part marked (a still keeps its length). */
 function elementOf(file: PlaceFile, range: SourceRange | null | undefined, stage: StageSize | null | undefined): { element: Record<string, unknown>; durMs: number } | null {
   const element = assetClipElement(file, stage);
   if (!element) return null;
@@ -72,7 +72,7 @@ export function placeMedia(model: EditModel, spec: PlaceSpec): PlacePlan {
       roomy = true;
     }
   } else {
-    /* the main track: the lowest picture track (V1), film.html's last picture track */
+    /* the main track: the lowest picture track (V1), bobbyfilm.html's last picture track */
     const pictures = model.filter((t) => !isSoundTrack(t.role));
     const lowest = pictures.at(-1);
     if (lowest?.locked) return { error: 'locked' };

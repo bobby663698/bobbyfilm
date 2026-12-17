@@ -44,7 +44,7 @@ export type ResourceKind = 'video' | 'image' | 'audio' | 'mg' | 'other';
 
 /** The payload: a project file as the media pane lists it, serialized as JSON under RESOURCE_DRAG_TYPE. */
 export interface ResourceDragItem {
-  /** Project-relative path; what film.html's `src` gets. */
+  /** Project-relative path; what bobbyfilm.html's `src` gets. */
   path: string;
   /** Display name (the file name when absent). */
   name: string;

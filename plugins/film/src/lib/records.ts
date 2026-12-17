@@ -1,5 +1,5 @@
 /**
- * The film as Editor answers it to a page: its clips, tracks and stage (`Film`, as film.html reads), the project read
+ * The film as Editor answers it to a page: its clips, tracks and stage (`Film`, as bobbyfilm.html reads), the project read
  * with its film (`ProjectFilm`: the editor's project read, `ProjectRead`, with what the film library adds as it opens
  * it), its editor settings, and the ops a change of it is written as (`Op`, as plugins/film/server/ops.mjs applies
  * them). Types alone.
@@ -12,7 +12,7 @@ export type Clip = { src: string; id: string; at?: number; time?: [number] | [nu
   size?: { w: number; h: number };
   /** a video's sound alone (an <audio> of its file) */
   sound?: true;
-  /** a sound: which of its file's sounds it plays, from 1 (film.html's #track=); the first without one */
+  /** a sound: which of its file's sounds it plays, from 1 (bobbyfilm.html's #track=); the first without one */
   stream?: number;
   /** its look: class names for the film's styles, and its own CSS */
   class?: string; style?: string; attrs?: Record<string, string> };
@@ -21,8 +21,8 @@ export type TrackCaptions = { src: string; kind: 'captions' | 'subtitles'; srcla
 export type Track = { clips: Clip[]; locked?: boolean; hidden?: boolean; muted?: boolean; attrs?: Record<string, string>; captions?: TrackCaptions };
 /** `keyframes`: the film's @keyframes by name (its clips' own, Editor's: plugins/film/lib/clip-motion.mjs). */
 export type Film = { stage?: { w: number; h: number }; tracks: Track[]; keyframes?: Record<string, string> };
-/** `value`: film.html as read, every clip named (a clip with no id takes its file's name, as the server and preview do). */
-/** `filmMissing`: the folder is there but film.html is not (read as an empty film; see FolderEvent `film-missing`). */
+/** `value`: bobbyfilm.html as read, every clip named (a clip with no id takes its file's name, as the server and preview do). */
+/** `filmMissing`: the folder is there but bobbyfilm.html is not (read as an empty film; see FolderEvent `film-missing`). */
 /** `outer`: a compound clip's film or a cover is in that project (plugins/film/server/parts.mjs, covers.mjs), `folder` its own folder's name, `kind` which. */
 export type ProjectFilm = ProjectRead & {
   /** Duration in seconds from an earlier draw of the same film, when available. */

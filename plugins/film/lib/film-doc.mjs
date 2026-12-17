@@ -1,5 +1,5 @@
 /**
- * film.html: what it says. The one reading of a project's edit, shared by everything that plays it: Editor (its
+ * bobbyfilm.html: what it says. The one reading of a project's edit, shared by everything that plays it: Editor (its
  * preview and its export), and `look` / `render` (the timeline, timeline.mjs). A film that one of them accepts the
  * other accepts, and the same clip lands at the same seconds and the same place in both. Plain JavaScript that imports
  * only media-kind.mjs (what kind of media a file is), served beside it, so a browser page can import it as it is.
@@ -34,7 +34,7 @@ export const MEDIA_RATE_MAX = 16;
 /** Whether a browser plays media at `rate`. @param {number} rate */
 export const mediaPlays = (rate) => rate >= MEDIA_RATE_MIN - 1e-9 && rate <= MEDIA_RATE_MAX + 1e-9;
 const TRIM_EPS = 1e-6;
-/* film.html's seconds are written to the millisecond, and Editor's timeline counts a file's length in whole
+/* bobbyfilm.html's seconds are written to the millisecond, and Editor's timeline counts a file's length in whole
    milliseconds rounded down: a trim one millisecond past a file's length is its end */
 const PAST_END_EPS = 0.001 + TRIM_EPS;
 /* A container end, a browser's playable duration and a cut on the frame grid can be slightly
@@ -85,7 +85,7 @@ function srcPath(value) {
 
 /**
  * What a clip is: its file's kind (clipKind), but a clip of a video's sound alone (`sound: true`, an <audio> of a
- * video file in film.html, as when its sound is taken apart from its picture) is a sound.
+ * video file in bobbyfilm.html, as when its sound is taken apart from its picture) is a sound.
  */
 export function kindOf(clip) {
   const kind = clipKind(clip?.src);
@@ -722,7 +722,7 @@ export const backwardsEase = (/** @type {string | undefined} */ ease) => (ease ?
 function volumeShaped(/** @type {unknown} */ p) {
   return Array.isArray(p) && (p.length === 2 || (p.length === 3 && VOLUME_EASES.includes(p[2]))) && isFinite(p[0]) && isFinite(p[1]);
 }
-/** A volume point as film.html writes it: shaped as one, each number 0 or more. */
+/** A volume point as bobbyfilm.html writes it: shaped as one, each number 0 or more. */
 function isVolumePoint(/** @type {unknown} */ p) {
   return volumeShaped(p) && p[0] >= 0 && p[1] >= 0;
 }
@@ -815,7 +815,7 @@ export function pictureRect(kind, own, stage, box) {
   return { x: b.x + (bw - w) / 2, y: b.y + (bh - h) / 2, w, h, r: b.r ?? 0 };
 }
 
-/* ── film.html: the file ──────────────────────────────────────────────────── */
+/* ── bobbyfilm.html: the file ──────────────────────────────────────────────────── */
 
 /*
  * A film is a web page. Its <head> is the page's own (styles, fonts, the stage's size as the viewport); its <body> is
@@ -1216,7 +1216,7 @@ function clipOfTag(tag, where, problems) {
 }
 
 /**
- * Read a film.html: the value it says (clips named, see readFilm), checked, or every problem in it, each with the
+ * Read a bobbyfilm.html: the value it says (clips named, see readFilm), checked, or every problem in it, each with the
  * line it is on. `layout` is where each part of the value is in the text, for filmHtml to write over.
  * @param {string} text @param {Map<string, number>} [sourceStarts] source trim starts as written, keyed by the validated clip IDs
  */
@@ -1374,7 +1374,7 @@ export function readFilmFile(text, sourceStarts) {
 }
 
 /**
- * The part of a film.html that is not its tracks (its head: the stage, the styles, the fonts), as text: a player
+ * The part of a bobbyfilm.html that is not its tracks (its head: the stage, the styles, the fonts), as text: a player
  * changes the film in place when only the tracks changed, and loads it again when this did.
  */
 export function filmHead(text) {
@@ -1433,7 +1433,7 @@ const viewportTag = (stage) => `<meta name="viewport" content="width=${stage.w},
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * The film.html that says `value`, written over `before` (the file's text as it was): its head stays as it was but
+ * The bobbyfilm.html that says `value`, written over `before` (the file's text as it was): its head stays as it was but
  * for the stage, and in its body every track and clip that did not change keeps its own text and the comments before
  * it; what changed is written anew. The body is laid out one element a line, a track's clips indented.
  */

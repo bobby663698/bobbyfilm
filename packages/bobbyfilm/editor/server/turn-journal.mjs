@@ -42,7 +42,7 @@ import { mergeFile } from './history-turns.mjs';
 /** The files read as text (as the app compares a turn's files, file-changes.mjs), and how large. */
 const TEXT = /\.(html?|css|[cm]?js|jsx|tsx?|json|md|txt|srt|vtt|svg|xml|ya?ml|toml|py|sh|csv)$/i;
 const TEXT_MAX = 1024 * 1024;
-/** a file a plugin opens (film.html, a board) is read whole up to this */
+/** a file a plugin opens (bobbyfilm.html, a board) is read whole up to this */
 const MARK_MAX = 32 * 1024 * 1024;
 /** what the folder's watch leaves out (watch.mjs IGNORED): tools' own folders, builds, packages */
 const SKIP = /(^|\/)(\.[^/]+|node_modules|dist|build)(\/|$)/;
