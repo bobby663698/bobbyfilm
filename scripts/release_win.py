@@ -10,6 +10,21 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+def ffmpeg_new_enough(exe, minimum=(5, 1)):
+    """A local ffmpeg is only usable if `ffmpeg -version` reports at least minimum.
+    Old builds (e.g. the 2018 N-92722 that ships in some mirrors) lack -fps_mode and
+    break exports; their version line has no 'ffmpeg version X.Y' number at all."""
+    import re, subprocess
+    try:
+        out = subprocess.run([str(exe), "-version"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return False
+    m = re.search(r"ffmpeg version (\d+)(?:\.(\d+))?", out)
+    if not m:
+        return False
+    return (int(m.group(1)), int(m.group(2) or 0)) >= minimum
+
 CLEAN = [
     ROOT / "apps/desktop/shell/dist",
     ROOT / "packages/bobbyfilm/editor/ui/dist",
@@ -23,6 +38,25 @@ for d in CLEAN:
 
 env = {k: v for k, v in os.environ.items() if k not in ("ELECTRON_RUN_AS_NODE", "NODE_OPTIONS")}
 env["CSC_IDENTITY_AUTO_DISCOVERY"] = "false"
+# npm pack / electron-builder write big temp files (hundreds of MB). On a machine where C: is full they fail with
+# ENOSPC even when the build output is on another drive. Put every temp/cache on a data drive with room instead.
+tmp_drive = None
+for letter in "DEFG":
+    drive = Path(f"{letter}:\\")
+    if not drive.exists():
+        continue
+    try:
+        if shutil.disk_usage(drive).free >= 2 * 1024**3:
+            tmp_drive = drive
+            break
+    except OSError:
+        pass
+if tmp_drive:
+    build_tmp = tmp_drive / "bobbyfilm-build-tmp"
+    (build_tmp / "npm-cache").mkdir(parents=True, exist_ok=True)
+    env["TMP"] = env["TEMP"] = env["TMPDIR"] = str(build_tmp)
+    env["npm_config_cache"] = str(build_tmp / "npm-cache")
+    print(f"build temp -> {build_tmp}")
 # GitHub 上的 builder 二进制（nsis / winCodeSign）在国内直连会超时，走镜像
 env["ELECTRON_BUILDER_BINARIES_MIRROR"] = "https://npmmirror.com/mirrors/electron-builder-binaries/"
 env["ELECTRON_MIRROR"] = "https://npmmirror.com/mirrors/electron/"
@@ -34,9 +68,13 @@ elif "--no-runtime" in sys.argv:
 else:
     env["BOBBYFILM_NODE_DIST"] = "https://npmmirror.com/mirrors/node/v24.22.3"
     # 本机已备好的 ffmpeg/ffprobe（npm 镜像取的）与浏览器（Playwright 缓存改 revision）
+    # 只有版本够新才用本地的：很多镜像的 "ffmpeg-win64" 其实是 2018 年老版（无 -fps_mode），
+    # 用了它导出会坏。不合格就让 release.mjs 按钉死的 9.0.2 从 gyan.dev 下载。
     local_ffmpeg = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ffmpeg-win64"
-    if (local_ffmpeg / "ffmpeg.exe").is_file():
+    if (local_ffmpeg / "ffmpeg.exe").is_file() and ffmpeg_new_enough(local_ffmpeg / "ffmpeg.exe"):
         env["BOBBYFILM_FFMPEG_DIR"] = str(local_ffmpeg)
+    else:
+        print("local ffmpeg missing or too old; release will fetch the pinned 9.0.2")
     local_browsers = Path(os.getenv("BOBBYFILM_TOOLS", "<tools-root>")) / "ms-playwright"
     if (local_browsers / "chromium_headless_shell-1248").is_dir():
         env["BOBBYFILM_BROWSERS_DIR"] = str(local_browsers)
@@ -45,7 +83,7 @@ else:
 local = Path(os.environ.get("LOCALAPPDATA", ""))
 pnpm_cjs = sorted(local.glob("node/corepack/v1/pnpm/*/bin/pnpm.cjs"), reverse=True)
 if pnpm_cjs:
-    shim_dir = Path(os.environ.get("TEMP", ".")) / "bf-shims"
+    shim_dir = Path(env.get("TEMP", os.environ.get("TEMP", "."))) / "bf-shims"
     shim_dir.mkdir(parents=True, exist_ok=True)
     shim = shim_dir / "pnpm.cmd"
     node_exe = shutil.which("node") or "node"

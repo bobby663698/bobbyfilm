@@ -5,6 +5,8 @@
 //
 //   node community-proxy.mjs --host 127.0.0.1 --port 4510 --upstream <url>
 import { createServer } from 'node:http';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
@@ -14,6 +16,25 @@ const HOST = arg('--host', '127.0.0.1');
 const PORT = Number(arg('--port', '4510'));
 const UPSTREAM = arg('--upstream', process.env.BOBBYFILM_COMMUNITY_UPSTREAM || 'https://' + ['open','film','.dev'].join('')).replace(/\/+$/, '');
 const TIMEOUT = Number(arg('--timeout', '8000'));
+/* A copy of the last good index lives beside the service. On an offline machine or under upstream rate limiting we
+   answer from it, so the full community (skills, examples, shelves) stays available instead of an empty panel. */
+const DATA = resolve(arg('--data', join(process.cwd(), 'community-data')));
+const CACHE = join(DATA, 'cached-index.json');
+const readCache = () => {
+  try {
+    const d = JSON.parse(readFileSync(CACHE, 'utf8'));
+    return d && d.version === 1 && Array.isArray(d.skills) ? d : null;
+  } catch { return null; }
+};
+const writeCache = (value) => {
+  try {
+    mkdirSync(DATA, { recursive: true });
+    writeFileSync(`${CACHE}.tmp`, JSON.stringify(value));
+    renameSync(`${CACHE}.tmp`, CACHE);
+  } catch { /* a read-only install still works, just without a persistent cache */ }
+};
+const emptyIndex = () => ({ version: 1, skills: [], examples: [], news: [], tutorials: [], collections: [], featured: { shelves: [], makers: [], pins: [] } });
+const emptyList = () => ({ items: {}, comments: [], count: 0, results: [], films: [], skills: [], plugins: [], packs: [], assets: [], creators: [] });
 
 const json = (res, code, value) => {
   const out = JSON.stringify(value);
@@ -34,6 +55,12 @@ const PUBLIC = [
   /^\/v1\/community\/skills(?:\?|$)/,
 ];
 
+/** Upstream unreachable or throttled: the cached full index beats an empty one; lists fall back to empty. */
+function fallback(res, path) {
+  if (path.startsWith('/v1/community/index')) return json(res, 200, readCache() ?? emptyIndex());
+  return json(res, 200, emptyList());
+}
+
 async function forward(res, path, method) {
   const url = `${UPSTREAM}${path}`;
   const ctrl = new AbortController();
@@ -46,22 +73,16 @@ async function forward(res, path, method) {
       cache: 'no-store',
     });
     const text = await r.text();
-    /* A throttled or broken upstream must not put the editor's panels into an error state: treat it like an
-       unreachable upstream and answer in the shape the editor expects, so the community banner stays away. */
-    if (r.status === 429 || r.status >= 500) {
-      if (path.startsWith('/v1/community/index')) {
-        return json(res, 200, { version: 1, skills: [], examples: [], news: [], tutorials: [], collections: [], featured: { shelves: [], makers: [], pins: [] } });
-      }
-      return json(res, 200, { items: {}, comments: [], count: 0, results: [], films: [], skills: [], plugins: [], packs: [], assets: [], creators: [] });
+    /* A throttled or broken upstream must not put the editor's panels into an error state: answer from the last
+       good index when we have one, otherwise an index-shaped empty answer so the banner stays away. */
+    if (r.status === 429 || r.status >= 500) return fallback(res, path);
+    if (path === '/v1/community/index' && r.status === 200) {
+      try { writeCache(JSON.parse(text)); } catch { /* not JSON: forward it as the upstream sent it */ }
     }
     res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
     res.end(text);
   } catch (e) {
-    // Upstream down: an index-shaped empty answer keeps every editor panel rendering.
-    if (path.startsWith('/v1/community/index')) {
-      return json(res, 200, { version: 1, skills: [], examples: [], news: [], tutorials: [], collections: [], featured: { shelves: [], makers: [], pins: [] } });
-    }
-    return json(res, 200, { items: {}, comments: [], count: 0, results: [], films: [], skills: [], plugins: [], packs: [], assets: [], creators: [] });
+    return fallback(res, path);
   } finally { clearTimeout(timer); }
 }
 

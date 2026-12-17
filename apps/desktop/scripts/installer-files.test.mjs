@@ -13,7 +13,7 @@ test('the installer script names BobbyFilm\'s program files, and a packaged file
   for (const file of ['bobbyfilm.exe', 'ffmpeg.dll', 'resources.pak', 'resources\\app.asar', 'resources\\app-update.yml', 'resources\\elevate.exe', 'bobbyfilm.cmd', 'seed-projects.cmd']) {
     assert.ok(lists.files.includes(file), file);
   }
-  assert.deepEqual(lists.folders, ['locales', 'resources\\app.asar.unpacked', 'resources\\cli', 'resources\\runtime\\ffmpeg', 'resources\\runtime\\ms-playwright', 'resources\\runtime\\node', 'resources\\templates']);
+  assert.deepEqual(lists.folders, ['locales', 'resources\\app.asar.unpacked', 'resources\\cli', 'resources\\runtime\\ffmpeg', 'resources\\runtime\\ms-playwright', 'resources\\runtime\\node', 'resources\\templates', 'resources\\community']);
 
   /* a packaged app with every listed file, as electron-builder lays it out */
   const app = await mkdtemp(join(tmpdir(), 'bf-installer-files-'));
