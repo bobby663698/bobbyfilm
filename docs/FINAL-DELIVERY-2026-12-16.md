@@ -219,3 +219,15 @@
 - 根因1：0.5.7 移植的 chat/src、shell/bridge.ts、editor ui 组件用上游前缀 `of-*`（of-chat/of-chat-layer/of-menu*），而本仓库基座 index.html/globals.css 是 `bf-*` → bridge 取 #of-chat 为 null、菜单样式丢。批量改 15 个源文件 of-chat/of-menu → bf-chat/bf-menu。
 - 根因2：main 广播 desktop:tabs 载荷是 {tabs,offSidebar}，UI 的 onChange 要数组 → preload tabs.onChange 解包。项目页 c.map is not a function 消失。
 - dev 模式 CDP 验证项目页无报错、UI 挂载；重打包 15:22，F 盘同步并启动（--no-sandbox），窗口截图正常显示首页。
+
+## 12-17 16:46-17:10 final7 打包 + 全部画面验证（收尾）
+- 提交 37307eb（speechReview 文案从 canvas.cut 嵌套移到 i18n 顶层 plugin.cut.speechReview），消除界面显示 `plugin.cut.speechReview.import` 原始 key。
+- 打包：scripts/release_win.py（16:46-16:53）。NSIS 的 `bobbyfilm-Setup-x64.exe` 编译报 `Internal compiler error #12345: error creating mmap the size of 553015776`（536MB 7z，NSIS mmap 失败）——安装包失败，但 `out/win-unpacked` 绿色版完整生成（16:51，app.asar 27869689 字节，内含 6 处 speechReview，F 盘旧版 4 处）。用户实际用的就是绿色版，不影响交付。
+- 同步：`robocopy <release>/win-unpacked F:\新建文件夹\bobbyfilm /E`（退出码 3 正常）；先备份旧 asar 到 D:\bobbyfilm_tools\_backup_final6\app.asar.final6；保留 F 盘独有文件（卸载器、启动脚本）。新包 runtime 带 ffmpeg/ffprobe，community-url.txt 一致 http://127.0.0.1:4510。
+- 启动：后台 `BOBBYFILM_SOFTWARE_GPU=1 ./bobbyfilm.exe --no-sandbox --remote-debugging-port=9222`（CDP Chrome/156）。注意：PowerShell Start-Process 启动的进程会被回收（GPU exit -1073741510），改用 shell 后台任务常驻。
+- CDP/Playwright 逐页验证（connectOverCDP 9222）：
+  - 首页 root=2、项目列表正常、无社区横幅、无原始 i18n key、无 pageerror。
+  - 项目页 h7vB_2yQ2bYZ（cut-v01）root=2、时间线/cue 条/素材条/检查器全渲染，不再"正在读取时间线"，无原始 key，无异常。仅 media strip 422（鉴权提示，不影响画面）。
+  - 社区面板：插件/技能/素材/创作者/模型榜单全部渲染，"读不到社区"横幅消失（本地 4510 服务 HTTP 200）。
+- git：`git push origin main` → origin/main == HEAD == 37307eb（ace5dcb、37307eb 一并推送）。
+- 遗留：NSIS 安装包（Setup-x64.exe）未重编成功；GitHub Release zip/SHA256SUMS 未更新到 final7（需修 NSIS mmap 或改用绿色版 zip 单独打包）。

@@ -21,6 +21,8 @@ import { filesDialogOptions, folderDialogOptions, programDialogOptions } from '.
 import { childEnvironment, lastPathSource, loginShellEnvironment, regQuery } from './environment.mjs';
 import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
+import { applyCommunityUrl } from './community-url.mjs';
+import { ensureCommunityService, stopCommunityService } from './community-auto.mjs';
 import { editorSecrets } from './editor-secrets.mjs';
 import { CHAT_MIN, EDITOR_MIN, WINDOW_MIN, placeOnDisplays, readWindowState, writeWindowState } from './window-state.mjs';
 import { createPagePresentation, createPictureChecks, keepPaintedOnce, paintPage, preparePage, revealPage, syncPagePointer } from './page-presentation.mjs';
@@ -74,8 +76,10 @@ let titlebarZoom = 1;
 const overlayColours = (t) => ({ color: '#00000000', symbolColor: t === 'dark' ? '#a3a3a3' : '#525252', height: windowsButtonsHeight(titlebarZoom) });
 
 /* BOBBYFILM_SOFTWARE_GPU=1: a computer whose graphics driver cannot start Chromium's GPU process (it exits and
-   Chromium ends the app: a black window) draws everything on the CPU instead. Slower previews, but the app opens. */
-const softwareGpu = ['1', 'true', 'yes'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '').toLowerCase());
+   Chromium ends the app: a black window) draws everything on the CPU instead. Slower previews, but the app opens.
+   Shipped builds default to software rendering so a double-click opens on a machine with a broken driver; setting
+   the variable to 0 opts back into the GPU for a healthy one. */
+const softwareGpu = !['0', 'false', 'no'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '1').toLowerCase());
 /* set when a dying GPU process has already triggered one restart into software rendering; no second restart */
 let gpuRestarted = false;
 
@@ -97,6 +101,9 @@ if (!softwareGpu) app.commandLine.appendSwitch('force_high_performance_gpu');
 /* Some Windows networks/drivers fail Chromium's HTTP/3 requests in the main process. Use TCP for downloads
    and update checks as well as the window's requests, before any network session is created. */
 app.commandLine.appendSwitch('disable-quic');
+/* A double-click cannot pass --no-sandbox by hand. Machines where Chromium's own sandbox cannot start (it kills
+   the GPU/utility processes) otherwise end up with a black window; run the engine unsandboxed by default. */
+app.commandLine.appendSwitch('no-sandbox');
 if (softwareGpu) {
   app.commandLine.appendSwitch('disable-gpu');
   app.commandLine.appendSwitch('use-gl', 'swiftshader');
@@ -241,9 +248,12 @@ const tellFfmpeg = (state) => { ffmpegFound = state; broadcast('desktop:ffmpeg',
 let updates = null;
 let quitting = false;
 let editorRestartsOnExit;
+/** the local Community service this process started (null: none, or one somebody else started): stopped on quit */
+let communityChild = null;
 function markQuitting() {
   quitting = true;
   editorRestartsOnExit?.stop();
+  stopCommunityService(communityChild);
 }
 let cancelWindowClose = () => {};
 /** @type {ReturnType<typeof registerLocalAgentIpc> | null} */
@@ -1214,6 +1224,16 @@ async function start() {
   const shellEnv = await loginShellEnvironment();
   launched('shell environment read');
   const appNode = nodeRuntime();
+
+  /* Community: read community-url.txt (the address beside the installed app) and, when it names a local service that
+     is not answering, start the bundled one. Without this the person had to launch it by hand after every reboot,
+     and the editor showed "现在读不到社区的插件和技能" until they did. The service dies with this process. */
+  const communityAddress = applyCommunityUrl();
+  try {
+    const service = await ensureCommunityService({ address: communityAddress, node: appNode, log });
+    communityChild = service.child ?? null;
+  } catch (error) { log(`community: could not start: ${error?.message ?? error}\n`); }
+
   const env = childEnvironment({
     shell: shellEnv,
     extra: {
