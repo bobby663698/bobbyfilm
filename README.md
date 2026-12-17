@@ -143,7 +143,12 @@ corepack pnpm exec vite build --config shell/vite.config.ts   # 出 shell/dist�
 corepack pnpm exec electron .                                  # 起窗口，本机验证
 cd ../.. && python scripts/release_win.py                      # 出 Windows 安装包
 python verify_app.py .                              # 完整版 21 项验收
+node scripts/check-all.mjs                          # 发布前的全部检查（一句话跑完）
 ```
+
+`node scripts/check-all.mjs` 一次跑完发布前该查的：五语种词表一致、界面用到的词都在、文档里的数字与实现相符、
+定时器与临时目录不留下东西、社区在上游不在时照样能用、发布的包内容完整、README 承诺的两套验收。
+带 `--full` 时还会用 CDP 看运行中的每一页（需要应用以 `--remote-debugging-port=9222` 启动）。
 
 产物在 `apps/desktop/.release/win-x64/out/`：`bobbyfilm-Setup-x64.exe`（NSIS，按用户安装，不要管理员）
 与 `latest.yml`。安装后 `win-unpacked` 就是安装目录内容，`resources/runtime` 自带
