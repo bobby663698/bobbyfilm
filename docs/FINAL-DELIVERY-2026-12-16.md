@@ -243,3 +243,8 @@
 - 纯双击验证（先停掉手动 python 服务、停掉旧进程，`./bobbyfilm.exe` 不带任何参数/环境变量）：5 个进程起、窗口标题正常；社区端口由软件自己拉起 `resources/community/community-proxy.mjs`（PID 记录于日志），HTTP 200 且为官方完整数据（28 skills / 55 examples / 1 news / featured）—— 比旧 python 服务的空数据更全。
 - CDP 逐页验证（同 asar，仅加 --remote-debugging-port 观测）：首页 root=2；项目页 cut-v01 root=2、时间线/cue/素材条全渲染；社区面板插件/技能/创作者/模型榜单齐全，横幅消失，无原始 i18n key，无 pageerror。
 - 最终留在用户面前的实例：纯双击启动（无参数），无需记 cmd、无需手动跑社区服务、重启也不用管。git push → origin/main == HEAD == 5fb6586。
+
+## 12-17 17:53 社区代理对上游限流的兜底（提交 e6cd66e）
+- 反复验证把官方社区接口打到 429（ThrottlerException）：proxy 原样透传 429 → editor 面板报错、横幅条件性复现。
+- 修 `scripts/community-service/community-proxy.mjs`：上游返回 429 或 ≥500 时按"上游不可达"处理，返回 index-shaped 空答案（version 1 + 空数组），UI 照常渲染、横幅不出现；限流窗口过去后自动恢复官方完整数据。
+- 该文件是 extraResource（包外），无需重打包：语法检查后直接覆盖 F 盘 `resources/community/community-proxy.mjs`，重启纯双击实例验证 HTTP 200 + 空索引兜底生效，进程 5 个正常。git push → origin/main == HEAD == e6cd66e。
