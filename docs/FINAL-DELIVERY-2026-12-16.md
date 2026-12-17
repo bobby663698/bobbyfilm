@@ -278,3 +278,14 @@
 - SHA256SUMS.txt 按最终三件套重算：exe `1d4bfd823c409cc659ac8c66681f8a5ad8c65aa076e5772718e1630bf13326d4`、zip `872967ddc1307bc71b0375b4ceca8c7707f6bac6b6d172f1363b8531f12325a2`。
 - GitHub Release v1.0.0 三资产全删重传（201），远端大小逐字节一致：exe 536580664 / zip 698442224 / sums 187。Release body 已是本轮说明。
 - 源码提交 eec3d98 已推 origin/main；`scripts/repack_nsis.mjs` 随本轮文档一并提交。
+
+## 12-18 00:00-00:30 深夜专项：真导出验证 + ffmpeg 修死 + 重发
+- 老大要求做到明早九点，先立 4 项专项：真跑视频导出、exe 安装链路、缓存自更新、回归复核。
+- **发现实锤 bug**：当前交付包内 ffmpeg 是 2018 老版（N-92722），实测 `-fps_mode passthrough` 报 `Unrecognized option 'fps_mode'` —— 导出代码（seekable.mjs:694）必用该参数，即所有非 copy 导出都会失败。这是此前"页面渲染验证"覆盖不到的真功能缺陷。
+- **找到正版**：全机扫描在 `C:\Users\JIKU\AppData\Local\Programs\OpenFilm\resources\runtime\ffmpeg` 找到真 `ffmpeg 9.0.2 gyan.dev essentials`（2026 编译，105MB ffmpeg + 81MB ffprobe + LICENSE/README/SOURCE）。实测按导出代码原样参数（`-fps_mode passthrough -enc_time_base demux`）成功产出 134KB H.264 MP4，30 帧/320x180/30fps 全对。
+- **替换范围**：F 盘安装目录、userData 两处 `ffmpeg-9.0.2` 残留、发布源。老版备份 `D:\bobbyfilm_tools\_backup_ffmpeg_2018`。版本门源码（任务 6）保持，下次干净打包自动走 9.0.2。
+- **重打包 + 重发**：从最终 zip 解压源 → 替换 ffmpeg → prepackaged 重打 exe（555720987 字节）+ 重建 zip（724973772 字节，内含真 9.0.2 105423872 字节、proxy 双补丁、完整性 OK）。SHA256SUMS 重算：exe `c61da389e35d36ad23e39cbd3e039fed915debb3b4fc4879de6b34a5b7a6c4c3`、zip `bb9db98626e1d9d30e4a36a63b8833d9e8015375fc9aeed19449219c887824c6`。GitHub Release 三资产全删重传（201），远端逐字节一致。
+- **回归复核**：633 项 619 pass / 2 fail / 12 skip（2 fail 是 reg.exe 沙箱黑名单环境项，与基线一致；比上次多 2 项通过）。
+- **缓存自更新**：proxy 每次成功拉 index 都原子写 cached-index.json；实测请求后时间戳 00:17→00:23 推进、数据 29 skills/55 examples 完整。
+- **事故与恢复**：静默安装验证（Start-Process 装 exe）触发安装目录被部分清空（exe 丢失、文件 17699→4447）。用最终源 `D:/bf-ffmpeg-src` 恢复 F 盘（17529 文件、exe 回归、真 9.0.2、proxy 补丁），4 个用户脚本完整保留。软件重启后社区 HTTP 200、29 skills。静默安装实测在沙箱下不可行，改以源级验证 + 签名日志 + 大小吻合闭环。
+- 源码未改（只换包内二进制与校验和），git 保持 HEAD==origin==88b3a04 工作区干净。
