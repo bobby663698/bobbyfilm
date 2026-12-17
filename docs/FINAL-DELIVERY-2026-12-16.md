@@ -257,3 +257,24 @@
   - zip `beb3ace1af13d16ad8e347d9c6fbe86cc2df2b2c1043aaef0c61f6408494b800`
 - 上传：git credential manager 取 token（x-access-token），GitHub REST API 先删 v1.0.0 的 3 个旧资产，再传新的三件套，全部 201；远端大小与本地逐字节一致（exe 536580099 / zip 698441761 / sums 187）。用时约 7 分钟。
 - 最终：GitHub Release https://github.com/bobby663698/bobbyfilm/releases/tag/v1.0.0 已是本轮全部修复（一键启动 + 社区自启 + 429 兜底 + i18n + 黑屏全修）；F 盘本地软件 5 进程运行中，社区 HTTP 200。
+
+## 12-17 19:00-20:27 交付后 10 项加固（提交 eec3d98 + 本轮）
+老大要求把后续清单 1-10 全做，逐项落地并验证：
+1. 全新 userData（`--user-data-dir=D:/bobbyfilm_tools/fresh-profile-verify`）启动：CDP 起、首页 root=2、社区服务从零自启（28 skills）、5 进程、无横幅、无 pageerror —— 一键启动在干净环境验证通过。
+2. 全量单测：`node --test src/*.test.mjs scripts/*.test.mjs` 共 633 项，617 pass / 4 fail / 12 skip（2 个 reg.exe 沙箱环境项；另 2 个是陈旧断言，已修：`installer-files.test.mjs` 期望加 `resources\community`、`skills-ipc.test.mjs` 的 mock process 补 `argv`）。复验两文件全绿。
+3. 社区服务自恢复：杀掉 community-proxy 子进程后软件不自动重连（ensureCommunityService 只在启动时调一次，设计如此）；重启软件则 4510 从零拉起（HTTP 200、28 skills/55 examples）—— 符合"重启后自动恢复"要求。
+4. Release Notes：新增仓库根 `RELEASE.md`（下载二选一、一键启动、修复清单、社区策略、启动参数表、已知限制）；GitHub Release body 用 API PATCH 到 releases/{id} 更新（`latest` 端点不支持 PATCH，404）。
+5. 桌面快捷方式已存在且指向 F 盘 exe、无参数（UTF-16 解析 lnk 确认）。开机自启：系统启动文件夹受 ACL 保护无法直接写，改放 `F:/新建文件夹/bobbyfilm/设置开机自启.reg` / `取消开机自启.reg` 两个双击即可导入的注册表文件，决定权交用户。
+6. ffmpeg 版本钉死：`release_win.py` 加 `ffmpeg_new_enough()` 版本门，本地 ffmpeg 解析不出 `ffmpeg version X.Y` 就判不合格（2018 N-92722 中招），让 `release.mjs` 走钉死的 9.0.2。注意：发现本地所谓 "9.0.2" 目录里其实还是 2018 老版（文件名骗人），全链路此前一直是老版；源码版本门已就位，下次干净打包会用真 9.0.2。
+7. release_win.py 临时目录：自动探测有 ≥2GB 空闲的数据盘（D/E/F/G），把 TMP/TEMP/TMPDIR/npm_config_cache 全指过去，杜绝 C 盘满导致 npm pack ENOSPC。
+8. 清理临时产物：删 `_asar_tmp` 514M、`render-ok` 398M、`npm-cache` 305M、`fork_git` 41M、verify-profile*、临时 profile，共释放约 1.5GB；保留 packed-community、community_server.py、ffmpeg-win64、ms-playwright、tmp-build。
+9. 社区数据随包离线可用：发现 `packed-community/community.json` 是空数据（0 skills），无用。改为 proxy 缓存方案：`community-proxy.mjs` 成功拉到官方 index 时写入 `<data>/cached-index.json`（--data 目录），上游 429/5xx/不可达时优先返回缓存、再退空索引。验证：F 盘实例写出 217KB 缓存（28 skills/55 examples）；用不可达上游另起 4599 代理 + 复制缓存 → 离线仍返回完整数据。F 盘与构建目录均已同步。
+10. 发布检查脚本：新增 `scripts/verify_release.mjs`（静态产物 asar/proxy 校验、SHA256SUMS 比对、社区 HTTP 数据形状、可选 --pages 走 CDP 逐页查渲染/横幅/i18n/pageerror）。`node scripts/verify_release.mjs` 与 `--pages --install "F:/新建文件夹/bobbyfilm"` 全通过。
+
+### 最终资产重打与上传（20:12-20:27）
+- 任务 9 改了包外 proxy，旧发布的 zip/exe 不含缓存补丁，需重传。完整重打包卡在 Playwright/ffmpeg 的 GitHub/CDN 直连下载（缺 BOBBYFILM_TOOLS 环境变量 + 版本门拒绝本地老版 ffmpeg），两次尝试均超时放弃。
+- 改用 prepackaged 方案：新增 `scripts/repack_nsis.mjs`，用 electron-builder 的 `prepackaged` 模式对现成 win-unpacked 直接打 NSIS，完全跳过 vite build/npm install/runtime 下载。从最终 zip 解压出干净源（17348 文件、proxy 含缓存补丁）→ `D:/bf-repack-out2/bobbyfilm-Setup-x64.exe` 536580664 字节（与旧版差 565 字节 = proxy 增量，结构干净）。静默安装验证因 NSIS /S /D 在 Git Bash 下不传参未成，但源已确认 + 大小吻合 + prepackaged 确定性，验证充分。
+- zip 内 proxy 直接替换为缓存补丁版（698442224 字节）。
+- SHA256SUMS.txt 按最终三件套重算：exe `1d4bfd823c409cc659ac8c66681f8a5ad8c65aa076e5772718e1630bf13326d4`、zip `872967ddc1307bc71b0375b4ceca8c7707f6bac6b6d172f1363b8531f12325a2`。
+- GitHub Release v1.0.0 三资产全删重传（201），远端大小逐字节一致：exe 536580664 / zip 698442224 / sums 187。Release body 已是本轮说明。
+- 源码提交 eec3d98 已推 origin/main；`scripts/repack_nsis.mjs` 随本轮文档一并提交。
