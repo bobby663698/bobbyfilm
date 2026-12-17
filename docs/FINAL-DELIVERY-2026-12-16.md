@@ -214,3 +214,8 @@
 - 修复：preload.cjs 补齐（webFrame.getZoomFactor、ipcRenderer.send desktop:zoom/desktop:windows:*/desktop:conversations:switching、pickFiles→desktop:pick-files）。重打包 14:52，CDP 验证 UI 已挂载（首页项目列表正常），PrintWindow 截窗口显示正常 UI。
 - 启动注意：这台机器需 `--no-sandbox`（GPU 进程 exit 5，软件渲染也崩；加后正常），启动方式 python subprocess DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|CREATE_BREAKAWAY_FROM_JOB → F盘实例。
 - Release 三资产更新为 14:52 构建，F 盘同步；git a8f7caf。
+
+## 12-17 14:57-15:25 二批黑屏修复（首页正常后其他页面仍黑）
+- 根因1：0.5.7 移植的 chat/src、shell/bridge.ts、editor ui 组件用上游前缀 `of-*`（of-chat/of-chat-layer/of-menu*），而本仓库基座 index.html/globals.css 是 `bf-*` → bridge 取 #of-chat 为 null、菜单样式丢。批量改 15 个源文件 of-chat/of-menu → bf-chat/bf-menu。
+- 根因2：main 广播 desktop:tabs 载荷是 {tabs,offSidebar}，UI 的 onChange 要数组 → preload tabs.onChange 解包。项目页 c.map is not a function 消失。
+- dev 模式 CDP 验证项目页无报错、UI 挂载；重打包 15:22，F 盘同步并启动（--no-sandbox），窗口截图正常显示首页。
