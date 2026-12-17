@@ -10,7 +10,11 @@ import { spawn } from 'node:child_process';
 /* this Node may be Electron run as Node: what the program starts is not to be */
 delete process.env.ELECTRON_RUN_AS_NODE;
 const windows = process.platform === 'win32';
-const child = spawn(process.argv[2] ?? '', { shell: true, stdio: ['ignore', 'inherit', 'inherit'], detached: !windows, windowsHide: true });
+const command = process.argv[2] ?? '';
+/* What is run is said first, so that a program that misbehaves can be traced to the command that started it (the
+   person allowed this plugin to run; what it runs is worth knowing when it goes wrong). */
+console.log(`[plugin] running: ${command}`);
+const child = spawn(command, { shell: true, stdio: ['ignore', 'inherit', 'inherit'], detached: !windows, windowsHide: true });
 
 let stopping = false;
 function stop() {

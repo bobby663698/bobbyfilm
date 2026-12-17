@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { programBin, startPluginPrograms } from './plugin-programs.mjs';
 
 /** A program that serves what it was started with, as JSON, on PORT. */
@@ -93,4 +95,19 @@ createServer((req, res) => res.end(JSON.stringify({ events: process.env.BOBBYFIL
   /* stopped, its token stands for nothing */
   programs.stop('local/grade');
   assert.ok(await until(async () => programs.told(token) === null));
+});
+
+test('what a plugin\'s program runs is said first, so that it can be traced back to', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-runner-'));
+  const runner = fileURLToPath(new URL('./plugin-program-run.mjs', import.meta.url));
+  /* a program that says nothing of its own: what is said is the command */
+  const out = await new Promise((done) => {
+    const child = spawn(process.execPath, [runner, `${process.execPath} -e process.exit(0)`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '';
+    child.stdout.on('data', (d) => { text += d; });
+    child.stderr.on('data', (d) => { text += d; });
+    child.on('close', () => done(text));
+  });
+  assert.match(out, /\[plugin\] running:/, 'the command is said');
+  assert.match(out, /process\.exit\(0\)/, 'the command said is the one that was run');
 });
