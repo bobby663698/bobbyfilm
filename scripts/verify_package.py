@@ -81,6 +81,25 @@ if ui:
 mine = [n for n in names if n.endswith('.reg') or 'Uninstall bobbyfilm' in n]
 check("nothing of the person's own is in the package", not mine, ', '.join(mine[:3]))
 
+# 6. the installer carries the same files: what it puts on the computer is what the package has
+setup = Path(r'D:/bobbyfilm/release/bobbyfilm-Setup-x64.exe')
+if setup.is_file():
+    seven = Path(r'F:/worksoft/7-Zip/7z.exe')
+    if seven.is_file():
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([str(seven), 'e', '-y', f'-o{tmp}', str(setup), r'$PLUGINSDIR/app-64.7z'],
+                           capture_output=True)
+            inner = Path(tmp) / 'app-64.7z'
+            if inner.is_file():
+                listing = subprocess.run([str(seven), 'l', str(inner)], capture_output=True, text=True,
+                                        errors='replace').stdout
+                check('the installer has the new ffmpeg', '105423872' in listing, '105423872 bytes of ffmpeg')
+                bad = [l for l in listing.splitlines() if l.strip().endswith('.reg') or 'Uninstall bobbyfilm.exe' in l]
+                check('the installer has nothing of the person\'s own', not bad, ' / '.join(b.strip()[-40:] for b in bad[:2]))
+            else:
+                check('the installer can be read', False, 'the app inside it could not be taken out')
+
 print()
 if failures:
     print(f'{len(failures)} FAILED: ' + ', '.join(failures))
