@@ -2030,5 +2030,20 @@
     "writing": "AI 正在改这条",
     "writingBy": "{agent} 正在改这条",
     "writingFor": "对话{title} · 已改 {time}"
+  },
+  "speechReview": {
+    "import": "导入口播时间词稿（JSON）",
+    "title": "口播删减建议",
+    "single": "请在单片段粗剪工程中选中口播原片。",
+    "stale": "时间轴已改变，请重新导入口播词稿。",
+    "none": "在片段内未找到长停顿或相邻重复词。",
+    "invalid": "请导入有 words 数组的 JSON，每个词需有 text、start、end，时间为源片秒数。",
+    "failed": "剪切未完成。",
+    "hint": "请确认词稿来自所选原片，试听后再勾选要剪的范围。",
+    "preview": "试听",
+    "apply": "剪掉所选范围",
+    "close": "关闭",
+    "pause": "停顿",
+    "repeat": "重复词"
   }
 }

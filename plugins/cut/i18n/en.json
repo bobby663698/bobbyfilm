@@ -2030,5 +2030,20 @@
     "writing": "The AI is editing this timeline",
     "writingBy": "{agent} is editing this timeline",
     "writingFor": "Conversation {title} · for {time}"
+  },
+  "speechReview": {
+    "import": "Import timed words (JSON)",
+    "title": "Speech cuts",
+    "single": "Select the original clip in a single-clip rough cut.",
+    "stale": "The timeline changed. Import the transcript again.",
+    "none": "No pauses or adjacent repeats found in the clip.",
+    "invalid": "Use JSON with a words array. Each word needs text, start and end in source seconds.",
+    "failed": "Could not apply cuts.",
+    "hint": "Confirm this transcript belongs to the selected source. Preview each suggestion before selecting what to cut.",
+    "preview": "Preview",
+    "apply": "Cut selected ranges",
+    "close": "Close",
+    "pause": "Pause",
+    "repeat": "Repeated word"
   }
 }
