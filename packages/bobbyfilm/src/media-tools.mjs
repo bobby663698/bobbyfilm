@@ -67,10 +67,41 @@ export async function renameWithRetry(part, out, signal, { rename = renameSync, 
   }
 }
 
+/**
+ * What ffmpeg said, said so a person can act on it.
+ *
+ * The raw text of an error is for the one who reads logs. These are the ones that come again and again, and what
+ * each one means:
+ * - an option it does not know: the build is too old for what the export asks of it (`-fps_mode` came with 5.1);
+ * - no such file: the film points at a file that is not there;
+ * - no space: the disk is full.
+ * @param {string} err what ffmpeg printed
+ * @param {string} what the thing being done (for the message)
+ */
+export function readableFfmpegError(err, what = 'ffmpeg', exitCode = null) {
+  const text = String(err ?? '').trim();
+  if (!text) return `${what}: exit ${exitCode ?? 1}`;
+  const unknown = /Unrecognized option '?(-?[a-z_0-9]+)'?|Option not found/i.exec(text);
+  if (unknown) {
+    const named = unknown[1] ? ` ${unknown[1]}` : '';
+    return `${what} failed: the ffmpeg on this computer is too old and does not know${named}. `
+      + 'The export needs ffmpeg 5.1 or newer (the app brings its own; an old one on the PATH is used instead). '
+      + 'Install a newer ffmpeg, or let the app download the one it ships with.';
+  }
+  if (/No such file or directory/i.test(text)) return `${what} failed: a file it needs is not there (${text.split('\n')[0]}).`;
+  if (/No space left on device/i.test(text)) return `${what} failed: the disk is full.`;
+  if (/Permission denied/i.test(text)) return `${what} failed: it may not write where it tried.`;
+  if (/Invalid data found when processing input/i.test(text)) return `${what} failed: the file it read is not a film it understands.`;
+  return `${what}: ${text || 'failed'}`;
+}
+
 /** Run ffmpeg; `timeoutMs`: stop it and fail with `what` when it has not finished by then. `cwd`: the folder it runs
     in, which a file named in a filter is read from. `onFrames`: told how many frames it has written so far, as it
     goes (its `-progress` report, about twice a second). */
 export function ffmpeg(args, { input = false, timeoutMs = 0, what = 'ffmpeg', cwd = undefined, signal = undefined, onFrames = undefined } = {}) {
+  /* an ffmpeg too old for the options the export asks for is said now, before anything is written: the same
+     failure halfway through leaves a half-written file and says less */
+  assertFfmpegNewEnough(what);
   /* -nostdin: ffmpeg never reads keys from a terminal it was started in (an agent's shell is one) */
   const progress = onFrames ? ['-progress', 'pipe:1'] : [];
   const proc = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...progress, ...args], { stdio: [input ? 'pipe' : 'ignore', onFrames ? 'pipe' : 'inherit', 'pipe'], windowsHide: true, cwd });
@@ -101,7 +132,7 @@ export function ffmpeg(args, { input = false, timeoutMs = 0, what = 'ffmpeg', cw
       if (signal?.aborted) fail(new Error('cancelled'));
       else if (late) fail(new Error(`${what} did not finish within ${Math.round(timeoutMs / 1000)} s`));
       else if (code === 0) ok();
-      else fail(new Error(`ffmpeg: ${err.trim() || `exit ${code}`}`));
+      else fail(new Error(readableFfmpegError(err, what, code)));
     });
   });
   /* a caller that gave up first (a frame threw) may never wait for it: its failure must not take the process down */
@@ -982,5 +1013,70 @@ export function filterScriptOption() {
     done(filterScriptOptionFor(String(r.stdout ?? '')));
   });
   return scriptOption;
+}
+
+/**
+ * The oldest FFmpeg whose options the export asks for: `-fps_mode` and `-enc_time_base` came with 5.1. A build
+ * older than that fails on the option, so it is worth knowing before the export starts rather than halfway through it.
+ */
+export const MIN_FFMPEG = [5, 1];
+
+/**
+ * The version of the ffmpeg on the PATH, as `[major, minor]`, or null when there is none to read.
+ *
+ * Null means two different things, told apart by the caller: a build that says no version (a snapshot of 2018
+ * says `N-92722-...`, whose number is a commit count, not a version) is there but too old to export with; no
+ * ffmpeg at all is not there, and the export's own error says that better than this check could.
+ */
+export function ffmpegOnPathVersion() {
+  try {
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8', windowsHide: true, timeout: 10_000 });
+    if (r.error || r.status !== 0) return null;
+    const m = /^ffmpeg version n?(\d+)(?:\.(\d+))?/m.exec(String(r.stdout ?? ''));
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2] ?? 0)];
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a version is at least the oldest the export needs. */
+export const ffmpegVersionNewEnough = (version, minimum = MIN_FFMPEG) =>
+  Array.isArray(version) && (version[0] > minimum[0] || (version[0] === minimum[0] && version[1] >= minimum[1]));
+
+/** The version of the ffmpeg on the PATH, read once: it does not change while the app runs. */
+let ffmpegVersionCache = null;
+/** Whether it has been read yet (null is a version we could not read, and is worth remembering too). */
+let ffmpegVersionRead = false;
+
+/** Forgets the version read, so the next check reads it again (what the tests use). */
+export const forgetFfmpegVersion = () => { ffmpegVersionCache = null; ffmpegVersionRead = false; };
+
+/**
+ * Fails when the ffmpeg on the PATH is too old to export with, saying so in words a person can act on. Called
+ * before an export starts, so the failure is the news (not a half-written file and an error about an option).
+ *
+ * A build that says no version is turned away: the only builds that say none are the old snapshots, and they
+ * fail on the export's own options (`-fps_mode`). A build that is not there at all is left to the export, which
+ * says "not found on the PATH" better than this check could.
+ * @param {string} what the thing being done
+ */
+export function assertFfmpegNewEnough(what = 'the export') {
+  if (!ffmpegVersionRead) { ffmpegVersionCache = ffmpegOnPathVersion(); ffmpegVersionRead = true; }
+  const version = ffmpegVersionCache;
+  if (version === null) {
+    /* no ffmpeg at all: the export says so itself, with the right words for it */
+    try {
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-version'], { stdio: 'ignore', windowsHide: true, timeout: 10_000 });
+      if (r.error && /** @type {NodeJS.ErrnoException} */ (r.error).code === 'ENOENT') return;
+    } catch { /* not there either: the export says it */ }
+    throw new Error(`${what} needs ffmpeg ${MIN_FFMPEG[0]}.${MIN_FFMPEG[1]} or newer, and the ffmpeg on this computer `
+      + 'does not say which version it is (an old build that cannot export). '
+      + 'Install a newer ffmpeg, or let the app download the one it ships with.');
+  }
+  if (ffmpegVersionNewEnough(version)) return;
+  const shown = `${version[0]}.${version[1]}`;
+  throw new Error(`${what} needs ffmpeg ${MIN_FFMPEG[0]}.${MIN_FFMPEG[1]} or newer, and the ffmpeg on this computer is ${shown}. `
+    + 'Install a newer ffmpeg, or let the app download the one it ships with.');
 }
 
