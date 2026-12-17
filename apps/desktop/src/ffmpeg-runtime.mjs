@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
@@ -59,11 +59,64 @@ export const ffmpegDir = (dataDir, platform = process.platform, arch = process.a
 /** Whether a folder holds both programs (the installer's, or a download that finished). */
 export const ffmpegIn = (dir, platform = process.platform) => ['ffmpeg', 'ffprobe'].every((n) => existsSync(join(dir, exe(n, platform))));
 
-/** Whether both programs run from this PATH. */
+/**
+ * The oldest FFmpeg whose options this app's export uses: `-fps_mode` and `-enc_time_base` (the export keeps the
+ * source's frames and their times). They came with FFmpeg 5.1; older builds reject them and every export fails.
+ */
+export const MIN_FFMPEG = [5, 1];
+
+/**
+ * The version a program's output says, as `[major, minor]`, or null when it says none we can read.
+ *
+ * A build says `ffmpeg version 9.0.2-essentials_build-www.gyan.dev` (a release) or `ffmpeg version
+ * N-92722-gf22fcd4483` (a snapshot of 2018, whose number is a commit count, not a version). Both are read here:
+ * the release's number, and the snapshot's, which has none to read and is therefore too old to use.
+ * @param {string} text what `ffmpeg -version` printed
+ */
+export function parseFfmpegVersion(text) {
+  const m = /^ffmpeg version n?(\d+)(?:\.(\d+))?/m.exec(String(text ?? ''));
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2] ?? 0)];
+}
+
+/**
+ * The version a program reports, as `[major, minor]`, or null when it says none we can read.
+ * @param {string} file
+ */
+export function ffmpegVersion(file) {
+  try {
+    const r = spawnSync(file, ['-hide_banner', '-version'], { encoding: 'utf8', windowsHide: true, timeout: 10_000 });
+    if (r.error || r.status !== 0) return null;
+    return parseFfmpegVersion(String(r.stdout ?? ''));
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a version is at least the oldest this app's export needs. */
+export const ffmpegNewEnough = (version, minimum = MIN_FFMPEG) =>
+  Array.isArray(version) && (version[0] > minimum[0] || (version[0] === minimum[0] && version[1] >= minimum[1]));
+
+/**
+ * Whether a folder holds both programs AND they are new enough to export with: an old build that is there is
+ * worse than none, because the export fails on an option it does not know (a 2018 build says `Unrecognized
+ * option 'fps_mode'`). A folder whose programs cannot report a version is treated as too old.
+ */
+export function ffmpegUsable(dir, platform = process.platform) {
+  if (!ffmpegIn(dir, platform)) return false;
+  return ffmpegNewEnough(ffmpegVersion(join(dir, exe('ffmpeg', platform))));
+}
+
+/**
+ * Whether both programs run from this PATH and are new enough to export with. A build that runs but is too old
+ * is reported as not there: the export would fail on an option it does not know.
+ */
 export function ffmpegOnPath(path) {
   return ['ffmpeg', 'ffprobe'].every((bin) => {
-    const r = spawnSync(bin, ['-version'], { stdio: 'ignore', env: { ...process.env, PATH: path }, windowsHide: true });
-    return !r.error && r.status === 0;
+    const r = spawnSync(bin, ['-hide_banner', '-version'], { encoding: 'utf8', env: { ...process.env, PATH: path }, windowsHide: true, timeout: 10_000 });
+    if (r.error || r.status !== 0) return false;
+    if (bin !== 'ffmpeg') return true;
+    return ffmpegNewEnough(parseFfmpegVersion(String(r.stdout ?? '')));
   });
 }
 
@@ -78,7 +131,14 @@ let downloading = null;
  */
 export function ensureFfmpeg(dataDir, { onProgress = () => {}, fetch: fetchImpl = fetch } = {}) {
   const dir = ffmpegDir(dataDir);
-  if (ffmpegIn(dir)) return Promise.resolve(dir);
+  if (ffmpegUsable(dir)) return Promise.resolve(dir);
+  /* an old build that is there is worse than none: the export fails on an option it does not know. It is taken
+     away first, so the download that follows is not skipped for the file that is already there. */
+  if (ffmpegIn(dir)) {
+    for (const name of ['ffmpeg', 'ffprobe']) {
+      try { rmSync(join(dir, exe(name, process.platform)), { force: true }); } catch { /* it may be locked; the download writes over it anyway */ }
+    }
+  }
   downloading ??= fetchFfmpeg(dir, { onProgress, fetch: fetchImpl }).finally(() => { downloading = null; });
   return downloading;
 }

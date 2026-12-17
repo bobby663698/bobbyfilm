@@ -958,14 +958,28 @@ function groupedMixGraph(clips, duration, uses, seekable, period = undefined) {
 /** @type {Promise<string> | null} */
 let scriptOption = null;
 /**
+ * The option a build reads a filter graph from, by the version it says.
+ *
+ * `-/filter_complex` came with ffmpeg 7; before that the option was `-filter_complex_script` (which ffmpeg 7
+ * dropped). A build whose version cannot be read (a snapshot of 2018 says `N-92722-...`, whose number is a commit
+ * count, not a version) is given the older option: every build knows that one, and the newer one is only known
+ * from ffmpeg 7 on.
+ * @param {string} text what `ffmpeg -version` printed
+ */
+export function filterScriptOptionFor(text) {
+  const m = /^ffmpeg version n?(\d+)(?:\.(\d+))?/m.exec(String(text ?? ''));
+  const major = m ? Number(m[1]) : NaN;
+  return Number.isFinite(major) && major >= 7 ? '-/filter_complex' : '-filter_complex_script';
+}
+
+/**
  * The option that reads a filter graph from a file: `-/filter_complex` since ffmpeg 7, `-filter_complex_script` before
  * (the one older builds know; newer ones drop it).
  */
 export function filterScriptOption() {
   scriptOption ??= new Promise((done) => {
     const r = spawnSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8', windowsHide: true });
-    const major = Number(/^ffmpeg version n?(\d+)\./m.exec(String(r.stdout ?? ''))?.[1]);
-    done(Number.isFinite(major) && major < 7 ? '-filter_complex_script' : '-/filter_complex');
+    done(filterScriptOptionFor(String(r.stdout ?? '')));
   });
   return scriptOption;
 }

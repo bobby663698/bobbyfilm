@@ -51,7 +51,7 @@ import { installBobbyfilmCommand } from './bobbyfilm-command.mjs';
 import { nodeRuntime } from './node-runtime.mjs';
 import { startUpdates } from './updates.mjs';
 import { stepAside } from './update-launch.mjs';
-import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegIn, ffmpegOnPath } from './ffmpeg-runtime.mjs';
+import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegOnPath, ffmpegUsable } from './ffmpeg-runtime.mjs';
 import { PATH_SEP } from './environment.mjs';
 import { firstWindowsApps } from './windows-apps.mjs';
 import { createTabs, projectGone } from './tabs.mjs';
@@ -1266,7 +1266,7 @@ async function start() {
      (from source): no ffmpeg on this computer, the app's own goes first on the PATH and is downloaded once the window
      is up (they find it the moment it lands); the browser, Editor downloads the first time (editor-process.mjs) */
   const runtime = app.isPackaged ? join(process.resourcesPath, 'runtime') : null;
-  const ownFfmpeg = runtime && ffmpegIn(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
+  const ownFfmpeg = runtime && ffmpegUsable(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
   const needFfmpeg = !ownFfmpeg && !ffmpegOnPath(env.PATH) && ffmpegDownloadable();
   const ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
   if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
@@ -2030,7 +2030,7 @@ async function start() {
   launched('window shown');
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
-  if (needFfmpeg && !ffmpegIn(ffmpegHere)) {
+  if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {
     let shownAt = 0;
     tellFfmpeg({ state: 'downloading', progress: 0 });
     ffmpegSetup = ensureFfmpeg(DATA, {

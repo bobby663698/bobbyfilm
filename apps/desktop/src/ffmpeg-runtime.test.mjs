@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fetchFfmpeg, ffmpegIn, unzipEntry } from './ffmpeg-runtime.mjs';
+import { fetchFfmpeg, ffmpegIn, ffmpegNewEnough, ffmpegUsable, parseFfmpegVersion, unzipEntry } from './ffmpeg-runtime.mjs';
 import { zipFiles } from '../../../packages/bobbyfilm/editor/server/zip.mjs';
 
 /** A response whose body comes in one piece. */
@@ -64,3 +64,36 @@ test('a program comes out of a zip as it went in', async () => {
   assert.throws(() => unzipEntry(zip, 'build/bin/ffprobe.exe'), /has no build\/bin\/ffprobe\.exe/);
   assert.throws(() => unzipEntry(Buffer.from('not a zip'), 'x'), /not a zip/);
 });
+
+test('the version a build reports is read, and a snapshot without one is not', () => {
+  /* a release: the number is its version */
+  assert.deepEqual(parseFfmpegVersion('ffmpeg version 9.0.2-essentials_build-www.gyan.dev\nbuilt with gcc 16.2.0'), [9, 0]);
+  assert.deepEqual(parseFfmpegVersion('ffmpeg version 5.1.1\nbuilt with gcc'), [5, 1]);
+  assert.deepEqual(parseFfmpegVersion('ffmpeg version n6.0\nbuilt with gcc'), [6, 0]);
+  /* a snapshot of 2018: its number is a commit count, not a version, so there is none to read */
+  assert.equal(parseFfmpegVersion('ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018'), null);
+  /* nothing that says anything */
+  assert.equal(parseFfmpegVersion(''), null);
+  assert.equal(parseFfmpegVersion('not ffmpeg at all'), null);
+});
+
+test('a build too old to export with is not new enough, and one from 5.1 on is', () => {
+  /* -fps_mode and -enc_time_base came with 5.1: older builds say "Unrecognized option" and every export fails */
+  assert.equal(ffmpegNewEnough([5, 1]), true, '5.1 is the oldest that exports');
+  assert.equal(ffmpegNewEnough([5, 0]), false, '5.0 has no -fps_mode');
+  assert.equal(ffmpegNewEnough([4, 4]), false);
+  assert.equal(ffmpegNewEnough([9, 0]), true);
+  assert.equal(ffmpegNewEnough([0, 0]), false);
+  assert.equal(ffmpegNewEnough(null), false, 'a build that says no version is not to be trusted');
+});
+
+test('a folder whose ffmpeg is there but too old is not usable', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-ffmpeg-'));
+  writeFileSync(join(dir, 'ffmpeg'), '');
+  writeFileSync(join(dir, 'ffprobe'), '');
+  /* the programs are there, so ffmpegIn says so ... */
+  assert.equal(ffmpegIn(dir, 'linux'), true);
+  /* ... but they cannot report a version, so they cannot export with: not usable */
+  assert.equal(ffmpegUsable(dir, 'linux'), false);
+});
+
