@@ -24,7 +24,7 @@
 | 18 | 任意编程智能体 | npx bobbyfilm + AGENTS.md | 保留 |
 | 19 | Skill | bobbyfilm skill add <账号>/bobbyfilm | 重写 |
 | 20 | 双向实时同步 | ws://127.0.0.1:4510/bridge，200 ms | 重写 |
-| 21 | MCP 工具 | 9 个 bobbyfilm.* 工具 | 重写 |
+| 21 | MCP 工具 | 7 个本地工具（`film_look`、`film_render`、`cut_add`、`media_get`、`canvas_read`、`canvas_apply`、`canvas_add`），每个插件的动作各一个 | 重写 |
 | 22 | 一句话成片 | bobbyfilm make | 保留 |
 | 23 | 产品片 | templates/product | 保留 |
 | 24 | 照片马赛克揭晓 | templates/mosaic-reveal | 保留 |
@@ -34,7 +34,7 @@
 | 28 | CLI | npx bobbyfilm / npx bobbyfilm open | 重写 |
 | 29 | 桌面分发 | Electron 便携包 bobbyfilm.exe，启动即开示例项目 | 新增 |
 | 30 | 智能体窗口 | 右侧独立列：消息流 + 工具步骤卡 + composer + 快捷指令 | 新增 |
-| 31 | 本地智能体执行 | 自然语言 → 9 个 MCP 工具真改项目 / 舞台 / 时间轴 / 导出 | 新增 |
+| 31 | 本地智能体执行 | 自然语言 → 7 个 MCP 工具真改项目 / 舞台 / 时间轴 / 导出 | 新增 |
 | 32 | 项目 / 模板 / 资源库 / 社区 | 左导航四视图，八套模板一键开项目，素材导入 | 新增 |
 | 33 | 同种风格 UI | 中性色阶、Inter/PingFang、12px 圆角、片段类型色板 | 重写 |
 
@@ -50,7 +50,7 @@ Editor + 桌面壳，能力口径不同，单列如下：
 | 1 | 影片 = 声明式网页 | `bobbyfilm.html` 的 `<section>` + clip | 实测 8/8 模板出片 |
 | 2 | clip 帧协议 | `window.film.frame(t)` + `window.bobby.frame(t)` | 实测，见 `docs/FILM-FORMAT.md` |
 | 3 | 24 面板编辑器 | `packages/bobbyfilm/editor/ui`（517 文件） | 在包内 |
-| 4 | 智能体对话栏 | `apps/desktop/chat` + 19 个 ACP 智能体 | 在包内，配置见 `docs/MODELS.md` |
+| 4 | 智能体对话栏 | `apps/desktop/chat` + 18 个 ACP 智能体 | 在包内，配置见 `docs/MODELS.md` |
 | 5 | 工具步骤卡 / 变更卡 / 权限卡 | `chat/src/components` | 在包内 |
 | 6 | 多标签、deep link、更新器 | `apps/desktop/src` | 更新源默认关闭 |
 | 7 | 项目库 / 社区 / 技能 | `editor/server` + 8 套离线种子项目 | 离线种子已验 8/8 |
