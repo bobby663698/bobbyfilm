@@ -108,6 +108,23 @@ function toolVersion(bin) {
   return r.stdout.split(/\r?\n/)[0].replace(new RegExp(`^${bin} version\\s+`), '').split(' ')[0] || '(unknown)';
 }
 
+/** The oldest ffmpeg the export works with: `-fps_mode` and `-enc_time_base` came with 5.1. */
+export const MIN_FFMPEG = '5.1';
+
+/**
+ * Whether the version is new enough to export with. A version that cannot be read (a snapshot of 2018 says
+ * `N-92722-...`, whose number is a commit count, not a version) is not: it is older than any version that can be.
+ * @param {string} version what `ffmpeg -version` said
+ */
+export function ffmpegNewEnough(version) {
+  const m = /^n?(\d+)(?:\.(\d+))?/.exec(String(version ?? ''));
+  if (!m) return false;
+  const major = Number(m[1]);
+  const minor = Number(m[2] ?? 0);
+  const [needMajor, needMinor] = MIN_FFMPEG.split('.').map(Number);
+  return major > needMajor || (major === needMajor && minor >= needMinor);
+}
+
 /** @param {string} folder */
 function writable(folder) {
   try { accessSync(folder, constants.W_OK); return true; } catch { return false; }
@@ -198,7 +215,18 @@ export async function doctor({ run = 'bobbyfilm', env = process.env, editor = nu
 
   for (const bin of ['ffmpeg', 'ffprobe']) {
     const v = toolVersion(bin);
-    checks.push(v ? { label: bin, text: v } : { label: bin, text: 'not found on the PATH', problem: `install ffmpeg (${FFMPEG_HELP})` });
+    if (!v) {
+      checks.push({ label: bin, text: 'not found on the PATH', problem: `install ffmpeg (${FFMPEG_HELP})` });
+      continue;
+    }
+    /* an ffmpeg that is there but too old is worse than one that is not: the export asks it for options it does
+       not know (`-fps_mode`, from 5.1 on) and every export fails with a message about an option */
+    const old = bin === 'ffmpeg' && !ffmpegNewEnough(v);
+    checks.push({
+      label: bin,
+      text: old ? `${v} (too old to export with)` : v,
+      ...(old ? { problem: `this ffmpeg is too old to export with: the export needs ${MIN_FFMPEG} or newer (${FFMPEG_HELP})` } : {}),
+    });
   }
   if (toolVersion('ffmpeg')) checks.push({ label: 'Hardware', text: await chipText() });
 
