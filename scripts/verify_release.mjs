@@ -18,7 +18,9 @@ import { createHash } from 'node:crypto';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const at = (flag, fallback) => { const i = args.indexOf(flag); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
-const INSTALL = at('--install', join(ROOT, 'apps/desktop/.release/win-x64/out/win-unpacked'));
+/* where the app is looked at: the build as it was made, or the copy that is installed (when the build is not there) */
+const built = join(ROOT, 'apps/desktop/.release/win-x64/out/win-unpacked');
+const INSTALL = at('--install', existsSync(built) ? built : at('--installed', 'F:/新建文件夹/bobbyfilm'));
 const PAGES = args.includes('--pages');
 const CDP = at('--cdp', 'http://127.0.0.1:9222');
 const COMMUNITY = at('--community', 'http://127.0.0.1:4510');
