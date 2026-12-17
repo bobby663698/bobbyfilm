@@ -4,7 +4,7 @@
  * a file on the disk, the window, updates. Every call goes through the main process, which checks it comes from this
  * page's own frame.
  */
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webFrame, webUtils } = require('electron');
 
 /** A listener for one of the main process's messages; returns how to stop listening. */
 const on = (channel) => (listener) => {
@@ -14,6 +14,16 @@ const on = (channel) => (listener) => {
   return () => ipcRenderer.removeListener(channel, handler);
 };
 const invoke = (channel) => (opts) => ipcRenderer.invoke(channel, opts);
+/* an editor's window of its own (workbench-windows.mjs): the workbench it shows alone, given by main in the page's
+   arguments (`--bobbyfilm-window`); null: the main window's page */
+const ownWindow = (() => {
+  const arg = process.argv.find((a) => typeof a === 'string' && a.startsWith('--bobbyfilm-window='));
+  if (!arg) return null;
+  try {
+    const value = JSON.parse(decodeURIComponent(arg.slice('--bobbyfilm-window='.length)));
+    return value && typeof value.projectId === 'string' && typeof value.workbench === 'string' ? value : null;
+  } catch { return null; }
+})();
 
 contextBridge.exposeInMainWorld('bobbyfilmNative', {
   platform: process.platform,
@@ -23,6 +33,8 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
   revealPath: (path) => ipcRenderer.invoke('desktop:reveal', String(path)),
   /* a folder the person picks (Editor's "Open…" on its Projects list, the export's "Save to"): its path, or null */
   pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options ?? null),
+  /* files the person picks (a reference's files, a skill's folder): their paths, or [] */
+  pickFiles: (options) => ipcRenderer.invoke('desktop:pick-files', options ?? null),
   /* part of the window as a JPEG (base64), for a reference's picture: null when it could not be taken */
   capture: (rect) => ipcRenderer.invoke('desktop:capture', rect),
 
@@ -38,6 +50,8 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
     /* the project's conversations as its chat has them now (null: its chat is gone), for the other tabs' sidebars */
     publish: (projectId, list) => ipcRenderer.send('desktop:conversations:publish', { projectId, list }),
     onChanged: on('desktop:conversations:changed'),
+    /* the page about to show another conversation of the same project: its Editor is told to keep the frame */
+    switching: () => ipcRenderer.send('desktop:conversations:switching'),
   },
   tabs: {
     list: () => ipcRenderer.invoke('desktop:tabs:list'),
@@ -174,6 +188,26 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
     /* an agent drives a tab of this page's project: the Browser workbench is to be shown ({ projectId }) */
     onShow: on('desktop:browser:show'),
   },
+  /* the editors in windows of their own (workbench-windows.mjs): this page's own window (null: the main window's) */
+  window: ownWindow,
+  windows: {
+    list: () => ipcRenderer.invoke('desktop:windows:list'),
+    onChange: on('desktop:windows'),
+    open: (request) => ipcRenderer.invoke('desktop:windows:open', request ?? {}),
+    show: (projectId, workbench) => ipcRenderer.invoke('desktop:windows:show', { projectId, workbench }),
+    dock: () => ipcRenderer.invoke('desktop:windows:dock'),
+    raise: () => ipcRenderer.invoke('desktop:windows:raise'),
+    title: (text) => ipcRenderer.send('desktop:windows:title', text),
+    toChat: (kind, value) => ipcRenderer.send('desktop:windows:to-chat', { kind, value }),
+    toMain: (command) => ipcRenderer.send('desktop:windows:to-main', { command }),
+    onFromWindow: on('desktop:windows:from'),
+    /* what the chat points at, for its project's editors in windows of their own: kind, value as the chat has them */
+    toWindows: (kind, value) => ipcRenderer.send('desktop:windows:to-editor', { kind, value }),
+    onToEditor: on('desktop:windows:editor'),
+  },
+  /* the page's zoom (View → Zoom In / Out): its factor, and telling main it changed so the buttons follow it */
+  zoomFactor: () => webFrame.getZoomFactor(),
+  zoomed: () => ipcRenderer.send('desktop:zoom'),
   /* the chat's column as the person left it, kept for the next launch */
   saveLayout: (layout) => ipcRenderer.send('desktop:layout', { chatOpen: layout?.chatOpen === true, chatWidth: Number(layout?.chatWidth) }),
   /* the page's theme, for the window behind it and the system's menus and dialogs */
