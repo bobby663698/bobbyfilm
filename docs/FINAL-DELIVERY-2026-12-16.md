@@ -289,3 +289,34 @@
 - **缓存自更新**：proxy 每次成功拉 index 都原子写 cached-index.json；实测请求后时间戳 00:17→00:23 推进、数据 29 skills/55 examples 完整。
 - **事故与恢复**：静默安装验证（Start-Process 装 exe）触发安装目录被部分清空（exe 丢失、文件 17699→4447）。用最终源 `D:/bf-ffmpeg-src` 恢复 F 盘（17529 文件、exe 回归、真 9.0.2、proxy 补丁），4 个用户脚本完整保留。软件重启后社区 HTTP 200、29 skills。静默安装实测在沙箱下不可行，改以源级验证 + 签名日志 + 大小吻合闭环。
 - 源码未改（只换包内二进制与校验和），git 保持 HEAD==origin==88b3a04 工作区干净。
+
+## 12-18 00:40-05:00 深夜优化（38 项清单）
+老大要求"做到九点自己优化软件"，立了 38 项清单（ffmpeg 与导出 7 / 社区健壮性 6 / 运行时稳定 6 / 前端与 i18n 7 / 安全 5 / 工程交付 4 / 收尾 3），全部完成。
+
+### 挖出的真 bug
+- **视频导出全部失败**：随包的 ffmpeg 是 2018 老版（`N-92722-gf22fcd4483`），不认导出必需的 `-fps_mode`（5.1 才有），实测报 `Unrecognized option 'fps_mode'`。此前只验过"页面能渲染"，没真跑一次导出。修法：换上真 ffmpeg 9.0.2（`OpenFilm` 目录里那份 gyan.dev essentials 构建），随包发布，并加了导出冒烟检查。
+- **五语种缺 740 条文案**：英文与简中各 4462 词，日/韩/西各少 73 条（模型厂商名 17 + "我的音色"等 56）。补齐后五语种 4610 词一致。
+- **安装包混进了使用者自己的文件**：用安装目录直接打的 NSIS 包里带了三个手放的 `.reg`/`.cmd`。现在打包时排除它们。
+
+### 做成的改进
+- 运行时检查 ffmpeg 版本：老版判为不可用并换掉；`doctor` 会明说"太老，导出不能用"（实测 2018 版被拦下）。
+- 社区服务崩溃后自动重拉（实测 3 秒恢复）；社区的公开读全部留存，断网也有内容（实测返回缓存而非空）；上游短暂故障重试一次，限流不重试。
+- 启动不再等登录 shell 的环境读完：`window shown` 从 4218ms 降到 834ms，`first page drawn` 从 7399ms 降到 2201ms（三次启动稳定复现）。
+- 全局错误边界：任何一处渲染出错都显示可读提示与重载按钮，不再一片空白。
+- 文章列表页不再每次渲染都重排全部文章。
+- 插件程序运行时先说自己要跑什么命令，出事可查。
+
+### 发布前一条命令
+`node scripts/check-all.mjs` 一次跑完：五语种词表一致、界面用到的词都在、文档里的数字与实现相符、定时器与临时目录不留下东西、社区在上游不在时照样能用、发布包内容完整、README 承诺的两套验收。带 `--full` 还用 CDP 看运行中的每一页。
+
+### 新的工具（scripts/）
+`check-all.mjs`、`check-features.py`、`audit-runtime.mjs`、`verify_package.py`、`verify_release_download.py`、`check_community_offline.py`、`sync-installed.py`、`patch-asar.py`、`write-integrity.mjs`、`check-i18n.mjs`、`check-i18n-used.mjs`、`check-i18n-language.py`。
+
+### 两件要知道的事
+- **改 asar 里的文件，Electron 会查两处哈希**：每个文件在 header 里有自己的 integrity，exe 里还有 header 的哈希。少改一处，程序起不来。做法与原理见 `docs/ASAR-INTEGRITY.md`。
+- **这台机器的 C 盘满了**（233G 用满）：makensis 需要 579MB 临时空间会失败。现在打包自动把临时目录指到有空间的盘，但 C 盘本身需要另行清理。
+
+### 最后的验收
+- 全量单测 639 项：625 pass / 2 fail（reg.exe 沙箱环境项，与基线一致）/ 12 skip。
+- `check-all.mjs` 十项全过；GitHub Release 下载回来的 exe 与 zip 的 size 与 sha256 都与本地一致。
+- F 盘：五个进程、社区 200、安装目录的代码与源码一致。
