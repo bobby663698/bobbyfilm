@@ -3,9 +3,19 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { FocusNav } from './components/FocusNav';
 import { SignInDialog } from './components/SignInDialog';
+import { WindowBoundary } from './components/WindowBoundary';
 import './globals.css';
 import { applyEditorHost } from './lib/host';
 
 applyEditorHost();
 
-createRoot(document.getElementById('root')!).render(<StrictMode><FocusNav /><App /><SignInDialog /></StrictMode>);
+/* the window's last resort: nothing in it can leave the window blank */
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <WindowBoundary>
+      <FocusNav />
+      <App />
+      <SignInDialog />
+    </WindowBoundary>
+  </StrictMode>);
+
