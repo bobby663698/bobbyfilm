@@ -12,6 +12,8 @@ const SYSTEM_TRASH = typeof navigator !== 'undefined' && /^win/i.test(navigator.
 export const es: Words = {
   nav: {
     projects: 'Proyectos',
+    openFailed: 'No se pudo abrir este proyecto. Puede que se haya movido o que el editor no esté listo.',
+    retryOpen: 'Reintentar',
     desktop: 'Escritorio',
     desktopGet: "Descargar la app completa",
   },

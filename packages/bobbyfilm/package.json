@@ -1,6 +1,6 @@
 {
   "name": "bobbyfilm",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "The open source AI video agent: films as web pages, the skills that teach your coding agent to make them, the `bobbyfilm` command, and Editor, the editor to change anything in them.",
   "license": "MIT",
   "homepage": "http://127.0.0.1:4510",

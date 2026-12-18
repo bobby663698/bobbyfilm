@@ -23,7 +23,7 @@ export function useProjectRead(projectId: string) {
   const listFiles = React.useCallback(() => api.files(projectId).then(setRawListing, () => {}), [projectId]);
   /** Read the project and its film again (a version put back), and take what is read. */
   const readFilm = React.useCallback(() => {
-    void api.read(projectId).then((f) => { setLoaded(f); }, () => {});
+    void api.read(projectId).then((f) => { setLoaded(f); setFailure(null); }, () => {});
   }, [projectId]);
   /** A snapshot of the project read elsewhere (a page reconnecting): the film as first loaded stays, the project is read. */
   const adoptFilm = React.useCallback((latest: ProjectRead) => {

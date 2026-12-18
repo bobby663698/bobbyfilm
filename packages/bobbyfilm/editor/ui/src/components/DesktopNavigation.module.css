@@ -25,14 +25,14 @@
   text-align: start;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
-.search span { flex: 1; min-width: 0; font-size: 13px; }
+.search span { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the key, small and quiet beside the word, as the Claude app's */
 .search kbd { padding: 0 4px; border-radius: 4px; background: var(--bg-field); color: var(--text-faint); font-family: inherit; font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: .02em; }
 .search:hover { background: var(--bg-hover); border-color: var(--border-strong); }
 
 /* the pages: the projects, the Community, the library */
 .places { flex: none; display: grid; gap: 1px; padding: 0 8px 14px; }
-.place { display: flex; align-items: center; gap: 10px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--text); text-align: start; }
+.place { display: flex; align-items: center; gap: 10px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; color: var(--text); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .place svg { color: var(--text-muted); }
 .place:hover { background: var(--nav-hover); }
 .place[aria-current] { background: var(--nav-selected); }

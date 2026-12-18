@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dockedSidebarWidth, parseOpen, parseWidth, SIDEBAR_WIDTH } from './sidebar-state.ts';
 
-test('never dragged, the sidebar is 224 px, a fifth of a narrow window', () => {
+test('never dragged, the sidebar is 224 px, a fifth of a narrow window but never under its floor', () => {
   assert.equal(dockedSidebarWidth(null, 1480), 224);
-  assert.equal(dockedSidebarWidth(null, 900), 180);
+  assert.equal(dockedSidebarWidth(null, 900), 200);
+  /* a narrow window must not squeeze the labels into one character per line */
+  assert.equal(dockedSidebarWidth(null, 360), 200);
+  assert.equal(dockedSidebarWidth(null, 240), 200);
 });
 
 test('dragged, it keeps the width chosen, within its range and three tenths of the window', () => {

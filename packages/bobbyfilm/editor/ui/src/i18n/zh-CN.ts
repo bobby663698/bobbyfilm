@@ -13,6 +13,8 @@ const SYSTEM_TRASH = typeof navigator !== 'undefined' && /^win/i.test(navigator.
 export const zhCN: Words = {
   nav: {
     projects: '项目',
+    openFailed: '这个项目打不开，可能已被移动，或编辑器还没准备好。',
+    retryOpen: '重试',
     desktop: '桌面版',
     desktopGet: "下载完整桌面版",
   },

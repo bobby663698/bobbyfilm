@@ -26,7 +26,9 @@ export const clampSidebarWidth = (width: number): number =>
  * room given back to the editor). Dragged: what the person chose, up to three tenths of the window.
  */
 export function dockedSidebarWidth(dragged: number | null, windowWidth: number): number {
-  if (dragged === null) return Math.min(PROJECT_SIDEBAR_WIDTH, Math.floor(windowWidth / 5));
+  /* A window narrower than the sidebar's floor would otherwise squeeze it to a few tens of pixels, where the
+     navigation labels wrap one Chinese character per line. Keep the floor: the editor gives up its own room instead. */
+  if (dragged === null) return Math.max(SIDEBAR_WIDTH.min, Math.min(PROJECT_SIDEBAR_WIDTH, Math.floor(windowWidth / 5)));
   return Math.min(clampSidebarWidth(dragged), Math.max(SIDEBAR_WIDTH.min, Math.floor(windowWidth * 0.3)));
 }
 

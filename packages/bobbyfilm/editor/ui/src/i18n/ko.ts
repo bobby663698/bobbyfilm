@@ -7,6 +7,8 @@ const FILES = typeof navigator !== 'undefined' && /^win/i.test(navigator.platfor
 export const ko: Words = {
   nav: {
     projects: '프로젝트',
+    openFailed: '이 프로젝트를 열 수 없습니다. 이동되었거나 편집기가 준비되지 않았을 수 있습니다.',
+    retryOpen: '다시 시도',
     desktop: '데스크톱',
     desktopGet: "전체 기능 데스크톱 앱",
   },

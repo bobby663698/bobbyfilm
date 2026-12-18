@@ -12,6 +12,8 @@ const SYSTEM_TRASH = typeof navigator !== 'undefined' && /^win/i.test(navigator.
 export const ja: Words = {
   nav: {
     projects: 'プロジェクト',
+    openFailed: 'このプロジェクトを開けませんでした。移動されたか、エディターの準備ができていない可能性があります。',
+    retryOpen: '再試行',
     desktop: 'デスクトップ版',
     desktopGet: "フル機能のデスクトップ版",
   },

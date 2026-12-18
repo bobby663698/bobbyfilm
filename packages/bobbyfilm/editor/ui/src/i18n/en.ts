@@ -13,6 +13,8 @@ const SYSTEM_TRASH = typeof navigator !== 'undefined' && /^win/i.test(navigator.
 export const en = {
   nav: {
     projects: 'Projects',
+    openFailed: "This project couldn't be opened. It may have been moved, or its editor is not ready.",
+    retryOpen: 'Try again',
     desktop: 'Desktop',
     desktopGet: "Get the full desktop app",
   },
