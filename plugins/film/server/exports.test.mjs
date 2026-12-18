@@ -1,6 +1,8 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import child, { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { crc32, inflateRawSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
@@ -8,6 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createExports, diskFull, exportCapabilities, exportsRoot, ExportError, frameBox, dimsForShortEdge, keepChanges, projectFiles, projectSizes, shareOf, writableFolder } from './exports.mjs';
+import { chunkFolder } from '../lib/render-resume.mjs';
 import { encoders, hardwareEncoder } from 'bobbyfilm/kernel/encoders';
 import { allocateLanes, containMotion, fadeKeyframes, frameSpan, nleRate, ownLook, planNleTimeline, probeSource, xmemlDocument } from './nle.mjs';
 import { fcpxmlDocument } from './fcpxml.mjs';
@@ -37,6 +40,26 @@ function end(pid) {
 }
 /* the tests that end an export's processes find them in the process list, which on Windows (WMI) can stop answering */
 const processes = { skip: process.platform === 'win32' && (() => { try { children(process.pid, '.'); return false; } catch { return 'the process list does not answer'; } })() };
+/** Watch the render processes an export starts, to end the latest as a crash would, or to keep ending each one that starts. */
+function watchRenderers(t) {
+  const start = child.spawn;
+  const renderers = { started: [], crashing: false, async crash() {
+    const last = renderers.started.at(-1), gone = once(last, 'exit');
+    assert.ok(last.kill('SIGKILL'), 'a render process is running');
+    await gone;
+  } };
+  t.mock.method(child, 'spawn', (...args) => {
+    const made = start(...args);
+    if (String(args[1]?.[0]).endsWith('render-worker.mjs')) {
+      renderers.started.push(made);
+      if (renderers.crashing) setTimeout(() => made.kill('SIGKILL'), 200);
+    }
+    return made;
+  });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  return renderers;
+}
 let root, scratch;
 
 before(() => {
@@ -142,6 +165,36 @@ async function parseXml(texts, query = () => null) {
   }
 }
 const frameCount = (file) => parseInt(execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', file]).toString(), 10);
+
+/** A small moving film long enough to keep a chunk or more when it is stopped partway. `slow`: ms each frame takes. */
+function resumableVideo({ seconds = 6, slow = 0 } = {}) {
+  const dir = mkdtempSync(join(scratch, 'Resume-'));
+  const folder = join(dir, 'delivery');
+  mkdirSync(folder, { recursive: true });
+  const name = 'Resume';
+  const file = join(folder, name + '.mp4');
+  const cache = chunkFolder(join(dir, '.bobbyfilm', 'cache', 'render'), file);
+  const ask = { kind: 'video', codec: 'h264', name, fps: 12, hardware: false, workers: 2 };
+  writeFileSync(join(dir, 'card.html'), `<!doctype html><body style="margin:0"><script>
+const api = { duration: ${seconds}, width: 320, height: 180, async frame(t) {${slow ? `await new Promise((r) => setTimeout(r, ${slow}));` : ''}document.body.style.background = 'hsl(' + t * 60 + ',90%,50%)'; } };
+window.film = api; window.bobby = api;
+</script></body>`);
+  writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'card.html', id: 'card' }] }] }));
+  const saved = () => existsSync(cache) ? readdirSync(cache).filter((entry) => /^chunk-\d+-\d+\.mp4$/.test(entry)) : [];
+  const framesKept = () => saved().reduce((n, entry) => { const [, a, b] = /^chunk-(\d+)-(\d+)\.mp4$/.exec(entry); return n + Number(b) - Number(a); }, 0);
+  const start = (exports) => exports.start(project(name, dir), ask, { folder });
+  const runningWithChunks = async (exports, job, minimum = 1) => {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      const current = exports.list('p').find((entry) => entry.id === job.id);
+      assert.ok(current?.status === 'waiting' || current?.status === 'running', current?.error || 'video ended before it could be stopped');
+      if (saved().length >= minimum) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail('the renderer did not finish a checkpoint chunk');
+  };
+  return { dir, name, start, saved, framesKept, runningWithChunks, file, cache, folder, ask };
+}
 
 test('a 16× clip exports its trimmed picture and pitch-preserved sound at the shortened duration', ffmpeg, async () => {
   const folder = join(scratch, 'Fast');
@@ -310,35 +363,137 @@ test('a full disk is said plainly, whichever words ffmpeg or the system use for 
   assert.equal(done.error, 'the disk is full: free up some space, then export again');
 });
 
-test('a renderer that dies fails its export with the reason, and exports go on', { ...ffmpeg, skip: ffmpeg.skip || processes.skip }, async () => {
-  const exports = createExports();
-  const job = exports.start(project('Crash'), { kind: 'video' });
-  await until(exports, job.id, (j) => j.status === 'running' && j.out);
-  /* the film renders in a process of its own: ended from outside, as a crash would end it */
-  let pid = 0;
-  for (let i = 0; i < 200 && !pid; i++) {
-    [pid] = children(process.pid, 'render-worker');
-    if (!pid) await new Promise((r) => setTimeout(r, 25));
+test('Editor closing keeps the chunks a video finished, and the next launch draws only the rest', ffmpeg, async (t) => {
+  const fixture = resumableVideo();
+  const first = createExports();
+  t.after(() => first.stopAll());
+  const job = fixture.start(first);
+  await fixture.runningWithChunks(first, job);
+  await first.stopAll();
+  assert.equal(first.list('p').find((entry) => entry.id === job.id)?.status, 'cancelled');
+  assert.equal(existsSync(fixture.file), false, 'a partial export is not delivered');
+  const kept = fixture.saved();
+  assert.ok(kept.length > 0, 'completed chunks survive Editor closing');
+  assert.ok(readdirSync(fixture.cache).every((entry) => entry === 'resume.json' || entry === 'chunks.log' || kept.includes(entry)), 'no owner or half-drawn chunk survives');
+  const framesKept = fixture.framesKept();
+  const seen = [];
+  const reopened = createExports({ onChange: (entry) => { if (entry.phase === 'rendering' && entry.framesDone > 0) seen.push(entry.framesDone); } });
+  t.after(() => reopened.stopAll());
+  const done = await ended(reopened, fixture.start(reopened));
+  assert.equal(done.status, 'done', done.error);
+  assert.equal(seen[0], framesKept, 'the first progress is from the retained chunks, not newly drawn frames');
+  assert.equal(done.out, fixture.file);
+  assert.equal(frameCount(done.out), 72);
+  assert.equal(existsSync(fixture.cache), false, 'success clears the checkpoint');
+});
+
+test('a render process that crashes again and again: the video goes on from what it finished, every frame in its place', { ...ffmpeg, timeout: 180_000 }, async (t) => {
+  const renderers = watchRenderers(t);
+  const fixture = resumableVideo({ seconds: 8, slow: 60 });
+  const seen = [];
+  const exports = createExports({ onChange: ({ phase, framesDone, progress, status }) => { if (status === 'running') seen.push({ phase, framesDone, progress }); } });
+  t.after(() => exports.stopAll());
+  const job = fixture.start(exports);
+  for (let crash = 0; crash < 3; crash++) {
+    await fixture.runningWithChunks(exports, job, fixture.saved().length + 1);
+    await renderers.crash();
   }
-  assert.ok(pid, 'a render process is running');
-  process.kill(pid, 'SIGKILL');
+  const done = await ended(exports, job);
+  assert.equal(done.status, 'done', done.error);
+  assert.equal(renderers.started.length, 4);
+  assert.equal(existsSync(fixture.cache), false, 'its parts went with the finished video');
+  assert.equal(frameCount(done.out), 96);
+  assert.ok(seen.some((j) => j.phase === 'retrying'), 'said as it went on');
+  for (const key of ['framesDone', 'progress']) assert.ok(seen.every((j, i) => !i || j[key] >= seen[i - 1][key]), `${key} never goes back`);
+});
+
+test('a render process that never lasts fails the video with the reason; the same export again goes on from what is kept, and exports go on', { ...ffmpeg, timeout: 180_000 }, async (t) => {
+  const renderers = watchRenderers(t);
+  const fixture = resumableVideo({ slow: 60 });
+  const exports = createExports();
+  t.after(() => exports.stopAll());
+  const job = fixture.start(exports);
+  await fixture.runningWithChunks(exports, job);
+  renderers.crashing = true;
+  await renderers.crash();
   const failed = await ended(exports, job);
+  renderers.crashing = false;
   assert.equal(failed.status, 'failed');
   assert.match(failed.error, /renderer stopped/);
-  const again = exports.start(project('After'), { kind: 'video' });
-  assert.equal((await ended(exports, again)).status, 'done');
+  assert.equal(renderers.started.length, 5, 'the one that finished a part, and four in a row that finished nothing');
+  assert.equal(failed.resumable, true);
+  assert.equal(existsSync(fixture.file), false, 'nothing under its name');
+  const kept = fixture.saved();
+  assert.ok(kept.length > 0, 'the chunks it finished are still there');
+  assert.ok(existsSync(join(fixture.cache, 'resume.json')), 'and the manifest of what they were drawn from');
+  const framesKept = fixture.framesKept();
+  const asked = exports.againAsk('p', failed.id);
+  assert.ok(asked, 'the failed export can be asked again');
+  assert.equal(asked.folder, fixture.folder);
+  assert.equal(asked.ask.kind, 'video');
+  const seen = [];
+  const later = createExports({ onChange: (entry) => { if (entry.phase === 'rendering' && entry.framesDone > 0) seen.push(entry.framesDone); } });
+  t.after(() => later.stopAll());
+  const again = later.start(project(fixture.name, fixture.dir), asked.ask, { folder: asked.folder });
+  exports.askedAgain(failed.id, again.id);
+  assert.equal(exports.againAsk('p', failed.id)?.againAs, again.id, 'it knows the export that goes on from it');
+  const done = await ended(later, again);
+  assert.equal(done.status, 'done', done.error);
+  assert.equal(seen[0], framesKept, 'it goes on from the parts kept, drawing only the frames left');
+  assert.equal(done.out, fixture.file);
+  assert.equal(done.resumable, undefined);
+  assert.equal(frameCount(done.out), 72);
+  assert.equal(existsSync(fixture.cache), false, 'success clears the checkpoint');
+  /* the same film drawn through in one go: the same frames and the same length */
+  const whole = mkdtempSync(join(scratch, 'Whole-'));
+  cpSync(join(fixture.dir, 'card.html'), join(whole, 'card.html'));
+  cpSync(join(fixture.dir, 'bobbyfilm.html'), join(whole, 'bobbyfilm.html'));
+  const one = createExports();
+  t.after(() => one.stopAll());
+  const once = await ended(one, one.start(project('Whole', whole), { kind: 'video', codec: 'h264', fps: 12, hardware: false }));
+  assert.equal(once.status, 'done', once.error);
+  assert.equal(frameCount(once.out), frameCount(done.out), 'the same frames as drawn through in one go');
+  const duration = (file) => parseFloat(probe(file, 'format=duration'));
+  assert.ok(Math.abs(duration(done.out) - duration(once.out)) < 0.05, `the same length: ${duration(done.out)} s and ${duration(once.out)} s`);
+  assert.ok(Math.abs(duration(done.out) - 6) < 0.05, `six seconds: ${duration(done.out)} s`);
+  const after = exports.start(project('After', whole), { kind: 'video', codec: 'h264', fps: 12, hardware: false });
+  assert.equal((await ended(exports, after)).status, 'done');
+});
+
+test('an export that failed keeps what it was asked and the folder it went to (#674)', async () => {
+  const exports = createExports();
+  const folder = mkdtempSync(join(scratch, 'Kept folder '));
+  const ask = { kind: 'video', codec: 'h264', clip: 'nope', range: [0, 1] };
+  const failed = await ended(exports, exports.start(project(), ask, { folder }));
+  assert.equal(failed.status, 'failed');
+  const asked = exports.againAsk('p', failed.id);
+  assert.equal(asked?.folder, folder);
+  assert.equal(asked?.ask.clip, 'nope');
+  assert.deepEqual(asked?.ask.range, [0, 1]);
+  assert.equal(exports.againAsk('another project', failed.id), null, 'only its own project asks it again');
+  exports.askedAgain(failed.id, 'next');
+  assert.equal(exports.againAsk('p', failed.id)?.againAs, 'next');
+  assert.equal(exports.list('p').find((j) => j.id === failed.id)?.againAs, 'next');
 });
 
 test('a video whose browser is ended partway, as a crash would end it, is drawn again and done', { ...ffmpeg, skip: ffmpeg.skip || processes.skip }, async () => {
+  /* a film slow enough to be ended while it draws: each frame takes 0.1 s, so the export outlasts the process list,
+     which takes a second or more to answer on Windows */
+  const dir = mkdtempSync(join(scratch, 'Browser crash-'));
+  writeFileSync(join(dir, 'slow.html'), `<!doctype html><body style="margin:0"><script>const api={duration:4,width:320,height:180,
+async frame(t){await new Promise((r)=>setTimeout(r,100));document.body.style.background='hsl('+Math.round(t*90)+',70%,40%)'}};window.film=api;window.bobby=api;</script></body>`);
+  writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'slow.html', id: 'slow' }] }] }));
   const exports = createExports();
-  const job = exports.start(project('Browser crash'), { kind: 'video' });
-  await until(exports, job.id, (j) => j.status === 'running' && j.out);
+  const job = exports.start(project('Browser crash', dir), { kind: 'video' });
+  /* drawing: its page is open, so what ends its browser now is a crash while it draws */
+  const drawing = await until(exports, job.id, (j) => j.status !== 'waiting' && (j.status !== 'running' || (j.framesDone ?? 0) > 0));
+  assert.equal(drawing.status, 'running', drawing.error);
   /** @type {number[]} */
   let browsers = [];
-  for (let i = 0; i < 400 && !browsers.length; i++) {
-    const [worker] = children(process.pid, 'render-worker');
-    if (worker) browsers = children(worker, 'chrom');
-    if (!browsers.length) await new Promise((r) => setTimeout(r, 25));
+  for (const deadline = Date.now() + 60_000; !browsers.length && Date.now() < deadline; await new Promise((r) => setTimeout(r, 25))) {
+    const now = exports.list('p').find((j) => j.id === job.id);
+    assert.equal(now?.status, 'running', `the export ended before its browsers were found: ${now?.error ?? now?.status}`);
+    browsers = children(process.pid, 'render-worker').flatMap((worker) => children(worker, 'chrom'));
   }
   assert.ok(browsers.length, 'the film draws in a browser of the render process');
   for (const pid of browsers) end(pid);

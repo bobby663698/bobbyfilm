@@ -100,6 +100,17 @@ export const settingsOf = (settings) => JSON.stringify({ bobbyfilm: VERSION, ...
 /** The folder a render of `out` keeps its chunks in, beside the project's other renders. @param {string} renderDir @param {string} out */
 export const chunkFolder = (renderDir, out) => join(renderDir, `.chunks-${hash(Buffer.from(resolve(out)))}`);
 
+/**
+ * How many browsers the render that left chunks of `out` was planned for; null when none did, or one of another film.
+ * @param {string} renderDir @param {string} out @param {string} [film] what the settings of a render of this film say
+ */
+export function plannedFor(renderDir, out, film = '') {
+  try {
+    const { settings, browsers } = JSON.parse(readFileSync(join(chunkFolder(renderDir, out), MANIFEST), 'utf8'));
+    return Number.isInteger(browsers) && browsers > 0 && settings.includes(film) ? browsers : null;
+  } catch { return null; }
+}
+
 /** What a file is now: its content's hash when small, else its size and time; '' when it is gone. @param {string} file */
 export function signature(file) {
   try {
@@ -206,7 +217,7 @@ export function chunkStore(renderDir, out, ext, { ephemeral = false, canReuse = 
   held.add(folder);
   if (!busy) writeFileSync(join(folder, OWNER), String(process.pid));
 
-  /** @type {{ settings: string, files: Record<string, string> } | null} */
+  /** @type {{ settings: string, browsers?: number, files: Record<string, string> } | null} */
   let manifest = null;
   if (!busy) {
     try { manifest = JSON.parse(readFileSync(join(folder, MANIFEST), 'utf8')); } catch { /* none, or cut off */ }
@@ -225,6 +236,8 @@ export function chunkStore(renderDir, out, ext, { ephemeral = false, canReuse = 
     } catch { /* older or incomplete checkpoint: redraw unrecorded chunks */ }
   }
   let settings = '';
+  /** @type {number | undefined} */
+  let browsers;
   /* the manifest could not be written: what this render draws is not kept for a later one, which could not know
      what it was drawn from */
   let unkept = false;
@@ -239,7 +252,7 @@ export function chunkStore(renderDir, out, ext, { ephemeral = false, canReuse = 
       if (busy || unkept) return;
       const file = join(folder, MANIFEST);
       try {
-        await whileHeld(() => writeFileSync(`${file}.new`, JSON.stringify({ settings, files })), wait);
+        await whileHeld(() => writeFileSync(`${file}.new`, JSON.stringify({ settings, browsers, files })), wait);
         await whileHeld(() => { if (!unkept) rename(`${file}.new`, file); }, wait);
       } catch {
         unkept = true;
@@ -258,13 +271,14 @@ export function chunkStore(renderDir, out, ext, { ephemeral = false, canReuse = 
     folder,
     private: busy,
     kept: manifest?.settings ?? null,
-    /** @param {string} next */
-    async start(next) {
+    /** @param {string} next @param {number} [planned] */
+    async start(next, planned) {
       if (next !== manifest?.settings || busy) { await empty(); files = {}; stamps?.clear(); }
       /* a chunk cut off as it was drawn (the process ended): drawn again */
       else for (const entry of readdirSync(folder)) if (entry.startsWith('drawing-')) await removeLetGo(join(folder, entry), { force: true }, wait);
       manifest = null;
       settings = next;
+      browsers = planned;
       await save();
     },
     /** @param {{ a: number, b: number }} c */

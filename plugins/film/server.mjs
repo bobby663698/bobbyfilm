@@ -353,6 +353,28 @@ export default (editor) => {
       ? { ...ask, samples: blur.samples, shutter: ask.shutter ?? blur.shutter }
       : ask);
   };
+  /** @type {Map<string, Promise<{ export: any }>>} failed exports being asked again, by their id */
+  const askingAgain = new Map();
+  /**
+   * Exports of `project` queued as `body` asks (`{ jobs: [ask…], folder? }` → `{ exports }`; one ask → `{ export }`).
+   * @param {{ id: string, name: string, path: string }} project @param {any} body
+   */
+  const queueExports = async (project, body) => {
+    exportRoots.set(project.id, project.path);
+    /* the film exported: there is none yet (the project itself, its folder, is still exported) */
+    /** @type {unknown[]} */
+    const kinds = (body && typeof body === 'object' && Array.isArray(body.jobs) ? body.jobs : [body]).map((/** @type {any} */ ask) => ask?.kind);
+    if (!existsSync(join(project.path, FILM_FILE)) && kinds.some((kind) => kind !== 'project')) throw new editor.HttpError(409, 'This project has no film yet: start one in the edit.', { code: 'no-film' });
+    const withSampling = await withBlur(project.path);
+    return exporting(() => {
+      /* several at once: `{ jobs: [ask…], folder? }` → `{ exports }`; one: the ask itself → `{ export }` */
+      if (body && typeof body === 'object' && 'jobs' in body) {
+        const request = Array.isArray(body.jobs) ? { ...body, jobs: body.jobs.map(withSampling) } : body;
+        return { exports: exports.startAll(project, request) };
+      }
+      return { export: exports.start(project, withSampling(body)) };
+    });
+  };
   return {
     /* exports (what one asks: see exports.mjs). GET also says where they go by default, what this machine encodes and
        how many subtitle cues the film has (the subtitle choices need some), and how big the project and its parts are */
@@ -367,23 +389,25 @@ export default (editor) => {
       const [config, captions, sizes] = await Promise.all([settings(), exports.captionInfo(project.path), projectSizes(project.path)]);
       return { exports: exports.list(project.id), ...config, ...captions, project: sizes };
     },
-    'POST /projects/:project/exports': async ({ req, params }) => {
+    'POST /projects/:project/exports': async ({ req, params }) => queueExports(await editor.project(params.project), /** @type {any} */ (await editor.readJson(req))),
+    /* a failed export asked again as it was, to the same folder under the same name: it goes on from the parts it
+       finished. Asked again while that is being queued, or after, the export it was asked again as */
+    'POST /projects/:project/exports/:id/again': async ({ params }) => {
       const project = await editor.project(params.project);
-      exportRoots.set(project.id, project.path);
-      const body = /** @type {any} */ (await editor.readJson(req));
-      /* the film exported: there is none yet (the project itself, its folder, is still exported) */
-      /** @type {unknown[]} */
-      const kinds = (body && typeof body === 'object' && Array.isArray(body.jobs) ? body.jobs : [body]).map((/** @type {any} */ ask) => ask?.kind);
-      if (!existsSync(join(project.path, FILM_FILE)) && kinds.some((kind) => kind !== 'project')) throw new editor.HttpError(409, 'This project has no film yet: start one in the edit.', { code: 'no-film' });
-      const withSampling = await withBlur(project.path);
-      return exporting(() => {
-        /* several at once: `{ jobs: [ask…], folder? }` → `{ exports }`; one: the ask itself → `{ export }` */
-        if (body && typeof body === 'object' && 'jobs' in body) {
-          const request = Array.isArray(body.jobs) ? { ...body, jobs: body.jobs.map(withSampling) } : body;
-          return { exports: exports.startAll(project, request) };
-        }
-        return { export: exports.start(project, withSampling(body)) };
-      });
+      const asked = exports.againAsk(project.id, params.id);
+      if (!asked) throw new editor.HttpError(404, 'that export can no longer be asked again');
+      const known = asked.againAs ? exports.list(project.id).find((j) => j.id === asked.againAs) : undefined;
+      if (known) return { export: known };
+      let queuing = askingAgain.get(params.id);
+      if (!queuing) {
+        queuing = queueExports(project, { jobs: [asked.ask], folder: asked.folder }).then((r) => {
+          const job = /** @type {any} */ (r).exports[0];
+          exports.askedAgain(params.id, job.id);
+          return { export: job };
+        }).finally(() => askingAgain.delete(params.id));
+        askingAgain.set(params.id, queuing);
+      }
+      return queuing;
     },
     'DELETE /projects/:project/exports/:id': async ({ params }) => {
       const project = await editor.project(params.project);

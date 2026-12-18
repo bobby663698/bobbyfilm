@@ -51,7 +51,7 @@ export const PROJECT_PARTS: readonly ProjectPart[] = ['history', 'chat', 'logs']
 export type ProjectSizes = { work: number } & Record<ProjectPart, number | null>;
 
 export type ExportJobStatus = 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
-export type ExportPhase = 'preparing' | 'destination' | 'audio' | 'loudness' | 'rendering' | 'encoding' | 'retrying' | 'muxing' | 'cover' | 'subtitles' | 'copying' | 'packaging' | 'saving' | 'checking' | 'finishing';
+export type ExportPhase = 'preparing' | 'destination' | 'audio' | 'loudness' | 'rendering' | 'encoding' | 'retrying' | 'memory' | 'muxing' | 'cover' | 'subtitles' | 'copying' | 'packaging' | 'saving' | 'checking' | 'finishing';
 
 export interface ExportJob {
   /** A completed receipt from an earlier Editor session, visible in the tray on request. */
@@ -95,6 +95,12 @@ export interface ExportJob {
   hevcMasterDepth?: number | null;
   /** The export stopped because the disk is full. */
   diskFull?: boolean;
+  /** The export stopped because the computer ran out of memory, and waiting for it did not help. */
+  lowMemory?: boolean;
+  /** What a failed export finished is kept: the same export asked again goes on from there. */
+  resumable?: boolean;
+  /** A failed export asked again (exportAgain): the export it was asked again as. */
+  againAs?: string;
   destinationAccess?: 'denied' | 'readOnly' | 'notDirectory';
   /** Timeline files missing from a project archive or folder. */
   missingProjectFiles?: string[];
@@ -182,6 +188,13 @@ export async function probeFps(projectId: string, path: string): Promise<number 
 export async function startExports(projectId: string, jobs: readonly ExportRequest[], folder?: string, filmRev?: string): Promise<ExportJob[]> {
   const body = await call<{ exports: ExportJob[] }>(endpoint(projectId), { method: 'POST', json: { jobs, folder, filmRev } });
   return body.exports;
+}
+
+/** A failed export asked again as it was, to the same folder and name: it goes on from the parts it finished. Asked
+ * twice, the export it was asked again as. */
+export async function exportAgain(projectId: string, jobId: string): Promise<ExportJob> {
+  const body = await call<{ export: ExportJob }>(`${endpoint(projectId)}/${encodeURIComponent(jobId)}/again`, { method: 'POST', json: {} });
+  return body.export;
 }
 
 export async function cancelExport(projectId: string, jobId: string): Promise<void> {

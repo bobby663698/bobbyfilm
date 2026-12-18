@@ -21,9 +21,10 @@ import { checkDolbyPicture } from './dolby-picture.mjs';
 import { filmGrades, filmVideoParts, filmVideos, mediaOnlyTimeline, pageCutFrames } from './film-videos.mjs';
 import { ffmpeg, filmSound, fmt, hash, kill, locate, mix, open, outDir, parseTarget, rangeArgument, shown, UsageError, write } from './shared.mjs';
 import { burned } from './burn.mjs';
+import { ranOutOfMemory } from './render-retry.mjs';
 import { renderSelection, selectionClips, selectionFrame } from './render-ranges.mjs';
 import { isLoudness, LOUDNESS_RANGE, LOUDNESS_SLACK, loudnessText, toLoudness, TRUE_PEAK } from './loudness.mjs';
-import { CHUNK_SECONDS, EDITOR_SHUTDOWN, alignRateWindows, chunkStore, chunksOf, settingsOf, signature } from './render-resume.mjs';
+import { CHUNK_SECONDS, EDITOR_SHUTDOWN, alignRateWindows, chunkStore, chunksOf, plannedFor, settingsOf, signature } from './render-resume.mjs';
 import { alike, asShown, captionsAlone, framesIn, layersOf, repeatedPlans, settle, straight, straightPlan, straightRuns } from './direct.mjs';
 import { COMPOSE_INPUTS, blocksEveryRun, compose, composeFilm, composeFrames, composeInputs, composeParts, composePlan, composeWindow, continuousFootage, inputBoundedParts, pictureKeys, warmMain10 } from './compose.mjs';
 import { HEADLESS_RASTER_VERSION } from 'bobbyfilm/engine';
@@ -123,19 +124,13 @@ function moved(from, to) {
 /** The encoder a format's picture options name. @param {string[] | undefined} video */
 const encoderOf = (video = []) => video[video.indexOf('-c:v') + 1] ?? 'ffmpeg';
 
-/** What an encoder out of memory says: x264's failed malloc, ffmpeg's ENOMEM, or Windows ending it (STATUS_NO_MEMORY). */
-const OUT_OF_MEMORY = /malloc of size \d+ failed|cannot allocate memory|out of memory|\bENOMEM\b|exit (?:3221225495|3221225773)\b/i;
-
 /**
  * An encode's error, said plainly when the encoder ran out of memory: each browser feeds an encoder of its own, so
  * fewer browsers is what helps. Any other error as it is.
  * @param {unknown} e @param {number} workers @param {string} [encoder]
  */
 export function outOfMemory(e, workers, encoder) {
-  if (!(e instanceof Error) || !OUT_OF_MEMORY.test(e.message)) return e;
-  // A hardware session can run out of device memory with plenty of RAM. Keep the CPU fallback.
-  if (/out of memory \(10\)|CUDA_ERROR_OUT_OF_MEMORY/i.test(e.message)) return e;
-  if (e instanceof FootageDecodeError || nvencBusy(encoder, e)) return e;
+  if (!(e instanceof Error) || !ranOutOfMemory(e.message) || e instanceof FootageDecodeError || nvencBusy(encoder, e)) return e;
   const said = workers > 1
     ? `ffmpeg ran out of memory with ${workers} browsers rendering at once: try fewer, for example --workers ${Math.floor(workers / 2)}`
     : 'ffmpeg ran out of memory: close other apps and try again';
@@ -254,7 +249,7 @@ export async function render(args, opts = {}) {
   /* `browsers` (a BrowserPool): the render borrows `workers` of its browsers, draws in a tab of its own in each, and
      gives them back; else it starts its own and closes them */
   const pool = opts.browsers ?? null;
-  const lent = pool ? await pool.take(Math.max(1, Number(opts.workers ?? 1))) : [];
+  const lent = pool ? await pool.take(Math.max(1, Math.min(Number(opts.workers ?? 1), opts.startWith ?? Infinity))) : [];
   /* Keep everything the original audio window or any rounded picture sample can use. */
   const rate = exactRate(Number(opts.fps ?? 30));
   const fps = rate.fps;
@@ -422,7 +417,9 @@ export async function render(args, opts = {}) {
     // Editor supplies its own hardware format. Its software fallback runs a fresh render with a new budget.
     each = peakWorkerMemory(size, peakDecoderMemory(layers, renderRanges), lookahead);
   }
-  const browserCount = (frames) => pool ? lent.length : Number(opts.workers ?? defaultWorkers(budget(), frames, each));
+  /* `startWith`: the most that start a render going on after a failure (render-retry.mjs) */
+  const browserCount = (frames) => pool ? lent.length
+    : Math.min(opts.startWith ?? Infinity, Number(opts.workers ?? defaultWorkers(budget(), frames, each)));
   /* the film in chunks (render-resume.mjs). A film with footage read straight is cut where that footage begins and
      ends being its whole picture, on whole seconds from its first frame as any chunk is: each stretch of it in chunks
      as long as they come (one ffmpeg reads them, one after another), each stretch drawn in chunks for the browsers
@@ -559,11 +556,13 @@ export async function render(args, opts = {}) {
   for (const [file, copy] of cameraCopies) asIs.set(file, copy);
   /** @type {{ from: number, to: number, reason: string }[]} */
   const unsupported = [];
+  const filmText = opts.timeline === undefined ? '' : hash(Buffer.from(opts.timeline));
+  const planned = plannedFor(outDir(dir, 'render'), opts.resumeAs ?? out, filmText) ?? browserCount(f1 - f0);
   const composing = tryCompose
     ? await composeFilm({ browser, site, entry, root, dir, renderer, calibration,
       allowCudaScale: !opts.fine && !opts.keepsChange && !pool && nativeRaster && !selection,
       signal: opts.signal, progress: (share) => prepared(0.28 + share * 0.18), timeline: source?.timeline, scale, size, rate, f0, f1, end, second,
-      workers: browserCount(f1 - f0), graded: gradedSource, asIs: playedAsIs, cameraCopies, onFallback: opts.onChunkRoute && ((from, to, reason) => { unsupported.push({ from, to, reason }); }) }).catch(async (error) => {
+      workers: planned, graded: gradedSource, asIs: playedAsIs, cameraCopies, onFallback: opts.onChunkRoute && ((from, to, reason) => { unsupported.push({ from, to, reason }); }) }).catch(async (error) => {
         if (process.platform === 'darwin') error = memoryError(browser) ?? error;
         if (!opts.signal?.aborted && !(error instanceof PagePlanningTimeout) && !(error instanceof BrowserMemoryError)) return null;
         try { await probe.close(); } finally { await pool?.give(lent, { retire: true }); }
@@ -889,7 +888,7 @@ export async function render(args, opts = {}) {
     ...(pageCuts.length ? { pageCuts } : {}),
     ...(metal ? { ...(windowsGPU ? { webgpu: 2 } : { metal: 2 }), intervals: hash(Buffer.from(JSON.stringify(metal.chunks.map(c => [c.a, c.b, c.mode])))) } : {}),
     ...(fullRangeDisplays.size ? { fullRangeDisplays: [...fullRangeDisplays].sort() } : {}),
-    ...(opts.timeline !== undefined ? { timeline: hash(Buffer.from(opts.timeline)) } : {}),
+    ...(filmText ? { timeline: filmText } : {}),
     ...(frameHolds ? { frameHolds: [...frameHolds] } : {}),
     ...(alpha && samples > 1 ? { alphaMix: 1 } : {}) });
   /* chunks a render that stopped drew with alpha, or without the chip after it gave up, are drawn on so */
@@ -1170,7 +1169,7 @@ export async function render(args, opts = {}) {
      * @param {typeof format} f @param {boolean} opaque
      */
     const encodeAll = async (f, opaque) => {
-      await store.start(settingsFor(f));
+      await store.start(settingsFor(f), planned);
       opts.onChunkRoute?.(null);
       /** @type {typeof chunks} */
       const left = [];
@@ -1193,6 +1192,13 @@ export async function render(args, opts = {}) {
       phonePeak = phoneThrottled = alternateFailures = alternateProbes = 0;
       balancedChunks = drawingWaits = 0;
       clock.pageEvents = clock.eventFrames = clock.regionFrames = clock.regionPixels = clock.sheets = 0;
+      let kept = store.private ? 0 : done;
+      opts.onKept?.(kept, store.folder);
+      /* a chunk whole: there for a render that goes on from here, should this one stop */
+      const finished = async (/** @type {typeof chunks[number]} */ c, /** @type {Map<string, string>} */ usedFiles) => {
+        await store.finished(c, usedFiles);
+        if (!store.private && store.done(c)) opts.onKept?.(kept += c.b - c.a, store.folder);
+      };
       told = Math.floor((done / total) * 10);
       if (reused && !opts.onProgress && !process.stderr.isTTY) process.stderr.write(`  ${done} of ${total} frames were drawn by a render that stopped: drawing the rest\n`);
       if (done) opts.onProgress?.(done, total);
@@ -1265,7 +1271,7 @@ export async function render(args, opts = {}) {
             .then(async (held) => {
               heldFrames += held;
               if (rateFile && await framesIn(rateFile, stop.signal) === chunk.b - chunk.a) rateParts.set(chunk, rateFile);
-              return store.finished(chunk, used);
+              return finished(chunk, used);
             })
             .then(() => finishRoute?.('completed'));
           encoded.catch(() => {});
@@ -1348,7 +1354,7 @@ export async function render(args, opts = {}) {
                 if (windowsGPU || error?.code === 'ENOENT' || error?.code === 'EACCES') helperMissing = true;
               }
               if (ok) {
-                await store.finished(c, used);
+                await finished(c, used);
                 composedFrames += c.b - c.a;
                 finish?.('completed');
                 continue;
@@ -1455,7 +1461,7 @@ export async function render(args, opts = {}) {
               continue;
             }
             for (const l of made.pieces) if (l.layer.file && !used.has(l.layer.file)) used.set(l.layer.file, signature(l.layer.file));
-            await store.finished(c, used);
+            await finished(c, used);
             finishRoute?.(cached ? 'cached' : 'completed');
             composedFrames += c.b - c.a;
             tell(c.b - c.a);
@@ -1485,7 +1491,7 @@ export async function render(args, opts = {}) {
             continue;
           }
           for (const file of plan.files) if (!used.has(file)) used.set(file, signature(file));
-          await store.finished(c, used);
+          await finished(c, used);
           finishRoute?.(cached ? 'cached' : 'completed');
           straightFrames += c.b - c.a;
           tell(c.b - c.a);
@@ -1881,6 +1887,11 @@ export function renderWorkerLimit(requested, frames = Infinity, budget = machine
 export function moreWorkers(have, most, each, budget = machine()) {
   return Math.max(0, Math.min(most - have, Math.floor((budget.available - RESERVE) / each)));
 }
+
+/** Whether the machine is short of memory now (a browser starting would be refused). @param {{ available: number }} [budget] */
+export const memoryShort = (budget = machine()) => budget.available < RESERVE / 2;
+/** Whether there is enough again for a render that ran out of it to go on. @param {{ available: number }} [budget] */
+export const memoryBack = (budget = machine()) => budget.available >= RESERVE;
 
 /** What a part drawn opaque (render's `clear`) stops with: a pixel that shows through, or alpha that could not be read. @param {string} where */
 const showsThrough = (where) => Object.assign(new Error(`a pixel shows through ${where}`), { code: 'CLEAR' });
