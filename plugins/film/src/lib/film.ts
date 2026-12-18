@@ -74,7 +74,7 @@ export function filmDocLoc(track: number, clip: number): string {
 }
 
 export function parseFilmDocLoc(loc: string): { track: number; clip: number } | null {
-  const m = /^film\.html#(\d+)\.(\d+)$/.exec(loc);
+  const m = /^bobbyfilm\.html#(\d+)\.(\d+)$/.exec(loc);
   return m ? { track: Number(m[1]), clip: Number(m[2]) } : null;
 }
 
