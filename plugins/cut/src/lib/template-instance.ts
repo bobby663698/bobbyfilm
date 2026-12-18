@@ -145,7 +145,7 @@ export function fillFor<F extends { path: string }>(empty: number, media: readon
 }
 
 /** A template put in as one compound clip: its film's folder (`parts/templates-<id>`, `-2`… for another), else null. */
-export const templateFolderOf = (src: string | undefined): string | null => /^(parts\/templates-[^/]+)\/film\.html$/.exec(src?.split('#')[0] ?? '')?.[1] ?? null;
+export const templateFolderOf = (src: string | undefined): string | null => /^(parts\/templates-[^/]+)\/(?:bobby)?film\.html$/.exec(src?.split('#')[0] ?? '')?.[1] ?? null;
 
 /** The library's template a template's folder is (`parts/templates-travel-vlog-3` → `templates/travel-vlog`). */
 export const templateOfFolder = (folder: string): string => `templates/${folder.replace(/^parts\/templates-/, '').replace(/-\d+$/, '')}`;

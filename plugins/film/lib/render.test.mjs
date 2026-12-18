@@ -90,7 +90,7 @@ test('the render command accepts decimal frame rates and still rejects invalid r
 test('the render command renders 29.97 as exactly 30000/1001, and keeps another decimal rate, through encoding, blur and parallel parts', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-fractional-'));
   try {
-    writeFileSync(join(dir, 'p.html'), '<!doctype html><body style="margin:0"><script>window.bobby = { duration: 0.5, width: 320, height: 180, draw(t) { document.body.style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
+    writeFileSync(join(dir, 'p.html'), '<!doctype html><body style="margin:0"><script>window.film = { duration: 0.5, width: 320, height: 180, frame(t) { document.body.style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'p', src: 'p.html', at: 0, time: [0, 0.5] }] }] }));
     mkdirSync(join(dir, '.bobbyfilm'));
     writeFileSync(join(dir, '.bobbyfilm', 'opened'), '');
@@ -112,7 +112,7 @@ test('a render with no format of its own encodes on the graphics chip when it ca
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-chip-'));
   try {
     writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><div id="box" style="width:320px;height:180px"></div><script>'
-      + 'window.bobby = { duration: 1, width: 320, height: 180, draw(t) { document.getElementById("box").style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
+      + 'window.film = { duration: 1, width: 320, height: 180, frame(t) { document.getElementById("box").style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
     const have = await encoders();
     const quiet = { workers: 1, silent: true, onProgress() {} };
     const mp4 = await render([dir, '0-0.5'], { ...quiet, out: join(dir, 'chip.mp4') });
@@ -135,7 +135,7 @@ test('a master whose film the tabs draw is checked for its encoder, and stays on
   try {
     /* flat colors that change by whole steps: nothing an encoder holds still */
     writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><div id="box" style="width:320px;height:180px"></div><script>'
-      + 'window.bobby = { duration: 2, width: 320, height: 180, draw(t) { document.getElementById("box").style.background = `hsl(${Math.floor(t * 4) * 90}, 80%, 50%)`; } };</script>');
+      + 'window.film = { duration: 2, width: 320, height: 180, frame(t) { document.getElementById("box").style.background = `hsl(${Math.floor(t * 4) * 90}, 80%, 50%)`; } };</script>');
     const pix = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p';
     /** @type {string[]} */
     const told = [];
@@ -156,7 +156,7 @@ test('a master whose film the tabs draw is drawn while its check runs, and drawn
     /* a flat gray whose every pixel moves by a level from frame to frame, as a dither does */
     writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><canvas id="c" width="320" height="180"></canvas><script>'
       + 'const ctx = document.getElementById("c").getContext("2d", { willReadFrequently: true });'
-      + 'window.bobby = { duration: 2, width: 320, height: 180, draw(t) { let s = Math.round(t * 1000) + 7; const d = ctx.createImageData(320, 180);'
+      + 'window.film = { duration: 2, width: 320, height: 180, frame(t) { let s = Math.round(t * 1000) + 7; const d = ctx.createImageData(320, 180);'
       + ' for (let i = 0; i < d.data.length; i += 4) { s = (s * 1103515245 + 12345) & 0x7fffffff; d.data[i] = d.data[i + 1] = d.data[i + 2] = 100 + (s >> 30); d.data[i + 3] = 255; } ctx.putImageData(d, 0, 0); } };</script>');
     /* an encoding that smooths it still (as the chip's does a dark gradient's dither), beside one that keeps it */
     const told = [];
@@ -184,7 +184,7 @@ test('a format with a ceiling: a film that comes to more than it is encoded once
     /* noise that changes every frame: busy in every pixel, as grain is */
     writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><canvas id="c" width="320" height="180"></canvas><script>'
       + 'const ctx = document.getElementById("c").getContext("2d");'
-      + 'window.bobby = { duration: 2, width: 320, height: 180, draw(t) { let s = Math.round(t * 1000) + 1; const d = ctx.createImageData(320, 180);'
+      + 'window.film = { duration: 2, width: 320, height: 180, frame(t) { let s = Math.round(t * 1000) + 1; const d = ctx.createImageData(320, 180);'
       + ' for (let i = 0; i < d.data.length; i += 4) { s = (s * 1103515245 + 12345) & 0x7fffffff; d.data[i] = d.data[i + 1] = d.data[i + 2] = s >> 23; d.data[i + 3] = 255; } ctx.putImageData(d, 0, 0); } };</script>');
     const quiet = { workers: 2, silent: true, onProgress() {}, fps: 10 };
     const pix = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p';
@@ -215,7 +215,7 @@ test('a render drawn without a graphics chip says so at once, and in its result'
   /* browsers whose WebGL is SwiftShader, as on a computer whose driver reaches no chip */
   const pool = new BrowserPool({ start: () => launch({ args: ['--use-angle=swiftshader'] }) });
   try {
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0;background:#246"><script>window.bobby = { duration: 1, width: 320, height: 180, frame() {} };</script>');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0;background:#246"><script>window.film = { duration: 1, width: 320, height: 180, frame() {} };</script>');
     let told = 0;
     const drawn = await render([dir, '0-0.3'], { workers: 1, silent: true, onProgress() {}, fps: 10, hardware: false, browsers: pool, out: join(dir, 'software.mp4'), onSoftware: () => { told++; } });
     assert.equal(drawn.software, true);
@@ -232,7 +232,7 @@ test('an encoder that fails to start fails the render with ffmpeg\'s error, inst
     /* noise: frames too big for the pipe to take while no one reads it */
     writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><canvas width="1280" height="720"></canvas><script>'
       + 'const c = document.querySelector("canvas").getContext("2d"), img = c.createImageData(1280, 720);'
-      + 'window.bobby = { duration: 1, width: 1280, height: 720, draw(t) { let s = 1 + Math.round(t * 30);'
+      + 'window.film = { duration: 1, width: 1280, height: 720, frame(t) { let s = 1 + Math.round(t * 30);'
       + 'for (let i = 0; i < img.data.length; i++) { s = (s * 1103515245 + 12345) % 2147483648; img.data[i] = i % 4 === 3 ? 255 : s & 255; }'
       + 'c.putImageData(img, 0, 0); } };</script>');
     await assert.rejects(render([dir], { out: join(dir, 'out.mp4'), workers: 1, format: { video: ['-c:v', 'no_such_encoder'] } }), /^Error: ffmpeg: .*no_such_encoder/);
@@ -245,7 +245,7 @@ test('a failed encode is the error told, and leaves no chunk cut off nor a claim
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-failed-'));
   const out = join(dir, 'out.mp4');
   try {
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><body><script>window.bobby = { duration: 1, width: 320, height: 180, frame() {} };</script>');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><body><script>window.film = { duration: 1, width: 320, height: 180, frame() {} };</script>');
     await assert.rejects(render([dir], { out, workers: 1, onProgress() {}, format: { video: ['-c:v', 'no_such_encoder'] } }), /^Error: ffmpeg: .*no_such_encoder/);
     assert.deepEqual(readdirSync(chunkFolder(join(dir, '.bobbyfilm', 'cache', 'render'), out)), ['resume.json']);
   } finally {
@@ -255,7 +255,7 @@ test('a failed encode is the error told, and leaves no chunk cut off nor a claim
 
 test('a render whose process died partway is resumed from the chunks it finished, frame for frame the same as one drawn whole; one cancelled on purpose leaves none', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 300_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-resume-'));
-  const page = (hue) => `<!doctype html><body style="margin:0"><script>window.bobby = { duration: 4, width: 320, height: 180, draw(t) { document.body.style.background = \`hsl(\${${hue} + t * 90}, 80%, 50%)\`; } };</script>`;
+  const page = (hue) => `<!doctype html><body style="margin:0"><script>window.film = { duration: 4, width: 320, height: 180, frame(t) { document.body.style.background = \`hsl(\${${hue} + t * 90}, 80%, 50%)\`; } };</script>`;
   const frames = (file) => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:v', '-f', 'framemd5', '-'], { encoding: 'utf8' }).split('\n').filter((l) => /^\d/.test(l)).map((l) => l.split(',').at(-1).trim());
   /* the software encoder: what a chip's encoder makes of the same frames may differ by a bit, run to run */
   const opts = { workers: 1, hardware: false };
@@ -315,7 +315,7 @@ test('a file a page asked for and did not find is part of what its chunks were d
   /* a logo over the picture, from a file not there yet: the page draws without it */
   const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
   try {
-    writeFileSync(join(dir, 'index.html'), `<!doctype html><body style="margin:0;background:#246"><img id="logo" src="logo.png" style="position:absolute;left:0;top:0;width:160px;height:90px"><script>window.bobby = { duration: 4, width: 320, height: 180, draw(t) {} };</script>`);
+    writeFileSync(join(dir, 'index.html'), `<!doctype html><body style="margin:0;background:#246"><img id="logo" src="logo.png" style="position:absolute;left:0;top:0;width:160px;height:90px"><script>window.film = { duration: 4, width: 320, height: 180, frame(t) {} };</script>`);
     const script = `import { render } from ${JSON.stringify(pathToFileURL(fileURLToPath(new URL('./render.mjs', import.meta.url))).href)};
       render([${JSON.stringify(dir)}], { workers: 1, hardware: false, out: ${JSON.stringify(out)}, onProgress(n) { if (n >= 70) process.kill(process.pid, 'SIGKILL'); } }).then(() => process.exit(3));`;
     await new Promise((done, fail) => spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: 'ignore' })
@@ -342,7 +342,7 @@ test('a failed encode is the error told, even when its chunk folder cannot be re
   const renderDir = join(dir, '.bobbyfilm', 'cache', 'render');
   const kept = chunkFolder(renderDir, out);
   try {
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><body><script>window.bobby = { duration: 1, width: 320, height: 180, frame() {} };</script>');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><body><script>window.film = { duration: 1, width: 320, height: 180, frame() {} };</script>');
     mkdirSync(kept, { recursive: true });
     writeFileSync(join(kept, 'held'), '');
     chmodSync(renderDir, 0o555);
@@ -400,7 +400,7 @@ test('a render runs below the person\'s own apps, with every process it starts',
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-priority-'));
   try {
     /* a project Editor has shown before (`.bobbyfilm/opened`), so the command goes straight to the render */
-    writeFileSync(join(dir, 'p.html'), '<!doctype html><body><script>window.bobby = { duration: 3, width: 320, height: 180, frame() {} };</script>');
+    writeFileSync(join(dir, 'p.html'), '<!doctype html><body><script>window.film = { duration: 3, width: 320, height: 180, frame() {} };</script>');
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'p', src: 'p.html', at: 0, time: [0, 3] }] }] }));
     mkdirSync(join(dir, '.bobbyfilm'));
     writeFileSync(join(dir, '.bobbyfilm', 'opened'), '');
@@ -426,7 +426,7 @@ test('a transparent page comes out the same however many browsers share it', { s
     writeFileSync(join(dir, 'page.html'), `<!doctype html><style>html,body{margin:0;width:960px;height:540px;background:transparent}
 .b{position:absolute;width:120px;height:120px;border-radius:24px;background:linear-gradient(135deg,hsla(200,80%,60%,.8),hsla(320,80%,40%,.6));box-shadow:0 16px 48px rgba(0,0,0,.4)}</style>
 <body><script>const els=[];for(let k=0;k<24;k++){const d=document.createElement('div');d.className='b';document.body.appendChild(d);els.push(d)}
-window.bobby={duration:2,width:960,height:540,draw(t){els.forEach((d,k)=>{const a=t*0.9+k*0.37;d.style.transform='translate('+(480+Math.cos(a)*(150+k*8)-60)+'px,'+(270+Math.sin(a*1.3)*(100+k*4)-60)+'px) rotate('+(a*60)+'deg) scale('+(0.6+0.4*Math.sin(a+k))+')'})}};</script></body>`);
+window.film={duration:2,width:960,height:540,frame(t){els.forEach((d,k)=>{const a=t*0.9+k*0.37;d.style.transform='translate('+(480+Math.cos(a)*(150+k*8)-60)+'px,'+(270+Math.sin(a*1.3)*(100+k*4)-60)+'px) rotate('+(a*60)+'deg) scale('+(0.6+0.4*Math.sin(a+k))+')'})}};</script></body>`);
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 960, h: 540 }, tracks: [{ clips: [{ src: 'page.html', id: 'page' }] }] }));
     const format = { video: ['-c:v', 'png'], pix: 'format=rgba' };
     const sums = (file) => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'format=rgba', '-f', 'framemd5', '-']).toString().split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop());
@@ -449,7 +449,7 @@ test('transparent RLE chunks retain PNG pixels across browser and chunk boundari
     writeFileSync(join(dir, 'index.html'), `<!doctype html><style>html,body{margin:0;width:320px;height:180px;background:transparent}
 #a{position:absolute;left:20px;top:20px;width:130px;height:100px;background:linear-gradient(90deg,rgba(17,99,213,.01),rgba(250,31,111,.9));box-shadow:0 6px 10px rgba(1,2,3,.004)}
 #b{position:absolute;left:160px;top:90px;width:90px;height:70px;background:rgba(27,145,62,.5)}</style><div id="a"></div><div id="b"></div>
-<script>window.bobby={duration:2.2,width:320,height:180,draw(t){document.getElementById('b').style.transform='translateX('+Math.floor(t*25)+'px)'}}</script>`);
+<script>window.film={duration:2.2,width:320,height:180,frame(t){document.getElementById('b').style.transform='translateX('+Math.floor(t*25)+'px)'}}</script>`);
     const sums = (file) => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'format=rgba', '-f', 'framemd5', '-']).toString()
       .split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop());
     const all = [];
@@ -468,7 +468,7 @@ test('static picture holds retain all frame pixels and the clock across chunk bo
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-holds-'));
   try {
     writeFileSync(join(dir, 'index.html'), `<!doctype html><style>html,body{margin:0;background:transparent}#a{position:absolute;left:19px;top:21px;width:160px;height:90px;border-radius:13px}</style><div id="a"></div>
-<script>window.bobby={duration:2.2,width:320,height:180,draw(t){document.getElementById('a').style.background=t<.44?'rgba(17,99,213,.6)':'rgba(250,31,111,.4)'}}</script>`);
+<script>window.film={duration:2.2,width:320,height:180,frame(t){document.getElementById('a').style.background=t<.44?'rgba(17,99,213,.6)':'rgba(250,31,111,.4)'}}</script>`);
     const options = { workers: 3, alpha: true, silent: true, fps: 25, onProgress() {}, format: { video: ['-c:v', 'qtrle'], pix: 'format=argb' } };
     const plain = await render([dir], { ...options, out: join(dir, 'plain.mov') });
     const held = await render([dir], { ...options, out: join(dir, 'held.mov'), frameHolds: [0, 11, 54] });
@@ -481,7 +481,7 @@ test('static picture holds retain all frame pixels and the clock across chunk bo
 test('a render is written once: its chunks straight into the file with the sound, and one chunk with nothing to add moved there', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 180_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-once-'));
   try {
-    writeFileSync(join(dir, 'p.html'), '<!doctype html><body style="margin:0"><script>window.bobby = { duration: 1, width: 320, height: 180, draw(t) { document.body.style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
+    writeFileSync(join(dir, 'p.html'), '<!doctype html><body style="margin:0"><script>window.film = { duration: 1, width: 320, height: 180, frame(t) { document.body.style.background = `hsl(${t * 360}, 80%, 50%)`; } };</script>');
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', join(dir, 'tone.wav')]);
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'p', src: 'p.html', at: 0, time: [0, 1] }] }, { clips: [{ id: 'tone', src: 'tone.wav' }] }] }));
     const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' })).streams;
@@ -515,7 +515,7 @@ test('a page drawn opaque until a pixel shows through is drawn again with its al
   const pool = new BrowserPool({ start: () => { started++; return launch(); } });
   try {
     /* both fill the frame for 4 s; `blink` lets everything through at 0.4 s (frame 10 at 25 fps) */
-    const page = (clearAt) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.bobby={duration:4,width:320,height:180,draw(t){
+    const page = (clearAt) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.film={duration:4,width:320,height:180,frame(t){
 document.body.style.background=${clearAt === null ? 'false' : `Math.abs(t-${clearAt})<0.01`}?'transparent':'hsl('+Math.round(t*90)+',70%,40%)'}}</script></body>`;
     writeFileSync(join(dir, 'blink.html'), page(0.4));
     writeFileSync(join(dir, 'solid.html'), page(null));
@@ -545,7 +545,7 @@ test('--subtitles burns the project\'s subtitles into its film, named as its ren
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-subs-'));
   try {
     mkdirSync(join(dir, 'assets'));
-    writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.bobby = { duration: 2, width: 640, height: 360, frame() {} };</script>');
+    writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.film = { duration: 2, width: 640, height: 360, frame() {} };</script>');
     writeFileSync(join(dir, 'bobbyfilm.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=640, height=360"></head>'
       + '<body><section><iframe src="page.html"></iframe></section><section><audio src="assets/vo.wav"></audio></section></body></html>');
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-ac', '1', '-ar', '48000', join(dir, 'assets', 'vo.wav')]);
@@ -580,7 +580,7 @@ test('sounds that add up past full scale are caught under the ceiling in any ren
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-limit-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'assets'));
-  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.bobby = { duration: 2, width: 160, height: 90, frame() {} };</script>');
+  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.film = { duration: 2, width: 160, height: 90, frame() {} };</script>');
   /* two sounds each near full scale, in phase on two tracks: together twice it */
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'aevalsrc=0.9*sin(2*PI*220*t):s=48000:d=2', '-c:a', 'pcm_f32le', join(dir, 'assets', 'a.wav')]);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [
@@ -598,7 +598,7 @@ test('--loudness brings the sound to the target with true peaks under -1 dBTP, t
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-loud-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'assets'));
-  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.bobby = { duration: 3, width: 320, height: 180, frame() {} };</script>');
+  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#204080"><script>window.film = { duration: 3, width: 320, height: 180, frame() {} };</script>');
   /* a quiet voice, and a knock at 1 s on another track: lavfi's sine is at 1/8, so the knock is about -18.6 dBFS, still caught by the limiter once turned up */
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=3', '-af', 'volume=-28dB', '-ac', '1', '-ar', '48000', join(dir, 'assets', 'vo.wav')]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=900:duration=0.01', '-af', 'volume=-0.5dB', '-ac', '1', '-ar', '48000', join(dir, 'assets', 'knock.wav')]);
@@ -628,7 +628,7 @@ test('--loudness brings the sound to the target with true peaks under -1 dBTP, t
 test('a render at a scale between two pixels writes an even picture, and says the size it wrote', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 180_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-even-'));
   try {
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><div style="width:320px;height:180px"></div><script>window.bobby = { duration: 0.2, width: 320, height: 180, frame() {} };</script>');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0"><div style="width:320px;height:180px"></div><script>window.film = { duration: 0.2, width: 320, height: 180, frame() {} };</script>');
     const quiet = { workers: 1, silent: true, onProgress() {} };
     const sizeOf = (/** @type {string} */ file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', file], { encoding: 'utf8' })).streams[0];
     /* 320 x .667 is 213.4 and 320 x .333 is 106.6: the browser's surface came out odd, the file could not be

@@ -111,7 +111,7 @@ export function useLibraryGeneration(options: Options): GenerationActions {
       return { type: 'cut', request: { kind: 'add', type: 'move', cut, move, durationMs } };
     }
     const html = design.kind === 'page' ? design.html
-      : `<!doctype html><meta charset="utf-8"><script>window.bobby={duration:${input.seconds},frame(){}}</script>`;
+      : `<!doctype html><meta charset="utf-8"><script>window.film={duration:${input.seconds},frame(){}}</script>`;
     await filmApi.writePage(projectId, job.placeholder.path, html, null);
     if (input.kind === 'template') {
       const { folder } = await filmApi.writePartFilm(projectId, job.id, {

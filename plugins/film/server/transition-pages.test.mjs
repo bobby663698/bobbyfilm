@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { HttpError, json } from 'bobbyfilm/kernel/server/http';
 import { transitionPageRoutes, writeTransitionPage } from './transition-pages.mjs';
 
-const PAGE = '<!doctype html><html><body style="background:#fff"><script>window.bobby = { frame() {} };</script></body></html>';
+const PAGE = '<!doctype html><html><body style="background:#fff"><script>window.film = { frame() {} };</script></body></html>';
 
 test('a transition\'s page is kept once, under its name; one there already stays as it is', async () => {
   const root = mkdtempSync(join(tmpdir(), 'bf-transitions-'));

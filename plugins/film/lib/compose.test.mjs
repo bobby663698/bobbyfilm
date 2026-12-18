@@ -98,7 +98,7 @@ test('a film of footage in boxes, a still and a title composed by ffmpeg is the 
     }
     /* a title whose words change once, at a second */
     writeFileSync(join(dir, 'title.html'), '<!doctype html><body style="margin:0;background:transparent"><div id="t" style="position:absolute;left:40px;top:40px;font:bold 40px sans-serif;color:#fd2;-webkit-text-stroke:4px #000;paint-order:stroke fill">One</div>'
-      + '<script>window.bobby = { duration: 3, width: 640, height: 360, draw(t) { document.getElementById("t").textContent = t < 1 ? "One" : "Two"; } };</script>');
+      + '<script>window.film = { duration: 3, width: 640, height: 360, frame(t) { document.getElementById("t").textContent = t < 1 ? "One" : "Two"; } };</script>');
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 640, h: 360 }, tracks: [
       { clips: [{ id: 'title', src: 'title.html', time: [0, 2] }] },
       { clips: [

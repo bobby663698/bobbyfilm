@@ -17,7 +17,7 @@ test('mouse preview starts off, its empty-space menu shows the switch and shortc
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Skimming');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby={duration:12,width:320,height:180,draw(t){document.body.dataset.at=String(t);document.body.style.background=t<6?"#123":"#456"}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film={duration:12,width:320,height:180,frame(t){document.body.dataset.at=String(t);document.body.style.background=t<6?"#123":"#456"}}</script>');
     const film = filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 12] }] }] });
     await writeFile(join(root, 'bobbyfilm.html'), film);
     const project = await openProject(root);

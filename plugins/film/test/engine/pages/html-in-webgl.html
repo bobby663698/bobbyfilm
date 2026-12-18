@@ -35,7 +35,7 @@ const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 1.56), new THREE.Mes
 screen.position.z = 0.0405; phone.add(screen);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.35 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.9; floor.receiveShadow = true; scene.add(floor);
 const key = new THREE.DirectionalLight(0xffffff, 2.5); key.position.set(2, 4, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); scene.add(key);
-window.bobby = { duration: 2, ready: painted(), async draw(t) {
+window.film = { duration: 2, ready: painted(), async frame(t) {
   document.getElementById('temp').textContent = `${Math.round(18 - t)}°`;
   bars.forEach((b, i) => { const v = Math.max(0.04, Math.sin(Math.PI * Math.min(1, Math.max(0, (i - 8) / 24))) * Math.min(1, t / 2)); b.style.height = `${(v * 100).toFixed(2)}%`; });
   await painted();

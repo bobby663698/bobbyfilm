@@ -16,7 +16,7 @@ function drawAll(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, 1920, 1080);
   for (let k = 0; k < 5; k++) { ctx.save(); ctx.globalAlpha = 1 - k * 0.18; ctx.translate(500 + k * 60, 200 + k * 70); ctx.rotate((t - 1) * 0.15 * (k + 1)); ctx.drawElementImage(card, 0, 0); ctx.restore(); }
 }
-window.bobby = { duration: 2, async draw(t) {
+window.film = { duration: 2, async frame(t) {
   if (!ctx.drawElementImage) { label('HTML-in-Canvas: drawElementImage is not in this engine', false); return; }
   try { drawAll(t); } catch (e) {
     if (!/paint record/i.test(e.message)) { label('HTML-in-Canvas error: ' + e.message, false); return; }

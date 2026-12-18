@@ -32,11 +32,11 @@ const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 const seek = (v, t) => new Promise((res) => { if (Math.abs(v.currentTime - t) < 1e-4 && v.readyState >= 2) return res(); v.addEventListener('seeked', () => res(), { once: true }); v.currentTime = t; });
 const loaded = (f) => new Promise((res) => (f.contentWindow?.draw ? res() : f.addEventListener('load', () => res(), { once: true })));
-window.bobby = { duration: 2,
+window.film = { duration: 2,
   ready: Promise.all([loaded($('fA')), loaded($('fB'))]).then(() => Promise.all([painted(c2), painted(cg)])),
-  async draw(t) {
+  async frame(t) {
     await Promise.all([seek($('vA'), t), seek($('vB'), t)]);
-    $('fA').contentWindow.draw(t); $('fB').contentWindow.draw(t);
+    $('fA').contentWindow.frame(t); $('fB').contentWindow.frame(t);
     await Promise.all([painted(c2), painted(cg)]);
     const errors = [];
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 1920, 540);

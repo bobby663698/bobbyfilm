@@ -10,6 +10,9 @@
  * each optional:
  *   own({ asked, linked, req, res, query })   answers an address of the folder before its file, true when it did (the
  *                                             film's bobbyfilm.html while there is none, or as a queued export froze it)
+ *   prepare(file, query, source, res)         prepares a file's bytes before it is sent (a HEIC picture being made):
+ *                                             `res` is the answer being made, so its `req.headers.referer` says which
+ *                                             page asked; it may close the request to cancel the preparation
  *   swap(asked, query, source, referer)       another file to send in the asked one's place (a proxy, a copy made to
  *                                             play it; `referer`: the page that asked, as its request says)
  *   page({ file, asked, rel, query, req, res, headers })  answers an HTML page, true when it did (the film's played by
@@ -46,6 +49,7 @@ export const within = (folder, path) => path === folder || path.startsWith(folde
  * @typedef {{
  *   headers?: Record<string, string>,
  *   own?: (asked: OwnAsked) => boolean,
+ *   prepare?: (file: string, query: URLSearchParams | undefined, source: string, res: Res) => unknown,
  *   swap?: (asked: string, query: URLSearchParams | undefined, source: string, referer: string | undefined) => string | null | undefined,
  *   page?: (asked: PageAsked) => boolean,
  *   missed?: (asked: string) => void,
@@ -57,7 +61,7 @@ export const within = (folder, path) => path === folder || path.startsWith(folde
  * @param {string} root @param {FolderServing} [options]
  * @returns {(req: Req, res: Res, path: string, query?: URLSearchParams) => boolean}
  */
-export function folderServer(root, { headers: extraHeaders = {}, own, swap, page, missed } = {}) {
+export function folderServer(root, { headers: extraHeaders = {}, own, prepare, swap, page, missed } = {}) {
   root = resolve(root);
   return (req, res, path, query) => {
     let rel;
@@ -76,6 +80,13 @@ export function folderServer(root, { headers: extraHeaders = {}, own, swap, page
     let inRoot = Boolean(linked);
     if (!inRoot) try { inRoot = within(realpathSync(root), realpathSync(asked)) || readableLink(root, asked); } catch { /* gone meanwhile */ }
     if (!inRoot) { missed?.(asked); return false; }
+    /* preparation runs before substitution: the picture it makes is then picked up by `swap` for the same file. It is
+       allowed to be asynchronous (a HEIC converted in the background); a request that has gone away closes it. */
+    if (prepare) {
+      try {
+        void Promise.resolve(prepare(linked ?? asked, query, linked ?? asked, res)).catch(() => {});
+      } catch { /* a preparation that cannot start leaves the original bytes to be sent */ }
+    }
     /* another file in its place, as the host says (a proxy, a copy made to play it) */
     const file = swap?.(asked, query, linked ?? asked, req.headers.referer) ?? linked ?? asked;
     /* given up while its file was being made (a media element that seeked on, a page closed): nothing to send, and a

@@ -26,9 +26,9 @@ export async function stageOf(dir, query = '') {
   /* a setup that fails closes what it opened: a browser left open keeps the test file, and the run, from ending */
   try {
     await page.goto(`${origin}/bobbyfilm.html${query}`);
-    /* window.bobby may not be there yet when the page has loaded */
-    await page.waitForFunction(() => Boolean(window.bobby));
-    await page.evaluate(async () => { await window.bobby.ready; await window.bobby.frame(0.5); });
+    /* window.film may not be there yet when the page has loaded */
+    await page.waitForFunction(() => Boolean(window.film));
+    await page.evaluate(async () => { await window.film.ready; await window.film.frame(0.5); });
   } catch (e) {
     await close();
     throw e;

@@ -33,7 +33,7 @@ export function pageChangesAt(
   loc: string,
   lost: ReadonlyMap<string, readonly string[]>,
 ): { list: readonly FilmOverride[]; lost: readonly string[]; own: readonly FilmOverride[] } | null {
-  const m = /^film\.html#(\d+)\.(\d+)$/.exec(loc);
+  const m = /^bobbyfilm\.html#(\d+)\.(\d+)$/.exec(loc);
   const clip = m ? film?.tracks[Number(m[1])]?.clips[Number(m[2])] : undefined;
   const all = (clip?.overrides ?? []) as readonly FilmOverride[];
   /* the clip's own entry (its fades, without `at`) is not a change inside the page: kept apart, and kept */

@@ -7,7 +7,7 @@
 import { BUILT_IN, libraryItemByFolder, type LibraryItem } from 'bobbyfilm/editor';
 
 const SAVED = new RegExp(`^saved/${BUILT_IN}/([^/]+)/`);
-const TEMPLATE = /^parts\/(templates-[^/]+?)(?:-\d+)?\/film\.html$/;
+const TEMPLATE = /^parts\/(templates-[^/]+?)(?:-\d+)?\/(?:bobby)?film\.html$/;
 
 export function libraryItemOfClip(src: string | undefined): LibraryItem | null {
   const path = src?.split('#')[0] ?? '';

@@ -12,6 +12,10 @@ import { FILM_OWNER, filmCommandOfRef, filmFactsOf, filmReference, filmRefOf, fi
 const i18n = new URL('../../i18n/', import.meta.url);
 addPluginWords('film', Object.fromEntries(readdirSync(i18n).map((name) => [`../i18n/${name}`, JSON.parse(readFileSync(new URL(name, i18n), 'utf8'))])));
 
+/* Node inherits this machine's locale (zh-CN here); the English cards below are the default table. */
+Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true });
+Object.defineProperty(navigator, 'languages', { value: ['en-US'], configurable: true });
+
 const stage = { w: 1920, h: 1080 };
 const frame = (ms: number) => ({ src: `/api/projects/p1/media?what=frame&path=bobbyfilm.html&ms=${ms}&w=1280`, stage });
 const clip: FilmRef = { kind: 'clip', id: 's3', loc: 'bobbyfilm.html#0.2', label: 'Title', clipKind: 'mg', src: 's3.html', start: 13.6, end: 18.2, track: 0, in: 2, speed: 1 };

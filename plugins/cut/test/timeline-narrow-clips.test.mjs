@@ -17,7 +17,7 @@ test('a film of hundreds of clips zoomed to fit draws each narrow clip as one el
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Narrow clips');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#234"><script>window.bobby={frame(){}}</script></body>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#234"><script>window.film={frame(){}}</script></body>');
     /* two rows over two minutes: 240 clips of half a second, 150 of eight tenths (a little wider: wide enough to trim) */
     const short = Array.from({ length: 240 }, (_, i) => ({ id: `s${i}`, src: 'card.html', at: i * 0.5, time: [0, 0.5] }));
     const longer = Array.from({ length: 150 }, (_, i) => ({ id: `l${i}`, src: 'card.html', at: i * 0.8, time: [0, 0.8] }));

@@ -31,7 +31,7 @@ test('what is not a reference is refused, saying why', () => {
   /* one without a link is its plugin's by its own id; an https address is a thing outside the project */
   const own = readReference({ kind: 'band', label: 'Low', facts: 'band 20–200 Hz', id: 'eq-low' }, 'local/eq');
   assert.equal('reference' in own && own.reference.id, 'local/eq:band:eq-low');
-  assert.ok('reference' in readReference({ kind: 'page', label: 'Docs', facts: 'a page', link: 'http://127.0.0.1:4510/docs' }, 'p'));
+  assert.ok('reference' in readReference({ kind: 'page', label: 'Docs', facts: 'a page', link: 'https://example.com/docs' }, 'p'));
   /* a mark is a name or a picture of its own, nothing else */
   const marked = readReference({ kind: 'x', label: 'l', facts: 'f', link: 'a.txt', icon: 'javascript:alert(1)' }, 'p');
   assert.equal('reference' in marked && marked.reference.icon, undefined);

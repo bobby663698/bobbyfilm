@@ -41,7 +41,7 @@ test('a clip plays with its existing or imported LUT, and returns to the origina
   await page.locator('[data-viewer-picture] iframe').first().waitFor({ state: 'attached' });
   /* the clip's video as the film's page shows it: where it plays from, and its middle pixel */
   const seen = async () => {
-    const frame = page.frames().find((f) => /\/film\.html/.test(f.url()) && !/film-host=0/.test(f.url()));
+    const frame = page.frames().find((f) => /\/bobbyfilm\.html/.test(f.url()) && !/film-host=0/.test(f.url()));
     return frame?.evaluate(() => {
       const v = /** @type {HTMLVideoElement | null} */ (document.querySelector('video'));
       if (!v || v.readyState < 2) return null;
@@ -63,11 +63,11 @@ test('a clip plays with its existing or imported LUT, and returns to the origina
     assert.fail(`${what}: ${JSON.stringify(last)}`);
   };
   /* its graded copy, once made: red and blue swapped */
-  const graded = await until((s) => s.src.includes('bf-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'the graded copy');
-  assert.match(graded.src, /flat\.mp4\?bf-grade=[0-9a-f]{12}$/);
+  const graded = await until((s) => s.src.includes('of-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'the graded copy');
+  assert.match(graded.src, /flat\.mp4\?of-grade=[0-9a-f]{12}$/);
   /* the LUT taken off: the video as it is again */
   await writeFile(join(root, 'bobbyfilm.html'), film(''));
-  await until((s) => !s.src.includes('bf-grade') && s.rgb[2] > 150 && s.rgb[0] < 70, 'the video as it is');
+  await until((s) => !s.src.includes('of-grade') && s.rgb[2] > 150 && s.rgb[0] < 70, 'the video as it is');
 
   const video = page.locator('[data-block-kind="video"]').first();
   await video.click({ position: { x: 20, y: 10 } });
@@ -82,16 +82,16 @@ test('a clip plays with its existing or imported LUT, and returns to the origina
   assert.equal(await readFile(join(root, 'bobbyfilm.html'), 'utf8'), film(''));
   await importLut('Swap Red Blue.cube', SWAP);
   await page.getByText('Swap Red Blue.cube', { exact: true }).waitFor();
-  await until((s) => s.src.includes('bf-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'the imported LUT is playing');
+  await until((s) => s.src.includes('of-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'the imported LUT is playing');
   const imported = /looks\/luts\/Swap Red Blue-[0-9a-f]+\.cube/.exec(await readFile(join(root, 'bobbyfilm.html'), 'utf8'))?.[0];
   assert.ok(imported);
   assert.equal(await readFile(join(root, imported), 'utf8'), SWAP);
 
   await page.getByRole('button', { name: 'Remove LUT', exact: true }).click();
-  await until((s) => !s.src.includes('bf-grade') && s.rgb[2] > 150 && s.rgb[0] < 70, 'removing the LUT restores the picture');
+  await until((s) => !s.src.includes('of-grade') && s.rgb[2] > 150 && s.rgb[0] < 70, 'removing the LUT restores the picture');
   assert.doesNotMatch(await readFile(join(root, 'bobbyfilm.html'), 'utf8'), /--of-lut/);
 
   await video.focus();
   await page.keyboard.press('ControlOrMeta+z');
-  await until((s) => s.src.includes('bf-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'undo restores the imported LUT');
+  await until((s) => s.src.includes('of-grade=') && s.rgb[0] > 150 && s.rgb[2] < 70, 'undo restores the imported LUT');
 });

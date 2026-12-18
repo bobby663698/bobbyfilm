@@ -15,7 +15,7 @@ const hex = (/** @type {string | Buffer} */ bytes) => createHash('sha256').updat
 export const names = (/** @type {string} */ en, /** @type {string} */ zh = en) => ({ en, 'zh-CN': zh, ja: en, ko: en, es: en });
 
 /** A page that draws something, as a page of the library is (it never loads anything). @param {string} body @param {number} [secs] */
-export const page = (body, secs = 1) => `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${body}<script>window.bobby = { duration: ${secs}, frame() {} };</script></body></html>\n`;
+export const page = (body, secs = 1) => `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${body}<script>window.film = { duration: ${secs}, frame() {} };</script></body></html>\n`;
 
 /** @typedef {{ record: Record<string, any>, files: Record<string, string | Buffer> }} Thing */
 

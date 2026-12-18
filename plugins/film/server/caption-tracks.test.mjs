@@ -136,16 +136,16 @@ test('the captions of what is said: put on top once something is said, written a
     assert.match(readFileSync(join(root, 'bobbyfilm.html'), 'utf8'), /<section>\s*<track kind="captions" src="captions\/Captions\.vtt" label="Captions"/, 'on top of the film');
     /* Editor's own write: each agent is told once, in its next command or message */
     const told = (agent) => { const n = noteFor(root, agent); if (n) noteSaid(n.id); return n?.line ?? null; };
-    assert.equal(told('pid:1'), 'Editor added a caption track of what is said to bobbyfilm.html: captions/Captions.vtt.');
+    assert.equal(told('pid:1'), "Done by BobbyFilm itself, not by the person nor by you: BobbyFilm's automatic captions added a caption track of what is said to bobbyfilm.html: captions/Captions.vtt. If you mention it to the person, say BobbyFilm did it automatically.");
     assert.equal(told('pid:1'), null, 'once');
-    assert.match(told('app:chat'), /Editor added a caption track/, 'another agent too');
+    assert.match(told('app:chat'), /automatic captions added a caption track/, 'another agent too');
     assert.equal(file().cues[0].text, 'Hello there');
     assert.match(file().styles[0], /color: #ffe14d/, 'in the look the subtitles had');
     assert.deepEqual(await sync(), {}, 'nothing changed: nothing written');
     /* the voice moved: its captions with it */
     cut(3);
     assert.deepEqual(await sync(), { updated: 'captions/Captions.vtt' });
-    assert.equal(told('pid:1'), 'Editor wrote captions/Captions.vtt again to match what is said in the film now.');
+    assert.equal(told('pid:1'), "Done by BobbyFilm itself, not by the person nor by you: BobbyFilm's automatic captions wrote captions/Captions.vtt again to match what is said in the film now. If you mention it to the person, say BobbyFilm did it automatically.");
     assert.deepEqual(file().cues.map((c) => [c.start, c.end]), [[3, 5]]);
     /* a caption changed by hand: the track is the person's, another cut leaves it */
     writeFileSync(join(root, 'captions', 'Captions.vtt'), readFileSync(join(root, 'captions', 'Captions.vtt'), 'utf8').replace('Hello there', 'Hello, there'));
@@ -168,7 +168,7 @@ test('the captions of what is said: put on top once something is said, written a
 
 test('the editing manual says Editor adds the caption track of what is said by itself, unasked', () => {
   const manual = readFileSync(new URL('../skills/film/SKILL.md', import.meta.url), 'utf8');
-  assert.match(manual, /Editor adds a caption track of them to film\.html by itself/);
+  assert.match(manual, /Editor adds a caption track of them to bobbyfilm\.html by itself/);
   assert.doesNotMatch(manual, /When the person asks for captions/);
 });
 

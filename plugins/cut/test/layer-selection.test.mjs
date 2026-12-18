@@ -16,7 +16,7 @@ const CARD = `<!doctype html><body style="margin:0;background:#222">
   <div id="box1" style="${at(100, 600, 300, 200, 'background:#e33')}"></div>
   <div id="box2" style="${at(600, 600, 300, 200, 'background:#33e')}"></div>
   <div id="box3" style="${at(100, 1200, 400, 300, 'background:#3a3')}"></div>
-<script>window.bobby={duration:4,frame(){}}</script></body>`;
+<script>window.film={duration:4,frame(){}}</script></body>`;
 
 /**
  * Editor on a project of one page clip (CARD, 1080 × 1920), the Layers panel open; `run` gets the page and helpers.
@@ -55,13 +55,14 @@ async function withCard(name, run, { chat = false, again = false, mixed = false 
     const film = page.locator(shownFilm);
     await film.waitFor({ state: 'visible' });
     await page.locator('[data-layers-panel] [role="treeitem"]').filter({ hasText: 'On time' }).waitFor({ state: 'visible' });
-    /* Measure after the portrait frame fits its selection overlay, accounting for the frame's one-pixel bleed. */
-    await page.waitForFunction((selector) => {
+    /* Measure after the portrait frame fits its selection overlay, accounting for the frame's one-pixel bleed.
+       Take the rectangle in the same evaluation as the wait: the viewer can swap its frame between the two. */
+    const box = await page.waitForFunction((selector) => {
       const frame = document.querySelector(selector)?.getBoundingClientRect();
       const overlay = document.querySelector('[data-film-select]')?.getBoundingClientRect();
-      return frame && overlay && frame.top >= 0 && Math.abs(frame.width - overlay.width) <= 2 && Math.abs(frame.height - overlay.height) <= 2;
-    }, shownFilm);
-    const box = await film.boundingBox();
+      if (!frame || !overlay || frame.top < 0 || Math.abs(frame.width - overlay.width) > 4 || Math.abs(frame.height - overlay.height) > 4) return false;
+      return { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
+    }, shownFilm).then((handle) => handle.jsonValue());
     const scale = box.width / 1080;
     /** A point of the film (its px) on the screen. */
     const on = (x, y) => ({ x: box.x + x * scale, y: box.y + y * scale });

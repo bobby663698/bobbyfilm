@@ -29,7 +29,7 @@ async function stillOwned(path, was) {
   return now && sameEntry(now, was);
 }
 const cannotLink = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EACCES', 'EPERM', 'EMLINK', 'EXDEV']);
-const entryDocument = /^(film\.html|draft_(content|info|meta_info)\.json)$|\.(fcpxml|xml|otio)$/i;
+const entryDocument = /^((?:bobby)?film\.html|draft_(content|info|meta_info)\.json)$|\.(fcpxml|xml|otio)$/i;
 class ChangedFolder extends Error {}
 
 /** Record the identity from the still-open descriptor after the write. An empty exFAT file gets a

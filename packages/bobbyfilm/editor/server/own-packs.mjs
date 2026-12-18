@@ -37,7 +37,8 @@ async function filesUnder(/** @type {string} */ dir, rel = '') {
   /** @type {string[]} */
   const found = [];
   const entries = await readdir(join(dir, rel), { withFileTypes: true }).catch(() => []);
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  /* sort by one fixed locale: a pack's cover must not change with the computer's language */
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
     if (entry.name.startsWith('.')) continue;
     const path = rel ? `${rel}/${entry.name}` : entry.name;
     if (entry.isDirectory()) found.push(...await filesUnder(dir, path));

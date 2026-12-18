@@ -32,12 +32,12 @@ export const TIMELINES = 'timelines';
  */
 export function nestedFilmSrc(/** @type {string | undefined} */ src) {
   const path = beforeMark(src ?? '', '#?');
-  return /(^|\/)film\.html$/.test(path) && path.includes('/');
+  return /(^|\/)(?:bobby)?film\.html$/.test(path) && path.includes('/');
 }
 
 /** The editable folder named by a compound clip's source, or null for an ordinary page. */
 export function compoundFolder(/** @type {string | undefined} */ src) {
-  return /^(parts\/[^/]+)\/film\.html$/.exec(beforeMark(src ?? '', '#'))?.[1] ?? null;
+  return /^(parts\/[^/]+)\/(?:bobby)?film\.html$/.exec(beforeMark(src ?? '', '#'))?.[1] ?? null;
 }
 
 /** A file's path as written in a film, made relative to a film `up` folders below (none: as it is). */

@@ -18,7 +18,7 @@ function wav(size) {
   return bytes;
 }
 
-test('chat audio uses Editor file URLs: playback, ranges, large files and project boundaries', { timeout: 60_000 }, async t => {
+test('chat audio uses Editor file URLs: playback, ranges, large files and project boundaries', { timeout: 120_000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'bobbyfilm-markdown-audio-'));
   const names = ['BOBBYFILM_HOME', 'BOBBYFILM_LIBRARY', 'BOBBYFILM_TRASH_DIR', 'BOBBYFILM_SHARED_HOME'];
   const env = new Map(names.map(name => [name, process.env[name]]));
@@ -73,7 +73,8 @@ test('chat audio uses Editor file URLs: playback, ranges, large files and projec
     const errors = [], mediaRequests = [];
     page.on('popup', () => { popups++; }); page.on('pageerror', error => errors.push(error.message));
     page.on('request', req => { if (new URL(req.url()).pathname.endsWith('.wav')) mediaRequests.push(req.url()); });
-    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/markdown-audio`, { timeout: 30_000 });
+    /* a cold Vite run optimizes the shell's dependencies before it can answer the first page */
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/markdown-audio`, { timeout: 60_000 });
     await page.waitForFunction(() => window.audioFolder);
     assert.equal(await page.evaluate(() => window.audioFolder), folder, 'the real project API supplies the folder');
     await page.getByRole('button', { name: 'Voice A', exact: true }).click();

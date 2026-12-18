@@ -48,7 +48,7 @@ test('a plugin that extends Cut adds a tab of the inspector and rows under the c
     await writeFile(join(plugin, 'ui.js'), MODULE);
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Extend');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#357"><script>window.bobby={duration:2,width:320,height:180,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#357"><script>window.film={duration:2,width:320,height:180,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'first', src: 'card.html', time: [0, 2] }, { id: 'second', src: 'card.html', at: 2, time: [0, 2] }] },
     ] }));

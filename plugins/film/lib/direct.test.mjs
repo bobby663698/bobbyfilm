@@ -219,7 +219,7 @@ test('a film of footage, a title and captions renders to the same frames with it
         '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', join(dir, 'assets', `${name}.mp4`)]);
     }
     writeFileSync(join(dir, 'title.html'), '<!doctype html><body style="margin:0"><div id="t" style="position:absolute;left:80px;top:80px;width:400px;height:120px;background:#e33"></div>'
-      + '<script>window.bobby = { duration: 1, width: 1280, height: 720, draw(t) { document.getElementById("t").style.left = `${80 + t * 300}px`; } };</script>');
+      + '<script>window.film = { duration: 1, width: 1280, height: 720, frame(t) { document.getElementById("t").style.left = `${80 + t * 300}px`; } };</script>');
     writeFileSync(join(dir, 'captions', 'en.vtt'), 'WEBVTT\n\nSTYLE\n::cue { font: 40px sans-serif; color: #fff; background: #000; }\n\n00:00:00.500 --> 00:00:01.400\nOne line\n\n00:00:03.200 --> 00:00:04.600\nAnother, over the cut\n');
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 1280, h: 720 }, tracks: [
       { captions: { src: 'captions/en.vtt', kind: 'captions' }, clips: [] },

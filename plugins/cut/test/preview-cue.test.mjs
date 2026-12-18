@@ -18,9 +18,9 @@ test('seeking past a loading chapter responds at once, and playback can still wa
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Slow chapter');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'intro.html'), '<!doctype html><script>window.bobby={frame(){}}</script>');
-    await writeFile(join(root, 'chapter.html'), '<!doctype html><script>window.bobby={ready:fetch("ready.json"),frame(){}}</script>');
-    await writeFile(join(root, 'next.html'), '<!doctype html><script>window.bobby={frame(){}}</script>');
+    await writeFile(join(root, 'intro.html'), '<!doctype html><script>window.film={frame(){}}</script>');
+    await writeFile(join(root, 'chapter.html'), '<!doctype html><script>window.film={ready:fetch("ready.json"),frame(){}}</script>');
+    await writeFile(join(root, 'next.html'), '<!doctype html><script>window.film={frame(){}}</script>');
     await writeFile(join(root, 'ready.json'), '{}');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [
       { id: 'intro', src: 'intro.html', time: [0, 12] },

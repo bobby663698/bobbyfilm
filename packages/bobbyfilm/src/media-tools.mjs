@@ -375,7 +375,7 @@ function clipTempo(c, index = 0) {
   const start = Math.round(c.at * RATE);
   const end = Math.round((c.at + (c.to - (c.from ?? 0)) / c.speed) * RATE);
   // Flush atempo's analysis windows after a finite slowed cut. The mix still ends on its authored sample.
-  const flush = process.platform === 'darwin' && c.speed < 1 ? ',apad' : '';
+  const flush = process.platform === 'darwin' && c.speed < 1 ? ',apad=pad_dur=0.1' : '';
   return slowEndGuard(c, index) + flush + stretch + `,aresample=${RATE},atrim=end_sample=${Math.max(0, end - start)}`;
 }
 
@@ -848,7 +848,7 @@ export function audioDirection({ from, to, reverse }, sourceOrigin = 0, sampleCl
   const aligned = `${shift}aresample=async=1:${correction}:first_pts=0`;
   if (!reverse || to == null) return aligned;
   const length = String(Number((to - from).toFixed(9)));
-  return `${aligned},asetpts=N/SR/TB,apad,atrim=0:${length},areverse,asetpts=N/SR/TB`;
+  return `${aligned},asetpts=N/SR/TB,apad=whole_dur=${length},atrim=0:${length},areverse,asetpts=N/SR/TB`;
 }
 
 /**
@@ -966,7 +966,7 @@ function groupedMixGraph(clips, duration, uses, seekable, period = undefined) {
   }
   const chains = clips.map((c, i) => {
     // Delay each placement separately and preserve the original floating-point sum order.
-    const place = period ? `aloop=loop=${repetitions - 1}:size=${period}:start=0[a${i}]` : `adelay=${Math.round(c.at * RATE)}S[a${i}]`;
+    const place = period ? `aloop=loop=${repetitions - 1}:size=${period}:start=0[a${i}]` : `adelay=${Math.round(c.at * RATE)}S:all=1[a${i}]`;
     if (!source[i]) return `[repeat${i}]${place}`;
     const fade = fadeFilter(c.fade);
     const trim = `${audioDirection(c, origins[i], sampleClocks.has(i))}${clipTempo(c, i)}${fade ? `,${fade}` : ''}`;
@@ -982,7 +982,7 @@ function groupedMixGraph(clips, duration, uses, seekable, period = undefined) {
      first, from its samples (it starts at 0 and has no gaps): at times amix's frames come without any (ffmpeg 8 on
      Linux, about one mix in 25 with three inputs), and apad, which pads by them, then padded nothing and a film whose
      last sound ended before it did got a mix that ended there */
-  const sum = `${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:dropout_transition=0,asetpts=N/SR/TB,apad,atrim=0:${duration}[out]`;
+  const sum = `${clips.map((_, i) => `[a${i}]`).join('')}amix=inputs=${clips.length}:normalize=0:dropout_transition=0,asetpts=N/SR/TB,apad=whole_dur=${duration},atrim=0:${duration}[out]`;
   return { inputs, filter: [...splits, ...chains, sum].join(';') };
 }
 

@@ -18,6 +18,7 @@ before(() => {
 const project = () => mkdtempSync(join(tmpdir(), 'bobbyfilm-turn-undo-'));
 const FOOTAGE = Buffer.alloc(64 * 1024, 7);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const until = async (ok, ms = 2000) => { for (const end = Date.now() + ms; Date.now() < end; await pause(20)) if (ok()) return true; return ok(); };
 
 /** Editor as the app reaches it (main.mjs `turns`): its record of the turns, on the folder. */
 const editor = { keep: (dir, turnId, body) => keepTurn(dir, turnId, body), undo: (dir, turnId) => undoTurn(dir, turnId), list: (dir) => turnsKept(dir) };
@@ -94,8 +95,8 @@ test('a turn that changed nothing keeps nothing; one Editor could not keep is no
     assert.deepEqual(readdirSync(join(dir, '.bobbyfilm', 'cache', 'turn-files')), ['t1']);
     const quiet = await invoke('desktop:chat:changes', { project: dir, turnId: 't1' });
     assert.deepEqual([quiet.files, quiet.undoable], [[], undefined], 'nothing changed: nothing to undo');
-    await pause(50);
-    assert.ok(!existsSync(holdDir(dir, 't1')), 'its links are gone');
+    /* the hold is cleared on a timer: a loaded machine can take longer than one tick */
+    assert.ok(await until(() => !existsSync(holdDir(dir, 't1'))), 'its links are gone');
     await invoke('desktop:chat:snapshot', { project: dir, turnId: 't2' });
     writeFileSync(join(dir, 'title.html'), 'changed');
     const unkept = await invoke('desktop:chat:changes', { project: dir, turnId: 't2' });

@@ -2336,7 +2336,7 @@ function settle(c, row, track, ti) {
 }
 
 /** A clip's page that is a film of its own: a folder's bobbyfilm.html. */
-const nestedFilm = (src) => /(^|\/)film\.html$/.test(src.replace(/[#?].*$/, '')) && src.includes('/');
+const nestedFilm = (src) => /(^|\/)(?:bobby)?film\.html$/.test(src.replace(/[#?].*$/, '')) && src.includes('/');
 
 /**
  * The film a page clip would open that is this one or one playing it (a timeline put in itself, or in one it holds):

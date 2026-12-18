@@ -28,9 +28,9 @@ const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false,
 mat.positionNode = pos.element(instanceIndex); mat.colorNode = col.element(instanceIndex).mul(0.045); mat.scaleNode = float(0.016);
 const sprites = new THREE.Sprite(mat); sprites.count = COUNT; sprites.frustumCulled = false; scene.add(sprites);
 let backend = '';
-window.bobby = { duration: 2,
+window.film = { duration: 2,
   ready: r.init().then(() => { backend = r.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2'; }),
-  async draw(t) {
+  async frame(t) {
     T.value = t; await r.computeAsync(update);
     cam.position.set(0, 3.2 - t * 0.4, 7.5 - t * 0.6); cam.lookAt(0, 0, 0);
     await r.renderAsync(scene, cam);

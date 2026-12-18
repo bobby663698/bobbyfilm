@@ -17,7 +17,7 @@ test('preview fullscreen and tooltips follow the active keys, in a custom scheme
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Keys');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="background:#123"><script>window.bobby={duration:8,width:640,height:360,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="background:#123"><script>window.film={duration:8,width:640,height:360,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 8] }] }] }));
     const project = await openProject(root);
     editor = await startEditor({ port: 0, openBrowser: () => {} });

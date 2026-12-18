@@ -22,5 +22,5 @@ const ready = new Promise((res) => {
     };
   });
 });
-window.bobby = { duration: 2, ready, draw(t) { T = t; inst.redraw(); label(`p5.js ${p5.prototype.VERSION || ''}: noLoop + redraw, seeded`); } };
+window.film = { duration: 2, ready, frame(t) { T = t; inst.redraw(); label(`p5.js ${p5.prototype.VERSION || ''}: noLoop + redraw, seeded`); } };
 </script></body></html>

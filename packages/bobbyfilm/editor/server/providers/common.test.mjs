@@ -182,7 +182,7 @@ test('a gateway\'s error page is said by its title, or plainly when it has none'
   const was = globalThis.fetch;
   try {
     page('<!DOCTYPE html><html><head><title>127.0.0.1:4510 | 502: Bad gateway</title></head><body>…</body></html>', 502);
-    await assert.rejects(call('BobbyFilm', 'https://x', {}, ctx), /^Error: BobbyFilm answered 502: bobbyfilm\.dev \| 502: Bad gateway$/);
+    await assert.rejects(call('BobbyFilm', 'https://x', {}, ctx), /^Error: BobbyFilm answered 502: 127\.0\.0\.1:4510 \| 502: Bad gateway$/);
     page('<html><body>nothing</body></html>', 503);
     await assert.rejects(call('BobbyFilm', 'https://x', {}, ctx), /BobbyFilm is not answering right now \(503\)/);
   } finally { globalThis.fetch = was; }

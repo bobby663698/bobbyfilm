@@ -29,7 +29,7 @@ function project() {
   const root = mkdtempSync(join(tmpdir(), 'bf-saved-project-'));
   mkdirSync(join(root, 'pages'), { recursive: true });
   mkdirSync(join(root, 'assets'), { recursive: true });
-  writeFileSync(join(root, 'pages', 'title.html'), '<!doctype html><link rel="stylesheet" href="title.css"><img src="../assets/logo.png"><h1 id="t">Hi</h1><iframe src="inset.html"></iframe><script>window.bobby={duration:2,frame(){}}</script>');
+  writeFileSync(join(root, 'pages', 'title.html'), '<!doctype html><link rel="stylesheet" href="title.css"><img src="../assets/logo.png"><h1 id="t">Hi</h1><iframe src="inset.html"></iframe><script>window.film={duration:2,frame(){}}</script>');
   writeFileSync(join(root, 'pages', 'title.css'), ':root { --accent: #ff5746; --size: 96px }\nh1 { color: var(--accent) }');
   writeFileSync(join(root, 'pages', 'inset.html'), '<!doctype html><p>Inset</p>');
   writeFileSync(join(root, 'pages', 'other.html'), '<!doctype html><p>Another clip</p>');

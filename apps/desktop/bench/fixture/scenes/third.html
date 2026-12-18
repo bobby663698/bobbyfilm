@@ -24,10 +24,10 @@
   const route = document.getElementById('route'), dot = document.getElementById('dot');
   const len = route.getTotalLength();
   route.style.strokeDasharray = `${len} ${len}`;
-  window.bobby = {
+  window.film = {
     duration: 6, width: 960, height: 240,
     ready: Promise.all([document.fonts.ready, document.getElementById('strip').decode().catch(() => {})]),
-    draw(t) {
+    frame(t) {
       const k = out3(t / 0.6), o = 1 - clamp((t - 5.4) / 0.5);
       const card = document.getElementById('card');
       card.style.transform = `translateX(${(1 - k) * -120}px)`;
@@ -39,7 +39,7 @@
       dot.setAttribute('cx', at.x); dot.setAttribute('cy', at.y);
     },
   };
-  if (!window.bobbyHost) { const t0 = performance.now(); const loop = () => { window.bobby.frame(((performance.now() - t0) / 1000) % 6); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  if (!window.bobbyHost) { const t0 = performance.now(); const loop = () => { window.film.frame(((performance.now() - t0) / 1000) % 6); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 </script>
 </body>
 </html>

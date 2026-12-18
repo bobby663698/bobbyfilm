@@ -40,9 +40,9 @@ async function setup() {
   // the shaders compile while loading, not in the first frame
   for (let i = 0; i < 4000 && (pt.isCompiling || pt.samples < 1); i++) { pt.renderSample(); await new Promise((r) => setTimeout(r, 25)); }
 }
-window.bobby = { duration: 2,
+window.film = { duration: 2,
   ready: setup(),
-  async draw(t) {
+  async frame(t) {
     const a = 0.6 + t * 0.25; cam.position.set(Math.sin(a) * 7, 1.6, Math.cos(a) * 7); cam.lookAt(0.3, -0.2, 0); cam.updateMatrixWorld();
     pt.updateCamera(); pt.reset();
     // reset() put the seeds at 0 (stable noise): each is set from t at microsecond precision, the same for the same t

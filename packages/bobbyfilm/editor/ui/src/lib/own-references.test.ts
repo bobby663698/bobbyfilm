@@ -10,6 +10,9 @@ import { lookup } from '../i18n/index.ts';
 import { commandOfOwn, factsOf, OWN_KIND_OWNER, referenceOf, editorRefOf } from './own-references.ts';
 import type { EditorRef } from './host.ts';
 
+/* Node inherits this machine's locale (zh-CN here); the English card below is the default table. */
+Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true });
+Object.defineProperty(navigator, 'languages', { value: ['en-US'], configurable: true });
 
 const file: EditorRef = { kind: 'file', path: 'assets/image/logo.png', fileKind: 'image', w: 1200, h: 400 };
 

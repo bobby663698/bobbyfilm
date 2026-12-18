@@ -4,6 +4,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { addPluginWords } from 'bobbyfilm/editor';
 import { nodeReference, type NodeRef } from './node-reference.ts';
 
+/* Node inherits this machine's locale (zh-CN here): the cards below are asserted in their English words. */
+Object.defineProperty(navigator, 'language', { value: 'en-US', configurable: true });
+Object.defineProperty(navigator, 'languages', { value: ['en-US'], configurable: true });
+
 const i18n = new URL('../../i18n/', import.meta.url);
 addPluginWords('canvas', Object.fromEntries(readdirSync(i18n).map((name) => [`../i18n/${name}`, JSON.parse(readFileSync(new URL(name, i18n), 'utf8'))])));
 

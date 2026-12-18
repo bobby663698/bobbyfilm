@@ -5,7 +5,7 @@ import { parseInlineMarkdown, safeMarkdownHref } from './markdown-blocks';
 test('a link written with backslashes does not leave the site', () => {
   const base = 'http://127.0.0.1:4510/chat/turn';
   for (const href of ['\\\\evil.com', '/\\\\evil.com', '\\\\/evil.com', '\\\\\\\\evil.com']) {
-    assert.equal(new URL(href, base).origin, 'https://evil.com', `${href} is read as an outside host by a browser`);
+    assert.equal(new URL(href, base).origin, 'http://evil.com', `${href} is read as an outside host by a browser`);
     assert.equal(safeMarkdownHref(href), null, href);
   }
   /* a reply's link whose target is not allowed stays plain text */

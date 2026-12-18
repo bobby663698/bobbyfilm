@@ -13,7 +13,7 @@ const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: '
 
 /* a page clip: a picture with no sound band */
 const card = `<!doctype html><body style="margin:0;background:#111"><h1 style="margin:40px;font:700 40px sans-serif;color:#fff">Every parcel</h1>
-<script>window.bobby={duration:4,frame(){}}</script></body>`;
+<script>window.film={duration:4,frame(){}}</script></body>`;
 
 test('the clip under the pointer, and it alone, has a fade dot just inside each end on the bottom of its picture (a sound: the top of its waveform) and a hairline across its sound for its volume, its waveform as loud as the volume makes it; no slope, no bars on its edges', { timeout: 90_000, skip: !hasFfmpeg && 'no ffmpeg' }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'bf-fade-volume-'));

@@ -18,7 +18,7 @@ test('caption tracks can be added, shown together, emptied by a drag, reused and
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Captions');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby={duration:8,width:640,height:360,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film={duration:8,width:640,height:360,frame(){}}</script>');
     await writeFile(join(root, 'original.vtt'), 'WEBVTT\n\nfirst\n00:00:00.000 --> 00:00:02.000\nOriginal caption\n');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 640, h: 360 }, tracks: [
       { clips: [], captions: { src: 'original.vtt', kind: 'captions', label: 'Original' } },

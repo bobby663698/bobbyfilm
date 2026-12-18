@@ -18,7 +18,7 @@ async function withBoard(nodes, run) {
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Board');
     await mkdir(join(root, '.bobbyfilm'), { recursive: true });
-    await writeFile(join(root, 'page.html'), '<body style="background:#234"><script>window.bobby={duration:3,frame(){}}</script>');
+    await writeFile(join(root, 'page.html'), '<body style="background:#234"><script>window.film={duration:3,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 1280, h: 720 }, tracks: [{ clips: [{ id: 'page', src: 'page.html', time: [0, 3] }] }] }));
     const board = JSON.stringify({ nodes, edges: [] });
     const file = join(root, '.bobbyfilm', 'canvas.json');

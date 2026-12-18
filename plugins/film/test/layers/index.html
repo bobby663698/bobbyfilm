@@ -11,7 +11,7 @@ html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#0b2a3a
 const ease = (x) => 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3);
 const words = [...document.querySelectorAll('.w')];
 const label = document.querySelector('.label');
-window.bobby = { duration: 4, width: 1920, height: 1080, draw(t) {
+window.film = { duration: 4, width: 1920, height: 1080, frame(t) {
   words.forEach((w, i) => {
     const p = ease((t - 0.2 - i * 0.12) / 0.7);
     w.style.opacity = p;

@@ -10,7 +10,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * models, and the two services that are the kernel's (the BobbyFilm account, Local services). Every other service is
  * a plugin's (plugins/<id>/, its plugin.json's `service`): e2e's service-plugins test holds them to the same rules.
  */
-const KERNEL = ['common.mjs', 'contract.mjs', 'door.mjs', 'signers.mjs', 'service.mjs', 'web.mjs', 'index.mjs', 'catalog.mjs', 'added.mjs', 'local.mjs', 'bobbyfilm.mjs'];
+const KERNEL = ['common.mjs', 'contract.mjs', 'door.mjs', 'signers.mjs', 'service.mjs', 'web.mjs', 'index.mjs', 'catalog.mjs', 'added.mjs', 'local.mjs', 'bobbyfilm.mjs', 'comfyui.mjs'];
 const modules = readdirSync(HERE).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
 /** A module's code, its comments taken out (a JSDoc `import()` or an example in a comment is no import). */
 const code = (/** @type {string} */ f) => readFileSync(join(HERE, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

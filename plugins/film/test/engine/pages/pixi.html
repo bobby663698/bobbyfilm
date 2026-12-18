@@ -11,7 +11,7 @@ const ready = app.init({ width: 1920, height: 1080, background: '#0c0f1a', antia
   for (let i = 0; i < 2000; i++) { const g = new PIXI.Graphics().circle(0, 0, 3 + (i % 5)).fill({ color: i % 3 ? 0x3cf0d2 : 0xffc43b, alpha: 0.8 }); app.stage.addChild(g); dots.push(g); }
   app.stage.filters = [new PIXI.BlurFilter({ strength: 0 })];
 });
-window.bobby = { duration: 2, ready, draw(t) {
+window.film = { duration: 2, ready, frame(t) {
   dots.forEach((g, i) => { const a = i * 0.618 * Math.PI * 2 + t * (0.3 + (i % 7) * 0.05); const rr = 40 + (i % 400) * 1.2; g.position.set(960 + Math.cos(a) * rr * 1.6, 540 + Math.sin(a) * rr * 0.8); });
   app.renderer.render(app.stage); label(`PixiJS ${PIXI.VERSION} (${app.renderer.name ?? 'WebGL'}): ticker stopped, render() per frame`);
 } };

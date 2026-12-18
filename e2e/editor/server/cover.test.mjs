@@ -81,7 +81,7 @@ test('a picture of the project becomes the cover; one outside it cannot', async 
 test('the film at a moment becomes the cover, a JPEG, in place of a picture set before', async () => {
   const project = await make('Moment');
   writeFileSync(join(project.path, 'p.html'), `<!doctype html><body style="margin:0"><div id="b" style="width:1920px;height:1080px"></div><script>
-    window.bobby = { duration: 2, draw(t) { document.getElementById('b').style.background = t < 1 ? '#f00' : '#00f'; } };
+    window.film = { duration: 2, frame(t) { document.getElementById('b').style.background = t < 1 ? '#f00' : '#00f'; } };
   </script></body>`);
   writeFileSync(join(project.path, 'bobbyfilm.html'), filmHtml({ tracks: [{ clips: [{ src: 'p.html' }] }] }));
   await api(`/api/projects/${project.id}/cover`, { method: 'PUT', raw: PNG });

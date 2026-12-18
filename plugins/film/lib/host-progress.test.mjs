@@ -11,8 +11,8 @@ import { render } from './render.mjs';
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 /* a page whose frame takes `steps` × 0.2 s; `say` the steps after which it says it got further */
-const slow = (say, steps = 12) => `<!doctype html><body style="margin:0;background:#234"><script>window.bobby={duration:2,width:320,height:180,
-async frame(){for(let i=0;i<${steps};i++){await new Promise((r)=>setTimeout(r,200));if(${say})window.bobbyHost.progress()}}}</script></body>`;
+const slow = (say, steps = 12) => `<!doctype html><body style="margin:0;background:#234"><script>window.film={duration:2,width:320,height:180,
+async frame(){for(let i=0;i<${steps};i++){await new Promise((r)=>setTimeout(r,200));if(${say})window.filmHost.progress()}}}</script></body>`;
 
 test('a frame that keeps saying it gets further is waited for; one that says nothing, or goes quiet, fails in time', { timeout: 60_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-progress-frame-'));
@@ -51,7 +51,7 @@ test('a frame that keeps saying it gets further is waited for; one that says not
 
 test('a page\'s own ready that says it gets further is waited for past the limit', { timeout: 60_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-progress-ready-'));
-  const ready = (say) => `<!doctype html><script>window.bobby={duration:1,frame(){},ready:(async()=>{for(let i=0;i<12;i++){await new Promise((r)=>setTimeout(r,200));${say ? 'window.bobbyHost.progress()' : ''}}})()}</script>`;
+  const ready = (say) => `<!doctype html><script>window.film={duration:1,frame(){},ready:(async()=>{for(let i=0;i<12;i++){await new Promise((r)=>setTimeout(r,200));${say ? 'window.filmHost.progress()' : ''}}})()}</script>`;
   writeFileSync(join(dir, 'moving.html'), ready(true));
   writeFileSync(join(dir, 'mute.html'), ready(false));
   const site = await serve(dir);
@@ -79,7 +79,7 @@ const firstRandom = (t) => {
 
 test('every frame is told which picture of it it draws, a page clip in a film too, and Math.random is seeded by t and the sample', { timeout: 60_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-sampling-'));
-  writeFileSync(join(dir, 'told.html'), `<!doctype html><script>window.bobby={duration:2,width:320,height:180,
+  writeFileSync(join(dir, 'told.html'), `<!doctype html><script>window.film={duration:2,width:320,height:180,
 frame(t,how){window.told=how===undefined?'nothing':JSON.stringify(how);window.drawn=Math.random()}}</script>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'told.html' }] }] }));
   const site = await serve(dir);
@@ -124,7 +124,7 @@ frame(t,how){window.told=how===undefined?'nothing':JSON.stringify(how);window.dr
 test('render --samples averages the pictures a page draws for each sample, alone and in a film', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 180_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-samples-'));
   /* gray by its sample: 0, 80, 160 and 240 average to 120; drawn alone (sample 0 of 1) it is black */
-  writeFileSync(join(dir, 'gray.html'), `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.bobby={duration:0.2,width:320,height:180,
+  writeFileSync(join(dir, 'gray.html'), `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.film={duration:0.2,width:320,height:180,
 frame(t,{sample=0}={}){const v=[0,80,160,240][sample]??255;document.body.style.background='rgb('+v+','+v+','+v+')'}}</script></body>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'gray.html' }] }] }));
   const pixel = (file) => [...execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'select=eq(n\\,1),format=rgba,crop=1:1:160:90', '-frames:v', '1', '-f', 'rawvideo', '-']).subarray(0, 3)];

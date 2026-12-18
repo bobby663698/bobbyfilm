@@ -26,9 +26,9 @@
 </main>
 <script>
   const lines = document.querySelectorAll('[pathLength]');
-  window.bobby = {
+  window.film = {
     width: 1920, height: 1080, duration: 3,
-    draw(t) {
+    frame(t) {
       lines.forEach((line, i) => { line.style.strokeDasharray = String(720 + i + t * 120); });
     },
   };

@@ -1,7 +1,7 @@
 /**
  * A film that uses a shipped template block (an iframe) and a caption page must load both pages with the contract
  * 0.5.7 exports with: window.film.frame(t). The two things that broke silently before — a caption page with only
- * window.bobby.draw, and a block page that did not load at all — are caught here in a real Chromium, not just in a
+ * window.film.draw, and a block page that did not load at all — are caught here in a real Chromium, not just in a
  * unit test of the HTML text.
  */
 import { test } from 'node:test';

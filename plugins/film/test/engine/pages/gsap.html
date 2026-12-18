@@ -18,5 +18,5 @@ const ready = document.fonts.ready.then(() => {
     .fromTo(split.chars, { yPercent: 110, rotate: 10, opacity: 0 }, { yPercent: 0, rotate: 0, opacity: 1, stagger: 0.025, duration: 0.7, ease: 'expo.out' })
     .fromTo('#bar', { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: 'power3.inOut' }, 0.35);
 });
-window.bobby = { duration: 2, ready, draw(t) { tl.seek(t, false); label(`GSAP ${gsap.version} + SplitText: timeline paused, seek(t)`); } };
+window.film = { duration: 2, ready, frame(t) { tl.seek(t, false); label(`GSAP ${gsap.version} + SplitText: timeline paused, seek(t)`); } };
 </script></body></html>

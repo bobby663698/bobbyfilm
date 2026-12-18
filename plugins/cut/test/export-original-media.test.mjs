@@ -25,10 +25,13 @@ test('editing-project exports keep effects automatically and remember whether to
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'en-US', reducedMotion: 'reduce' });
     page.setDefaultTimeout(8000);
     await page.addInitScript(() => {
-      localStorage.setItem('bobbyfilm.exportCenter.v1', JSON.stringify({ dest: 'nle', nle: { app: 'premiere', footage: 'source', media: 'invalid' } }));
+      /* an old UI that saved its defaults even though the person never chose media: migrated to an explicit copy */
+      localStorage.setItem('bobbyfilm.exportCenter.v1', JSON.stringify({ dest: 'nle', nle: {
+        app: 'auto', fps: 'source', audio: 'clips', media: 'copy', mediaChosen: false, alphaDraft: 'auto', alphaXml: 'prores4444', footage: 'source',
+      } }));
     });
     const queued = [];
-    await page.route(`**/api/plugins/film/projects/${project.id}/exports`, async (route) => {
+    await page.route(`**/api/plugins/film/projects/${project.id}/exports*`, async (route) => {
       if (route.request().method() !== 'POST') {
         const response = await route.fetch();
         return route.fulfill({ json: { ...await response.json(), drafts: { jianying: false, capcut: false } } });

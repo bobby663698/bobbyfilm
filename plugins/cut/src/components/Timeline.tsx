@@ -72,7 +72,7 @@ import {
 import { libraryItemOfClip } from '../lib/library-clip';
 import { clipThumbId, indexClipThumbs, thumbIntoOrigin } from '../lib/thumb-frame';
 import { THUMB_CELL_PX } from '../lib/thumb-cache';
-import { switchesOf, useTimelinePrefs, writeTimelinePref } from '../lib/timeline-prefs';
+import { readWheelSideways, switchesOf, useTimelinePrefs, writeTimelinePref } from '../lib/timeline-prefs';
 import { draftNumbersOf, sameClip, type ChatPoint, type DraftMarks } from '../lib/chat-marks';
 import { planNudge, planOverwriteTrack, sideTargets, speedTarget, splitAllTargets, splitTargets } from '../lib/timeline-nav';
 import {
@@ -1717,7 +1717,17 @@ export const Timeline = React.memo(function Timeline({
     const onWheel = (e: WheelEvent) => {
       const target = e.target as Node;
       const overTrackArea = trackArea.contains(target);
-      if (e.altKey || e.ctrlKey || e.metaKey) {
+      const sideways = readWheelSideways();
+      const altPans = e.altKey && sideways === 'alt';
+      if (altPans || e.ctrlKey || e.metaKey || e.altKey) {
+        if (altPans) {
+          if (!timelineView.contains(target)) return;
+          const delta = pixels(e, e.deltaY || e.deltaX);
+          if (!delta) return;
+          e.preventDefault();
+          el.scrollLeft += delta;
+          return;
+        }
         if (!(e.altKey ? timelineView.contains(target) : overTrackArea)) return;
         const delta = pixels(e, e.deltaY || e.deltaX);
         if (!delta) return;
@@ -1727,7 +1737,16 @@ export const Timeline = React.memo(function Timeline({
         if (!raf) raf = requestAnimationFrame(flush);
         return;
       }
-      const horizontal = e.shiftKey;
+      const horizontal = sideways === 'shift' && e.shiftKey;
+      /* with Alt sideways, Shift + a native axis-swapped wheel scrolls vertically */
+      if (sideways === 'alt' && e.shiftKey && e.deltaX) {
+        const dy = pixels(e, e.deltaX);
+        if (dy && (el.contains(target) || overTrackArea)) {
+          el.scrollTop += dy;
+          e.preventDefault();
+        }
+        return;
+      }
       const dx = pixels(e, e.deltaX || (horizontal ? e.deltaY : 0));
       if (dx) el.scrollLeft += dx;
       if (el.contains(target)) {

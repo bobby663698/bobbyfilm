@@ -34,7 +34,7 @@ test('HEVC master keeps changing fine grain instead of flattening it into one st
   try {
     writeFileSync(join(root, 'grain.html'), `<!doctype html><body style="margin:0"><canvas width="${w}" height="${h}"></canvas><script>
 const pixels=${pixels}; const g=document.querySelector('canvas').getContext('2d');
-window.bobby={duration:0.4,width:${w},height:${h},draw(t){g.putImageData(new ImageData(pixels(Math.floor(t*${fps}+0.0001),${w},${h}),${w},${h}),0,0)}};</script>`);
+window.film={duration:0.4,width:${w},height:${h},frame(t){g.putImageData(new ImageData(pixels(Math.floor(t*${fps}+0.0001),${w},${h}),${w},${h}),0,0)}};</script>`);
     writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w, h }, tracks: [{ clips: [{ id: 'grain', src: 'grain.html' }] }] }));
     const exports = createExports();
     const job = exports.start({ id: 'grain', name: 'Grain', path: root }, { kind: 'video', codec: 'hevc', quality: 'master', fps, hardware: false, audio: false });
@@ -115,7 +115,7 @@ test('on a Mac a master goes to the chip\'s encoder, but a changing grain it wou
     mkdirSync(grainy);
     writeFileSync(join(grainy, 'grain.html'), `<!doctype html><body style="margin:0"><canvas width="${w}" height="${h}"></canvas><script>
 const pixels=${pixels}; const g=document.querySelector('canvas').getContext('2d');
-window.bobby={duration:1,width:${w},height:${h},draw(t){g.putImageData(new ImageData(pixels(Math.floor(t*${fps}+0.0001),${w},${h}),${w},${h}),0,0)}};</script>`);
+window.film={duration:1,width:${w},height:${h},frame(t){g.putImageData(new ImageData(pixels(Math.floor(t*${fps}+0.0001),${w},${h}),${w},${h}),0,0)}};</script>`);
     writeFileSync(join(grainy, 'bobbyfilm.html'), filmHtml({ stage: { w, h }, tracks: [{ clips: [{ id: 'grain', src: 'grain.html' }] }] }));
     const kept = await exported(exports, { id: 'grainy', name: 'Grainy', path: grainy }, { kind: 'video', codec: 'hevc', quality: 'master', fps, audio: false });
     assert.equal(kept.status, 'done', kept.error);

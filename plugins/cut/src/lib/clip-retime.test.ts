@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyOps } from '@bobbyfilm/film';
-import { readVtt } from '@bobbyfilm/film/page';
+import { readVtt, retimedStyle } from '@bobbyfilm/film/page';
 import type { Op } from '@bobbyfilm/film/page';
 import {
-  planRetime, planSpeeds, retimeMarkers, retimeRange, retimeVtt, retimedSpeed, retimedStyle, slowestSpeeds,
+  planRetime, planSpeeds, retimeMarkers, retimeRange, retimeVtt, retimedSpeed, slowestSpeeds,
 } from './clip-retime.ts';
 import type { EditClip, EditModel, EditTrack } from '@bobbyfilm/film/page';
 

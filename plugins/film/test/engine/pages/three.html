@@ -30,7 +30,7 @@ comp.addPass(new UnrealBloomPass(new THREE.Vector2(1920, 1080), 0.6, 0.5, 0.9));
 const gl = r.getContext();
 const ext = gl.getExtension('WEBGL_debug_renderer_info');
 const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-window.bobby = { duration: 2, draw(t) {
+window.film = { duration: 2, frame(t) {
   knot.rotation.set(t * 0.4, t * 0.9, 0); ball.rotation.y = t;
   const a = 0.6 + t * 0.25; cam.position.set(Math.sin(a) * 7, 1.6, Math.cos(a) * 7); cam.lookAt(0.3, -0.2, 0);
   comp.render();

@@ -17,7 +17,7 @@ const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: '
 const card = (title) => `<!doctype html><body style="margin:0">
   <h1 id="title" style="position:absolute;left:80px;top:200px;margin:0;font:700 90px sans-serif;color:#fff">${title}</h1>
   <p id="sub" style="position:absolute;left:80px;top:400px;margin:0;font:60px sans-serif;color:#fff">Arrives on time</p>
-<script>window.bobby={duration:6,frame(){}}</script></body>`;
+<script>window.film={duration:6,frame(){}}</script></body>`;
 
 test('a page clip edited, or written by an agent, keeps its thumbnails until the new ones are in', { timeout: 120_000, skip: !hasFfmpeg && 'no ffmpeg' }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'bf-timeline-thumbs-'));
@@ -72,7 +72,10 @@ test('a page clip edited, or written by an agent, keeps its thumbnails until the
     const gaps = () => page.evaluate(() => { const n = window.thumbFrames.filter((count) => count <= 0).length; window.thumbFrames = []; return n; });
 
     /* a layer moved in the picture: the clip's pictures are drawn again with the move; the old ones stay meanwhile */
-    const film = await page.locator('[data-viewer-picture] iframe').first().boundingBox();
+    const film = await page.waitForFunction(() => {
+      const r = document.querySelector('[data-viewer-picture] iframe[title="film"]:not([data-loading]):not([data-leaving])')?.getBoundingClientRect();
+      return r && r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : false;
+    }).then((handle) => handle.jsonValue());
     const scale = film.width / 1080;
     await page.mouse.click(film.x + 200 * scale, film.y + 440 * scale);
     await page.waitForTimeout(400);
@@ -174,7 +177,7 @@ test('a paused preview redraws a page when its pictures finish loading', { timeo
       <img id="photo" hidden>
       <script>
         const ctx = cards.getContext('2d');
-        window.bobby = { duration: 3, width: 320, height: 180, frame(time) {
+        window.film = { duration: 3, width: 320, height: 180, frame(time) {
           ctx.clearRect(0, 0, 320, 180);
           if (photo.complete && photo.naturalWidth) ctx.drawImage(photo, 0, 0);
           cards.dataset.painted = String(ctx.getImageData(10, 10, 1, 1).data[0]);

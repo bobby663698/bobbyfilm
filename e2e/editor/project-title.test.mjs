@@ -17,7 +17,7 @@ test('project cards open on click and rename in place; desktop tabs keep switchi
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Title alignment');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="background:#123"><script>window.bobby={duration:4,frame(){}}</script></body>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="background:#123"><script>window.film={duration:4,frame(){}}</script></body>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 720, h: 1280 }, tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 4] }] }] }));
     const project = await openProject(root);
     const recentRoot = join(process.env.BOBBYFILM_LIBRARY, 'Recent only');

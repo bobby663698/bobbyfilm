@@ -101,8 +101,8 @@ test('a linked sound on a different source remains audible on its own track', ()
 
 test('subtitles: the app\'s own subtitle track over all, one subtitle a cue, white with a dark edge, low in the picture', () => {
   const { info } = jianyingDraft(plan(), { name: 'Film', folder: '/d/Film', root: '/d', now: 1, cues: [{ text: '你好 world', startMs: 500, durMs: 1500 }, { text: ' ', startMs: 2000, durMs: 500 }] });
-  const text = info.tracks.at(-1);
-  assert.equal(text.type, 'text');
+  const text = info.tracks.find((t) => t.type === 'text');
+  assert.ok(text, 'a subtitle track is kept');
   /* as the app keeps the subtitles it recognizes: a subtitle track, its lines of one subtitle task, in their language */
   assert.equal(text.flag, 1);
   const [line] = info.materials.texts;

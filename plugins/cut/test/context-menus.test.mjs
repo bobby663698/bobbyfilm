@@ -27,7 +27,7 @@ test('a click only selects; a right click gives the whole menu, Reference first,
     await writeFile(join(root, 'card.html'), `<!doctype html><body style="margin:0">
   <h1 id="title" style="position:absolute;left:20px;top:15px;margin:0;font:700 24px sans-serif;color:#fff">Every parcel</h1>
   <p id="sub" style="position:absolute;left:20px;top:60px;margin:0;font:14px sans-serif;color:#fff">Arrives on time</p>
-<script>window.bobby={duration:4,frame(){}}</script></body>`);
+<script>window.film={duration:4,frame(){}}</script></body>`);
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({
       stage: { w: 320, h: 180 },
       tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 4] }] }, { clips: [{ id: 'clip', src: 'assets/clip.mp4', time: [0, 4] }] }],
@@ -91,7 +91,10 @@ test('a click only selects; a right click gives the whole menu, Reference first,
     const timeline = await page.locator('[data-timeline]').boundingBox();
     await page.mouse.click(timeline.x + timeline.width - 40, timeline.y + timeline.height - 20);
     await until(async () => (await menu()) === null, 'a click outside closes the Layers menu');
-    const film = await page.locator('[data-viewer-picture] iframe').first().boundingBox();
+    const film = await page.waitForFunction(() => {
+      const r = document.querySelector('[data-viewer-picture] iframe[title="film"]:not([data-loading]):not([data-leaving])')?.getBoundingClientRect();
+      return r && r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : false;
+    }).then((handle) => handle.jsonValue());
     const scale = film.width / 320;
     await page.mouse.click(film.x + 60 * scale, film.y + 68 * scale, { button: 'right' });
     await until(async () => (await menu())?.length, 'the picture menu opens');

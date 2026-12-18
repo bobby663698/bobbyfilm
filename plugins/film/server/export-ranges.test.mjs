@@ -24,7 +24,7 @@ test('multi-range video joins only selected frames, with matching sound and reti
   const root = mkdtempSync(join(tmpdir(), 'bobbyfilm-ranges-'));
   const queue = createExports({ captions: async () => ({ cues: [{ startMs: 0, durMs: 500, text: 'Early' }, { startMs: 500, durMs: 700, text: 'Late' }], style: {} }) });
   try {
-    writeFileSync(join(root, 'page.html'), '<!doctype html><body style="margin:0"><script>window.bobby={width:320,height:180,duration:1.2,draw(t){document.body.style.background=t<.5?"#e02020":"#2040e0"}}</script>');
+    writeFileSync(join(root, 'page.html'), '<!doctype html><body style="margin:0"><script>window.film={width:320,height:180,duration:1.2,frame(t){document.body.style.background=t<.5?"#e02020":"#2040e0"}}</script>');
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.2*sin(2*PI*if(lt(t\\,0.5)\\,440\\,880)*t):s=48000:d=1.2', join(root, 'voice.wav')]);
     writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'page.html', id: 'picture', time: [0, 1.2] }] }, { clips: [{ src: 'voice.wav', id: 'voice' }] }] }));
     const project = { id: 'ranges', name: 'Ranges', path: root };
@@ -74,7 +74,7 @@ test('a selection can export when a trimmed clip outside it is offline', { skip:
   process.env.BOBBYFILM_HOME = join(root, 'state');
   const queue = createExports();
   try {
-    writeFileSync(join(root, 'card.html'), '<body style="background:lime"><script>window.bobby={duration:1,frame(){}}</script>');
+    writeFileSync(join(root, 'card.html'), '<body style="background:lime"><script>window.film={duration:1,frame(){}}</script>');
     writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ src: 'card.html', id: 'card', time: [0, 1] }, { src: 'offline.html', id: 'offline', at: 1, time: [0, 1] }] },
       { hidden: true, clips: [{ src: 'hidden.html', id: 'hidden' }] },

@@ -19,7 +19,7 @@ test('the timeline context menu organizes tracks in one undoable edit', { timeou
     const part = join(root, 'parts', 'intro');
     const stage = { w: 320, h: 180 };
     await mkdir(part, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><script>window.bobby={duration:8,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><script>window.film={duration:8,frame(){}}</script>');
     await writeFile(join(part, 'bobbyfilm.html'), filmHtml({ stage, tracks: [{ clips: [{ id: 'intro-card', src: '../../card.html', time: [0, 1] }] }] }));
     const clip = (id, at, src = 'card.html', end = 1) => ({ id, src, at, time: [0, end] });
     const initial = [

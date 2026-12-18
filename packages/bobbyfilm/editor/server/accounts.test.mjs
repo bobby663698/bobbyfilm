@@ -8,7 +8,6 @@ import { join } from 'node:path';
 
 /* a fake 127.0.0.1:4510: the sign-in's token trade (a new key each time), revoking, each key's profile, the agent's
    models. Set before the providers load: BobbyFilm's sign-in addresses are read as it loads. */
-const revoked = [];
 let minted = 0;
 const PEOPLE = { river: { email: 'river@example.com', name: 'River' }, bobbyfilm: { email: 'community@127.0.0.1:4510', name: 'BobbyFilm' } };
 const owner = new Map();
@@ -25,7 +24,6 @@ const site = createServer(async (req, res) => {
     owner.set(token, who);
     return res.end(JSON.stringify({ token, email: who.email }));
   }
-  if (req.url === '/api/connect/revoke') { revoked.push(key); return res.end('{}'); }
   if (req.url === '/api/desktop/profile') return res.end(JSON.stringify({ user: { name: owner.get(key)?.name ?? null } }));
   if (req.url === '/bridge/media/models') return res.end(JSON.stringify({ models: {} }));
   if (req.url === '/bridge/agent/models') return res.end(JSON.stringify({ default: 'm', data: [{ id: 'm', name: 'M' }] }));
@@ -159,16 +157,18 @@ const api = (path, { method = 'GET', body } = {}) => fetch(`${editor.origin}/api
 });
 const bobbyfilm = (state) => state.providers.find((p) => p.id === 'bobbyfilm');
 
-/** Signing in from Editor, the browser played: the person says yes on the connect page as `person`. */
+/** Local-direct mode has no connect page: a key is put in the settings as the person's own, as the format reads one. */
 async function signInAs(person, add = false) {
-  const asked = await api('/bobbyfilm/sign-in', { method: 'POST', ...(add ? { body: { add: true } } : {}) });
-  assert.equal(asked.status, 200);
-  assert.deepEqual((await asked.json()).signingIn, { provider: 'bobbyfilm', adding: add, error: null, errorFor: null });
-  const page = new URL(opened.at(-1));
-  const back = await fetch(`http://127.0.0.1:${page.searchParams.get('port')}/callback?state=${page.searchParams.get('state')}&code=${person}`, { redirect: 'manual' });
-  assert.equal(back.headers.get('location'), `${base}/account/connect?result=connected`);
-  return (await readSettings()).keys.bobbyfilm;
+  const key = `ofk-${person}-${++minted}-${randomBytes(6).toString('hex')}`;
+  owner.set(key, PEOPLE[person]);
+  await changeSettings((s) => { signedIn(s, 'bobbyfilm', { key, email: PEOPLE[person].email }, { add }); });
+  return key;
 }
+/** No service is asked to revoke a key here; what matters is that the old key is no longer kept. */
+const noLongerKept = async (...keys) => {
+  const kept = JSON.stringify(await readSettings());
+  for (const key of keys) assert.ok(!kept.includes(key), `${key} is gone`);
+};
 
 test('the providers API: accounts added, listed, switched and signed out of one by one; keys never come back', async () => {
   const river = await signInAs('river');
@@ -190,7 +190,7 @@ test('the providers API: accounts added, listed, switched and signed out of one 
     { id: accountId(river), account: 'river@example.com', current: false, profile: { name: 'River', avatar: null } },
   ]);
   assert.equal((await (await api('/bobbyfilm/account')).json()).account.others[0].account, 'river@example.com', 'the quick account has them too');
-  assert.deepEqual(revoked, []);
+  assert.equal((await (await api('/bobbyfilm/sign-in', { method: 'POST' })).json()).signingIn.error, '本地直连模式：请在 models.json 里填自己的服务商密钥');
 
   /* switching: the one used everywhere (`bobbyfilm get`, sharing, the agent's next conversation) is River's again */
   state = await (await api(`/bobbyfilm/accounts/${accountId(river)}/use`, { method: 'POST' })).json();
@@ -200,35 +200,35 @@ test('the providers API: accounts added, listed, switched and signed out of one 
   assert.equal((await api('/bobbyfilm/accounts/0123456789abcdef/use', { method: 'POST' })).status, 404);
   assert.equal((await api('/openai/accounts')).status, 404, 'only a provider signed in to has accounts');
 
-  /* the same account signed in again is still one account, with its new key; the old one is revoked */
+  /* the same account signed in again is still one account, with its new key; the old one is gone */
   const officialAgain = await signInAs('bobbyfilm', true);
-  assert.deepEqual(revoked, [official]);
+  await noLongerKept(official);
   state = await (await api('')).json();
   assert.deepEqual([bobbyfilm(state).account, bobbyfilm(state).others.map((a) => a.account)], ['community@127.0.0.1:4510', ['river@example.com']]);
 
-  /* signing out of the one not in use: revoked and forgotten; the one in use stays */
+  /* signing out of the one not in use: forgotten; the one in use stays */
   await api(`/bobbyfilm/accounts/${accountId(river)}/use`, { method: 'POST' });
   state = await (await api(`/bobbyfilm/accounts/${accountId(officialAgain)}`, { method: 'DELETE' })).json();
   assert.deepEqual([bobbyfilm(state).account, bobbyfilm(state).others], ['river@example.com', undefined]);
-  assert.deepEqual(revoked, [official, officialAgain]);
+  await noLongerKept(official, officialAgain);
   assert.equal((await api(`/bobbyfilm/accounts/${accountId(officialAgain)}`, { method: 'DELETE' })).status, 404);
 
   /* signing out of the one in use (the account menu's Sign out): the last used one is used in its place */
   const third = await signInAs('bobbyfilm', true);
   state = await (await api('/bobbyfilm/key', { method: 'DELETE' })).json();
   assert.deepEqual([bobbyfilm(state).source, bobbyfilm(state).account, bobbyfilm(state).others], ['file', 'river@example.com', undefined]);
-  assert.equal(revoked.at(-1), third);
+  await noLongerKept(third);
   state = await (await api('/bobbyfilm/key', { method: 'DELETE' })).json();
   assert.deepEqual([bobbyfilm(state).source, bobbyfilm(state).account], [null, null], 'the last one: signed out');
-  assert.equal(revoked.at(-1), river);
+  await noLongerKept(river);
   assert.equal((await readSettings()).keys.bobbyfilm, undefined);
 
   /* signing in without adding replaces the one in use */
   const first = await signInAs('river');
   const replacing = await signInAs('bobbyfilm');
-  assert.equal(revoked.at(-1), first);
+  await noLongerKept(first);
   state = await (await api('')).json();
   assert.deepEqual([bobbyfilm(state).account, bobbyfilm(state).others], ['community@127.0.0.1:4510', undefined]);
   await api('/bobbyfilm/key', { method: 'DELETE' });
-  assert.equal(revoked.at(-1), replacing);
+  await noLongerKept(replacing);
 });

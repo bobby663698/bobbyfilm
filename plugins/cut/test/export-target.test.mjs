@@ -25,8 +25,8 @@ test('a video export asks a bitrate or a file size in place of the quality, in e
     editor = await startEditor({ port: 0, openBrowser: () => {}, editorDir: process.env.BOBBYFILM_TEST_EDITOR_DIR });
     browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader'] });
     for (const [locale, words] of /** @type {const} */ ([
-      ['en-US', { dialog: 'Export', bitrate: 'Bitrate', size: 'File size', high: 'High', small: 'Too small for this length' }],
-      ['zh-CN', { dialog: '导出', bitrate: '码率', size: '文件大小', high: '高', small: '这么长的片子装不下' }],
+      ['en-US', { dialog: 'Export', bitrate: 'Bitrate', size: 'File size', high: 'High', small: 'Too small for this length', advanced: 'Advanced', encoder: 'Video encoder', software: 'Software encoding', codec: 'Codec' }],
+      ['zh-CN', { dialog: '导出', bitrate: '码率', size: '文件大小', high: '高', small: '这么长的片子装不下', advanced: '高级设置', encoder: '视频编码器', software: '软件编码', codec: '编码' }],
     ])) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale, reducedMotion: 'reduce' });
       page.setDefaultTimeout(8000);
@@ -52,6 +52,11 @@ test('a video export asks a bitrate or a file size in place of the quality, in e
       assert.equal(Object.hasOwn(job, 'bitrate'), false);
 
       await open();
+      /* the target is under Advanced, closed to begin with and kept open once opened */
+      const advanced = dialog.getByRole('button', { name: new RegExp(`^${words.advanced}`) });
+      assert.equal(await advanced.getAttribute('aria-expanded'), 'false');
+      assert.equal(await dialog.getByRole('button', { name: words.bitrate, exact: true }).count(), 0);
+      await advanced.click();
       await dialog.getByRole('button', { name: words.bitrate, exact: true }).click();
       const rate = dialog.getByRole('textbox', { name: `${words.bitrate} (Mb/s)` });
       await rate.fill('2.5');
@@ -77,8 +82,9 @@ test('a video export asks a bitrate or a file size in place of the quality, in e
       assert.equal(await dialog.getByRole('button', { name: words.dialog, exact: true }).isDisabled(), true);
       await size.fill('20');
 
-      /* ProRes has no quality, nor a target */
-      await dialog.getByRole('button', { name: /ProRes 422/ }).first().click();
+      /* ProRes has no quality, nor a target; the codec is a menu now, not a row of buttons */
+      await dialog.getByRole('button', { name: words.codec, exact: true }).click();
+      await page.getByRole('option', { name: /ProRes 422 HQ/ }).click();
       assert.equal(await dialog.getByRole('button', { name: words.size, exact: true }).count(), 0);
       job = await send();
       assert.equal(job.codec, 'prores422hq');

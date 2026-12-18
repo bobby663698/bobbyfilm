@@ -26,7 +26,7 @@ test('a click or a box in the dark around the picture selects no text: the pictu
   <h1 id="title" style="position:absolute;left:80px;top:200px;margin:0;font:700 90px sans-serif;color:#fff">Every parcel</h1>
   <p id="sub" style="position:absolute;left:80px;top:400px;margin:0;font:60px sans-serif;color:#fff">Arrives on time</p>
   <p id="tag" style="position:absolute;left:80px;top:520px;margin:0;font:60px sans-serif;color:#fff">Every day</p>
-<script>window.bobby={duration:4,frame(){}}</script></body>`);
+<script>window.film={duration:4,frame(){}}</script></body>`);
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({
       stage: { w: 1080, h: 1920 },
       tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 4] }] }, { clips: [{ id: 'clip', src: 'assets/clip.mp4', time: [0, 4] }] }],
@@ -48,8 +48,18 @@ test('a click or a box in the dark around the picture selects no text: the pictu
 
     /* a slow machine takes a while to open the project and fill its Layers */
     await page.locator('[data-layers-panel] [role="treeitem"]').filter({ hasText: 'Every day' }).waitFor({ state: 'visible', timeout: 240_000 });
-    const film = await page.locator('[data-viewer-picture] iframe').first().boundingBox();
-    const area = await page.locator('[data-viewer-picture]').boundingBox();
+    /* wait for the frame that is actually shown, and read both boxes in one evaluation: the viewer can swap frames */
+    const boxes = await page.waitForFunction(() => {
+      const shown = '[data-viewer-picture] iframe[title="film"]:not([data-loading]):not([data-leaving])';
+      const frame = document.querySelector(shown)?.getBoundingClientRect();
+      const viewport = document.querySelector('[data-viewer-picture]')?.getBoundingClientRect();
+      if (!frame || !viewport || frame.width <= 0) return false;
+      return {
+        film: { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+        area: { x: viewport.x, y: viewport.y, width: viewport.width, height: viewport.height },
+      };
+    }).then((handle) => handle.jsonValue());
+    const { film, area } = boxes;
     const scale = film.width / 1080;
     const dark = { x: area.x + (film.x - area.x) / 2, y: film.y + film.height / 2 };
     assert.ok(film.x - area.x > 20, 'there is dark left of the picture');

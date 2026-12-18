@@ -47,7 +47,7 @@ test('changing a remote stylesheet is rendered again instead of reusing stale dr
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   try {
     const url = `http://127.0.0.1:${server.address().port}/style.css`;
-    writeFileSync(join(root, 'page.html'), `<link rel="stylesheet" href="${url}"><script>window.bobby={width:160,height:90,duration:1,frame(){}}</script>`);
+    writeFileSync(join(root, 'page.html'), `<link rel="stylesheet" href="${url}"><script>window.film={width:160,height:90,duration:1,frame(){}}</script>`);
     writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [{ clips: [{ id: 'page', src: 'page.html', time: [0, 1] }] }] }));
     const first = dirname(await exported(root, { kind: 'nle', format: 'capcut', alpha: 'png', fps: 30, subtitles: false }));
     assert.deepEqual(pixel(join(first, 'media', 'page.mov')), [255, 0, 0, 255]);
@@ -60,7 +60,7 @@ test('changing a remote stylesheet is rendered again instead of reusing stale dr
 test('completed local pages hit the draft cache and editing a dependency invalidates them', ffmpeg, async () => {
   const root = join(scratch, 'local-cache'); mkdirSync(root);
   const source = join(root, 'page.html');
-  const html = (color) => `<!doctype html><body style="margin:0;background:${color}"><script>window.bobby={width:160,height:90,duration:1,frame(){}}</script>`;
+  const html = (color) => `<!doctype html><body style="margin:0;background:${color}"><script>window.film={width:160,height:90,duration:1,frame(){}}</script>`;
   writeFileSync(source, html('red'));
   writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [{ clips: [{ id: 'page', src: 'page.html', time: [0, 1] }] }] }));
   let last;
@@ -107,7 +107,7 @@ test('a Jianying draft retains untouched sources, full processed video handles, 
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:size=160x90:rate=30:duration=6',
     '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', '-shortest', '-pix_fmt', 'yuv420p', join(root, 'source.mp4')]);
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', join(root, 'voice.wav')]);
-  writeFileSync(join(root, 'under.html'), '<!doctype html><body style="margin:0;background:navy"><script>window.bobby={duration:6,width:160,height:90,frame(){}}</script>');
+  writeFileSync(join(root, 'under.html'), '<!doctype html><body style="margin:0;background:navy"><script>window.film={duration:6,width:160,height:90,frame(){}}</script>');
   writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, keyframes: { reveal: 'from { opacity: 0.2 } to { opacity: 1 }' }, tracks: [
     { clips: [
       { id: 'processed', src: 'source.mp4', time: [2, 4], speed: 2, style: 'filter: brightness(0.7)', overrides: [{ fade: [0.2, 0.2] }] },
@@ -218,9 +218,9 @@ Second
   assert.deepEqual(info.tracks.find((t) => t.type === 'text').segments.map((s) => s.target_timerange.start), [1_000_000, 2_000_000]);
 });
 
-test('drafts retain positioned caption backgrounds and shadows as an alpha layer with editable text backup', ffmpeg, async () => {
+test('drafts keep a positioned caption editable, with its shadow, over the picture', ffmpeg, async () => {
   const root = join(scratch, 'positioned-captions'); mkdirSync(root);
-  writeFileSync(join(root, 'under.html'), '<!doctype html><body style="margin:0;background:navy"><script>window.bobby={duration:1,width:160,height:90,frame(){}}</script>');
+  writeFileSync(join(root, 'under.html'), '<!doctype html><body style="margin:0;background:navy"><script>window.film={duration:1,width:160,height:90,frame(){}}</script>');
   writeFileSync(join(root, 'caption.vtt'), `WEBVTT
 
 STYLE
@@ -238,23 +238,15 @@ Caption
     const folder = dirname(await exported(root, { kind: 'nle', format, fps: 30 }));
     const info = JSON.parse(readFileSync(join(folder, 'draft_info.json'), 'utf8'));
     const text = info.tracks.find((t) => t.type === 'text');
-    assert.equal(text.attribute, 1, 'the text backup must not draw over the styled layer');
-    assert.equal(text.segments[0].visible, false);
-    assert.equal(JSON.parse(info.materials.texts[0].content).text, 'Caption');
-    assert.ok(Math.abs(text.segments[0].clip.transform.x + 0.2) < 0.001);
-    const layer = info.tracks.filter((t) => t.type === 'video').at(-1);
-    const material = info.materials.videos.find((m) => m.id === layer.segments[0].material_id);
-    assert.match(material.material_name, /captions/i);
-    const file = material.path.replace(JIANYING_DRAFT_PATH, folder);
-    const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `fps=30,${draftRasterFilter(info, layer.segments[0])}`, '-ss', '0.3', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
-    const at = (x, y) => [...raw.subarray((y * 160 + x) * 4, (y * 160 + x) * 4 + 4)];
-    const visible = [];
-    for (let y = 0; y < 90; y++) for (let x = 0; x < 160; x++) if (at(x, y)[3]) visible.push([x, y]);
-    assert.ok(visible.length > 0, 'the caption layer contains the visible cue');
-    assert.ok(visible.every(([, y]) => y >= 20 && y < 45), `the cue remains at its chosen position: ${JSON.stringify(visible.slice(0, 5))}`);
-    assert.ok(visible.some(([x, y]) => { const rgba = at(x, y); return rgba[0] > 200 && rgba[1] < 20 && rgba[3] > 250; }), 'the red caption background remains');
-    assert.equal(at(80, 80)[3], 0, 'nothing is moved down to the default subtitle position');
-    assert.equal(at(5, 5)[3], 0, 'the layer leaves the picture underneath visible');
+    assert.equal(text.flag, 1, 'an editable subtitle, not a typed text clip');
+    assert.equal(text.segments[0].visible, true);
+    const content = JSON.parse(info.materials.texts[0].content);
+    assert.equal(content.text, 'Caption');
+    assert.ok(Math.abs(text.segments[0].clip.transform.x + 0.2) < 0.001, 'the cue keeps its chosen position');
+    assert.ok(content.styles[0].shadows?.length, 'its shadow is kept');
+    /* the cue stays a native subtitle: the draft has no second picture layer for it */
+    assert.deepEqual(info.tracks.filter((t) => t.type === 'video').flatMap((t) => t.segments)
+      .map((s) => info.materials.videos.find((m) => m.id === s.material_id).material_name), ['under.mov']);
   }
 });
 
@@ -322,7 +314,7 @@ test('transparent resizing weights bright pixels by their opacity', ffmpeg, () =
 
 test('transparent ProRes and WebM blur keeps nearly transparent white from becoming a luminous blue edge', ffmpeg, async () => {
   const root = join(scratch, 'alpha'); mkdirSync(root);
-  writeFileSync(join(root, 'edge.html'), '<!doctype html><body style="margin:0"><div id="fill" style="position:absolute;inset:0"></div><script>window.bobby={duration:2,width:160,height:90,draw(t){document.getElementById("fill").style.background=t<1?"rgba(255,255,255,0.004)":"rgb(0,170,255)"}}</script>');
+  writeFileSync(join(root, 'edge.html'), '<!doctype html><body style="margin:0"><div id="fill" style="position:absolute;inset:0"></div><script>window.film={duration:2,width:160,height:90,frame(t){document.getElementById("fill").style.background=t<1?"rgba(255,255,255,0.004)":"rgb(0,170,255)"}}</script>');
   writeFileSync(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [{ clips: [{ id: 'edge', src: 'edge.html' }] }] }));
   for (const codec of ['prores4444', 'vp9']) {
     const out = await exported(root, { kind: 'video', codec, scale: 1, fps: 1, samples: 2, shutter: 0.5, range: [1, 2], audio: false, hardware: false });

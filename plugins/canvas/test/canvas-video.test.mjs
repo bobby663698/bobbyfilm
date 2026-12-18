@@ -357,7 +357,7 @@ test('a canvas video uploads in place and keeps its frame while playing, renamin
     assert.equal(await page.locator('[data-work-mode="canvas"]').count(), 1);
 
     // Simulate a decoder refusing the original even though the codec check considers WebM playable.
-    await page.route('**/assets/clip.webm?bf-original=1&v=*', (route) => route.fulfill({ status: 415 }));
+    await page.route('**/assets/clip.webm?of-original=1&v=*', (route) => route.fulfill({ status: 415 }));
     const requestsCopy = page.waitForRequest((request) => request.method() === 'POST'
       && new URL(request.url()).pathname.endsWith('/playback') && new URL(request.url()).searchParams.get('path') === 'assets/clip.webm');
     await page.reload();
@@ -381,7 +381,7 @@ test('a canvas video uploads in place and keeps its frame while playing, renamin
     // A clip in a scene folder also recovers in the editing preview, outside the project's asset listing.
     await mkdir(join(root, 'scene'));
     await copyFile(input, join(root, 'scene', 'late.webm'));
-    /* by its path: the preview asks for a clip's file with the part it plays (`?bf-time=`, plugins/film/lib/timeline.mjs) */
+    /* by its path: the preview asks for a clip's file with the part it plays (`?of-time=`, plugins/film/lib/timeline.mjs) */
     await page.route((url) => url.pathname.endsWith('/scene/late.webm'), async (route) => {
       const response = await route.fetch();
       if (response.headers()['content-type'] === 'video/webm') await route.fulfill({ status: 415 });

@@ -45,7 +45,7 @@ test('Editor popups use the same themed controls on Windows and Mac browser prof
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Popups');
     await mkdir(root, { recursive: true });
     await mkdir(process.env.BOBBYFILM_SAVED, { recursive: true });
-    await writeFile(join(root, 'page.html'), '<!doctype html><body style="margin:0;background:#224"><script>window.bobby={duration:4,frame(){}}</script>');
+    await writeFile(join(root, 'page.html'), '<!doctype html><body style="margin:0;background:#224"><script>window.film={duration:4,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 1280, h: 720 }, tracks: [{ clips: [{ id: 'page', src: 'page.html', time: [0, 4] }] }] }));
     const project = await openProject(root);
     editor = await startEditor({ port: 0, openBrowser: () => {}, editorDir: process.env.BOBBYFILM_TEST_EDITOR_DIR });

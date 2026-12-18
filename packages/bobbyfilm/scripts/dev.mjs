@@ -60,7 +60,7 @@ if (process.platform === 'win32') {
 
 const command = process.platform === 'win32' ? join(BIN, 'bobbyfilm.cmd') : sh;
 
-/* a small film to open: one page, drawn by draw(t) */
+/* a small film to open: one page, drawn by frame(t) */
 const SAMPLE = join(DEV, 'sample');
 if (!existsSync(join(SAMPLE, 'bobbyfilm.html'))) {
   mkdirSync(SAMPLE, { recursive: true });
@@ -77,9 +77,9 @@ if (!existsSync(join(SAMPLE, 'bobbyfilm.html'))) {
 <h1 id="title">Hello, BobbyFilm</h1>
 <script type="module">
 const title = document.getElementById('title');
-window.bobby = {
+window.film = {
   duration: 4,
-  draw(t) {
+  frame(t) {
     const k = Math.min(1, t / 1.2);
     title.style.opacity = String(k);
     title.style.transform = \`translateY(\${(1 - k) * 40}px)\`;

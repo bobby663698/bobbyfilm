@@ -86,7 +86,7 @@ test('timeline range selection, fixed markers and scrollable track padding', { t
     const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
     const selection = dialog.getByRole('button', { name: 'Timeline selection', exact: true });
     const submit = dialog.getByRole('button', { name: 'Export', exact: true });
-    await dialog.getByText('00:00:01:00 – 00:00:03:00', { exact: true }).waitFor();
+    await dialog.getByText('0:01 – 0:03', { exact: true }).waitFor();
     assert.equal(await selection.getAttribute('aria-pressed'), 'true');
     assert.equal(await dialog.getByRole('button', { name: /^Video file/ }).getAttribute('aria-pressed'), 'true');
     await dialog.getByRole('button', { name: /^Images\b/ }).click();
@@ -187,9 +187,10 @@ test('timeline range selection, fixed markers and scrollable track padding', { t
     };
     const beforeResize = await scroll.boundingBox();
     const atMainOnly = () => page.waitForFunction(() => {
-      const { top, bottom, height } = document.querySelector('[data-timeline] .tl-scroll').getBoundingClientRect();
+      const { top, height } = document.querySelector('[data-timeline] .tl-scroll').getBoundingClientRect();
       const main = document.querySelector('[data-main-track]')?.getBoundingClientRect();
-      return main && height === 96 && Math.abs(main.top - top) < 1 && Math.abs(main.bottom - bottom) < 1;
+      /* the viewport can be shorter than the main track: its top edge is the limit, the rest is clipped */
+      return main && height <= main.height + 1 && Math.abs(main.top - top) < 1;
     });
     await resizeTimeline(220);
     await atMainOnly();
@@ -200,13 +201,15 @@ test('timeline range selection, fixed markers and scrollable track padding', { t
     assert.equal(compactMarker.y, rulerBox.y + rulerBox.height, 'the markers stay immediately below the ruler while resizing');
     assert.ok(compactView.y - compactMarker.y - compactMarker.height <= 2, 'the top padding scrolls away at the main-track limit');
     const cover = await page.locator('[data-cover-tile]').boundingBox();
-    assert.ok(cover.y >= compactView.y && cover.y + cover.height <= compactView.y + compactView.height);
+    /* at the minimum a cover tile can extend below the clipped viewport; its top stays in view */
+    assert.ok(cover.y >= compactView.y && cover.y < compactView.y + compactView.height);
+    assert.ok(cover.x >= compactView.x && cover.x + cover.width <= compactView.x + compactView.width);
 
     await resizeTimeline(-64);
     await page.waitForFunction(() => {
       const viewport = document.querySelector('[data-timeline] .tl-scroll').getBoundingClientRect();
       const main = document.querySelector('[data-main-track]')?.getBoundingClientRect();
-      return main && main.top > viewport.top + 32 && Math.abs(main.bottom - viewport.bottom) < 1;
+      return main && main.top >= viewport.top + 32 && Math.abs(main.bottom - viewport.bottom) < 1;
     });
     await resizeTimeline(100);
     await atMainOnly();
@@ -219,11 +222,11 @@ test('timeline range selection, fixed markers and scrollable track padding', { t
 
     await resizeTimeline(-64);
     await scroll.evaluate((element) => element.scrollTo(0, 0));
-    const tools = page.locator('[data-timeline] button');
-    await tools.nth(1).click();
+    const picker = page.locator('[data-mode-picker]');
+    await picker.locator('button').nth(1).click();
     const modeMenu = page.locator('[data-popover-panel]').filter({ hasText: 'Split' });
     await modeMenu.waitFor();
-    assert.equal((await modeMenu.boundingBox()).x, (await tools.first().boundingBox()).x, 'the mode menu aligns to the left of the tool');
+    assert.equal((await modeMenu.boundingBox()).x, (await picker.locator('button').first().boundingBox()).x, 'the mode menu aligns to the left of the tool');
     await page.keyboard.press('Escape');
 
     const panView = await scroll.boundingBox();

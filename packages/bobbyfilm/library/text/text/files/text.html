@@ -144,10 +144,10 @@ new MutationObserver(fit).observe(box, { subtree: true, characterData: true, chi
 /* and when its box is made another size (a side pulled, the words typed in growing it) */
 addEventListener('resize', fit);
 document.fonts?.ready.then(fit);
-window.bobby = { frame() { fit(); } };
+window.film = { frame() { fit(); } };
 if (!window.bobbyHost) {
   const t0 = performance.now();
-  const loop = () => { window.bobby.frame((performance.now() - t0) / 1000); requestAnimationFrame(loop); };
+  const loop = () => { window.film.frame((performance.now() - t0) / 1000); requestAnimationFrame(loop); };
   loop();
 }
 </script>

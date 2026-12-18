@@ -48,7 +48,7 @@ const TITLE = `<!doctype html><html><head><style>
 </style></head><body><h1 id="headline">Hello there</h1>
 <script>
 const h = document.getElementById('headline');
-window.bobby = { duration: 4, width: 1920, height: 1080, draw(t) { h.style.translate = (Math.min(1, t) * 40) + 'px 0'; } };
+window.film = { duration: 4, width: 1920, height: 1080, frame(t) { h.style.translate = (Math.min(1, t) * 40) + 'px 0'; } };
 </script></body></html>`;
 /** bobbyfilm.html, the second video's own attributes as given */
 const filmOf = (b = '') => `<!doctype html>

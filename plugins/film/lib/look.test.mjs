@@ -72,7 +72,7 @@ test("a single frame of a large stage is a JPEG at most 1568 px long, light enou
   const { writeFileSync } = await import('node:fs');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-frame-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 3840, height: 2160, draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 3840, height: 2160, frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 3840, h: 2160 }, tracks: [{ clips: [{ src: 'a.html' }] }] }));
   const r = await look([dir, '1'], {});
   assert.notEqual(r.ok, false, r.lines.join('\n'));
@@ -81,7 +81,7 @@ test("a single frame of a large stage is a JPEG at most 1568 px long, light enou
   assert.deepEqual(jpegSize(jpg), { width: 1568, height: 882 });
   assert.ok(jpg.length < 1_000_000, `${jpg.length} bytes`);
   /* a layer that lets the ground through: its alpha kept */
-  writeFileSync(join(dir, 'b.html'), '<!doctype html><body style="margin:0"><div style="width:200px;height:100px;background:red"></div><script>window.bobby = { duration: 2, width: 640, height: 360, frame() {} };</script>');
+  writeFileSync(join(dir, 'b.html'), '<!doctype html><body style="margin:0"><div style="width:200px;height:100px;background:red"></div><script>window.film = { duration: 2, width: 640, height: 360, frame() {} };</script>');
   const layer = await look([join(dir, 'b.html'), '1'], {});
   assert.notEqual(layer.ok, false, layer.lines.join('\n'));
   assert.match(layer.files[0], /\.png$/);
@@ -115,7 +115,7 @@ test("a film's sheet embeds its frames at cell size: a large stage's full frames
   const { writeFileSync } = await import('node:fs');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-large-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 1920, height: 1080, draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 1920, height: 1080, frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 1920, h: 1080 }, tracks: [{ clips: [{ src: 'a.html' }] }] }));
   const cells = sheetCells(t);
   const r = await look([dir], { count: 2 });
@@ -127,7 +127,7 @@ test("a film's sheet embeds its frames at cell size: a large stage's full frames
 test("several moments of a film are one sheet, drawn twice in one opening of the film: each cut checked at once", { timeout: 90_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-film-moments-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 6, draw(t) { document.body.style.opacity = String(0.4 + t / 10); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 6, frame(t) { document.body.style.opacity = String(0.4 + t / 10); } };</script>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ src: 'a.html' }] }] }));
   const cells = sheetCells(t);
   const r = await look([dir, '1-2', '4', '9'], {});
@@ -181,7 +181,7 @@ test('a film of page clips on its timeline reports no failed request', { timeout
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-film-'));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 320, height: 180, draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 320, height: 180, frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'a.html' }] }] }));
   const r = await look([dir], { count: 2 });
   assert.notEqual(r.ok, false, r.lines.join('\n'));
@@ -197,7 +197,7 @@ test('a film of more pages than are kept open reports no failed request as its p
   writeFileSync(join(dir, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
   const clips = [];
   for (let i = 0; i < 12; i++) {
-    writeFileSync(join(dir, `p${i}.html`), `<!doctype html><body style="margin:0;background:#123"><img src="dot.png?${i}"><script>window.bobby = { duration: 1, width: 320, height: 180, frame() {} };</script>`);
+    writeFileSync(join(dir, `p${i}.html`), `<!doctype html><body style="margin:0;background:#123"><img src="dot.png?${i}"><script>window.film = { duration: 1, width: 320, height: 180, frame() {} };</script>`);
     clips.push({ src: `p${i}.html`, at: i });
   }
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips }] }));
@@ -206,19 +206,19 @@ test('a film of more pages than are kept open reports no failed request as its p
   assert.ok(!r.lines.some((l) => /request|ERR_/.test(l)), r.lines.join('\n'));
 });
 
-test('a page that still lists sounds in window.bobby.audio is told, once, that they are not played', { timeout: 90_000 }, async () => {
+test('a page that still lists sounds in window.film.audio is told, once, that they are not played', { timeout: 90_000 }, async () => {
   const { mkdtempSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-audio-'));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 320, height: 180, audio: [{ src: "tone.mp3" }], draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 320, height: 180, audio: [{ src: "tone.mp3" }], frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'a.html' }, { src: 'a.html', at: 2 }] }] }));
-  const warning = '! a.html: window.bobby.audio is not played: a sound is a clip in bobbyfilm.html';
+  const warning = '! a.html: window.film.audio is not played: a sound is a clip in bobbyfilm.html';
   const film = await look([dir], { count: 2 });
-  assert.deepEqual(film.lines.filter((l) => l.includes('window.bobby.audio')), [warning], film.lines.join('\n'));
+  assert.deepEqual(film.lines.filter((l) => l.includes('window.film.audio')), [warning], film.lines.join('\n'));
   assert.match(film.lines[0], / 0 sounds/);
   const alone = await look([join(dir, 'a.html'), '1'], {});
-  assert.deepEqual(alone.lines.filter((l) => l.includes('window.bobby.audio')), [warning], alone.lines.join('\n'));
+  assert.deepEqual(alone.lines.filter((l) => l.includes('window.film.audio')), [warning], alone.lines.join('\n'));
   assert.match(alone.lines[0], / 0 sounds/);
 });
 
@@ -228,9 +228,9 @@ test('a page without a duration has no end: look and render of it alone need a r
   const { join } = await import('node:path');
   const { render } = await import('./render.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-endless-'));
-  writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { width: 320, height: 180, draw(t) { document.body.style.opacity = String(0.5 + Math.sin(t) / 4); } };</script>');
-  await assert.rejects(look([dir], {}), /this page has no duration, so it has no end: say what to look at, a range \(bobbyfilm look 0-6\) or a time \(bobbyfilm look 2\)/);
-  await assert.rejects(render([dir], {}), /this page has no duration, so it has no end: give a range to render, e\.g\. bobbyfilm render 0-6/);
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { width: 320, height: 180, frame(t) { document.body.style.opacity = String(0.5 + Math.sin(t) / 4); } };</script>');
+  await assert.rejects(look([dir], {}), /this page has no duration, so it has no end: say what to look at, a range \(bobbyfilm film look 0-6\) or a time \(bobbyfilm film look 2\)/);
+  await assert.rejects(render([dir], {}), /this page has no duration, so it has no end: give a range to render, e\.g\. bobbyfilm film render 0-6/);
   const r = await look([dir, '0-6'], { count: 2 });
   assert.ok(r.ok !== false, r.lines.join('\n'));
   assert.match(r.lines[0], /^film {2}320×180 · no duration · 0 sounds/);
@@ -241,7 +241,7 @@ test('clips that overlap on a track are told; touching ones, a millisecond of ro
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-clips-'));
-  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 320, height: 180, draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'a.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 320, height: 180, frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   const film = (second) => writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'one', src: 'a.html', at: 0.0004, time: [0, 2.0004] }, { id: 'two', src: 'a.html', at: second }] }] }));
   film(1.5);
   const over = await look([dir], { count: 2 });
@@ -307,7 +307,7 @@ test('look --full of a project watches its rendered film, and says when bobbyfil
   const old = new Date(Date.now() - 60_000);
   utimesSync(video, old, old);
   const stale = await look([dir], { full: true, count: 2 });
-  assert.match(stale.lines[1], /^! film\.html changed after .*\.mp4 was rendered/);
+  assert.match(stale.lines[1], /^! bobbyfilm\.html changed after .*\.mp4 was rendered/);
 });
 
 /** A 320×180 30 fps clip from an ffmpeg filter graph ending in [v]. */
@@ -358,11 +358,12 @@ test('look --loudness says how far the mix is from the target, and what brings i
   const dir = mkdtempSync(join(tmpdir(), 'bf-look-loud-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'assets'));
-  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby = { duration: 2, width: 320, height: 180, draw(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
+  writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film = { duration: 2, width: 320, height: 180, frame(t) { document.body.style.opacity = String(0.5 + t / 4); } };</script>');
   encode(join(dir, 'assets', 'vo.wav'), 'sine=frequency=220:duration=2', '-af', 'volume=-30dB');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'p', src: 'page.html' }] }, { clips: [{ id: 'vo', src: 'assets/vo.wav' }] }] }));
   const r = await look([dir], { count: 2, loudness: -14 });
-  assert.ok(r.lines.some((l) => /^♪ target {2}[\d.]+ LU below -14 LUFS: render --loudness=-14 \(or the export's loudness\) brings it there$/.test(l)), r.lines.join('\n'));
+  /* a quiet tone with room under the ceiling: one change to every volume gets there */
+  assert.ok(r.lines.some((l) => /^♪ target {2}[\d.]+ LU below -14 LUFS: every sound's volume ×[\d.]+ \(\+[\d.]+ dB\) brings it to -14 LUFS \(#vo 1 → [\d.]+\)$/.test(l)), r.lines.join('\n'));
   const plain = await look([dir], { count: 2 });
   assert.ok(!plain.lines.some((l) => l.startsWith('♪ target')), 'without a target, nothing is said of one');
 });
@@ -387,7 +388,7 @@ test("a long video with sound and no transcript beside it is pointed at its word
   const file = join(dir, 'talk.mp4');
   const facts = { video: true, audio: true, dur: WORDS_AFTER_S + 1 };
   const [line] = wordsLine(file, facts);
-  assert.match(line, /bobbyfilm get asr --src \S*talk\.mp4`/);
+  assert.match(line, /bobbyfilm media get asr --src \S*talk\.mp4`/);
   assert.match(line, /talk\.vtt/);
   assert.deepEqual(wordsLine(file, { ...facts, audio: false }), [], 'no sound, no words');
   assert.deepEqual(wordsLine(file, { ...facts, dur: WORDS_AFTER_S - 1 }), [], 'a short clip is looked at');

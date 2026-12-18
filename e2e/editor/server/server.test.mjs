@@ -507,7 +507,7 @@ test('the film origin serves a project\'s files, with ranges, never .bobbyfilm/,
 
   const page = await fetch(`${folder}scene.html`);
   const html = await page.text();
-  assert.ok(html.indexOf('window.bobbyHost') < html.indexOf('window.mine'), 'the clock comes before the page\'s own script');
+  assert.ok(html.indexOf('window.filmHost') < html.indexOf('window.mine'), 'the clock comes before the page\'s own script');
   assert.equal(page.headers.get('access-control-allow-origin'), editor.origin);
   /* no frame-ancestors: it is checked against every frame up to the window, and Editor inside an agent's preview pane
      would lose its picture */
@@ -860,7 +860,7 @@ test('a project\'s own fonts: what its pages declare, and what one page can draw
 test('a web page\'s poster and frames are drawn (it has no file to cut from)', async () => {
   const { project } = await (await api('/api/projects', { method: 'POST', body: { path: join(scratch, 'Pages') } })).json();
   writeFileSync(join(project.path, 'p.html'), `<!doctype html><body style="margin:0"><div id="b" style="width:1920px;height:1080px"></div><script>
-    window.bobby = { duration: 2, width: 1920, height: 1080, draw(t) { document.getElementById('b').style.background = t < 1 ? '#f00' : '#00f'; } };
+    window.film = { duration: 2, width: 1920, height: 1080, frame(t) { document.getElementById('b').style.background = t < 1 ? '#f00' : '#00f'; } };
   </script></body>`);
   const poster = await api(`/api/projects/${project.id}/media?what=poster&path=p.html`);
   assert.equal(poster.status, 200);

@@ -28,7 +28,7 @@ test('a page and a still graded by LUT files are drawn through them, the same as
   await mkdir(join(root, 'looks'));
   await writeFile(join(root, 'looks', 'shot-p.ctf'), LAYER);
   const hex = `#${COLOR.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-  await writeFile(join(root, 'flat.html'), `<!doctype html><style>html,body{margin:0;background:${hex}}</style><script>window.bobby = { duration: 2, frame() {} };</script>`);
+  await writeFile(join(root, 'flat.html'), `<!doctype html><style>html,body{margin:0;background:${hex}}</style><script>window.film = { duration: 2, frame() {} };</script>`);
   // Generate in RGB so a YUV round trip cannot shift the still away from the page's COLOR.
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${hex.replace('#', '0x')}:size=160x180,format=rgb24`, '-frames:v', '1', join(root, 'flat.png')]);
   /* the page left, the still right; the input and output files are not in the folder: a page or a still needs neither */

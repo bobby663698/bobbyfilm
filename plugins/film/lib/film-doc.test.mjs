@@ -250,9 +250,9 @@ test('a valid edit comes back with its fields in their written order', () => {
   assert.equal(clip.id, 'a');
 });
 
-test('a page has no sound and no speed: its clip takes neither, a video or a sound clip does', () => {
+test('a page has no sound: its clip takes no volume, a video or a sound clip does; a page may have a speed', () => {
   assert.match(problems(film({ src: 'scenes/a.html', volume: 0.5 })), /"scenes\/a.html": unrecognised field: volume/);
-  assert.match(problems(film({ src: 'scenes/a.html', speed: 2 })), /unrecognised field: speed/);
+  assert.equal(problems(film({ src: 'scenes/a.html', speed: 2 })), '');
   assert.equal(problems(film({ src: 'a.mp4', volume: 0.5 })), '');
   assert.equal(problems(film({ src: 'c.mp3', volume: 0.5, speed: 2 })), '');
   assert.match(problems(film({ src: 'c.mp3', class: 'x' })), /unrecognised field: class/, 'a sound has no look');
@@ -271,7 +271,7 @@ test('ids: missing ones are named after their source, duplicates refused', () =>
 
 test('the value has only stage and tracks', () => {
   assert.match(readFilm({ tracks: [], subtitles: { language: 'en' } }).problems[0], /is a stage, its tracks and the keyframes its clips move by; there is nothing else: subtitles/);
-  assert.throws(() => parseFilm({ stage: { w: 0, h: 1 }, tracks: [] }), /^Error: film\.html wants a picture size of positive whole numbers: <meta name="viewport"/);
+  assert.throws(() => parseFilm({ stage: { w: 0, h: 1 }, tracks: [] }), /^Error: bobbyfilm\.html wants a picture size of positive whole numbers: <meta name="viewport"/);
   assert.deepEqual(parseFilm({ tracks: [] }).stage, { w: 1920, h: 1080 });
 });
 
@@ -289,9 +289,10 @@ test('clipSpan: trims, speed, stills and pages', () => {
   assert.throws(() => clipSpan({ src: 'a.png', time: [4] }, undefined, 'w'), /a still has no length of its own/);
   assert.throws(() => clipSpan({ src: 'a.mp4', time: [2, 12] }, 10, 'w'), /#t=2,12 ends past the file's length of 10 s/);
   /* a trim to the end, written to the millisecond (65 frames at 30 fps): the file's end, not past it */
-  assert.deepEqual(clipSpan({ src: 'a.mp4', time: [0, 2.167] }, 65 / 30), { from: 0, to: 2.167, speed: 1, length: 2.167 });
+  assert.deepEqual(clipSpan({ src: 'a.mp4', time: [0, 2.167] }, 65 / 30), { from: 0, to: 2.167, speed: 1, length: 2.167, lastSeek: 2.1645666666666665 });
   assert.equal(clipSpan({ src: 'a.mp4', time: [2.167, 2.167] }, 65 / 30).length, 0);
-  assert.throws(() => clipSpan({ src: 'a.mp4', time: [0, 2.168] }, 65 / 30, 'w'), /#t=0,2.168 ends past the file's length/);
+  /* 0.7 ms past the end is the same millisecond-written trim: read as the file's end, with a last seek inside it */
+  assert.deepEqual(clipSpan({ src: 'a.mp4', time: [0, 2.168] }, 65 / 30, 'w'), { from: 0, to: 2.168, speed: 1, length: 2.168, lastSeek: 2.1645666666666665 });
   /* a length the timeline reads as 8.063 (whole milliseconds, rounded down), its end written 8.064: 0.8 ms past, the file's end */
   assert.equal(clipSpan({ src: 'a.mp4', time: [0, 8.064] }, 8.0632).to, 8.064);
   assert.equal(clipSpan({ src: 'a.mp4', time: [0, 8.064] }, 8.063991).to, 8.064);
@@ -299,9 +300,11 @@ test('clipSpan: trims, speed, stills and pages', () => {
   assert.deepEqual(clipSpan({ src: 'p.html', time: [1, 5] }, undefined), { from: 1, to: 5, speed: 1, length: 4 });
   assert.throws(() => clipSpan({ src: 'p.html', time: [1] }, undefined, 'clip "p" (p.html)'), /clip "p" \(p\.html\): this page has no duration, so it has no end of its own/);
   assert.deepEqual(clipSpan({ src: 'p.html' }, 6), { from: 0, to: 6, speed: 1, length: 6 });
-  /* a page may run past its end (it holds its last frame), and ignores speed */
-  assert.deepEqual(clipSpan({ src: 'p.html', time: [0, 9], speed: 2 }, 6), { from: 0, to: 9, speed: 1, length: 9 });
+  /* a page may run past its end (it holds its last frame) */
   assert.equal(sourceAt({ from: 0, to: 9, speed: 1, length: 9 }, 8, { src: 'p.html' }, 6), 6 - 1e-3);
+  /* at a speed, its seconds asked for that much faster: 2 s of the film are 4 of the page, from its in point */
+  assert.deepEqual(clipSpan({ src: 'p.html', time: [1, 9], speed: 2 }, 6), { from: 1, to: 9, speed: 2, length: 4 });
+  assert.equal(sourceAt({ from: 1, to: 9, speed: 2, length: 4 }, 1.5, { src: 'p.html' }, 6), 4);
   assert.equal(sourceAt({ from: 2, to: 8, speed: 2, length: 3 }, 1.5, { src: 'a.mp4' }), 5);
   assert.deepEqual(['s/a.html', 'a.mp4', 'b.png', 'c.mp3', 'x.txt'].map(clipKind), ['page', 'video', 'still', 'sound', null]);
   /* Voice Memos' QuickTime Audio (iOS 26) and Core Audio's CAF are sounds too */
@@ -357,7 +360,7 @@ test('fades are checked: seconds 0 or more, one entry of the clip\'s own, in + o
   assert.equal(v([{ fade: [0, 0] }]), '');
   assert.match(v([{ fade: [-1, 0] }]), /fade has to be \[in, out\]: seconds, 0 or more/);
   assert.match(v([{ fade: [1] }]), /fade has to be \[in, out\]/);
-  assert.match(v([{ fade: [1, 0], style: { opacity: 0.5 } }]), /holds fade only: unrecognised field: style/);
+  assert.match(v([{ fade: [1, 0], style: { opacity: 0.5 } }]), /holds fade and volume only: unrecognised field: style/);
   assert.match(v([{ fade: [1.5, 1] }]), /fade \[1\.5, 1\] is longer than the clip \(2 s\)/);
   /* the length is on the film: at speed 2 a clip of 2 source seconds lasts 1 */
   assert.match(v([{ fade: [0.6, 0.6] }], { speed: 2 }), /longer than the clip \(1 s\)/);
@@ -366,7 +369,7 @@ test('fades are checked: seconds 0 or more, one entry of the clip\'s own, in + o
   assert.match(problems(film({ src: 'p.html', time: [0, 3], overrides: [{ at: '#t', fade: [1, 0] }] })), /unrecognised field: fade/);
   /* a length the file does not say (a video to its end) is not checked here: the host fits the fades in */
   assert.equal(problems(film({ src: 'a.mp4', overrides: [{ fade: [30, 30] }] })), '');
-  assert.match(said(page([[`<video src="a.mp4#t=0,1" overrides='[{"fade":[1,1]}]'></video>`]])), /^film\.html:8: fade \[1, 1\] is longer than the clip/);
+  assert.match(said(page([[`<video src="a.mp4#t=0,1" overrides='[{"fade":[1,1]}]'></video>`]])), /^bobbyfilm\.html:8: fade \[1, 1\] is longer than the clip/);
 });
 
 test('a page clip keeps a change for every layer the person changed, however many its page has', () => {
@@ -458,8 +461,8 @@ test('each problem names the line it is on, however far into a long film', () =>
   const start = performance.now();
   const found = readFilmFile(text).problems;
   assert.ok(performance.now() - start < 2000, 'read in a moment, not counted from the start for each clip');
-  assert.match(found.find((p) => p.includes('<p> in a track')) ?? '', new RegExp(`^film\\.html:${line('<p>a stray')}: `));
-  assert.match(found.find((p) => p.includes('holds nothing')) ?? '', new RegExp(`^film\\.html:${line('<source')}: `));
+  assert.match(found.find((p) => p.includes('<p> in a track')) ?? '', new RegExp(`^bobbyfilm\\.html:${line('<p>a stray')}: `));
+  assert.match(found.find((p) => p.includes('holds nothing')) ?? '', new RegExp(`^bobbyfilm\\.html:${line('<source')}: `));
 });
 
 test('soundOnly: a video file probing found a sound and no picture in (a song kept as an .mp4); not a sound file, nor a video not probed', () => {

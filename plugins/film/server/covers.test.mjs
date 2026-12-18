@@ -216,7 +216,7 @@ test('a cover as a video\'s first frame: that frame only, the rest and its sound
 
 test('a moment as the editor\'s own player showed it: there at once as a quick picture, drawn again sharp once the design is set', ffmpeg, async () => {
   const root = project();
-  /* the editor's picture of the player, cut to the cover's shape (a 4:3 grab, as the screen gives it) */
+  /* the editor's picture of the player: a 4:3 grab, kept as it came until the moment is drawn sharp */
   const grab = join(root, 'grab.jpg');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=160x120', '-frames:v', '1', grab]);
   const still = `data:image/jpeg;base64,${readFileSync(grab).toString('base64')}`;
@@ -225,7 +225,7 @@ test('a moment as the editor\'s own player showed it: there at once as a quick p
   const frameOf = () => readFilmFile(readFileSync(join(abs, 'bobbyfilm.html'), 'utf8')).doc?.tracks[0]?.clips[0];
   assert.equal(frameOf()?.src, 'frame-1500-q.jpg', 'named as a quick picture');
   assert.deepEqual(frameOf()?.box, { x: 0, y: 0, w: 270, h: 360 }, 'it is the cover\'s shape already: it fills it as it is');
-  assert.equal(probe(join(abs, 'frame-1500-q.jpg')), '270,360');
+  assert.equal(probe(join(abs, 'frame-1500-q.jpg')), '160,120', 'the quick grab is kept, not resized twice');
   /* another quick one for a cover already made */
   const clip = await coverFrame(root, folder, 0.5, still);
   assert.equal(clip.src, 'frame-500-q.jpg');

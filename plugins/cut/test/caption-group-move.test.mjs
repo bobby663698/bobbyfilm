@@ -18,7 +18,7 @@ test('unlocked caption tracks move with a mixed selection, with one undo for med
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Group captions');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#234"><script>window.bobby={duration:8,width:640,height:360,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#234"><script>window.film={duration:8,width:640,height:360,frame(){}}</script>');
     const original = writeVtt({ header: 'WEBVTT', notes: [], regions: [], styles: [], cues: Array.from({ length: 183 }, (_, i) => ({
       id: `c${i + 1}`, start: (1000 + i * 30) / 1000, end: (1020 + i * 30) / 1000, settings: '', text: `Caption ${i + 1}`,
     })) });

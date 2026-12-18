@@ -9,7 +9,7 @@ import { ensurePreviews, isPreviewKey, previewDir, previewKey, projectPrint } fr
 import { startPages } from 'bobbyfilm/kernel/server/pages';
 import { VISION_MODELS } from 'bobbyfilm/kernel/vision-models';
 
-const page = (word) => `<!doctype html><body style="margin:0;background:#123"><p>${word}</p><script>window.bobby={duration:2,frame(){}}</script></body>`;
+const page = (word) => `<!doctype html><body style="margin:0;background:#123"><p>${word}</p><script>window.film={duration:2,frame(){}}</script></body>`;
 
 /** A project of one page clip, 320 × 180. */
 function project() {

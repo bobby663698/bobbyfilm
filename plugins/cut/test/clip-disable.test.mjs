@@ -17,7 +17,7 @@ test('Shift+E and the clip menu disable only the selection, with undo and redo',
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Disable');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:red"><script>window.bobby={duration:2,width:320,height:180,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:red"><script>window.film={duration:2,width:320,height:180,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'first', src: 'card.html', time: [0, 2] }, { id: 'second', src: 'card.html', at: 2, time: [0, 2] }] },
     ] }));

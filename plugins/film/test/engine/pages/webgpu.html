@@ -17,9 +17,9 @@ mat.positionNode = positionLocal.add(normalWorld.mul(sin(positionLocal.y.mul(6).
 mat.colorNode = mix(color(0x3cf0d2), color(0x8a6bff), sin(positionLocal.x.mul(2).add(T)).mul(0.5).add(0.5));
 const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 64), mat); scene.add(m);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 4, 5); scene.add(d);
-window.bobby = { duration: 2,
+window.film = { duration: 2,
   ready: r.init().then(() => { backend = r.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2'; }),
-  async draw(t) {
+  async frame(t) {
     T.value = t; m.rotation.y = t * 0.6; await r.renderAsync(scene, cam);
     label(`three.js r${THREE.REVISION} WebGPURenderer + TSL: ${backend} backend`, backend === 'WebGPU', { backend });
   } };

@@ -15,7 +15,7 @@ import { cssEscape, pastedPage } from '../src/lib/layer-paste.ts';
  */
 async function pastedLook(css, body, id, props, at = 0.5, pseudos = []) {
   const dir = mkdtempSync(join(tmpdir(), 'bf-stage-look-'));
-  const page = `<!doctype html><head><style>${css}</style></head><body style="margin:0">${body}<script>window.bobby={duration:2,frame(){}}</script></body>`;
+  const page = `<!doctype html><head><style>${css}</style></head><body style="margin:0">${body}<script>window.film={duration:2,frame(){}}</script></body>`;
   writeFileSync(join(dir, 'card.html'), page);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'card', src: 'card.html' }] }] }));
   const stage = await stageOf(dir);
@@ -125,7 +125,7 @@ test('what a copy keeps from its original\'s place stays live: var(), currentCol
 
 test('a copy whose id needs escaping is found by the selector a paste says (to be selected)', { timeout: 60_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-stage-select-'));
-  writeFileSync(join(dir, 'card.html'), '<!doctype html><body style="margin:0"><p id="1st-copy">A</p><p id="a:b-copy">B</p><script>window.bobby={duration:2,frame(){}}</script></body>');
+  writeFileSync(join(dir, 'card.html'), '<!doctype html><body style="margin:0"><p id="1st-copy">A</p><p id="a:b-copy">B</p><script>window.film={duration:2,frame(){}}</script></body>');
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ id: 'card', src: 'card.html' }] }] }));
   const stage = await stageOf(dir);
   try {

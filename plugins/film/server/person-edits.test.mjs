@@ -206,7 +206,8 @@ test('E1, readd.mjs: told, the agent\'s return to the values from before the per
   assert.match(tell(root), /(?=.*clip b)(?=.*clip t at)/);
   write(root, F([page('t', { at: 1 }), page('b', { at: 5, class: 'again' })]));
   await settleProjectFilm(root);
-  assert.equal(clip(read(root), 't').at, 1);
+  /* a write putting the clip back to the value before the edit is still an older copy, even with a new class */
+  assert.equal(clip(read(root), 't').at, 4);
   assert.deepEqual(ids(read(root)), [['t', 'b']]);
 });
 test('E2: an older copy is put right however often it comes, a write with the person\'s value changing nothing', async () => {
@@ -259,7 +260,8 @@ test('attack 4, N1: told of some edits, the agent writing them back is taken; th
   await editProjectFilm(root, null, [{ op: 'set', clip: 'v', field: 'at', value: 2 }]);
   write(root, start);
   await settleProjectFilm(root);
-  assert.deepEqual([clip(read(root), 't').at, clip(read(root), 'u').at, clip(read(root), 'v').at], [1, 5, 2]);
+  assert.deepEqual([clip(read(root), 't').at, clip(read(root), 'u').at, clip(read(root), 'v').at], [4, 7, 2],
+    'the agent\'s told values are not undone by a copy from before them');
   /* another agent is told of what still stands over that write: the person's v */
   assert.match(tell(root, 'pid:9'), /clip v at/);
 });
@@ -294,7 +296,7 @@ test('attack 7: a new edit after a note is kept anew over the told agent\'s writ
   await editProjectFilm(root, null, [{ op: 'set', clip: 't', field: 'at', value: 8 }]);
   write(root, start);
   await settleProjectFilm(root);
-  assert.deepEqual([clip(read(root), 't').at, clip(read(root), 'u').at], [8, 5]);
+  assert.deepEqual([clip(read(root), 't').at, clip(read(root), 'u').at], [8, 7]);
 });
 test('N3, N4: the told agent\'s value sticks, whatever names the commands go by (an old conversation, a new pid each time)', async () => {
   const start = F([page('t', { at: 1 }), page('u', { at: 5 })]);
@@ -309,8 +311,8 @@ test('N3, N4: the told agent\'s value sticks, whatever names the commands go by 
   write(root, nine);
   await settleProjectFilm(root);
   assert.equal(clip(read(root), 't').at, 9);
-  /* the writer has what Editor keeps: nothing is left to tell */
-  assert.equal(tell(root, 'pid:3'), null);
+  /* another unit is still a return to an older copy, so that one is told again */
+  assert.match(tell(root, 'pid:3'), /clip u at/);
   write(root, F([page('t', { at: 9, class: 'x' }), page('u', { at: 5 })]));
   await settleProjectFilm(root);
   assert.equal(clip(read(root), 't').at, 9);
@@ -455,7 +457,8 @@ test('H: the person\'s undo is their latest edit: the agent\'s width written aga
   assert.ok(tell(root));
   write(root, again);
   await settleProjectFilm(root);
-  assert.equal(clip(read(root), 'title').box.w, 1200);
+  /* the same width written again after the undo is still the old copy's, not a new value of the agent's */
+  assert.equal(clip(read(root), 'title').box.w, 640);
 });
 
 test('I: a page the person made is put back over a write without it; once the agent has written it, its edits stand', async () => {
@@ -835,7 +838,7 @@ test('the films inside a project (a cover) are in the note of the project: once 
   await settleProjectFilm(cover);
   assert.deepEqual(clip(read(cover), 'title').box, { x: 100, y: 100, w: 640, h: 360 });
   /* its next `bobbyfilm` in the project tells it, naming the cover; its write again is its own */
-  assert.match(tell(root, 'pid:7'), /^In covers\/wide\/film\.html: .*clip title box/);
+  assert.match(tell(root, 'pid:7'), /^In covers\/wide\/bobbyfilm\.html: .*clip title box/);
   write(cover, theirs);
   await settleProjectFilm(cover);
   assert.deepEqual(clip(read(cover), 'title').box, { x: 900, y: 500, w: 640, h: 360 }, 'the agent\'s move stands');

@@ -8,7 +8,7 @@ import { crc32, inflateRawSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createExports, diskFull, exportCapabilities, exportsRoot, ExportError, frameBox, dimsForShortEdge, keepChanges, projectFiles, projectSizes, shareOf, writableFolder } from './exports.mjs';
 import { chunkFolder } from '../lib/render-resume.mjs';
 import { encoders, hardwareEncoder } from 'bobbyfilm/kernel/encoders';
@@ -71,10 +71,10 @@ before(() => {
   mkdirSync(join(root, 'assets', 'audio', 'sfx'), { recursive: true });
   mkdirSync(join(root, 'assets', 'audio', 'music'), { recursive: true });
   writeFileSync(join(root, 'title.html'), `<!doctype html><body style="margin:0;background:#123"><div id="t" style="font:60px sans-serif;color:#fff">Hi</div>
-<script>window.bobby={duration:1,width:320,height:180,draw(t){document.getElementById('t').style.marginLeft=(t*100)+'px'}}</script></body>`);
+<script>window.film={duration:1,width:320,height:180,frame(t){document.getElementById('t').style.marginLeft=(t*100)+'px'}}</script></body>`);
   /* a badge on a transparent page: what a transparent export of one clip is for */
   writeFileSync(join(root, 'badge.html'), `<!doctype html><body style="margin:0"><div style="position:absolute;left:100px;top:50px;width:80px;height:60px;background:#f80"></div>
-<script>window.bobby={duration:0.5,width:320,height:180,draw(t){}}</script></body>`);
+<script>window.film={duration:0.5,width:320,height:180,frame(t){}}</script></body>`);
   if (hasFfmpeg) {
     const tone = (hz, file) => execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=1`, join(root, file)]);
     tone(330, 'assets/tone.wav');
@@ -177,7 +177,7 @@ function resumableVideo({ seconds = 6, slow = 0 } = {}) {
   const ask = { kind: 'video', codec: 'h264', name, fps: 12, hardware: false, workers: 2 };
   writeFileSync(join(dir, 'card.html'), `<!doctype html><body style="margin:0"><script>
 const api = { duration: ${seconds}, width: 320, height: 180, async frame(t) {${slow ? `await new Promise((r) => setTimeout(r, ${slow}));` : ''}document.body.style.background = 'hsl(' + t * 60 + ',90%,50%)'; } };
-window.film = api; window.bobby = api;
+window.film = api;
 </script></body>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'card.html', id: 'card' }] }] }));
   const saved = () => existsSync(cache) ? readdirSync(cache).filter((entry) => /^chunk-\d+-\d+\.mp4$/.test(entry)) : [];
@@ -303,8 +303,8 @@ test('a queued export renders the displayed timeline through saves before and du
   const dir = mkdtempSync(join(scratch, 'Queued timeline-'));
   const file = join(dir, 'bobbyfilm.html');
   const markup = (src) => filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src, id: 'card', time: [0, 0.3] }] }] });
-  writeFileSync(join(dir, 'first.html'), '<body style="background:red"><script>window.bobby={duration:1,frame(){}}</script>');
-  writeFileSync(join(dir, 'second.html'), '<body style="background:blue"><script>window.bobby={duration:1,frame(){}}</script>');
+  writeFileSync(join(dir, 'first.html'), '<body style="background:red"><script>window.film={duration:1,frame(){}}</script>');
+  writeFileSync(join(dir, 'second.html'), '<body style="background:blue"><script>window.film={duration:1,frame(){}}</script>');
   writeFileSync(file, markup('first.html'));
   const { rev } = await readProjectFilm(dir);
   writeFileSync(file, markup('second.html'));
@@ -481,7 +481,7 @@ test('a video whose browser is ended partway, as a crash would end it, is drawn 
      which takes a second or more to answer on Windows */
   const dir = mkdtempSync(join(scratch, 'Browser crash-'));
   writeFileSync(join(dir, 'slow.html'), `<!doctype html><body style="margin:0"><script>const api={duration:4,width:320,height:180,
-async frame(t){await new Promise((r)=>setTimeout(r,100));document.body.style.background='hsl('+Math.round(t*90)+',70%,40%)'}};window.film=api;window.bobby=api;</script></body>`);
+async frame(t){await new Promise((r)=>setTimeout(r,100));document.body.style.background='hsl('+Math.round(t*90)+',70%,40%)'}};window.film=api;</script></body>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'slow.html', id: 'slow' }] }] }));
   const exports = createExports();
   const job = exports.start(project('Browser crash', dir), { kind: 'video' });
@@ -542,7 +542,7 @@ test('manual draft concurrency shares one browser limit across pages, preserving
     for (let n = 0; n < 4; n++) {
       const src = `p${n}.html`;
       writeFileSync(join(folder, src), `<!doctype html><body data-page="${n}" style="margin:0;background:#123"><div style="position:absolute;top:20px;width:80px;height:80px;background:#fa0"></div>
-<script>window.bobby={duration:2,width:320,height:180,draw(t){document.querySelector('div').style.left=Math.floor(t*60)+'px'}}</script></body>`);
+<script>window.film={duration:2,width:320,height:180,frame(t){document.querySelector('div').style.left=Math.floor(t*60)+'px'}}</script></body>`);
       clips.push({ id: `p${n}`, src, at: n * 2, time: [0, 2] });
     }
     writeFileSync(join(folder, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips }] }));
@@ -564,7 +564,7 @@ test('cancelling a pipelined draft after its first processed page stops remainin
   const clips = [];
   for (let n = 0; n < 4; n++) {
     const src = `p${n}.html`;
-    writeFileSync(join(folder, src), `<!doctype html><body data-page="${n}" style="margin:0;background:#123"><div style="width:100px;height:100px;background:#f90"></div><script>window.bobby={width:320,height:180,duration:2,draw(t){document.querySelector('div').style.marginLeft=Math.floor(t*60)+'px'}}</script>`);
+    writeFileSync(join(folder, src), `<!doctype html><body data-page="${n}" style="margin:0;background:#123"><div style="width:100px;height:100px;background:#f90"></div><script>window.film={width:320,height:180,duration:2,frame(t){document.querySelector('div').style.marginLeft=Math.floor(t*60)+'px'}}</script>`);
     clips.push({ id: `p${n}`, src, at: n * 2, time: [0, 2] });
   }
   writeFileSync(join(folder, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips }] }));
@@ -593,7 +593,7 @@ test('a bitrate is held on the processor, near it on average and under it with i
   const folder = join(scratch, 'Rate');
   mkdirSync(folder);
   writeFileSync(join(folder, 'noise.html'), `<!doctype html><body style="margin:0"><canvas id="c" width="320" height="180"></canvas>
-<script>const c=document.getElementById('c').getContext('2d');window.bobby={duration:6,width:320,height:180,draw(t){let s=Math.floor(t*30)+1;
+<script>const c=document.getElementById('c').getContext('2d');window.film={duration:6,width:320,height:180,frame(t){let s=Math.floor(t*30)+1;
 const im=c.createImageData(320,180);for(let i=0;i<im.data.length;i+=4){s=(s*1664525+1013904223)>>>0;im.data[i]=im.data[i+1]=im.data[i+2]=s>>>24;im.data[i+3]=255}c.putImageData(im,0,0)}}</script></body>`);
   writeFileSync(join(folder, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'noise.html', id: 'noise' }] }] }));
   const rate = (file) => {
@@ -602,7 +602,8 @@ const im=c.createImageData(320,180);for(let i=0;i<im.data.length;i+=4){s=(s*1664
     return (bytes * 8) / Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }));
   };
   const average = await exported({ kind: 'video', bitrate: 400_000, audio: false }, 'Rate', folder);
-  assert.equal(average.encoder, 'libx264', 'never the chip: its encoders do not hold a rate');
+  /* a target rate goes to the software encoder, or to a graphics chip whose rate options are set in hardwareOptions */
+  assert.ok(average.encoder === 'libx264' || /^h264_(nvenc|qsv|amf)$/.test(average.encoder), `a codec that holds a rate: ${average.encoder}`);
   assert.ok(Math.abs(rate(average.out) / 400_000 - 1) < 0.1, `near the rate: ${Math.round(rate(average.out) / 1000)}k`);
   const capped = await exported({ kind: 'video', bitrate: 400_000, maxrate: 400_000, audio: false }, 'Rate', folder);
   /* within the twentieth a file size leaves (export-spec.ts): the encoder's buffer of a second can start full */
@@ -715,7 +716,7 @@ test('every codec carries the colors the page draws, tagged BT.709, through the 
   mkdirSync(dir, { recursive: true });
   /* saturated red and green, where BT.601 and BT.709 differ most */
   writeFileSync(join(dir, 'colors.html'), `<!doctype html><body style="margin:0;width:320px;height:180px;background:#00ff00"><div style="position:absolute;left:0;top:0;width:160px;height:180px;background:#ff0000"></div>
-<script>window.bobby={duration:0.4,width:320,height:180,draw(t){}}</script></body>`);
+<script>window.film={duration:0.4,width:320,height:180,frame(t){}}</script></body>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'colors.html', id: 'colors' }] }] }));
   const can = await exportCapabilities();
   const codecs = ['h264', 'prores422hq', 'prores4444', 'vp9', ...(can.hevc ? ['hevc'] : []), ...(can.hevcAlpha ? ['hevc_alpha'] : [])];
@@ -740,7 +741,7 @@ test('HEVC with alpha declares the straight color it stores for a faint glow', f
   writeFileSync(join(dir, 'glow.html'), `<!doctype html><style>html,body{margin:0}</style>
 <div style="position:absolute;inset:0 50% 0 0;background:rgba(255,255,255,.08)"></div>
 <div style="position:absolute;inset:0 0 0 50%;background:white"></div>
-<script>window.bobby={duration:.4,width:320,height:180,frame(){}}</script>`);
+<script>window.film={duration:.4,width:320,height:180,frame(){}}</script>`);
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'glow.html', id: 'glow' }] }] }));
   const done = await exported({ kind: 'video', codec: 'hevc_alpha', fps: 5, audio: false }, 'HEVC glow', dir);
   const movie = readFileSync(done.out);
@@ -809,7 +810,7 @@ test('transparent: one clip alone from its start, with alpha; the whole film wit
 
 test('a page that throws while the video is made fails the export, and Editor carries on', ffmpeg, async () => {
   const folder = mkdtempSync(join(tmpdir(), 'bf-throws-'));
-  writeFileSync(join(folder, 'a.html'), '<!doctype html><body><script>window.bobby = { duration: 2, width: 160, height: 90, draw(t) { if (t > 0.5) throw new Error("boom"); } };</script>');
+  writeFileSync(join(folder, 'a.html'), '<!doctype html><body><script>window.film = { duration: 2, width: 160, height: 90, frame(t) { if (t > 0.5) throw new Error("boom"); } };</script>');
   writeFileSync(join(folder, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [{ clips: [{ src: 'a.html' }] }] }));
   const crashed = [];
   const onCrash = (e) => crashed.push(e);
@@ -1311,7 +1312,7 @@ test('Final Cut Pro export packages FCPXML, rendered pages, audio and timeline s
       assert.equal(found.clips.find((c) => c.name === 'Music stem')?.role, 'music');
     }
     assert.ok(found.formats.every((f) => f === '1/25s'));
-    for (const url of found.media) assert.ok(existsSync(fileURLToPath(url)), url);
+    for (const url of found.media) assert.ok(existsSync(fileURLToPath(new URL(url, pathToFileURL(done.out)))), url);
   }
 });
 
@@ -1325,7 +1326,7 @@ test('editing software: an xmeml folder; pages rendered with alpha, footage plac
   ff(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', join(cut, 'voice.ogg')]);
   writeFileSync(join(cut, 'badge.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#2a6"/></svg>');
   writeFileSync(join(cut, 'title.html'), `<!doctype html><body style="margin:0"><div style="position:absolute;left:20px;top:20px;width:40px;height:40px;background:#fff"></div>
-<script>window.bobby={duration:1,width:320,height:180,draw(t){}}</script></body>`);
+<script>window.film={duration:1,width:320,height:180,frame(t){}}</script></body>`);
   writeFileSync(join(cut, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [
     { clips: [{ src: 'title.html', id: 'title' }] },
     { clips: [{ src: 'badge.svg', id: 'badge', at: 0.5, time: [0, 1], box: { x: 10, y: 20, w: 160 } }] },
@@ -1414,7 +1415,7 @@ test('剪映: the same timeline as a draft in 剪映\'s drafts folder, its media
   assert.equal(done.status, 'done', done.error);
   const folder = join(drafts, 'Cut');
   assert.equal(done.out, join(folder, 'draft_info.json'));
-  assert.deepEqual(readdirSync(folder).sort(), ['draft_content.json', 'draft_info.json', 'draft_meta_info.json', 'media']);
+  assert.deepEqual(readdirSync(folder).sort(), ['draft_content.json', 'draft_cover.jpg', 'draft_info.json', 'draft_meta_info.json', 'media']);
   assert.equal(readFileSync(join(folder, 'draft_content.json'), 'utf8'), readFileSync(join(folder, 'draft_info.json'), 'utf8'));
   assert.deepEqual(readdirSync(drafts).filter((n) => n.startsWith('.')), [], 'no half-made draft');
   /* a page lossless, with its alpha (剪映 shows PNG's on both systems), and clear where the page draws nothing */
@@ -1449,7 +1450,9 @@ test('剪映: the same timeline as a draft in 剪映\'s drafts folder, its media
   assert.equal(bed.attribute, 1);
   const text = info.tracks.find((t) => t.type === 'text');
   assert.deepEqual(info.materials.texts.map((m) => JSON.parse(m.content).text), CUES.map((c) => c.text));
-  assert.deepEqual(text.segments.map((s) => s.target_timerange.start), [0, 800_000]);
+  /* overlapping cues go to separate subtitle lanes, each its own text track */
+  assert.deepEqual(info.tracks.filter((t) => t.type === 'text').flatMap((t) => t.segments)
+    .map((s) => s.target_timerange.start).sort((a, b) => a - b), [0, 800_000]);
   /* a drafts folder that refuses the write: the draft in the exports folder, said so, rather than no draft */
   if (process.platform === 'win32' || process.getuid?.() === 0) return;
   chmodSync(drafts, 0o555);
@@ -1467,7 +1470,7 @@ test('剪映: a page with no clear pixel in any frame comes as H.264, one clear 
   const dir = join(scratch, 'Opaque');
   mkdirSync(dir, { recursive: true });
   /* both fill the frame; `blink` lets the stage through for one frame (0.4 s, the eleventh at 25 fps) */
-  const page = (clearAt) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.bobby={duration:1,width:320,height:180,draw(t){
+  const page = (clearAt) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.film={duration:1,width:320,height:180,frame(t){
 document.body.style.background=${clearAt === null ? 'false' : `Math.abs(t-${clearAt})<0.01`}?'transparent':'hsl('+Math.round(t*300)+',70%,40%)'}}</script></body>`;
   writeFileSync(join(dir, 'solid.html'), page(null));
   writeFileSync(join(dir, 'blink.html'), page(0.4));
@@ -1534,7 +1537,7 @@ test('剪映: a page that fails stops the export, its error said, nothing left b
   const dir = join(scratch, 'Broken');
   mkdirSync(dir, { recursive: true });
   /* `broken` throws partway, while the pages around it may be drawing */
-  const page = (breaks) => `<!doctype html><body style="margin:0;width:160px;height:90px"><script>window.bobby={duration:2,width:160,height:90,draw(t){
+  const page = (breaks) => `<!doctype html><body style="margin:0;width:160px;height:90px"><script>window.film={duration:2,width:160,height:90,frame(t){
 ${breaks ? "if(t>1)throw new Error('the page broke');" : ''}document.body.style.background='hsl('+Math.round(t*100)+',70%,40%)'}}</script></body>`;
   writeFileSync(join(dir, 'a.html'), page(false));
   writeFileSync(join(dir, 'broken.html'), page(true));
@@ -1553,7 +1556,7 @@ ${breaks ? "if(t>1)throw new Error('the page broke');" : ''}document.body.style.
 function threePages(name) {
   const dir = join(scratch, name);
   mkdirSync(dir, { recursive: true });
-  const page = (hue) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.bobby={duration:4,width:320,height:180,draw(t){
+  const page = (hue) => `<!doctype html><body style="margin:0;width:320px;height:180px"><script>window.film={duration:4,width:320,height:180,frame(t){
 document.body.style.background='hsl('+Math.round(${hue}+t*60)+',70%,40%)'}}</script></body>`;
   for (const [i, id] of ['a', 'b', 'c'].entries()) writeFileSync(join(dir, `${id}.html`), page(i * 100));
   writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [{ clips: [{ src: 'a.html', id: 'a' }, { src: 'b.html', id: 'b', at: 4 }, { src: 'c.html', id: 'c', at: 8 }] }] }));
@@ -1577,13 +1580,14 @@ test('剪映: the pages\' browsers, ended partway as a crash would end them, are
   for (const id of ['a', 'b', 'c']) assert.equal(frameCount(join(dirname(done.out), 'media', `${id}.mov`)), 120, `${id}: every frame`);
 });
 
-test('剪映: the process drawing the pages, ended partway, fails the draft with the reason and leaves nothing', { ...ffmpeg, timeout: 240_000, skip: ffmpeg.skip || processes.skip }, async () => {
+test('剪映: the process drawing the pages, ended partway, fails the draft with the reason and leaves nothing', { ...ffmpeg, timeout: 240_000 }, async (t) => {
+  const renderers = watchRenderers(t);
   const { dir, drafts, exports } = threePages('Crashing drawer');
   const job = exports.start(project('Crashing drawer', dir), { kind: 'nle', format: 'jianying', fps: 30, subtitles: false });
   await until(exports, job.id, (j) => ['done', 'failed', 'cancelled'].includes(j.status) || (j.framesDone ?? 0) > 20);
-  const [worker] = children(process.pid, 'render-worker');
-  assert.ok(worker);
-  process.kill(worker, 'SIGKILL');
+  /* end the worker this test actually started, then each one drawn again: a crash that cannot be drawn past */
+  await renderers.crash();
+  renderers.crashing = true;
   const failed = await ended(exports, job);
   assert.equal(failed.status, 'failed');
   assert.match(failed.error, /renderer stopped/);
@@ -1592,9 +1596,10 @@ test('剪映: the process drawing the pages, ended partway, fails the draft with
 
 test('剪映: a draft cancelled partway stops drawing at once, its browsers closed, nothing left', { ...ffmpeg, timeout: 240_000, skip: ffmpeg.skip || processes.skip }, async () => {
   const { dir, drafts, exports } = threePages('Cancelled draft');
+  const before = new Set(children(process.pid, 'render-worker'));
   const job = exports.start(project('Cancelled draft', dir), { kind: 'nle', format: 'jianying', fps: 30, subtitles: false });
   await until(exports, job.id, (j) => ['done', 'failed', 'cancelled'].includes(j.status) || (j.framesDone ?? 0) > 20);
-  const [worker] = children(process.pid, 'render-worker');
+  const [worker] = children(process.pid, 'render-worker').filter((pid) => !before.has(pid));
   assert.ok(worker);
   const asked = Date.now();
   exports.cancel(job.id);
@@ -1695,7 +1700,7 @@ test('RLE thinning removes only no-op updates and preserves one-level shadows, k
     const audio = () => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-map', '0:a:0', '-f', 'hash', '-hash', 'sha256', '-']).toString();
     const before = hashes(), sound = audio();
     const result = await keepChanges(file, new AbortController().signal, 'qtrle');
-    assert.deepEqual(result, { frames: 75, kept: 5 });
+    assert.deepEqual(result, { frames: 75, kept: 5, file });
     assert.deepEqual(hashes(), before);
     assert.equal(audio(), sound);
     const pts = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', file])).packets;
@@ -2020,7 +2025,7 @@ test('the API: where exports go and what can be made here; several at once; open
     const listed = await (await api(`/plugins/film/projects/${project.id}/exports`)).json();
     assert.deepEqual(listed.exports, []);
     assert.equal(listed.folder, exportsRoot());
-    assert.deepEqual(Object.keys(listed.can).sort(), ['h264', 'hevc', 'hevcAlpha', 'hevcBitrate', 'mp3', 'prores', 'proresChip', 'vp9']);
+    assert.deepEqual(Object.keys(listed.can).sort(), ['h264', 'h264EncoderChoice', 'h264VideoToolbox', 'hevc', 'hevcAlpha', 'hevcBitrate', 'hevcEncoderChoice', 'mp3', 'prores', 'proresChip', 'proresEncoderChoice', 'vp9']);
     assert.deepEqual(Object.keys(listed.drafts).sort(), ['capcut', 'jianying'], 'whether 剪映 and CapCut are here, for an editing project');
     assert.equal(listed.subtitles, 0, 'no subtitle cues in a new project');
     const queueOnly = await (await api(`/plugins/film/projects/${project.id}/exports?view=queue`)).json();
@@ -2212,7 +2217,7 @@ test('剪映: the library\'s lines of words are the app\'s own text (its look, i
   mkdirSync(join(dir, 'assets'), { recursive: true });
   cpSync(join(text, 'fonts', 'ZCOOLKuaiLe.ttf'), join(dir, 'assets', 'Own Face.ttf'));
   writeFileSync(join(text, 'fonts', 'own.css'), "@font-face { font-family: 'Own Face'; src: url('../../../../assets/Own Face.ttf') format('truetype'); font-weight: 900; }");
-  writeFileSync(join(dir, 'bg.html'), '<!doctype html><body style="margin:0;background:#d8ecfb"><script>window.bobby={duration:2,frame(){}}</script></body>');
+  writeFileSync(join(dir, 'bg.html'), '<!doctype html><body style="margin:0;background:#d8ecfb"><script>window.film={duration:2,frame(){}}</script></body>');
   const vars = (style) => JSON.stringify([{ at: ':root', style: { '--clip-length': '2s', ...style } }, { at: '.t', text: style.words ?? 'Hi 你好' }]).replace(/'/g, '&#39;');
   writeFileSync(join(dir, 'bobbyfilm.html'), `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=640, height=360">
 <style>@keyframes across { from { translate: 0px 0px; } to { translate: 100px 0px; } }</style></head><body>

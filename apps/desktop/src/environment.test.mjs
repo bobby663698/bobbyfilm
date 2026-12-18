@@ -12,6 +12,11 @@ import {
 
 const PROFILE = ['C:', 'Users', 'someone'].join('\\');
 
+/* A locked-down runner may refuse to start reg.exe; the two tests that read this machine's registry need it. */
+const registrySkip = process.platform !== 'win32' || spawnSync('reg.exe', ['query', 'HKCU\\Environment'], { windowsHide: true, stdio: 'ignore' }).status !== 0
+  ? 'the Windows registry tool is not available here'
+  : false;
+
 const USER = `\r
 HKEY_CURRENT_USER\\Environment\r
     Path    REG_EXPAND_SZ    %USERPROFILE%\\AppData\\Local\\Microsoft\\WindowsApps;%NVM_HOME%;%NVM_SYMLINK%;C:\\Users\\someone\\AppData\\Roaming\\npm\r
@@ -77,7 +82,7 @@ test('only REG_EXPAND_SZ values are expanded, as Windows does: a REG_SZ one keep
   assert.match(env.PATH, /^%SystemRoot%\\system32;C:\\Tools;C:\\Users\\someone\\AppData\\Local\\Microsoft\\WindowsApps;/);
 });
 
-test("on Windows, an agent given this machine's registry environment starts cmd.exe through ComSpec", { skip: process.platform !== 'win32' }, async () => {
+test("on Windows, an agent given this machine's registry environment starts cmd.exe through ComSpec", { skip: registrySkip }, async () => {
   const env = childEnvironment({ shell: await loginShellVariables({ maxAgeMs: 0 }) });
   assert.equal(lastPathSource(), 'registry');
   const comspec = Object.entries(env).filter(([k]) => k.toLowerCase() === 'comspec');
@@ -90,7 +95,7 @@ test("on Windows, an agent given this machine's registry environment starts cmd.
   assert.equal(r.stdout.trim(), 'ok');
 });
 
-test("on Windows, a registry value naming folders in Chinese reads as it is, whatever the console's code page", { skip: process.platform !== 'win32' }, async () => {
+test("on Windows, a registry value naming folders in Chinese reads as it is, whatever the console's code page", { skip: registrySkip }, async () => {
   const key = `HKCU\\Software\\BobbyFilm test ${process.pid}`;
   const path = 'E:\\软件安装;D:\\工具\\bin;C:\\plain';
   const reg = (...args) => spawnSync('reg.exe', args, { windowsHide: true });

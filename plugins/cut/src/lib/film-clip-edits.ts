@@ -17,7 +17,7 @@ export interface ClipEdit {
 
 /** A mixed selection is disabled together; an entirely disabled selection is enabled together. */
 export function toggleClipEdits(blocks: readonly Pick<TimelineBlock, 'loc' | 'disabled'>[]): ClipEdit[] {
-  const clips = blocks.filter((b) => b.loc && /^film\.html#\d+\.\d+$/.test(b.loc));
+  const clips = blocks.filter((b) => b.loc && /^bobbyfilm\.html#\d+\.\d+$/.test(b.loc));
   const enable = clips.length > 0 && clips.every((b) => b.disabled);
   return clips.map((b) => ({ loc: b.loc!, prop: 'disabled', value: enable ? null : true }));
 }
@@ -55,7 +55,7 @@ export function plainClipRefusal(message: string): string {
  * A trim (`at` with `start` or `end`) keeps its other edge, and the timeline already stops it at its neighbors.
  */
 export function apartOnTracks(edits: ClipEdit[], blocks: readonly Pick<TimelineBlock, 'loc' | 'startMs' | 'endMs'>[]): ClipEdit[] {
-  const trackOf = (loc?: string) => (loc ? Number(/^film\.html#(\d+)\./.exec(loc)?.[1] ?? NaN) : NaN);
+  const trackOf = (loc?: string) => (loc ? Number(/^bobbyfilm\.html#(\d+)\./.exec(loc)?.[1] ?? NaN) : NaN);
   const atOf = new Map<string, number>();
   const trimmed = new Set<string>();
   const leaving = new Set<string>();
@@ -95,7 +95,7 @@ export function apartOnTracks(edits: ClipEdit[], blocks: readonly Pick<TimelineB
  * tracks around them. Null when it is there already.
  */
 export function stackClipEdit(tracks: readonly { clips: readonly unknown[] }[], loc: string, to: 'front' | 'back'): ClipEdit | null {
-  const m = /^film\.html#(\d+)\.(\d+)$/.exec(loc);
+  const m = /^bobbyfilm\.html#(\d+)\.(\d+)$/.exec(loc);
   const track = m ? Number(m[1]) : NaN;
   if (!tracks[track]) return null;
   const end = to === 'front' ? 0 : tracks.length - 1;

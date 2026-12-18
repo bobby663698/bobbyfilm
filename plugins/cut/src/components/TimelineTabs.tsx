@@ -230,7 +230,7 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
     if (!list || !shown || !src) return null;
     let path = src.replace(/[#?].*$/, '');
     try { path = decodeURI(path); } catch { /* as written */ }
-    if (!/(^|\/)film\.html$/.test(path) || !path.includes('/') && shown.folder === '') return null;
+    if (!/(^|\/)(?:bobby)?film\.html$/.test(path) || !path.includes('/') && shown.folder === '') return null;
     const at = srcOutOf(path, shown.folder);
     return list.find((x) => filmOf(x.folder) === at && x.folder !== shown.folder) ?? null;
   }, [list, shown]);

@@ -18,7 +18,7 @@ function world() {
   Composite.add(e.world, [ground, ...bodies]);
   return { e, bodies };
 }
-window.bobby = { duration: 2, draw(t) {
+window.film = { duration: 2, frame(t) {
   const { e, bodies } = world();
   for (let s = 0; s < Math.round(t * HZ); s++) Engine.update(e, 1000 / HZ);
   ctx.fillStyle = '#f2eee4'; ctx.fillRect(0, 0, 1920, 1080);

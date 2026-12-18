@@ -11,5 +11,5 @@
 <div id="fly">flying in</div>
 <script>
 const fly = document.getElementById('fly');
-window.bobby = { duration: 3, width: 960, height: 540, draw(t) { fly.style.left = `${-300 + Math.min(1, t / 0.5) * 360}px`; } };
+window.film = { duration: 3, width: 960, height: 540, frame(t) { fly.style.left = `${-300 + Math.min(1, t / 0.5) * 360}px`; } };
 </script></body></html>

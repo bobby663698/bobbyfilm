@@ -18,7 +18,7 @@ test('voice-over is the library’s, captions the timeline’s: recording is a l
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Record');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby={duration:8,width:640,height:360,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film={duration:8,width:640,height:360,frame(){}}</script>');
     await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 8] }] }] }));
     const project = await openProject(root);
     editor = await startEditor({ port: 0, openBrowser: () => {} });

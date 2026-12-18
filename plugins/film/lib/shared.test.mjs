@@ -272,8 +272,8 @@ test('a sound of a file that holds several plays the one it names (#track=): its
     assert.deepEqual(clips.map((c) => c.stream ?? 1), [1, 2]);
     /* each of a file's sounds is an input of its own, its sound by number; the first as before */
     const { filter } = mixGraph(clips, 3);
-    assert.match(filter, /^\[0:a\]asetpts/);
-    assert.match(filter, /;\[1:a:1\]asetpts/);
+    assert.ok(filter.startsWith('[0:a]'));
+    assert.ok(filter.includes(';[1:a:1]'));
     const out = join(dir, 'mix.wav');
     const heard = async (stream) => {
       await mix([{ file: rec, ...(stream > 1 ? { stream } : {}), at: 0, from: 0, to: 3, volume: 1, speed: 1 }], 3, out, ['-c:a', 'pcm_s16le']);

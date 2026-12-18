@@ -132,7 +132,7 @@ export function generationDesign(kind: GenerationKind, answer: string, seconds: 
     const pattern = data.pattern;
     if (pattern !== 'glow' && pattern !== 'flash' && pattern !== 'vignette' && pattern !== 'scanlines') throw new Error('The model did not return a supported effect.');
     return { kind: 'page', html: `${base}#effect{position:absolute;inset:0;opacity:0;background:${patterns[pattern]}}</style></head>
-<body><div id="effect"></div><script>const el=document.getElementById('effect');window.bobby={duration:${seconds},draw(t){el.style.opacity=${strength}*Math.sin(Math.PI*Math.min(1,Math.max(0,t/${seconds})))}}</script></body></html>` };
+<body><div id="effect"></div><script>const el=document.getElementById('effect');window.film={duration:${seconds},frame(t){el.style.opacity=${strength}*Math.sin(Math.PI*Math.min(1,Math.max(0,t/${seconds})))}}</script></body></html>` };
   }
 
   const title = words(data.title, 300);
@@ -144,5 +144,5 @@ export function generationDesign(kind: GenerationKind, answer: string, seconds: 
   const align = data.layout === 'left' ? 'left' : 'center';
   return { kind: 'page', html: `${base}body{display:grid;place-items:center;background:${background};color:${foreground};font:600 6vw system-ui;white-space:pre-line}main{width:80%;text-align:${align};overflow-wrap:anywhere}h1{font:inherit;margin:0}p{font-size:.45em;margin:1em 0 0;color:${accent}}</style></head>
 <body><main><h1 id="title">${escape(title)}</h1>${subtitle ? `<p id="subtitle">${escape(subtitle)}</p>` : ''}</main>
-<script>window.bobby={duration:${seconds},frame(){}}</script></body></html>` };
+<script>window.film={duration:${seconds},frame(){}}</script></body></html>` };
 }

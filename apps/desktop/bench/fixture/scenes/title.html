@@ -21,10 +21,10 @@
   const letters = [...line.children];
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const out3 = (x) => 1 - Math.pow(1 - clamp(x), 3);
-  window.bobby = {
+  window.film = {
     duration: 5, width: 1920, height: 1080,
     ready: document.fonts.ready,
-    draw(t) {
+    frame(t) {
       letters.forEach((s, i) => {
         const k = out3((t - 0.2 - i * 0.05) / 0.6), o = 1 - clamp((t - 4.4) / 0.5);
         s.style.transform = `translateY(${(1 - k) * 80}px) rotate(${(1 - k) * -12}deg) scale(${0.8 + 0.2 * k})`;
@@ -35,7 +35,7 @@
       sub.style.letterSpacing = `${0.4 + 0.1 * t}em`;
     },
   };
-  if (!window.bobbyHost) { const t0 = performance.now(); const loop = () => { window.bobby.frame(((performance.now() - t0) / 1000) % 5); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  if (!window.bobbyHost) { const t0 = performance.now(); const loop = () => { window.film.frame(((performance.now() - t0) / 1000) % 5); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
 </script>
 </body>
 </html>

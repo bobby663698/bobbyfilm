@@ -9,7 +9,7 @@ import { filmHtml } from '../../plugins/film/lib/film-doc.mjs';
 import { openProject } from '../../packages/bobbyfilm/editor/server/projects.mjs';
 import { startEditor } from '../../packages/bobbyfilm/editor/server/server.mjs';
 
-const PAGE = '<!doctype html><body style="margin:0;background:#224"><script>window.bobby={duration:4,frame(){}}</script></body>';
+const PAGE = '<!doctype html><body style="margin:0;background:#224"><script>window.film={duration:4,frame(){}}</script></body>';
 
 /** Editor on a project of one page clip, in English, the library's given category open. */
 async function withLibrary(category, run, prepare = async (_page) => {}) {

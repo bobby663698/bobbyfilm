@@ -180,8 +180,8 @@ test('a render of a film that plays parts of a long video draws from a copy of t
       '-g', '150', '-keyint_min', '150', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-video_track_timescale', '30000', join(dir, 'long.mp4')]);
     /* and a page in the film that plays the same file at its own times, none of them in the film's parts */
     writeFileSync(join(dir, 'page.html'), '<!doctype html><body style="margin:0;background:#000"><video id="v" src="long.mp4" muted preload="auto" style="display:block;width:160px;height:90px"></video><script>'
-      + 'const v = document.getElementById("v"); window.bobby = { duration: 4, width: 160, height: 90, ready: new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("loadeddata", r, { once: true }))),'
-      + ' draw(t) { v.currentTime = 200 + t; } };</script>');
+      + 'const v = document.getElementById("v"); window.film = { duration: 4, width: 160, height: 90, ready: new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("loadeddata", r, { once: true }))),'
+      + ' frame(t) { v.currentTime = 200 + t; } };</script>');
     writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'p', src: 'page.html', at: 0, time: [0, 3.4], box: { x: 160, y: 90, w: 160, h: 90 } }] },
       { clips: [{ id: 'a', src: 'long.mp4', at: 0, time: [300.2, 302.2] }, { id: 'b', src: 'long.mp4', at: 2, time: [500.5, 502.5], speed: 1.4 }] },
