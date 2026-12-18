@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "bobby663698/bobbyfilm"
-tag = sys.argv[1] if len(sys.argv) > 1 else "v1.0.0"
+tag = sys.argv[1] if len(sys.argv) > 1 else "v1.1.0"
 
 pw = subprocess.run(["git", "credential", "fill"], input="protocol=https\nhost=github.com\n",
                     capture_output=True, text=True).stdout

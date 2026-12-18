@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """把新 UI + Electron 运行时打成 Windows 便携包。
 用法: python scripts/pack.py
-产物: release/bobbyfilm-win-x64-v1.0.0.zip
+产物: release/bobbyfilm-win-x64-v1.1.0.zip
 """
 import shutil
 import subprocess
@@ -14,7 +14,7 @@ DIST = ROOT / "dist"
 DESKTOP = ROOT / "desktop"
 ELECTRON = ROOT / "node_modules/.pnpm"
 OUT = ROOT / "release"
-NAME = "bobbyfilm-win-x64-v1.0.0"
+NAME = "bobbyfilm-win-x64-v1.1.0"
 STAGE = OUT / "build" / NAME
 
 for p in (DIST / "index.html", DESKTOP / "main.cjs", DESKTOP / "package.json"):

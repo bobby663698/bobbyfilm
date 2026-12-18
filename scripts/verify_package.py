@@ -7,8 +7,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-zip_path = Path(sys.argv[1] if len(sys.argv) > 1 else r'D:/bobbyfilm/release/bobbyfilm-win-x64-v1.0.0.zip')
-top = 'bobbyfilm-win-x64-v1.0.0/'
+zip_path = Path(sys.argv[1] if len(sys.argv) > 1 else r'D:/bobbyfilm/release/bobbyfilm-win-x64-v1.1.0.zip')
+top = 'bobbyfilm-win-x64-v1.1.0/'
 
 z = zipfile.ZipFile(zip_path)
 names = z.namelist()
