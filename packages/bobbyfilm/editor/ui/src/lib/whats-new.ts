@@ -18,28 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "date": "2026-12-19",
   "notes": {
     "en": [
-      { "kind": "new", "text": "Music and sound effects are now one tap away: open the Music or Sounds tab and press Get official packs to bring in the official, free-to-use tracks and effects." },
-      { "kind": "improved", "text": "The audio library refreshes its pack list when you fetch, so newly published Community music and sounds show up without reinstalling." }
+      { "kind": "new", "text": "Automatic captions work offline from the first launch: Whisper Base is built into the app, so speech-to-text needs no download, no account and no API key." },
+      { "kind": "improved", "text": "The speech model now appears as installed and on in Settings → Services → Local services, and is picked for captions automatically." }
     ],
     "zh-CN": [
-      { "kind": "new", "text": "音乐和音效一键到位：打开「音乐」或「音效」分类，点「一键获取官方素材包」，就把官方的免费可商用配乐和音效拿进素材库。" },
-      { "kind": "improved", "text": "获取时会刷新素材包列表，社区新上架的音乐和音效不用重装就能看到。" }
+      { "kind": "new", "text": "自动字幕开箱即用：Whisper Base 语音模型已内置在软件里，从声音生成字幕不用下载、不用账号、不用填 API 密钥。" },
+      { "kind": "improved", "text": "语音模型现在会在「设置 → 服务 → 本地服务」里显示为已安装、已开启，并自动用于字幕生成。" }
     ],
     "ja": [
-      { "kind": "new", "text": "音楽と効果音がワンタップで手に入ります。「音楽」または「効果音」タブを開き、「公式パックを取得」を押すと、公式の無料利用できるBGMと効果音がライブラリに入ります。" },
-      { "kind": "improved", "text": "取得時にパック一覧を更新するので、コミュニティで新しく公開された音楽や効果音を再インストールなしで確認できます。" }
+      { "kind": "new", "text": "自動字幕が起動直後からオフラインで使えます。Whisper Base 音声モデルをアプリに同梱したので、音声からの文字起こしにダウンロードもアカウントも API キーも不要です。" },
+      { "kind": "improved", "text": "音声モデルが「設定 → サービス → ローカルサービス」にインストール済み・オンで表示され、字幕に自動で使われます。" }
     ],
     "ko": [
-      { "kind": "new", "text": "음악과 효과음을 한 번에 가져올 수 있습니다. '음악' 또는 '효과' 탭에서 '공식 팩 가져오기'를 누르면 무료로 쓸 수 있는 공식 BGM과 효과음이 라이브러리에 담깁니다." },
-      { "kind": "improved", "text": "가져올 때 팩 목록을 새로 고침하므로 커뮤니티에 새로 올라온 음악과 효과음을 재설치 없이 볼 수 있습니다." }
+      { "kind": "new", "text": "자동 자막이 첫 실행부터 오프라인으로 동작합니다. Whisper Base 음성 모델을 앱에 포함해 다운로드, 계정, API 키 없이 음성을 텍스트로 바꿉니다." },
+      { "kind": "improved", "text": "음성 모델이 설정 → 서비스 → 로컬 서비스에 설치됨·켜짐으로 표시되고 자막에 자동으로 사용됩니다." }
     ],
     "es": [
-      { "kind": "new", "text": "La música y los efectos están a un toque: abre la pestaña Música o Sonidos y pulsa Obtener paquetes oficiales para traer pistas y efectos oficiales de uso libre." },
-      { "kind": "improved", "text": "Al obtener se actualiza la lista de paquetes, así que la música y los sonidos nuevos de la Comunidad aparecen sin reinstalar." }
+      { "kind": "new", "text": "Los subtítulos automáticos funcionan sin conexión desde el primer inicio: Whisper Base viene incluido, así que transcribir voz no necesita descarga, cuenta ni clave de API." },
+      { "kind": "improved", "text": "El modelo de voz aparece ahora como instalado y activo en Ajustes → Servicios → Servicios locales, y se usa automáticamente para los subtítulos." }
     ]
   }
 };

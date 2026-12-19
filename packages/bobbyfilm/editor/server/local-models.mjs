@@ -25,6 +25,8 @@ import { localModelsChanged } from './providers/index.mjs';
 
 /** @type {Record<string, About>} */
 const ABOUT = {
+  /* Ships inside the package (app.asar.unpacked), so transcription works offline from the first run: no download, no key. */
+  'whisper-base': { kind: 'asr', name: 'Whisper Base', by: 'OpenAI', site: 'github.com/openai/whisper', license: 'MIT', memoryMb: 900 },
   'whisper-small': { kind: 'asr', name: 'Whisper Small', by: 'OpenAI', site: 'github.com/openai/whisper', license: 'MIT', memoryMb: 1800 },
   'whisper-large-v3-turbo': { kind: 'asr', name: 'Whisper Large v3 Turbo', by: 'OpenAI', site: 'github.com/openai/whisper', license: 'MIT', memoryMb: 2400 },
   'birefnet-lite': { kind: 'cutout', name: 'BiRefNet Lite', by: 'Nankai University', site: 'github.com/ZhengPeng7/BiRefNet', license: 'MIT', memoryMb: 2600 },
