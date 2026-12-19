@@ -18,37 +18,37 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "date": "2026-12-19",
   "notes": {
     "en": [
       {
         "kind": "fixed",
-        "text": "The Community breadcrumb's first word is now a real back button: clicking 社区 from 帖子 or any deeper page returns to the Community home."
+        "text": "Fixed the Community breadcrumb: the window's drag strip no longer covers 社区, so clicking it on 帖子 (or any deeper page) returns home instead of dragging or maximizing the window."
       }
     ],
     "zh-CN": [
       {
         "kind": "fixed",
-        "text": "社区面包屑里的「社区」现在是真的返回按钮：从帖子或更深的社区页面点它，都会直接回到社区首页。"
+        "text": "修好了社区面包屑：窗口顶部的拖拽条不再盖住「社区」，在帖子或更深的页面点它就能回到社区首页，不会再把窗口拖动或最大化。"
       }
     ],
     "ja": [
       {
         "kind": "fixed",
-        "text": "コミュニティのパンくずの最初の語が戻るボタンになりました。投稿やさらに深いページから「コミュニティ」をクリックするとホームに戻ります。"
+        "text": "コミュニティのパンくずを修正しました。ウィンドウのドラッグ領域が「コミュニティ」を覆わなくなり、投稿や深いページからクリックするとホームに戻ります（ドラッグや最大化はされません）。"
       }
     ],
     "ko": [
       {
         "kind": "fixed",
-        "text": "커뮤니티 경로의 첫 단어가 실제 뒤로 가기 버튼이 되었습니다. 게시물이나 더 깊은 페이지에서 커뮤니티를 클릭하면 홈으로 돌아갑니다."
+        "text": "커뮤니티 경로를 수정했습니다. 창 드래그 영역이 커뮤니티를 더 이상 덮지 않아 게시물이나 깊은 페이지에서 클릭하면 홈으로 돌아가고 창이 끌리거나 최대화되지 않습니다."
       }
     ],
     "es": [
       {
         "kind": "fixed",
-        "text": "La primera palabra de la ruta de la Comunidad ahora es un botón de vuelta real: al pulsar Comunidad desde Publicaciones o una página más profunda se vuelve al inicio."
+        "text": "Se corrigió la ruta de la Comunidad: la franja de arrastre de la ventana ya no cubre Comunidad, así que al hacer clic desde Publicaciones (o una página más profunda) se vuelve al inicio en vez de arrastrar o maximizar la ventana."
       }
     ]
   }

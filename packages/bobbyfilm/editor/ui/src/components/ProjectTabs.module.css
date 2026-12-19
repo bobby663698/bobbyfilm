@@ -111,6 +111,12 @@
 /* and no bar of its own: the page runs to the window's top and drags the window itself (components/SidePage), so the
    header keeps to its corner (the docked sidebar's width, set where it is drawn) and is not over the page's own bar */
 .header[data-side-page] { right: auto; width: var(--corner-width); background: transparent; border-bottom-color: transparent; }
+/* The page's own bar (its breadcrumb's first word, e.g. 社区) starts at the docked sidebar's edge. This header is a
+   fixed drag layer above it: with border-box, the chat/editor's right padding (--titlebar-right-x, for the window
+   buttons) would be added to the inline width and push the drag area over the page's first crumb, so clicking it
+   dragged the window (double-click maximized) instead of going back. On a side page the header keeps only its
+   corner, so that right padding must be zero. */
+.header[data-side-page] { padding-inline-end: 0; }
 .sidebar {
   position: fixed;
   inset: 0 auto 0 0;
