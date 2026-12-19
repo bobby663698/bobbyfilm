@@ -272,8 +272,11 @@ export function resolveLibraryId(id) {
  */
 function packsOf(items, out) {
   const byId = new Map(/** @type {{ id: string, cat: string }[]} */ (items).map((it) => [it.id, it.cat]));
+  const starter = new Set(communityCatalog().starter);
   return communityCatalog().packs.filter((p) => !out.has(p.id))
-    .map((p) => ({ ...p, group: p.id, cats: [...new Set(p.items.map((id) => byId.get(id)).filter(Boolean))], count: p.items.length }));
+    .map((p) => ({ ...p, group: p.id, cats: [...new Set(p.items.map((id) => byId.get(id)).filter(Boolean))], count: p.items.length,
+      /* the Community's starter packs are its own: the drawer's one-tap "get official packs" offers just these */
+      ...(starter.has(p.id) ? { official: true } : {}) }));
 }
 
 /** The packs and things in the person's library, kept in the shared prefs.json; the starter packs given to it once. */

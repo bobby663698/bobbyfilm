@@ -712,7 +712,7 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
     setGettingOfficial(true);
     void readIndex(true).then(() => {
       const official = (index?.packs ?? [])
-        .filter((p) => (p.cats ?? []).includes(cat as LibraryCategory) && Boolean(p.by) && (bybobbyfilm(p.by) || p.by!.toLowerCase() === 'openfilm'))
+        .filter((p) => (p.cats ?? []).includes(cat as LibraryCategory) && (p.official || (Boolean(p.by) && bybobbyfilm(p.by))))
         .map((p) => p.group || p.id)
         .filter((id) => (index?.items ?? []).some((it) => it.cat === cat && it.group === id));
       if (!official.length) { setNotice(t('assetDrawer.getOfficialNone')); return; }
