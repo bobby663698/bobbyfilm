@@ -52,7 +52,7 @@ const gradeOk = (/** @type {any} */ g) => g && typeof g === 'object' && !Array.i
 const languages = ['en', 'zh-CN', 'ja', 'ko', 'es'];
 const sha256 = (/** @type {Buffer} */ bytes) => createHash('sha256').update(bytes).digest('hex');
 const endpoint = () => (process.env.BOBBYFILM_COMMUNITY_LIBRARY_URL ??
-  `${(process.env.BOBBYFILM_LIBRARY_URL || 'http://127.0.0.1:4510/library').replace(/\/+$/, '')}/${PREFIX}`).replace(/\/+$/, '');
+  `${(process.env.BOBBYFILM_LIBRARY_URL || 'https://openfilm.dev/library').replace(/\/+$/, '')}/${PREFIX}`).replace(/\/+$/, '');
 /** v2 beside v1: `…/community/v1` → `…/community/v2` (another address: BOBBYFILM_COMMUNITY_LIBRARY_V2_URL) */
 const endpointV2 = () => (process.env.BOBBYFILM_COMMUNITY_LIBRARY_V2_URL ?? (/\/v1$/.test(endpoint()) ? endpoint().replace(/\/v1$/, '/v2') : `${endpoint()}/v2`)).replace(/\/+$/, '');
 /** The licences a thing may have (any use, commercial too); one of another is left out. */

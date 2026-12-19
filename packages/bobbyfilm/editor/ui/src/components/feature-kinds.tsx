@@ -5,7 +5,7 @@
  * stickers…) land in its tabs and share their marks, so a sticker looks the same in the library and here. A new kind is
  * one more entry. See internal/community.md.
  */
-import { Blocks, BookOpenText, type LucideIcon, Shapes } from 'lucide-react';
+import { Blocks, BookOpenText, Clapperboard, FileText, type LucideIcon, Shapes } from 'lucide-react';
 import type { LibraryCategory } from '@/lib/library';
 import { CategoryIcon } from './library/icons';
 
@@ -21,6 +21,11 @@ export const isCodeKind = (kind: FeatureKind): kind is CodeKind => (CODE_KINDS a
 
 const CODE_ICONS: Record<CodeKind, LucideIcon> = { plugins: Blocks, skills: BookOpenText };
 /** The community's own mark (the chat's button, the bobbyfilm menu): things of many kinds that people make. */
+export const SKILL_ICON: LucideIcon = BookOpenText;
+export const FILM_ICON: LucideIcon = Clapperboard;
+export const ARTICLE_ICON: LucideIcon = FileText;
+export const PLUGIN_ICON: LucideIcon = Blocks;
+export function AssetsIcon({ size = 18 }: { size?: number; strokeWidth?: number; className?: string }) { return <Shapes size={size} strokeWidth={1.75} aria-hidden />; }
 export const COMMUNITY_ICON: LucideIcon = Shapes;
 
 /** A kind's mark, at a size. */

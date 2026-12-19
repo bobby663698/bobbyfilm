@@ -33,6 +33,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { cp, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { moveToTrash } from '../editor/server/trash.mjs';
 import { recycle } from '../editor/server/recycle-bin.mjs';
@@ -204,6 +205,10 @@ export const SKILL_SOURCES = /** @type {const} */ (['project', 'mine', 'official
  * BOBBYFILM_OFFICIAL_SKILLS names another folder of them.
  */
 export const officialSkillsDir = () => process.env.BOBBYFILM_OFFICIAL_SKILLS || join(sharedHome(), 'skills-installed');
+/** Skills shipped inside the app, so a fresh install has them without a download. A person's own (`official`) wins a
+ * name against these; the bundled ones are the floor. BOBBYFILM_BUNDLED_SKILLS names another folder of them. */
+export const bundledSkillsDir = () => process.env.BOBBYFILM_BUNDLED_SKILLS
+  || fileURLToPath(new URL('../skills/bundled', import.meta.url));
 /** Where an installed skill came from, kept beside its files: its repository, its folder there, the commit and version. */
 export const SOURCE_FILE = '.source.json';
 /**
@@ -611,10 +616,10 @@ export function skillsIn(dir, source) {
  * @param {{ project?: string | null, mine?: string, official?: string }} [where]
  * @returns {Skill[]}
  */
-export function listSkills({ project = null, mine = mySkillsDir(), official = officialSkillsDir() } = {}) {
+export function listSkills({ project = null, mine = mySkillsDir(), official = officialSkillsDir(), bundled = bundledSkillsDir() } = {}) {
   /** @type {Map<string, Skill>} */
   const byUid = new Map();
-  const places = /** @type {Array<[string | null, SkillSource]>} */ ([[project ? join(project, PROJECT_SKILLS) : null, 'project'], [mine, 'mine'], [official, 'official']]);
+  const places = /** @type {Array<[string | null, SkillSource]>} */ ([[project ? join(project, PROJECT_SKILLS) : null, 'project'], [mine, 'mine'], [official, 'official'], [bundled, 'official']]);
   for (const [dir, source] of places) {
     if (!dir) continue;
     for (const skill of skillsIn(dir, source)) {

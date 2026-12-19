@@ -7,8 +7,8 @@
  */
 import { UID as RULED_UID } from '../../src/plugin-rules.mjs';
 
-const STATS_URL = () => process.env.BOBBYFILM_COMMUNITY_STATS || 'http://127.0.0.1:4510/v1/community/stats';
-const INSTALLS_URL = () => process.env.BOBBYFILM_COMMUNITY_INSTALLS || 'http://127.0.0.1:4510/v1/community/installs';
+const STATS_URL = () => process.env.BOBBYFILM_COMMUNITY_STATS || 'https://openfilm.dev/v1/community/stats';
+const INSTALLS_URL = () => process.env.BOBBYFILM_COMMUNITY_INSTALLS || 'https://openfilm.dev/v1/community/installs';
 const FRESH_MS = 10 * 60 * 1000;
 /* a uid, as every uid is (src/plugin-rules.mjs) */
 const UID = RULED_UID;

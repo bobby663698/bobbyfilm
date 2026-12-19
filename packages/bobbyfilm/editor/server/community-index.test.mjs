@@ -32,18 +32,18 @@ function answering(/** @type {Record<string, () => Response>} */ by) {
   return { get, asked };
 }
 
-test('the index is read from 127.0.0.1:4510, the same address everywhere, and from nowhere else', async (t) => {
+test('the index is read from openfilm.dev, the same address everywhere, and from nowhere else', async (t) => {
   isolated(t);
-  assert.deepEqual(communityServices(), ['http://127.0.0.1:4510']);
-  const ok = answering({ 'http://127.0.0.1:4510/v1/community/index': () => Response.json(index) });
-  assert.deepEqual(await fetchCommunityIndex(ok.get), { raw: index, from: 'http://127.0.0.1:4510/v1/community/index' });
-  assert.deepEqual(ok.asked, ['http://127.0.0.1:4510/v1/community/index']);
+  assert.deepEqual(communityServices(), ['https://openfilm.dev']);
+  const ok = answering({ 'https://openfilm.dev/v1/community/index': () => Response.json(index) });
+  assert.deepEqual(await fetchCommunityIndex(ok.get), { raw: index, from: 'https://openfilm.dev/v1/community/index' });
+  assert.deepEqual(ok.asked, ['https://openfilm.dev/v1/community/index']);
   /* the service down: said, and no repository is asked in its place */
-  const down = answering({ 'http://127.0.0.1:4510/v1/community/index': () => new Response('', { status: 503 }) });
+  const down = answering({ 'https://openfilm.dev/v1/community/index': () => new Response('', { status: 503 }) });
   await assert.rejects(fetchCommunityIndex(down.get), /could not be read.*: 503\)/);
-  assert.deepEqual(down.asked, ['http://127.0.0.1:4510/v1/community/index']);
+  assert.deepEqual(down.asked, ['https://openfilm.dev/v1/community/index']);
   /* not an index is not one */
-  const wrong = answering({ 'http://127.0.0.1:4510/v1/community/index': () => Response.json({ hello: 1 }) });
+  const wrong = answering({ 'https://openfilm.dev/v1/community/index': () => Response.json({ hello: 1 }) });
   await assert.rejects(fetchCommunityIndex(wrong.get), /could not be read.*not an index/);
 });
 
@@ -86,7 +86,7 @@ test('read again with its tag: an unchanged index answers 304 and is the one rea
 test('told the index\'s tag: the one read last is it, nothing asked; another one is read at an address of its own', async (t) => {
   isolated(t);
   t.after(() => indexIs(null));
-  const at = 'http://127.0.0.1:4510/v1/community/index';
+  const at = 'https://openfilm.dev/v1/community/index';
   /** @type {string[]} */
   const asked = [];
   let tag = '"told-1"';

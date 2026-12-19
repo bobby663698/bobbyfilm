@@ -498,7 +498,7 @@ export function takeFavorites(ids: readonly string[]): void {
 /** Who made a thing of the Community, as said: bobbyfilm's own account by its name (with its tick where shown). */
 export const makerName = (by: string): string => (by.toLowerCase() === 'bobbyfilm' ? 'bobbyfilm' : by);
 /** Whether a thing of the Community was published by bobbyfilm itself. */
-export const bybobbyfilm = (by: string | undefined): boolean => by?.toLowerCase() === 'bobbyfilm';
+export const byBobbyFilm = (by: string | undefined): boolean => by?.toLowerCase() === 'bobbyfilm';
 
 export function toggleFavorite(id: string): void {
   const had = favorites ?? [];
@@ -582,3 +582,6 @@ export function libraryBox(item: Pick<LibraryItem, 'w' | 'h' | 'fit' | 'low'> | 
 
 /** A thing of the library that moves a clip (its motion, which a clip takes), not one listed among the library's own. */
 export const isClipMotion = (item: { kind: string; place?: string | undefined }): boolean => item.kind === 'motion' && item.place !== 'cut';
+
+/** Older spelling kept for components still using it. */
+export const bybobbyfilm = byBobbyFilm;

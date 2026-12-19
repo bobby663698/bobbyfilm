@@ -1,3 +1,4 @@
+export const SHELF_MOST = 12;
 import * as React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
@@ -41,7 +42,10 @@ export function Shelf({ title, all, children }: {
   );
 }
 
-export function ShelfCards({ cards, grid }: { cards: readonly React.ReactNode[]; grid: string }) {
+export function ShelfCards({ scroll: _scroll = false, cards, grid }: { cards: readonly React.ReactNode[]; grid: string; scroll?: boolean }) {
   const t = useT();
   return cards.length ? <div className={grid}>{cards}</div> : <p className={styles.shelfEmpty}>{t('communityHome.emptyCategory')}</p>;
 }
+
+/** The shape of a shelf while it loads. */
+export function ShelfSkeleton() { return <div className={styles.grid} aria-hidden />; }
