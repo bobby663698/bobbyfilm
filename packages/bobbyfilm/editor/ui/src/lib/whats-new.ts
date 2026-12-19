@@ -18,37 +18,37 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "date": "2026-12-19",
   "notes": {
     "en": [
       {
-        "kind": "improved",
-        "text": "The Community banner now fills each slide with its cover, shows a short description, and cycles through films, posts, skills, packs and assets — with no author line."
+        "kind": "fixed",
+        "text": "The Community breadcrumb's first word is now a real back button: clicking 社区 from 帖子 or any deeper page returns to the Community home."
       }
     ],
     "zh-CN": [
       {
-        "kind": "improved",
-        "text": "社区顶部横幅现在会用封面铺满整张、显示一行简介，并在影片、帖子、技能、素材包和素材之间轮流切换；不再显示作者。"
+        "kind": "fixed",
+        "text": "社区面包屑里的「社区」现在是真的返回按钮：从帖子或更深的社区页面点它，都会直接回到社区首页。"
       }
     ],
     "ja": [
       {
-        "kind": "improved",
-        "text": "コミュニティのバナーがカバーでいっぱいに表示され、短い紹介文が添えられ、映画・投稿・スキル・素材パック・素材を順に切り替えます。著者は表示しません。"
+        "kind": "fixed",
+        "text": "コミュニティのパンくずの最初の語が戻るボタンになりました。投稿やさらに深いページから「コミュニティ」をクリックするとホームに戻ります。"
       }
     ],
     "ko": [
       {
-        "kind": "improved",
-        "text": "커뮤니티 배너가 표지로 꽉 채워지고 짧은 소개가 표시되며 영화·게시물·스킬·소재 팩·소재를 번갈아 보여줍니다. 작성자는 표시하지 않습니다."
+        "kind": "fixed",
+        "text": "커뮤니티 경로의 첫 단어가 실제 뒤로 가기 버튼이 되었습니다. 게시물이나 더 깊은 페이지에서 커뮤니티를 클릭하면 홈으로 돌아갑니다."
       }
     ],
     "es": [
       {
-        "kind": "improved",
-        "text": "El banner de la Comunidad ahora se llena con su portada, muestra una breve descripción y alterna películas, publicaciones, habilidades, paquetes y recursos, sin mostrar al autor."
+        "kind": "fixed",
+        "text": "La primera palabra de la ruta de la Comunidad ahora es un botón de vuelta real: al pulsar Comunidad desde Publicaciones o una página más profunda se vuelve al inicio."
       }
     ]
   }

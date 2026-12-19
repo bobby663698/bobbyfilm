@@ -134,6 +134,19 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
     /* each place its own colour, on its chip's mark and on the chip while it is shown */
     /* a place picked: the search, if any, is put away (the place is shown whole) */
     const leaveSearch = () => { setQuery(''); setCommitted(''); setMenuOpen(false); };
+    /* the first word of the way is not a label: it always lands on the Community's first page, with the search,
+       opened work and page title all cleared, so a click on 社区 from 帖子 cannot be swallowed by the title bar */
+    const goHome = () => {
+      leaveSearch();
+      setPageTitle(null);
+      setWorkTitle(null);
+      if (own !== null) {
+        if (line === 'me') showPluginsPage(null);
+        else showPluginsLine('me');
+      } else {
+        openPlugins({ line: 'featured', page: null, query: '', sub: null });
+      }
+    };
     const chip = (id: PluginsLine, icon: React.ReactNode, menu?: CommunityMenuItem[]) => ({ id, label: names[id] ?? id, icon, on: !page && !committed && shown === id, onPick: () => { leaveSearch(); showPluginsLine(id); }, ...(menu ? { menu } : {}) });
     /* every level but the last goes back up one step: 社区 › <place> › <kind> › <thing>. Each crumb carries the
        action that opens the level it names; the last (where one is) has none and stays plain text. */
@@ -161,7 +174,7 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
         onEscape={() => { if (menuOpen) { setMenuOpen(false); return true; } if (page) { showPluginsPage(null); return true; } if (committed) { leaveSearch(); return true; } return false; }}>
         <CommunityFrame home={own ?? t('assetDrawer.pluginsWindow')} bare={own !== null || line === 'write'}
           /* one's own page: back to it from a work opened in it (a film, a pack, a skill), which stays in it */
-          onHome={() => { leaveSearch(); if (own !== null) { if (line === 'me') showPluginsPage(null); else showPluginsLine('me'); } else showPluginsLine('featured'); }} canPublish={service !== 'unavailable'}
+          onHome={goHome} canPublish={service !== 'unavailable'}
           crumbs={own !== null ? [...editorWay, ...(page ? [{ label: pageTitle ?? t('desktopNavigation.libDetails') }] : [])]
             : committed && !page ? [{ label: t('communityHome.searchCrumb') }]
             : buildCrumbs()}
