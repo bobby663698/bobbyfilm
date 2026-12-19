@@ -18,37 +18,37 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "date": "2026-12-19",
   "notes": {
     "en": [
       {
-        "kind": "improved",
-        "text": "The Community breadcrumb is now a trail you can follow back: click Community, a place, or a kind to go up one level. The current page stays plain text."
+        "kind": "new",
+        "text": "The Community home now shows Featured posts from the official feed, with covers and titles, and its banner cycles through films, posts, skills and packs."
       }
     ],
     "zh-CN": [
       {
-        "kind": "improved",
-        "text": "社区顶部的导航现在可以逐级返回：点“社区”、某个板块或某个分类，就能回到上一级；当前所在页保持不可点。"
+        "kind": "new",
+        "text": "社区首页现在会显示官方社区的「精选帖子」（带封面和标题），顶部横幅也会轮流展示影片、帖子、技能和素材包。"
       }
     ],
     "ja": [
       {
-        "kind": "improved",
-        "text": "コミュニティ上部のパンくずが順に戻れるようになりました。「コミュニティ」やカテゴリを押すと一つ上の階層に戻ります。現在のページはそのままです。"
+        "kind": "new",
+        "text": "コミュニティのホームに公式の「おすすめ投稿」が表示されるようになり、バナーは映画・投稿・スキル・素材パックを順に切り替えます。"
       }
     ],
     "ko": [
       {
-        "kind": "improved",
-        "text": "커뮤니티 상단 경로를 단계별로 돌아갈 수 있습니다. 「커뮤니티」나 분류를 누르면 한 단계 위로 이동하고, 현재 페이지는 그대로 유지됩니다."
+        "kind": "new",
+        "text": "커뮤니티 홈에 공식 「추천 게시물」이 표시되고, 배너는 영화·게시물·스킬·소재 팩을 번갈아 보여줍니다."
       }
     ],
     "es": [
       {
-        "kind": "improved",
-        "text": "La ruta de la Comunidad ahora se puede seguir hacia atrás: pulsa Comunidad, un lugar o una categoría para subir un nivel. La página actual sigue sin ser clicable."
+        "kind": "new",
+        "text": "La portada de la Comunidad muestra ahora las Publicaciones destacadas del feed oficial, y el banner alterna películas, publicaciones, habilidades y paquetes."
       }
     ]
   }

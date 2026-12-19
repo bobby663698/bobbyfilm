@@ -50,9 +50,16 @@ export interface LegacyHeroTile { key: string; label: string; picture: React.Rea
 function slidesFromLegacy(tiles: readonly LegacyHeroTile[]): HeroSlide<HeroTile>[] {
   const rows: Record<'films' | 'posts' | 'plugins' | 'skills' | 'assets', HeroTile[]> = { films: [], posts: [], plugins: [], skills: [], assets: [] };
   for (const tile of tiles) {
-    const kind = tile.key.startsWith('example:') ? 'film' : tile.key.startsWith('pack:') ? 'pack' : 'asset';
+    const kind = tile.key.startsWith('example:') ? 'film'
+      : tile.key.startsWith('tutorial:') ? 'post'
+      : tile.key.startsWith('skill:') ? 'skill'
+      : tile.key.startsWith('plugin:') ? 'plugin'
+      : tile.key.startsWith('pack:') ? 'pack' : 'asset';
     const hero: HeroTile = { key: tile.key, kind, title: tile.label, description: '', picture: () => tile.picture, onOpen: tile.onOpen };
     if (kind === 'film') rows.films.push(hero);
+    else if (kind === 'post') rows.posts.push(hero);
+    else if (kind === 'skill') rows.skills.push(hero);
+    else if (kind === 'plugin') rows.plugins.push(hero);
     else rows.assets.push(hero);
   }
   return homeHero(rows);
