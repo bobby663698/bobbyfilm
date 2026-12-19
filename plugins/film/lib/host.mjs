@@ -951,7 +951,7 @@ export class FilmPage {
       return `${said}${failed.length ? ` (failed to load: ${failed.join(', ')})` : ''}`;
     };
     const drawn = this.page.evaluate(async ([t, sampling, captureNext, stillPictures, surface]) => {
-      if (!window.bobby || typeof window.bobby.frame !== 'function') throw new Error('window.bobby.frame is gone (the page reloaded or replaced it)');
+      if (!window.film || typeof window.film.frame !== 'function') throw new Error('window.film.frame is gone (the page reloaded or replaced it)');
       if (window.bobbyHost?.pictureClock) {
         window.bobbyHost.pendingPageReveals = new Set();
         window.bobbyHost.unobservedPageReveals = new Set();

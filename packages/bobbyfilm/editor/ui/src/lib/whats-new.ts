@@ -18,28 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.5.0",
-  "date": "2026-12-19",
+  "version": "1.5.1",
+  "date": "2026-12-20",
   "notes": {
     "en": [
-      { "kind": "new", "text": "Automatic captions work offline from the first launch: Whisper Base is built into the app, so speech-to-text needs no download, no account and no API key." },
-      { "kind": "improved", "text": "The speech model now appears as installed and on in Settings → Services → Local services, and is picked for captions automatically." }
+      { "kind": "fixed", "text": "Export works again: all 8 bundled templates render to MP4, including single clips, two-clip joins, titles and clips with sound." },
+      { "kind": "fixed", "text": "Template text is readable again: titles, buttons and prices keep their intended size in vertical and horizontal videos." }
     ],
     "zh-CN": [
-      { "kind": "new", "text": "自动字幕开箱即用：Whisper Base 语音模型已内置在软件里，从声音生成字幕不用下载、不用账号、不用填 API 密钥。" },
-      { "kind": "improved", "text": "语音模型现在会在「设置 → 服务 → 本地服务」里显示为已安装、已开启，并自动用于字幕生成。" }
+      { "kind": "fixed", "text": "导出恢复正常：8 个自带模板都能导出 MP4，单段、双段拼接、叠标题和带声音的片段都通过。" },
+      { "kind": "fixed", "text": "模板文字恢复可读：竖屏和横屏视频里，标题、按钮和价格都保持应有的字号。" }
     ],
     "ja": [
-      { "kind": "new", "text": "自動字幕が起動直後からオフラインで使えます。Whisper Base 音声モデルをアプリに同梱したので、音声からの文字起こしにダウンロードもアカウントも API キーも不要です。" },
-      { "kind": "improved", "text": "音声モデルが「設定 → サービス → ローカルサービス」にインストール済み・オンで表示され、字幕に自動で使われます。" }
+      { "kind": "fixed", "text": "書き出しが復旧しました。同梱の 8 テンプレートすべてが MP4 を生成し、単一クリップ、2 クリップの結合、タイトル、音声付きクリップも通ります。" },
+      { "kind": "fixed", "text": "テンプレートの文字が読みやすくなりました。縦型・横型ともにタイトル、ボタン、価格が正しいサイズで表示されます。" }
     ],
     "ko": [
-      { "kind": "new", "text": "자동 자막이 첫 실행부터 오프라인으로 동작합니다. Whisper Base 음성 모델을 앱에 포함해 다운로드, 계정, API 키 없이 음성을 텍스트로 바꿉니다." },
-      { "kind": "improved", "text": "음성 모델이 설정 → 서비스 → 로컬 서비스에 설치됨·켜짐으로 표시되고 자막에 자동으로 사용됩니다." }
+      { "kind": "fixed", "text": "내보내기가 복구되었습니다. 기본 제공 템플릿 8개가 모두 MP4로 렌더링되며, 단일 클립, 두 클립 연결, 제목, 소리가 있는 클립도 통과합니다." },
+      { "kind": "fixed", "text": "템플릿 글자가 다시 읽기 쉬워졌습니다. 세로·가로 영화에서 제목, 버튼, 가격이 의도한 크기를 유지합니다." }
     ],
     "es": [
-      { "kind": "new", "text": "Los subtítulos automáticos funcionan sin conexión desde el primer inicio: Whisper Base viene incluido, así que transcribir voz no necesita descarga, cuenta ni clave de API." },
-      { "kind": "improved", "text": "El modelo de voz aparece ahora como instalado y activo en Ajustes → Servicios → Servicios locales, y se usa automáticamente para los subtítulos." }
+      { "kind": "fixed", "text": "La exportación funciona de nuevo: las 8 plantillas incluidas generan MP4, incluidos clips simples, unión de dos clips, títulos y clips con sonido." },
+      { "kind": "fixed", "text": "El texto de las plantillas vuelve a ser legible: títulos, botones y precios conservan su tamaño en vídeos verticales y horizontales." }
     ]
   }
 };
