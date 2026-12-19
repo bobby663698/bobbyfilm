@@ -29,6 +29,8 @@ import { editorHost } from '@/lib/host';
 import { SourceError, sourcesApi } from '@/lib/project-sources';
 import { LIST_WAIT_MS, onProjectCoverChange, posterUrl, within } from '@/lib/projects-page';
 import { ConfirmDialog } from './ConfirmDialog';
+import { AutoFilmDialog } from './AutoFilmDialog';
+import { BatchExportDialog, type BatchTarget } from './BatchExportDialog';
 import { ProjectsView, type LibraryProject } from './ProjectsView';
 import { FolderBrowserDialog, GitHubDialog } from './ProjectSources';
 import { LARGE_DIALOG_SIZE, LARGE_DIALOG_SURFACE } from './dialog-chrome';
@@ -328,6 +330,8 @@ export function ProjectsPopover({
   const [pendingDelete, setPendingDelete] = React.useState<string[] | null>(null);
   const [pendingFolder, setPendingFolder] = React.useState<ProjectFolder | null>(null);
   const [pendingBatch, setPendingBatch] = React.useState<{ projectIds: string[]; folders: ProjectFolder[] } | null>(null);
+  const [batchTargets, setBatchTargets] = React.useState<BatchTarget[] | null>(null);
+  const [autoFilm, setAutoFilm] = React.useState(false);
   const [busy, setBusy] = React.useState<'creating' | 'opening' | 'duplicating' | null>(null);
   /* Editor's folder browser (no app to pick folders), "Get from GitHub", and a folder without a film to start one in */
   const [browser, setBrowser] = React.useState<{ mode: 'open' } | { mode: 'locate'; project: LibraryProject } | null>(null);
@@ -521,7 +525,7 @@ export function ProjectsPopover({
     <SidePageFrame kind="projects" data={{ 'data-projects-page': '' }}>{node}</SidePageFrame>
   );
   const ways: ProjectStartWays = {
-    busy: busy !== null, onNew: () => void newProject(null), onFolder: () => void openFolder(), onGitHub: () => setGithub({}),
+    busy: busy !== null, onNew: () => void newProject(null), onFolder: () => void openFolder(), onGitHub: () => setGithub({}), onAutoFilm: () => setAutoFilm(true),
   };
 
   const content = (
@@ -570,6 +574,7 @@ export function ProjectsPopover({
                 onRename={(projectId, name) => void lib.renameProject(projectId, name)}
                 onDuplicate={(project) => void duplicateProject(project)}
                 onRemoveFromList={(ids) => void lib.removeFromList(ids)}
+                onBatchExport={(projects) => setBatchTargets(projects.map((p) => ({ id: p.id, name: p.name })))}
                 /* an agent working in one: said at once, before asking (the server refuses it too) */
                 onDelete={(ids) => void lib.workingIn(ids).then((working) => {
                   if (working) lib.flash(lib.agentRunning(working, ids.length));
@@ -727,6 +732,16 @@ export function ProjectsPopover({
             if (deleted.has(currentProjectId)) onCurrentRemoved();
           })();
         }}
+      />
+      <AutoFilmDialog
+        open={autoFilm}
+        onClose={() => setAutoFilm(false)}
+        onDone={(projectId) => { setAutoFilm(false); go(projectId, 'creating'); }}
+      />
+      <BatchExportDialog
+        open={batchTargets !== null}
+        targets={batchTargets ?? []}
+        onClose={() => setBatchTargets(null)}
       />
     </>
   );

@@ -1,7 +1,7 @@
-import { Ban, Check, CircleAlert, FolderOpen, Loader2, Play, RotateCw, X } from 'lucide-react';
+import { Ban, Check, CircleAlert, FolderOpen, Loader2, Play, RotateCw, Smartphone, X } from 'lucide-react';
 import React from 'react';
 
-import { Popover } from 'bobbyfilm/editor/ui';
+import { Popover, PhoneShareDialog } from 'bobbyfilm/editor/ui';
 
 import { usePageInFront, useT } from 'bobbyfilm/editor/react';
 import { appHost as editorHost, projectEvents, editorConnection } from 'bobbyfilm/editor';
@@ -47,6 +47,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   };
   const [jobs, setJobs] = React.useState<ExportJob[]>([]);
   const [open, setOpen] = React.useState(false);
+  const [phoneJob, setPhoneJob] = React.useState<{ id: string; name: string; project?: string } | null>(null);
   const id = React.useId();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const panel = React.useCallback((node: HTMLElement | null) => { node?.focus({ preventScroll: true }); }, []);
@@ -194,6 +195,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         : <Check size={14} className="shrink-0 text-[var(--ok)]" />;
 
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen} align="end" clampToViewport layer={10060}
       onEscapeKeyDown={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); }}
       trigger={
@@ -249,6 +251,16 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                   <span className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
+                      data-export-phone=""
+                      onClick={() => setPhoneJob({ id: job.id, name: job.label || job.name, project: job.project })}
+                      title={t('plugin.cut.exportTray.onPhone')}
+                      aria-label={t('plugin.cut.exportTray.onPhone')}
+                      className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+                    >
+                      <Smartphone size={13} />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => fileAction(openExport(job.project || projectId, job.id))}
                       title={t('plugin.cut.exportTray.open')}
                       aria-label={t('plugin.cut.exportTray.open')}
@@ -274,6 +286,15 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         </ul>
       </section>
     </Popover>
+    {phoneJob ? (
+      <PhoneShareDialog
+        projectId={phoneJob.project ?? projectId}
+        jobId={phoneJob.id}
+        name={phoneJob.name}
+        onClose={() => setPhoneJob(null)}
+      />
+    ) : null}
+    </>
   );
 });
 

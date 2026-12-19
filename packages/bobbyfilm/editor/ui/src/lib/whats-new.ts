@@ -18,38 +18,43 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.6",
+  "version": "1.3.0",
   "date": "2026-12-19",
   "notes": {
     "en": [
-      {
-        "kind": "fixed",
-        "text": "Fixed the Community breadcrumb: the window's drag strip no longer covers 社区, so clicking it on 帖子 (or any deeper page) returns home instead of dragging or maximizing the window."
-      }
+      { "kind": "new", "text": "One-sentence film: type one line in the project's New menu or empty page and get a 12-second, three-scene draft you can edit at once." },
+      { "kind": "new", "text": "Batch export: select several projects in the library and queue 720p, 1080p or default H.264 renders in one pass." },
+      { "kind": "new", "text": "Phone preview: a finished export can now make a Wi-Fi QR link, so a phone on the same network can open the video." },
+      { "kind": "improved", "text": "Checked and surfaced the library's tags, ratings, collections and filters for reusable footage and music." },
+      { "kind": "improved", "text": "Checked Community remix, caption generation and translation, so the existing actions work as expected." }
     ],
     "zh-CN": [
-      {
-        "kind": "fixed",
-        "text": "修好了社区面包屑：窗口顶部的拖拽条不再盖住「社区」，在帖子或更深的页面点它就能回到社区首页，不会再把窗口拖动或最大化。"
-      }
+      { "kind": "new", "text": "一句话成片：在项目的「新建」菜单或空白页输入一句话，直接生成 12 秒三幕草稿，创建后就能继续剪辑。" },
+      { "kind": "new", "text": "批量导出：在项目库多选项目，一次排好 720p、1080p 或默认高清的导出任务，按顺序渲染。" },
+      { "kind": "new", "text": "手机扫码预览：导出完成后可以生成同一 Wi-Fi 下的扫码链接，手机直接打开视频。" },
+      { "kind": "improved", "text": "核对并补齐素材库入口：标签、星级、合集和筛选现在更方便复用素材与音乐。" },
+      { "kind": "improved", "text": "核对社区做同款、字幕生成与翻译，现有功能可以直接按预期使用。" }
     ],
     "ja": [
-      {
-        "kind": "fixed",
-        "text": "コミュニティのパンくずを修正しました。ウィンドウのドラッグ領域が「コミュニティ」を覆わなくなり、投稿や深いページからクリックするとホームに戻ります（ドラッグや最大化はされません）。"
-      }
+      { "kind": "new", "text": "一文で映画：プロジェクトの「新規」メニューや空ページに一文を入力すると、12秒・3シーンの下書きが作られ、そのまま編集できます。" },
+      { "kind": "new", "text": "一括書き出し：ライブラリで複数のプロジェクトを選び、720p、1080p、標準のH.264書き出しをまとめてキューに入れられます。" },
+      { "kind": "new", "text": "スマホプレビュー：書き出し完了後、同じWi-Fi用のQRリンクを作り、スマホで動画を開けます。" },
+      { "kind": "improved", "text": "素材ライブラリのタグ、評価、コレクション、フィルターを確認し、素材や音楽の再利用をしやすくしました。" },
+      { "kind": "improved", "text": "コミュニティの「同じものを作る」、字幕生成と翻訳を確認し、既存の操作が期待どおり使えます。" }
     ],
     "ko": [
-      {
-        "kind": "fixed",
-        "text": "커뮤니티 경로를 수정했습니다. 창 드래그 영역이 커뮤니티를 더 이상 덮지 않아 게시물이나 깊은 페이지에서 클릭하면 홈으로 돌아가고 창이 끌리거나 최대화되지 않습니다."
-      }
+      { "kind": "new", "text": "한 문장 영화: 프로젝트의 새로 만들기 메뉴나 빈 페이지에 한 문장을 입력하면 12초 3장면 초안이 만들어지고 바로 편집할 수 있습니다." },
+      { "kind": "new", "text": "일괄 내보내기: 라이브러리에서 여러 프로젝트를 선택해 720p, 1080p 또는 기본 H.264 내보내기를 한 번에 대기열에 넣을 수 있습니다." },
+      { "kind": "new", "text": "휴대폰 미리보기: 내보내기가 끝나면 같은 Wi-Fi용 QR 링크를 만들어 휴대폰에서 영상을 바로 열 수 있습니다." },
+      { "kind": "improved", "text": "소재 라이브러리의 태그, 별점, 컬렉션, 필터를 확인하고 소재와 음악을 더 쉽게 재사용할 수 있게 했습니다." },
+      { "kind": "improved", "text": "커뮤니티 리믹스, 자막 생성과 번역을 확인해 기존 기능이 정상적으로 동작합니다." }
     ],
     "es": [
-      {
-        "kind": "fixed",
-        "text": "Se corrigió la ruta de la Comunidad: la franja de arrastre de la ventana ya no cubre Comunidad, así que al hacer clic desde Publicaciones (o una página más profunda) se vuelve al inicio en vez de arrastrar o maximizar la ventana."
-      }
+      { "kind": "new", "text": "Película en una frase: escribe una línea en el menú Nuevo o en la página vacía y obtén un borrador de 12 segundos en tres escenas, listo para editar." },
+      { "kind": "new", "text": "Exportación por lotes: selecciona varios proyectos en la biblioteca y pon en cola exportaciones H.264 a 720p, 1080p o la calidad habitual." },
+      { "kind": "new", "text": "Vista previa en el móvil: al terminar una exportación, crea un enlace QR para la misma Wi-Fi y abre el vídeo en el teléfono." },
+      { "kind": "improved", "text": "Se revisaron y habilitaron las etiquetas, valoraciones, colecciones y filtros de la biblioteca para reutilizar material y música." },
+      { "kind": "improved", "text": "Se revisaron Remezclar en la Comunidad, la generación de subtítulos y su traducción para que las acciones existidas funcionen como se espera." }
     ]
   }
 };

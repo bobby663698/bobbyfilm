@@ -62,6 +62,7 @@ import {
   COVER_FRAME_W, CoverError, HttpError, exportsRoot, keepAside, listProjects, openProject, projectById, readCover, reveal, servable, setCover, trashFile,
 } from 'bobbyfilm/plugin-server';
 import { recentExports, rememberExport } from './server/export-history.mjs';
+import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
 import { readMarkers, writeMarkers } from './markers.mjs';
@@ -231,6 +232,13 @@ export async function derive(root, { what, path: at, folder, folderOf, params, l
 let exportQueue = null;
 /** @type {Map<string, string>} each project's folder by its id, for the pages told of its exports */
 const exportRoots = new Map();
+/** @type {Map<string, { close: () => void }>} phone shares by job id, closed when replaced or Editor stops */
+const phoneShares = new Map();
+/** Stop a job's phone share, if one is open. */
+function closePhoneShare(id) {
+  const share = phoneShares.get(id);
+  if (share) { share.close(); phoneShares.delete(id); }
+}
 
 /**
  * An export queued or running (plugin-hooks.mjs `busy`), in the project with id `id` or any: Editor is not stopped,
@@ -285,6 +293,8 @@ export const pages = FILM_PAGES;
 /** Editor stops: a running export stops (its half-made files go first), and the preview's renders and the pages drawn for frames. */
 export async function close() {
   const exporting = exportQueue?.stopAll();
+  for (const share of phoneShares.values()) share.close();
+  phoneShares.clear();
   for (const project of await listProjects().catch(() => [])) cancelPreviews(project.path);
   await closePageFrames();
   await exporting;
@@ -516,6 +526,26 @@ export default (editor) => {
         else editor.open(file);
         return {};
       })])),
+    /* show a finished export on a phone on the same Wi-Fi: a short-lived, one-file server on all interfaces.
+       POST opens (returns the LAN url and the addresses it could use); DELETE closes it. */
+    'POST /projects/:project/exports/:id/share': async ({ params }) => {
+      const project = await editor.project(params.project);
+      const job = exports.list(project.id).find((j) => j.id === params.id);
+      const file = job?.outputs?.[0];
+      if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export is not there any more');
+      closePhoneShare(params.id);
+      try {
+        const share = await openLanShare({ file, name: file.split(/[\\/]/).pop() });
+        phoneShares.set(params.id, share);
+        return { url: share.url, addresses: share.addresses, port: share.port };
+      } catch (e) {
+        throw new editor.HttpError(500, e instanceof Error ? e.message : String(e));
+      }
+    },
+    'DELETE /projects/:project/exports/:id/share': async ({ params }) => {
+      closePhoneShare(params.id);
+      return {};
+    },
     /* the project as a film to share with the Community (community-share.mjs): what each part of it holds and what
        stands in the way (GET `community`), and sharing it in the background (POST `community/share` → { job }, asked
        after as any share is: GET /api/community/share/<job>). Its poster is the cover the person chose, else the

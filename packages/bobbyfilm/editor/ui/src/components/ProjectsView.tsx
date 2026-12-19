@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Film,
   Folder,
   FolderInput,
   FolderOpen,
@@ -75,6 +76,7 @@ export function ProjectsView({
   onRemoveFromList,
   onDelete,
   onDeleteItems,
+  onBatchExport,
   folders,
   onCreateFolder,
   onRenameFolder,
@@ -117,6 +119,8 @@ export function ProjectsView({
   /** Ask to delete these projects (the popover confirms first). */
   onDelete: (projectIds: string[]) => void;
   onDeleteItems: (projectIds: string[], folderIds: string[]) => void;
+  /** Export several projects at once with one delivery each. */
+  onBatchExport?: (projects: LibraryProject[]) => void;
   /** The list's folders. */
   folders: ProjectFolder[];
   /** Make a folder; resolves to it (null: it could not be made). */
@@ -362,9 +366,17 @@ export function ProjectsView({
         onRemove,
       });
     }
+    const allProjects = picked.every((key) => key.startsWith('project:'));
+    const batchTargets = allProjects && onBatchExport
+      ? picked.map((key) => entries.find((e) => e.key === key)).filter((e): e is BrowserEntry & { project: LibraryProject } => !!e && 'project' in e && !e.project.missing).map((e) => e.project)
+      : [];
     return [
       { id: 'move', icon: <FolderInput size={14} />, label: t('projects.moveTo'), onSelect: () => setMoving(picked) },
-      ...(picked.every((key) => key.startsWith('project:')) ? [{
+      ...(batchTargets.length >= 2 ? [{
+        id: 'batch-export', icon: <Film size={14} />, label: t('batchExport.menuLabel'),
+        onSelect: () => onBatchExport!(batchTargets),
+      }] : []),
+      ...(allProjects ? [{
         id: 'remove', icon: <ListX size={14} />, label: t('projects.removeFromList'),
         onSelect: () => onRemoveFromList(picked.map((key) => key.slice('project:'.length))),
       }] : []),

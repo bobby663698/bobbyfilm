@@ -903,7 +903,7 @@
     "stalled": "Sigue en marcha: este paso tarda más de lo habitual",
     "editorStopped": "Editor se detuvo durante la exportación y no se terminó. Vuelve a exportarla.",
     "took": "hecho en {time}",
-    "editorStopped": "Editor se detuvo durante la exportación y no se terminó. Vuelve a exportarla."
+    "onPhone": "Ver en el móvil"
   },
   "filterLayer": {
     "hint": "Afecta a todas las capas de debajo mientras está activo. Soltado sobre un clip, solo afecta a ese clip.",
@@ -1812,8 +1812,7 @@
     "keyEaseOut": "Salida suave",
     "keyRemove": "Eliminar",
     "keyCopy": "Copiar",
-    "keyHint": "Clic para ir a este fotograma clave, arrastra para moverlo, clic derecho para su curva",
-    "emptyEditor": "Arrastra material aquí para empezar tu película."
+    "keyHint": "Clic para ir a este fotograma clave, arrastra para moverlo, clic derecho para su curva"
   },
   "transitions": {
     "atCut": "Transición",

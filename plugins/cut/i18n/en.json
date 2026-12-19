@@ -919,7 +919,7 @@
     "stalled": "Still working: this step is taking longer than usual",
     "editorStopped": "Editor stopped while this ran, so it was not finished. Export it again.",
     "took": "made in {time}",
-    "editorStopped": "Editor stopped while this ran, so it was not finished. Export it again."
+    "onPhone": "View on phone"
   },
   "filterLayer": {
     "hint": "Grades every layer under it while it is on. Dropped on a clip, a filter grades that clip alone.",
@@ -1828,8 +1828,7 @@
     "keyEaseOut": "Ease out",
     "keyRemove": "Delete",
     "keyCopy": "Copy",
-    "keyHint": "Click to go to this keyframe, drag to move it, right-click for its curve",
-    "emptyEditor": "Drag media here to start your film."
+    "keyHint": "Click to go to this keyframe, drag to move it, right-click for its curve"
   },
   "transitions": {
     "atCut": "Transition",

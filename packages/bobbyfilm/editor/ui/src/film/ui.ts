@@ -16,6 +16,8 @@ export { ContextMenu, type ContextMenuEntry, type ContextMenuItem, type ContextM
 export { MenuSelect, type MenuChoice, type MenuGroup } from '@/components/MenuSelect';
 /** Dialogs: a question to confirm, and a large one with a side and pages (its chrome's sizes too). */
 export { ConfirmDialog } from '@/components/ConfirmDialog';
+/** Show a finished export on a phone over the same Wi-Fi (a QR code to a short-lived, one-file share). */
+export { PhoneShareDialog } from '@/components/PhoneShareDialog';
 /** The one-line pill that says what happened and goes away on its own, for a window of a plugin's own over the page
     (the page's toast is drawn under the windows over it). */
 export { Toast, useToast, type ToastState } from '@/components/Toast';
