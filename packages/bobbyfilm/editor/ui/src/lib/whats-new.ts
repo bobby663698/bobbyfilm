@@ -18,77 +18,37 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "date": "2026-12-19",
   "notes": {
     "en": [
       {
-        "kind": "new",
-        "text": "The 14 writing skills now ship inside BobbyFilm: a fresh install has them ready, no download needed."
-      },
-      {
-        "kind": "new",
-        "text": "The Community home has the new look: a featured banner and one-row shelves for films, posts, plugins, skills, packs and makers."
-      },
-      {
         "kind": "improved",
-        "text": "The Community reads its featured lists, tutorials and stats straight from the official community, so it stays up to date."
+        "text": "The Community breadcrumb is now a trail you can follow back: click Community, a place, or a kind to go up one level. The current page stays plain text."
       }
     ],
     "zh-CN": [
       {
-        "kind": "new",
-        "text": "14 个写作技能现在随软件一起安装：全新安装即可直接使用，无需另外下载。"
-      },
-      {
-        "kind": "new",
-        "text": "社区首页换了新样子：顶部有精选横幅，影片、帖子、插件、技能、素材包和创作者各占一行货架。"
-      },
-      {
         "kind": "improved",
-        "text": "社区精选、教程和统计直接读取官方社区，内容会跟着一起更新。"
+        "text": "社区顶部的导航现在可以逐级返回：点“社区”、某个板块或某个分类，就能回到上一级；当前所在页保持不可点。"
       }
     ],
     "ja": [
       {
-        "kind": "new",
-        "text": "14 個の執筆スキルがアプリに同梱されました。新規インストールですぐ使え、追加ダウンロードは不要です。"
-      },
-      {
-        "kind": "new",
-        "text": "コミュニティのホームが新しい見た目に：上部におすすめバナー、映画・投稿・プラグイン・スキル・素材パック・クリエイターが横一列に並びます。"
-      },
-      {
         "kind": "improved",
-        "text": "コミュニティのおすすめ・チュートリアル・統計を公式コミュニティから直接読むため、内容が常に最新になります。"
+        "text": "コミュニティ上部のパンくずが順に戻れるようになりました。「コミュニティ」やカテゴリを押すと一つ上の階層に戻ります。現在のページはそのままです。"
       }
     ],
     "ko": [
       {
-        "kind": "new",
-        "text": "14개의 글쓰기 스킬이 앱에 함께 제공됩니다. 새로 설치해도 바로 사용할 수 있으며 추가 다운로드가 필요 없습니다."
-      },
-      {
-        "kind": "new",
-        "text": "커뮤니티 홈이 새 모습으로 바뀌었습니다. 상단 추천 배너와 영화·게시물·플러그인·스킬·소재 팩·제작자별 가로 선반이 있습니다."
-      },
-      {
         "kind": "improved",
-        "text": "커뮤니티 추천, 튜토리얼, 통계를 공식 커뮤니티에서 직접 읽어 내용이 항상 최신으로 유지됩니다."
+        "text": "커뮤니티 상단 경로를 단계별로 돌아갈 수 있습니다. 「커뮤니티」나 분류를 누르면 한 단계 위로 이동하고, 현재 페이지는 그대로 유지됩니다."
       }
     ],
     "es": [
       {
-        "kind": "new",
-        "text": "Las 14 habilidades de escritura ahora se incluyen en BobbyFilm: una instalación nueva las tiene listas, sin descargar nada más."
-      },
-      {
-        "kind": "new",
-        "text": "La portada de la Comunidad tiene un aspecto nuevo: un banner destacado y filas de películas, publicaciones, plugins, habilidades, paquetes y creadores."
-      },
-      {
         "kind": "improved",
-        "text": "La Comunidad lee sus destacados, tutoriales y estadísticas directamente de la comunidad oficial, así que se mantiene al día."
+        "text": "La ruta de la Comunidad ahora se puede seguir hacia atrás: pulsa Comunidad, un lugar o una categoría para subir un nivel. La página actual sigue sin ser clicable."
       }
     ]
   }

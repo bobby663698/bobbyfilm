@@ -66,10 +66,10 @@ export function CommunityFrame({ home, onHome, crumbs, search, publishMenu, publ
       <SidePageBar data-community-bar="">
         <nav className="side-page-way" aria-label={home}>
           {bare && !crumbs.length ? <span aria-current="page">{home}</span> : <>
-            <button type="button" aria-current={crumbs.length ? undefined : 'page'} onClick={onHome}>{home}</button>
+            <button type="button" className={styles.wayLink} aria-current={crumbs.length ? undefined : 'page'} onClick={onHome} title={home}>{home}</button>
             {crumbs.map((crumb, index) => <React.Fragment key={`${index}:${crumb.label}`}>
               <ChevronRight size={12} aria-hidden />
-              {index < crumbs.length - 1 && crumb.onPick ? <button type="button" onClick={crumb.onPick}>{crumb.label}</button>
+              {index < crumbs.length - 1 && crumb.onPick ? <button type="button" className={styles.wayLink} onClick={crumb.onPick} title={crumb.label}>{crumb.label}</button>
                 : <span aria-current={index === crumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>}
             </React.Fragment>)}
           </>}

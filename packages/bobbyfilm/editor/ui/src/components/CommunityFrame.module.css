@@ -1,3 +1,7 @@
+/* a crumb that goes back up one level: a quiet underline so it reads as clickable next to the plain current page */
+.wayLink { cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.wayLink:hover { text-decoration-color: currentColor; }
+
 .frame {
   /* the pages' column: 1,176 px of content in the middle, as the first page's (library/CommunityHome) */
   --page-x: max(32px, calc((100% - 1176px) / 2));

@@ -135,6 +135,27 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
     /* a place picked: the search, if any, is put away (the place is shown whole) */
     const leaveSearch = () => { setQuery(''); setCommitted(''); setMenuOpen(false); };
     const chip = (id: PluginsLine, icon: React.ReactNode, menu?: CommunityMenuItem[]) => ({ id, label: names[id] ?? id, icon, on: !page && !committed && shown === id, onPick: () => { leaveSearch(); showPluginsLine(id); }, ...(menu ? { menu } : {}) });
+    /* every level but the last goes back up one step: 社区 › <place> › <kind> › <thing>. Each crumb carries the
+       action that opens the level it names; the last (where one is) has none and stays plain text. */
+    const buildCrumbs = (): { label: string; onPick?: () => void }[] => {
+      const way: { label: string; onPick?: () => void }[] = [];
+      if (where && line !== 'featured') {
+        way.push({ label: where, onPick: () => { leaveSearch(); showPluginsLine(line.startsWith('author:') ? line : shown); } });
+      }
+      if (line === 'tutorials' && sub) {
+        way.push({ label: article ? articleTitle(article, language) : t('desktopNavigation.libDetails'), onPick: () => { leaveSearch(); showPluginsLine('tutorials'); } });
+      }
+      if (line === 'write') {
+        way.push({ label: t('articles.write'), onPick: () => { leaveSearch(); showPluginsLine('tutorials'); } });
+      }
+      if (below) {
+        way.push({ label: below, onPick: () => { leaveSearch(); showPluginsLine(line, line.startsWith('kind:') ? null : sub ?? null); } });
+      }
+      if (page) {
+        way.push({ label: pageTitle ?? t('desktopNavigation.libDetails') });
+      }
+      return way;
+    };
     return createPortal(
       <LargeDialog embedded label={t('assetDrawer.pluginsWindow')} closeLabel={t('assetDrawer.closePlugins')} onClose={closePlugins}
         onEscape={() => { if (menuOpen) { setMenuOpen(false); return true; } if (page) { showPluginsPage(null); return true; } if (committed) { leaveSearch(); return true; } return false; }}>
@@ -143,15 +164,7 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
           onHome={() => { leaveSearch(); if (own !== null) { if (line === 'me') showPluginsPage(null); else showPluginsLine('me'); } else showPluginsLine('featured'); }} canPublish={service !== 'unavailable'}
           crumbs={own !== null ? [...editorWay, ...(page ? [{ label: pageTitle ?? t('desktopNavigation.libDetails') }] : [])]
             : committed && !page ? [{ label: t('communityHome.searchCrumb') }]
-            : [
-              /* the place (all of it: a sort of it and a page put away), the sort of it, the page: each a way back up */
-              ...(where && line !== 'featured' ? [{ label: where, onPick: () => { leaveSearch(); showPluginsLine(line.startsWith('author:') ? line : shown); } }] : []),
-              ...(line === 'tutorials' && sub ? [{ label: article ? articleTitle(article, language) : t('desktopNavigation.libDetails') }] : []),
-              /* a post being written: under the Posts, where it will be */
-              ...(line === 'write' ? [{ label: t('articles.write') }] : []),
-              ...(below ? [{ label: below, onPick: () => { leaveSearch(); showPluginsLine(line, line.startsWith('kind:') ? null : sub ?? null); } }] : []),
-              ...(page ? [{ label: pageTitle ?? t('desktopNavigation.libDetails') }] : []),
-            ]}
+            : buildCrumbs()}
           search={{ value: query, onChange: onSearch, placeholder: t('desktopNavigation.communitySearch'), inputRef: search, onKeyDown: searchKeys, onFocus: () => { if (query.trim()) setMenuOpen(true); } }}
           publishLabel={t('communityHome.publishShort')} publishMenu={publishItems}
           chips={[
