@@ -16,7 +16,7 @@ import * as React from 'react';
 import { Check, HardDrive, Loader2, X } from 'lucide-react';
 import { api, type StorageHint } from '@/api';
 import { useT } from '@/i18n';
-import { openSettings } from '@/bobbyfilm';
+import { openSettings } from '@/editor';
 import { size } from './settings/StorageGroup';
 import styles from './StorageNotice.module.css';
 
@@ -114,7 +114,7 @@ export function StorageNotice() {
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.clear} data-storage-clear disabled={busy} onClick={clear}>{t('storageNotice.clear')}</button>
-        <button type="button" className={styles.details} disabled={busy} onClick={() => openSettings('storage')}>{t('storageNotice.details')}</button>
+        <button type="button" className={styles.details} disabled={busy} onClick={() => openSettings('general')}>{t('storageNotice.details')}</button>
       </div>
     </section>
   );

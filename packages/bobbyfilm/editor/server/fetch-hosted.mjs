@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -61,10 +61,19 @@ function filmPath(/** @type {unknown} */ path) {
   if (typeof path !== 'string' || !path || path.length > 400) return false;
   const parts = path.split('/');
   if (parts.some((part) => !part || part === '.' || part === '..' || /[\\:*?"<>|\u0000-\u001f]/.test(part) || /[. ]$/.test(part))) return false;
-  if (parts[0] === '.git' || parts.includes('node_modules')) return false;
-  /* Editor's folder: only what a plugin shares of it (projectShares; a film shared before it was `.bobbyfilm` has it in `.film`) */
+  return parts[0] !== '.git' && !parts.includes('node_modules');
+}
+
+/**
+ * Whether a file of a film is one this BobbyFilm takes: of Editor's folder, only what an installed plugin shares
+ * (projectShares; a film shared before it was `.bobbyfilm` has it in `.film`). One it does not take is left out, not the
+ * film: a later BobbyFilm may share more of that folder (the film's markers), and a film shared from it still opens here.
+ */
+function takes(/** @type {string} */ path) {
+  const top = path.slice(0, path.indexOf('/') + 1);
+  if (top !== `${PROJECT_DIR}/` && top !== '.film/') return true;
   const kept = path.replace(/^\.film\//, `${PROJECT_DIR}/`);
-  return parts[0] === PROJECT_DIR || parts[0] === '.film' ? projectShares().some((pattern) => namesPath(pattern, kept)) : true;
+  return projectShares().some((pattern) => namesPath(pattern, kept));
 }
 
 /** The digest of a film's files as the Community's index carries it: of `[path, size, sha256]`, in the order of the paths. */
@@ -81,75 +90,121 @@ function freeFolder(/** @type {string} */ root, /** @type {string} */ name) {
   return candidate;
 }
 
+/* what the service listed of a film, kept a few minutes (its addresses are good for an hour): its README's pictures
+   are fetched one by one as its page shows them, each without asking again */
+const LISTED_FOR = 10 * 60 * 1000;
+/** @type {Map<string, { at: number, read: Promise<{ listed: any, files: { path: string, bytes: number, sha256: string, url: string }[], render: { path: string, bytes: number, sha256: string, url: string } | null }> }>} */
+const listings = new Map();
+
+
+/** A `src` as written in a page, the path it names in the folder (`./a b.mp4#t=1` → `a b.mp4`); null for another site. */
+function srcPath(/** @type {string} */ value) {
+  let path = value.trim().replace(/[?#].*$/, '').replace(/^(\.\/)+/, '');
+  if (!path || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(path)) return null;
+  try { path = decodeURIComponent(path); } catch { /* as written */ }
+  return path.normalize('NFC');
+}
+
+/**
+ * Whether one of these files of a film (bobbyfilm.html, its own text) plays `name` as a clip: a film shared with a clip of
+ * the name its render is written to (`<folder>.mp4`) listed that clip as its render (2026-12, before Editor told them
+ * apart), and made one's own without it the film had nothing to play.
+ * @param {string} folder @param {string[]} paths @param {string} name
+ */
+async function playsFile(folder, paths, name) {
+  for (const path of paths) {
+    const text = await readFile(join(folder, ...path.split('/')), 'utf8').catch(() => '');
+    for (const m of text.matchAll(/\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)) {
+      if (srcPath(m[1] ?? m[2] ?? m[3] ?? '') === name.normalize('NFC')) return true;
+    }
+  }
+  return false;
+}
+
+/** listHosted, its answer kept a few minutes (only as the service answers it: a `fetch` of one's own asks each time) */
+function listHostedKept(/** @type {{ owner: string, name: string, manifest: string | null }} */ film, /** @type {{ signal?: AbortSignal, fetch?: typeof fetch }} */ options = {}) {
+  if (options.fetch && options.fetch !== serviceFetch && options.fetch !== fetch) return listHosted(film, options);
+  const key = `${film.owner}/${film.name}#${film.manifest ?? ''}`;
+  const kept = listings.get(key);
+  if (kept && Date.now() - kept.at < LISTED_FOR) return kept.read;
+  const read = listHosted(film, { ...options, signal: undefined });
+  listings.set(key, { at: Date.now(), read });
+  read.catch(() => { if (listings.get(key)?.read === read) listings.delete(key); });
+  return read;
+}
+
+/**
+ * One listed file fetched to `to`, checked against its size and SHA-256 as it comes; `onBytes`, told of each piece.
+ * @param {typeof fetch} get @param {{ path: string, bytes: number, sha256: string, url: string }} file @param {string} to
+ * @param {AbortSignal | undefined} signal @param {(n: number) => void} onBytes
+ */
+async function fetchListed(get, file, to, signal, onBytes) {
+  const res = await get(file.url, { signal: signal ?? null });
+  if (!res.ok || !res.body) throw new FetchError(`A file of the film could not be fetched (${res.status}).`, 502, 'network');
+  const hash = createHash('sha256');
+  let bytes = 0;
+  await pipeline(Readable.fromWeb(/** @type {import('node:stream/web').ReadableStream<Uint8Array>} */ (res.body)), async function* check(source) {
+    for await (const chunk of source) {
+      bytes += chunk.length;
+      if (bytes > file.bytes) throw new FetchError('A file of the film is not what the Community lists. It was not opened.', 502, 'failed');
+      hash.update(chunk);
+      onBytes(chunk.length);
+      yield chunk;
+    }
+  }, createWriteStream(to));
+  if (bytes !== file.bytes || hash.digest('hex') !== file.sha256) throw new FetchError('A file of the film is not what the Community lists. It was not opened.', 502, 'failed');
+}
+
 /**
  * Fetch a listed film into `library`, as a folder of its own named after its title. Resolves to that folder; a film
- * that cannot be had whole leaves nothing behind.
+ * that cannot be had whole leaves nothing behind. `only`: just the files whose paths it takes (a film's page reads its
+ * README, not the whole project), as checked as all of them.
  * @param {{ owner: string, name: string, manifest: string | null }} film
  * @param {{ library: string, onProgress?: (p: { phase: 'lookup' | 'download', percent: number | null, bytes: number, total: number | null }) => void,
- *   signal?: AbortSignal, maxBytes?: number, fetch?: typeof fetch }} options
+ *   signal?: AbortSignal, maxBytes?: number, fetch?: typeof fetch, only?: (file: { path: string, bytes: number }) => boolean }} options
  */
-export async function fetchHostedProject(film, { library, onProgress = () => {}, signal, maxBytes = 1100 * 1024 * 1024, fetch: get = fetch }) {
+export async function fetchHostedProject(film, { library, onProgress = () => {}, signal, maxBytes = 1100 * 1024 * 1024, fetch: get = serviceFetch, only }) {
   try { requireOutsideInstallation(library); }
   catch (e) { throw new FetchError(/** @type {Error} */ (e).message, 400); }
   const stopped = () => { if (signal?.aborted) throw new FetchError('Cancelled.', 499, 'cancelled'); };
   onProgress({ phase: 'lookup', percent: null, bytes: 0, total: null });
-  let listed;
-  try {
-    const res = await get(`${service()}/v1/community/films/${film.owner}/${film.name}`, { redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000) });
-    if (res.status === 404) throw new FetchError('This film is no longer in the Community.', 404, 'access');
-    if (!res.ok) throw new FetchError(`BobbyFilm's service answered ${res.status}.`, 502, 'network');
-    listed = (await res.json())?.film;
-  } catch (e) {
-    stopped();
-    if (e instanceof FetchError) throw e;
-    throw new FetchError('BobbyFilm\'s service could not be reached. Check your connection and try again.', 502, 'network');
-  }
-  /** @type {{ path: string, bytes: number, sha256: string, url: string }[]} */
-  const files = Array.isArray(listed?.files) ? listed.files : [];
-  const well = files.length > 0 && files.length <= MAX_FILES && files.every((f) => filmPath(f?.path) && Number.isSafeInteger(f.bytes) && f.bytes > 0 && SHA256.test(String(f.sha256)) && /^https?:\/\//.test(String(f.url)))
-    && new Set(files.map((f) => f.path.normalize('NFC').toLowerCase())).size === files.length;
-  if (!well) throw new FetchError('What BobbyFilm\'s service answered is not a film.', 502, 'failed');
-  /* a film is a project a person opens: a file of theirs an installed plugin opens (bobbyfilm.html for the edit), not only
-     Editor's own state in its hidden folder */
-  const opens = projectMarks().filter((mark) => !mark.startsWith('.'));
-  if (!files.some((f) => opens.includes(f.path))) throw new FetchError('Nothing in it opens in BobbyFilm: it is not an BobbyFilm project.', 422, 'not-a-project');
-  /* the files the Community's maintainers reviewed, and no others */
-  if (film.manifest && manifestOf(files) !== film.manifest) throw new FetchError('This film is not the one the Community lists. It was not opened.', 502, 'failed');
-  /* its render is not fetched: the film plays and renders again in the project, and it is up to a gigabyte more to wait for */
-  const render = typeof listed.render === 'string' && /^[^/]+\.(mp4|webm|mov|m4v)$/i.test(listed.render) ? listed.render : null;
-  if (render) files.splice(files.findIndex((f) => f.path === render) >>> 0, files.some((f) => f.path === render) ? 1 : 0);
-  const total = files.reduce((n, f) => n + f.bytes, 0);
-  if (total > maxBytes) throw new FetchError(`It is bigger than ${Math.max(1, Math.round(maxBytes / 1024 / 1024))} MB, so it was stopped.`, 413, 'too-big');
+  const { listed, files: all, render } = await listHosted(film, { signal, fetch: get });
+  const files = only ? all.filter((f) => only(f)) : all;
+  let total = files.reduce((n, f) => n + f.bytes, 0);
+  const tooBig = () => new FetchError(`It is bigger than ${Math.max(1, Math.round(maxBytes / 1024 / 1024))} MB, so it was stopped.`, 413, 'too-big');
+  if (total > maxBytes) throw tooBig();
 
   const folder = freeFolder(library, typeof listed.title === 'string' && listed.title.trim() ? listed.title : film.name);
   let got = 0;
   const pending = [...files];
+  /** @param {{ path: string, bytes: number, sha256: string, url: string }} file */
+  const fetchOne = async (file) => {
+    stopped();
+    /* a film shared before Editor's folder in a project was `.bobbyfilm` keeps what it holds there in `.film`: put where Editor reads it now */
+    const to = join(folder, ...file.path.replace(/^\.film\//, `${PROJECT_DIR}/`).split('/'));
+    if (!to.startsWith(folder + sep)) throw new FetchError('What BobbyFilm\'s service answered is not a film.', 502, 'failed');
+    await mkdir(dirname(to), { recursive: true });
+    await fetchListed(get, file, to, signal, (n) => {
+      got += n;
+      onProgress({ phase: 'download', percent: Math.min(100, Math.round((got / total) * 100)), bytes: got, total });
+    });
+  };
   try {
     await mkdir(folder, { recursive: true });
-    await Promise.all(Array.from({ length: Math.min(3, pending.length) }, async () => {
-      for (let file = pending.shift(); file; file = pending.shift()) {
-        stopped();
-        /* a film shared before Editor's folder in a project was `.bobbyfilm` keeps what it holds there in `.film`: put where Editor reads it now */
-        const to = join(folder, ...file.path.replace(/^\.film\//, `${PROJECT_DIR}/`).split('/'));
-        if (!to.startsWith(folder + sep)) throw new FetchError('What BobbyFilm\'s service answered is not a film.', 502, 'failed');
-        await mkdir(dirname(to), { recursive: true });
-        const res = await get(file.url, { signal: signal ?? null });
-        if (!res.ok || !res.body) throw new FetchError(`A file of the film could not be fetched (${res.status}).`, 502, 'network');
-        const hash = createHash('sha256');
-        let bytes = 0;
-        const expected = file;
-        await pipeline(Readable.fromWeb(/** @type {import('node:stream/web').ReadableStream<Uint8Array>} */ (res.body)), async function* check(source) {
-          for await (const chunk of source) {
-            bytes += chunk.length;
-            if (bytes > expected.bytes) throw new FetchError('A file of the film is not what the Community lists. It was not opened.', 502, 'failed');
-            hash.update(chunk);
-            got += chunk.length;
-            onProgress({ phase: 'download', percent: Math.min(100, Math.round((got / total) * 100)), bytes: got, total });
-            yield chunk;
-          }
-        }, createWriteStream(to));
-        if (bytes !== file.bytes || hash.digest('hex') !== file.sha256) throw new FetchError('A file of the film is not what the Community lists. It was not opened.', 502, 'failed');
+    /* its render goes too when the film plays it as a clip: what opens it is fetched first, to read */
+    if (render && !only) {
+      const opens = projectMarks().filter((mark) => !mark.startsWith('.'));
+      const first = pending.filter((f) => opens.includes(f.path));
+      for (const file of first) { pending.splice(pending.indexOf(file), 1); await fetchOne(file); }
+      if (await playsFile(folder, first.map((f) => f.path), render.path)) {
+        total += render.bytes;
+        if (total > maxBytes) throw tooBig();
+        pending.push(render);
       }
+    }
+    /* three at a time; a few small ones (`only`: a page waits for them) all at once */
+    await Promise.all(Array.from({ length: Math.min(only ? 8 : 3, pending.length) }, async () => {
+      for (let file = pending.shift(); file; file = pending.shift()) await fetchOne(file);
     }));
     return folder;
   } catch (e) {

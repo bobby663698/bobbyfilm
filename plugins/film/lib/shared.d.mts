@@ -19,13 +19,22 @@ export declare function filterScriptOption(): Promise<string>;
 /** A film opened in a browser to be drawn: what `look` and `render` start from. */
 export interface BobbyFilm {
   root: string; entry: string; dir: string; name: string;
+  /** The exact text served at the project's main film URL, when frozen. */
+  frozenTimeline?: string;
   film: import('./host.mjs').FilmPage;
   browser: import('playwright-core').Browser;
   site: { url: string; close(): Promise<void> };
   close(): Promise<void>;
 }
 /** `playable`: the picture is wanted, so footage the browser does not decode is served as a copy it plays (the film's video clips, or these files). */
-export declare function open(target: string, opts?: { root?: string; timeline?: string; renderRanges?: [number, number][]; playable?: boolean | string[]; signal?: AbortSignal }): Promise<BobbyFilm>;
+export declare function open(target: string, opts?: {
+  /** Freeze a file-backed film for this render, after resolving its entry and checking access. */
+  freezeTimeline?: boolean;
+  /** Called with the already validated edit before the browser launches. */
+  onTimeline?: (text: string, snapshot?: { root: string, entry: string }) => { pageObserver?: () => void } | void;
+  launch?: import('./host.mjs').LaunchOptions;
+  pageObserver?: () => void; prepare?: import('./host.mjs').PrepareMedia; browser?: BobbyFilm['browser']; root?: string; timeline?: string; renderRanges?: [number, number][]; skipMissingAudio?: boolean; pictureOnly?: boolean; playable?: boolean | string[]; signal?: AbortSignal
+}): Promise<BobbyFilm>;
 /** The film's sound from `from` seconds on, as clips to mix: its sound clips and its videos' own sound. */
 export declare function filmSound(s: BobbyFilm, from: number, signal?: AbortSignal): Promise<MixClip[]>;
 export declare class UsageError extends Error {}

@@ -20,11 +20,11 @@ export const diskFull = (e) => /** @type {{ code?: unknown }} */ (e)?.code === '
   || /no space left on device|not enough space on the disk|\bENOSPC\b/i.test(e instanceof Error ? e.message : String(e));
 
 /** What a program out of memory says: x264's failed malloc, ENOMEM, or Windows ending it (STATUS_NO_MEMORY, STATUS_COMMITMENT_LIMIT). */
-const OUT_OF_MEMORY = /malloc of size \d+ failed|cannot allocate memory|out of memory|\bENOMEM\b|exit (?:3221225495|3221225773)\b/i;
+const OUT_BF_MEMORY = /malloc of size \d+ failed|cannot allocate memory|out of memory|\bENOMEM\b|exit (?:3221225495|3221225773)\b/i;
 /** And what is no shortage of the computer's: a graphics chip's own memory, a script past the most it may take. */
-const OWN_LIMIT = /out of memory \(10\)|CUDA_ERROR_OUT_OF_MEMORY|heap out of memory/i;
+const OWN_LIMIT = /out of memory \(10\)|CUDA_ERROR_OUT_BF_MEMORY|heap out of memory/i;
 /** @param {string} message */
-export const ranOutOfMemory = (message) => OUT_OF_MEMORY.test(message) && !OWN_LIMIT.test(message);
+export const ranOutOfMemory = (message) => OUT_BF_MEMORY.test(message) && !OWN_LIMIT.test(message);
 
 /** A file another program holds, or a program the system would not start just now. */
 const REFUSED = /^(?:EPERM|EBUSY|EACCES|ENOTEMPTY|EAGAIN|UNKNOWN)$/;

@@ -59,6 +59,8 @@
 .stats span { color: var(--text-muted); }
 .description { margin: 6px 0 0; color: var(--text); font-size: 14.5px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
 .stats + .description { margin-top: 6px; }
+/* what it loads from other sites as it plays: a plain line, said before anyone makes it their own */
+.network { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
 .readmeLanguages { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
 .readmeLanguages button { height: 26px; padding: 0 10px; border-radius: 99px; background: var(--bg-field); color: var(--text-muted); font-size: 12.5px; }
 .readmeLanguages button[aria-pressed='true'] { background: var(--text); color: var(--bg-app); font-weight: 600; }

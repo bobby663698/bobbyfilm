@@ -8,6 +8,19 @@ import { watchEditorVersion } from '@/lib/editor-version';
 
 /** `working`: an agent of the app's chat is working in it right now (it cannot be deleted meanwhile). */
 /** GET /api/version: this Editor's, and npm's latest (null when never learnt; `checking` false: never asked). */
+/** What the desktop sidebar says of the room BobbyFilm takes (editor/server/storage.mjs storageHint): the caches that can
+ * be cleared, the budget, whether auto-clearing is on, and what is low on disk. */
+export type StorageHint = { clearable: number; budget: number; auto: boolean; low: { free: number; keep: number; clearable: number } | null };
+
+/** Custom face retouching preset persisted in Editor's home (editor/server/beauty-presets.mjs). */
+export interface BeautyPreset {
+  id: string;
+  name: string;
+  vars: Record<string, string>;
+  thumbnail: string | null;
+  createdAt: string;
+}
+
 export interface EditorVersion { version: string; latest: string | null; newer: boolean; checkedAt: number | null; checking: boolean; source: boolean;
   /** the update Editor runs from the top bar (lib/web-update), or one that failed */
   update?: { status: 'updating' | 'failed'; version: string; error?: string } }
@@ -133,6 +146,15 @@ export const api = {
   locations: () => call<EditorLocations>('locations'),
   /** the room every project takes and what of it is cache that can be cleared (editor/server/storage.mjs); cleared, the bytes that came back */
   storage: () => call<StorageUsage>('storage'),
+  storageHint: () => call<StorageHint>('storage/hint'),
+  beautyPresets: () => call<{ presets: BeautyPreset[] }>('beauty-presets').then((r) => r.presets),
+  saveBeautyPreset: (input: { name: string; vars: Record<string, string>; thumbnail: string | null }) =>
+    call<{ preset: BeautyPreset; presets: BeautyPreset[] }>('beauty-presets', { method: 'POST', json: input }),
+  renameBeautyPreset: (id: string, name: string) =>
+    call<{ preset: BeautyPreset; presets: BeautyPreset[] }>(`beauty-presets/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
+  deleteBeautyPreset: (id: string) =>
+    call<{ presets: BeautyPreset[] }>(`beauty-presets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  clearForHint: () => call<{ freed: number; hint: StorageHint }>('storage/hint/clear', { method: 'POST', json: {} }),
   clearStorage: () => call<StorageUsage & { freed: number }>('storage/clear', { method: 'POST', json: {} }),
   /** move the library to `path` (null: the default); with `move`, its projects go too (those that could not are in `failed`) */
   /** `failed`: projects that stay where they were; `left`: moved across disks, their old folder left there (the trash would not take it) */

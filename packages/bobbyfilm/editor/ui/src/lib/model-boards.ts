@@ -69,7 +69,12 @@ type AgentRow = readonly [string, string, string, string, string, number, number
 type EloRow = readonly [string, string, string, number, number, string | null, number | null, 0 | 1, number, number];
 type WerRow = readonly [string, string, string, number, number | null, number | null, string | null, 0 | 1];
 
-/* [name, setting, maker, score, ± (95%), median $ a task, $ a million input tokens, $ a million output tokens, open weights, rank from, rank to] */
+/* [name, setting, maker, score, ± (95%), median $ a task, $ a million input tokens, $ a million output tokens, open weights, rank from, rank to]
+   Scores, ± and places as of 2026-12-15, from the dataset Arena publishes of its boards
+   (https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset, webdev, overall), the places counted from the ± as
+   Arena counts them (withEstimates). Seed-2.2-turbo is the page's alone, the dataset lacking it: its ± read off the
+   page's bar. The dataset gives no prices: the first 27's costs are the page's as River read it on 2026-12-16, the
+   rest's and all token prices the page's of 2026-12-03, none yet for those new since below the first 27 */
 const WEBDEV: readonly WebRow[] = [
   ["Claude Fable 5.2", "xHigh", "Anthropic", 1822, 15, 11.86, 8, 40, 0, 1, 2],
   ["Claude Opus 5.5", "Max", "Anthropic", 1820, 11, 8.96, 4, 20, 0, 1, 2],

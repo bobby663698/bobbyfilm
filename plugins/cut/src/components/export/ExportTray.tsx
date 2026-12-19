@@ -10,6 +10,7 @@ import {
   revealExport, type ExportJob,
 } from '@bobbyfilm/film/page';
 import { capCutDraftHints } from '../../lib/nle-settings';
+import { destinationAccessKey } from '../../lib/destination-access';
 
 /* A card stays until the person closes it: a finished export is found where it was left, its file one click away.
    Closed, the tray is gone until the next export, under whose card the earlier ones are listed (kept by the film
@@ -416,7 +417,8 @@ function JobLine({ job, cancelling, t }: { job: ExportJob; cancelling: boolean; 
   const interrupted = job.rendererClipFailure;
   const error = job.diskFull ? t('plugin.cut.exportTray.diskFull')
     : job.lowMemory ? t('plugin.cut.exportTray.lowMemory')
-    : job.destinationAccess ? [t(`plugin.cut.exportTray.destinationAccess.${job.destinationAccess}`), job.error].filter(Boolean).join('\n')
+    : job.graphicsStuck ? t('plugin.cut.exportTray.graphicsStuck')
+    : job.destinationAccess ? [t(`plugin.cut.exportTray.destinationAccess.${destinationAccessKey(job.destinationAccess)}`), job.error].filter(Boolean).join('\n')
     : job.missingProjectFiles?.length ? [t('plugin.cut.exportTray.missingProjectFiles'), ...job.missingProjectFiles].join('\n')
     : job.timelineFailure ? t(`plugin.cut.exportTray.timelineFailure.${job.timelineFailure}`)
     : track ? t('plugin.cut.exportTray.missingAudioTrack').replace(/\{(clip|source|requested|available)\}/g,

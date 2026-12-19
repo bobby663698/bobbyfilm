@@ -39,7 +39,7 @@
  * served. Reads no Electron module, so `node --test` can use it.
  */
 import { createHash } from 'node:crypto';
-import { closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, createWriteStream, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open as openAsync, rename as renameAsync, rm as rmAsync } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { PROJECT_DIR, settleEarlierDir } from 'bobbyfilm/kernel/project-folder';
@@ -102,6 +102,7 @@ async function writeAtomicAsync(file, text) {
   } catch { /* the file is whole; only its name may wait */ }
 }
 
+
 function readJson(file, fallback) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return fallback; }
 }
@@ -152,9 +153,9 @@ function turnFile(project, entry) {
   return join(dir, `${fileOf(id)}.json`);
 }
 
-/** A finished turn's record, written whole before it takes the place of what was there. */
+/** A finished turn's record, on the disk before it takes the place of what was there. */
 export function saveTurn(project, entry) {
-  writeAtomic(turnFile(project, entry), JSON.stringify({ turn: entry.turn, items: entry.items }));
+  writeAtomic(turnFile(project, entry), JSON.stringify({ turn: entry.turn, items: entry.items }), { sync: true });
 }
 
 /** the running turns' snapshots being written, by their file: one write at a time, the newest waiting one next */

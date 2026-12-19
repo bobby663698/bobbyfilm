@@ -2,6 +2,8 @@
  * The desktop sidebar: a search at its top; its pages (the projects, the Community, the library), each shown right of
  * it in place of the chat and the editor (shell/top-bar); pinned conversations, then the person's projects and their
  * other conversations; the account at its foot.
+ * other conversations; a share on its way (PublishingNotice), a remix's download minimized (RemixingNotice), a disk short
+ * of room (StorageNotice) and the app's update
  *
  * A project's row shows its folder (open while its conversations show); a click on it folds or unfolds them, and
  * pointed at, the folder gives way to the triangle, and More (rename, show its folder, take it off this list: the
@@ -26,6 +28,9 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu';
 import { COMMUNITY_ICON as Community } from './feature-kinds';
 import { useHostTabs } from './ProjectCard';
+import { PublishingNotice } from './PublishingNotice';
+import { RemixingNotice } from './RemixingNotice';
+import { StorageNotice } from './StorageNotice';
 import { UpdateNotice } from './UpdateNotice';
 import styles from './DesktopNavigation.module.css';
 
@@ -503,6 +508,9 @@ export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchive
       </div>
     </div>
     {error && <p role="status" className={styles.notice}>{error}</p>}
+    <PublishingNotice />
+    <RemixingNotice />
+    <StorageNotice />
     <UpdateNotice />
     <footer data-navigation-footer className={styles.footer}>{footer}</footer>
     {menu && <ContextMenu x={menu.x} y={menu.y} align="end" items={menu.items} onClose={() => setMenu(null)} />}

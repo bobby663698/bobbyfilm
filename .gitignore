@@ -6,6 +6,7 @@ node_modules/
 dist/
 .release/
 release/
+packages/bobbyfilm/src/native-grade/bobbyfilm-grade.exe
 *.tsbuildinfo
 src-tauri/target/
 

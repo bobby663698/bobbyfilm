@@ -8,8 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BrowserPool } from './browser-pool.mjs';
 import { encoders, hardwareEncoder } from 'bobbyfilm/kernel/encoders';
 import { filmHtml } from './film-doc.mjs';
-import { launch } from './host.mjs';
-import { defaultWorkers, machine, outOfMemory, render, renderWorkerLimit, workerMemory } from './render.mjs';
+import { randomUUID } from 'node:crypto';
+import { BrowserMemoryError, guard, MEMORY_MAX_MB } from 'bobbyfilm/kernel/browser-memory';
+import { FilmPage, launch } from './host.mjs';
+import { AS_DRAWN, decoderMemory, encodeHighAac, defaultWorkers, machine, moreWorkers, outOfMemory, peakDecoderMemory, peakWorkerMemory, render, workerMemory } from './render.mjs';
 import { chunkFolder } from './render-resume.mjs';
 
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -29,7 +31,7 @@ for (const compose of [true, false]) {
       assert.equal(compose ? result.composed : result.straight, 75, result.lines.join('\n'));
       const { streams, chapters, format } = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_chapters',
         '-show_entries', 'stream=codec_type:format=duration:format_tags=title', '-of', 'json', result.out], { encoding: 'utf8' }));
-      assert.deepEqual(streams.map((s) => s.codec_type), ['video', 'audio']);
+      assert.deepEqual(streams.map(s => s.codec_type), ['video', 'audio']);
       assert.deepEqual(chapters, []);
       assert.equal(format.tags?.title, undefined);
       assert.equal(Number(format.duration), 3);
@@ -38,6 +40,23 @@ for (const compose of [true, false]) {
     }
   });
 }
+
+test('a multi-part export joins picture and sound in a project whose folder contains a hash', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "外拍 #1 O'Brien-"));
+  try {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=96x64:r=25:d=3',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', join(dir, 'shot.mp4')]);
+    writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 96, h: 64 }, tracks: [
+      { clips: [{ id: 'shot', src: 'shot.mp4', time: [0, 3] }] },
+    ] }));
+    const { out } = await render([dir], { out: join(dir, 'joined.mp4'), fps: 25, workers: 1, hardware: false, onProgress() {} });
+    const { streams } = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,nb_read_frames', '-of', 'json', out], { encoding: 'utf8' }));
+    assert.equal(Number(streams.find(s => s.codec_type === 'video').nb_read_frames), 75);
+    assert.ok(Number(streams.find(s => s.codec_type === 'audio').nb_read_frames) > 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('movie export draws a trimmed, sped-up reverse from its last source frame and reverses its embedded audio', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-render-reverse-'));
@@ -387,13 +406,28 @@ test('automatic browser count fits the CPU, free memory and number of frames', (
   assert.ok(cores >= 1 && available > 0 && available <= totalmem(), `this machine: ${cores} cores, ${available} bytes free`);
 });
 
-test('Editor manual limits override Auto without multiplying short pages or changing the default budget', () => {
-  const budget = { cores: 4, available: 8 * 2 ** 30 };
-  assert.equal(renderWorkerLimit(undefined, 1000, budget), defaultWorkers(budget, 1000));
-  assert.equal(renderWorkerLimit(1, 1000, budget), 1);
-  assert.equal(renderWorkerLimit(8, 1000, budget), 8);
-  assert.equal(renderWorkerLimit(8, 180, budget), 3);
-  assert.equal(renderWorkerLimit(8, 30, budget), 1);
+test('Windows counts simultaneous source decoders and both encoders when choosing browsers', () => {
+  const GB = 2 ** 30;
+  const size = { w: 2560, h: 1440 };
+  assert.equal(machine(0).available, 0, 'exhausted commit headroom is respected even with free RAM');
+  assert.ok(machine(1 * GB).available <= GB, 'physical RAM and commit headroom are never added together');
+  const source = { w: 2160, h: 3840 };
+  const layers = [
+    { ...source, at: 0, end: 2 }, { ...source, at: 2, end: 5 },
+    { ...source, at: 3, end: 4 }, { ...source, at: 3, end: 5 }, { ...source, at: 3, end: 6 },
+  ];
+  const peak = peakDecoderMemory(layers);
+  assert.equal(peak, 4 * decoderMemory(source));
+  assert.equal(peakDecoderMemory(layers, [[0, 3], [5, 6]]), decoderMemory(source), 'cuts and omitted ranges use no extra surfaces');
+  assert.equal(peakDecoderMemory(layers, [[3.5, 3.6]]), peak, 'selection starts inside a stack');
+  const cost = peakWorkerMemory(size, peak);
+  const workers = (gb, each) => defaultWorkers({ cores: 8, available: gb * GB }, 277, each);
+  assert.equal(workers(12, workerMemory(size)), 4, 'historical 1440p estimate');
+  assert.equal(workers(12, peakWorkerMemory(size)), 2);
+  assert.equal(workers(12, cost), 1, 'four 4K layers');
+  assert.equal(workers(28, cost), 4, 'enough physical RAM for all four browsers');
+  assert.equal(moreWorkers(1, 4, cost, { available: 6 * GB }), 0, 'a draft cannot grow into postprocessing space');
+  assert.equal(moreWorkers(1, 4, cost, { available: 9 * GB }), 1);
 });
 
 test('a render runs below the person\'s own apps, with every process it starts', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120_000 }, async () => {

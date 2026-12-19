@@ -14,12 +14,10 @@ function releaseFolder(version, change = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'upload-release-'));
   const files = {
     [`BobbyFilm-${version}-arm64-mac.zip`]: 'arm zip', 'BobbyFilm-arm64.dmg': 'arm dmg',
-    [`BobbyFilm-${version}-x64-mac.zip`]: 'x64 zip', 'BobbyFilm-x64.dmg': 'x64 dmg',
     'BobbyFilm-Setup-x64.exe': 'exe', 'BobbyFilm-Setup-x64.exe.blockmap': 'map',
   };
   const feeds = {
     'latest-mac-arm64.yml': feed(version, [[`BobbyFilm-${version}-arm64-mac.zip`, files[`BobbyFilm-${version}-arm64-mac.zip`]], ['BobbyFilm-arm64.dmg', files['BobbyFilm-arm64.dmg']]]),
-    'latest-mac-x64.yml': feed(version, [[`BobbyFilm-${version}-x64-mac.zip`, files[`BobbyFilm-${version}-x64-mac.zip`]], ['BobbyFilm-x64.dmg', files['BobbyFilm-x64.dmg']]]),
     'latest-win-x64.yml': feed(version, [['BobbyFilm-Setup-x64.exe', files['BobbyFilm-Setup-x64.exe']]]),
   };
   for (const [name, text] of Object.entries({ ...files, ...feeds, ...change })) if (text !== null) writeFileSync(join(dir, name), text);
@@ -46,6 +44,8 @@ test('a release is whole: every target\'s feed, for this version, and each file 
   const good = await checkRelease(releaseFolder('0.4.2'), '0.4.2');
   assert.deepEqual(good.problems, []);
   assert.deepEqual(good.files.slice(-3).map((f) => f.name), ['latest-mac-arm64.yml', 'latest-mac-x64.yml', 'latest-win-x64.yml']);
+  assert.deepEqual(good.files.slice(-3).map((f) => f.name), ['latest-linux-x64.yml', 'latest-mac-arm64.yml', 'latest-win-x64.yml']);
+  assert.match((await checkRelease(releaseFolder('0.4.2', { 'latest-mac-arm64.yml': null }), '0.4.2')).problems.join('\n'), /no latest-mac-arm64\.yml/);
   assert.match((await checkRelease(releaseFolder('0.4.2'), '0.4.3')).problems.join('\n'), /is for 0\.4\.2, not 0\.4\.3/);
   assert.match((await checkRelease(releaseFolder('0.4.2', { 'latest-win-x64.yml': null }), '0.4.2')).problems.join('\n'), /no latest-win-x64\.yml/);
   assert.match((await checkRelease(releaseFolder('0.4.2', { 'BobbyFilm-arm64.dmg': 'other' }), '0.4.2')).problems.join('\n'), /BobbyFilm-arm64\.dmg is not the file its feed lists/);
@@ -62,6 +62,7 @@ test('uploaded once, feeds and release.json last; the same bytes kept, other byt
   assert.equal(first.uploaded.length, 9);
   assert.equal(order.at(-1), 'desktop/0.4.2/release.json');
   assert.deepEqual(order.slice(-4, -1), ['desktop/0.4.2/latest-mac-arm64.yml', 'desktop/0.4.2/latest-mac-x64.yml', 'desktop/0.4.2/latest-win-x64.yml']);
+  assert.deepEqual(order.slice(-4, -1), ['desktop/0.4.2/latest-linux-x64.yml', 'desktop/0.4.2/latest-mac-arm64.yml', 'desktop/0.4.2/latest-win-x64.yml']);
   const manifest = JSON.parse(bucket.objects.get('desktop/0.4.2/release.json').bytes);
   assert.equal(manifest.commit, 'abc');
   assert.equal(manifest.files.length, 9);

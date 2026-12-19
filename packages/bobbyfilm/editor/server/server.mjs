@@ -33,7 +33,7 @@ import { createAutoVersions } from './auto-versions.mjs';
 import { createHistoryPreviews } from './history-previews.mjs';
 import { ownHost, servable, startPages } from './pages.mjs';
 import { transferLibraryEntries } from './library-transfer.mjs';
-import { HttpError, cookie, json, readJson } from './http.mjs';
+import { HttpError, asking, cookie, errorText, json, readJson } from './http.mjs';
 import { acceptWebSocket } from './websocket.mjs';
 import {
   ProjectError, createFolder, createProject, deleteFolder, deleteProject, duplicateProject, libraryRoot, listFolders, listProjects, locateProject, markOpened, moveFolder, moveLibrary,
@@ -47,7 +47,8 @@ import { BrowseError, browseFolder, browsePlaces } from './browse.mjs';
 import { exampleFolder, exampleVideo, listExamples, listFeatured, listNews, listTutorials } from './examples.mjs';
 import { pickFiles, pickFolder } from './folder-picker.mjs';
 import { PROXY_HEIGHTS, readPrefs, writePrefs } from './prefs.mjs';
-import { ensurePlayback, ensureProxies, playChecks, readyProxy } from './proxies.mjs';
+import { deleteBeautyPreset, readBeautyPresets, renameBeautyPreset, saveBeautyPreset } from './beauty-presets.mjs';
+import { ensurePlayback, previewPlaying, proxyScan, readyProxy } from './proxies.mjs';
 import { stopVisionDownloads } from '../../src/vision-assets.mjs';
 import { npmBobbyfilm, olderThanThis } from '../client.mjs';
 import { createWatchers } from './watch.mjs';
@@ -809,21 +810,66 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         return json(res, 200, prefs);
       }
     }
+    /* Custom face retouching presets, shared across every project (beauty-presets.mjs) */
+    if (parts[0] === 'beauty-presets') {
+      if (parts.length === 1 && req.method === 'GET') return json(res, 200, { presets: readBeautyPresets() });
+      if (parts.length === 1 && req.method === 'POST') return json(res, 200, saveBeautyPreset(await readJson(req)));
+      if (parts.length === 2 && req.method === 'PATCH') {
+        const { name } = /** @type {{ name?: unknown }} */ (await readJson(req) ?? {});
+        return json(res, 200, renameBeautyPreset(parts[1], name));
+      }
+      if (parts.length === 2 && req.method === 'DELETE') return json(res, 200, deleteBeautyPreset(parts[1]));
+    }
     /* where new projects go (src/locations.mjs): the folder, its default, and its disk's free space; a POST opens it
        in the system's file manager */
     if (parts[0] === 'locations' && parts.length === 1 && req.method === 'GET') return json(res, 200, locations());
     /* the room every project takes, and what of it can be cleared (storage.mjs); a POST clears one project's cache
        (`id`) or every project's, and says how much came back. What a render reads back is left in a project where
        an export or an agent is at work */
-    if (parts[0] === 'storage' && parts.length === 1 && req.method === 'GET') return json(res, 200, await storage());
+    if (parts[0] === 'storage' && parts.length === 1 && req.method === 'GET') return json(res, 200, await storage({ fresh: url.searchParams.has('fresh') }));
+    /* cleaning by itself (storage.mjs autoClean): whether it is on, its rules, what it freed last; turned on or off */
+    if (parts[0] === 'storage' && parts[1] === 'auto' && parts.length === 2 && (req.method === 'GET' || req.method === 'PUT')) {
+      if (req.method === 'PUT') {
+        const { on } = /** @type {{ on?: unknown }} */ (await readJson(req) ?? {});
+        if (typeof on !== 'boolean') throw new HttpError(400, 'on: true or false');
+        setAutoClean(on);
+      }
+      return json(res, 200, { on: autoCleanOn(), ...AUTO, budget: cacheBudget(), last: lastAutoClean() });
+    }
+    /* what the desktop sidebar says of the room BobbyFilm takes (storage.mjs storageHint); a POST clears every listed
+       project's cache, the library's and BobbyFilm's own, as Settings does, and says how much came back */
+    if (parts[0] === 'storage' && parts[1] === 'hint' && parts.length === 2 && req.method === 'GET') return json(res, 200, await storageHint());
+    if (parts[0] === 'storage' && parts[1] === 'hint' && parts[2] === 'clear' && parts.length === 3 && req.method === 'POST') {
+      let freed = 0;
+      for (const p of (await listProjects()).filter((p) => !p.missing)) freed += await clearProjectCache(p.path, { busy: await busy(p.path) });
+      freed += await clearProjectCache(savedRoot());
+      freed += await clearAppCache();
+      return json(res, 200, { freed, hint: await storageHint({ fresh: true }) });
+    }
+    /* what BobbyFilm keeps for itself, part by part (storage.mjs appParts); its cache of examples and pictures cleared */
+    if (parts[0] === 'storage' && parts[1] === 'app' && parts.length === 2 && req.method === 'GET') return json(res, 200, { parts: await appParts() });
+    if (parts[0] === 'storage' && parts[1] === 'app' && parts[2] === 'clear' && parts.length === 3 && req.method === 'POST') {
+      const freed = await clearAppCache();
+      return json(res, 200, { freed, parts: await appParts() });
+    }
+    /* one of those parts' folders, shown in the system's file manager */
+    if (parts[0] === 'storage' && parts[1] === 'app' && parts[2] === 'open' && parts.length === 3 && req.method === 'POST') {
+      const { key } = /** @type {{ key?: unknown }} */ (await readJson(req) ?? {});
+      const found = (await appParts()).find((p) => p.key === key);
+      if (!found?.paths.length) throw new HttpError(404, 'there is no such part');
+      openFile(found.paths[0]);
+      return json(res, 200, { ok: true });
+    }
+    /* a project's cache cleared ({ id }), the library's ({ saved: true }), or every one's ({}) */
     if (parts[0] === 'storage' && parts[1] === 'clear' && parts.length === 2 && req.method === 'POST') {
-      const { id } = /** @type {{ id?: unknown }} */ (await readJson(req));
-      const listed = (await listProjects()).filter((p) => !p.missing && (id == null || p.id === id));
+      const { id, saved } = /** @type {{ id?: unknown, saved?: unknown }} */ (await readJson(req));
+      const listed = saved === true ? [] : (await listProjects()).filter((p) => !p.missing && (id == null || p.id === id));
       let freed = 0;
       for (const p of listed) {
         const busy = agentIn(p.path) || Boolean(await busyInPlugins(p.id));
         freed += await clearProjectCache(p.path, { busy });
       }
+      if (saved === true || id == null) freed += await clearProjectCache(savedRoot());
       return json(res, 200, { freed, ...await storage({ fresh: true }) });
     }
     /* BobbyFilm's plugins (src/plugins.mjs): each with whether it is on; one turned on or off (PUT plugins/:id { on }),
@@ -948,7 +994,23 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     /* the example films (examples.mjs): none when the index cannot be read */
     if (parts[0] === 'examples' && parts.length === 1 && req.method === 'GET') {
       /* each with where Editor keeps its poster and, once kept, its look (community-pictures.mjs) */
-      return json(res, 200, { examples: await withFilmPictures(await listExamples(), (owner, name) => `${hostedAddress(owner, name)}/poster`) });
+      /* past what the index carries, how many there are in all (`more`): the rest read a page at a time (community/feed) */
+      const [examples, more] = await Promise.all([listExamples(), listMore()]);
+      return json(res, 200, { examples: await pictures.withFilmPictures(examples, (owner, name) => `${hostedAddress(owner, name)}/poster`), ...(more ? { more: { films: more.examples, head: more.head } } : {}) });
+    }
+    /* the Community's films or posts a page at a time, past what its index carries (community-feed.mjs), each as the
+       lists read them, with its picture as Editor keeps it */
+    if (parts[0] === 'community' && parts[1] === 'feed' && parts.length === 2 && req.method === 'GET') {
+      try {
+        const page = await readFeed(url.searchParams);
+        const items = url.searchParams.get('kind') === 'films'
+          ? await pictures.withFilmPictures(/** @type {any} */ (page.items), (owner, name) => `${hostedAddress(owner, name)}/poster`)
+          : await pictures.withTutorialPictures(/** @type {any} */ (page.items), (owner, name) => tutorialCover(owner, name, communityTutorial));
+        return json(res, 200, { ...page, items });
+      } catch (e) {
+        if (e instanceof FeedError) return json(res, 400, { error: e.message });
+        return json(res, /** @type {{ status?: number }} */ (e).status ?? 502, { error: errorText(e) });
+      }
     }
     /* the Community's news that is now (examples.mjs listNews): the projects window's card */
     if (parts[0] === 'news' && parts.length === 1 && req.method === 'GET') return json(res, 200, { news: await listNews() });
@@ -2112,7 +2174,7 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         || e instanceof FetchError || e instanceof BrowseError ? e.status : 500;
       if (status === 500) console.error(e);
       if (res.headersSent) return res.end();
-      json(res, status, { error: e instanceof Error ? e.message : String(e), ...(e instanceof HttpError ? e.extra : {}),
+      json(res, status, { error: errorText(e), ...(e instanceof HttpError ? e.extra : {}),
         ...((e instanceof ProjectError || e instanceof FetchError || e instanceof BrowseError) && e.code ? { code: e.code } : {}),
         ...(e instanceof HistoryError && e.code ? { code: e.code } : {}) });
     });
@@ -2342,7 +2404,7 @@ function runUpdate(version, then) {
       failed(said || `npx stopped (${code})`);
     });
     child.unref();
-  } catch (e) { return { status: 'failed', version, error: e instanceof Error ? e.message : String(e) }; }
+  } catch (e) { return { status: 'failed', version, error: errorText(e) }; }
   return { status: 'updating', version };
 }
 

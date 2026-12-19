@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BrowserMemoryError } from 'bobbyfilm/kernel/browser-memory';
 import { FootageDecodeError } from './encoder-wait.mjs';
-import { FrameError, PageFrameError } from './host.mjs';
+import { FrameError, GraphicsStuck, PageFrameError } from './host.mjs';
 import { failureOf, keepRendering } from './render-retry.mjs';
 
 const CRASHED = new Error('the browser drawing the page closed (it crashed, or the system ended it)');
@@ -37,7 +37,9 @@ async function drawn(steps, { browsers = 4, again = false, ...how } = {}) {
 test('what a render failed for: what another try can mend, and what it cannot', () => {
   for (const error of [CRASHED, new Error('frame(1.2) did not finish within 60 s'), new BrowserMemoryError(9000),
     new Error('browserType.launch: Target page, context or browser has been closed'), new Error('browserType.launch: spawn UNKNOWN'),
-    coded("EBUSY: resource busy or locked, unlink 'drawing-0-30.mp4'", 'EBUSY'), coded('spawn UNKNOWN', 'UNKNOWN')]) {
+    coded("EBUSY: resource busy or locked, unlink 'drawing-0-30.mp4'", 'EBUSY'), coded('spawn UNKNOWN', 'UNKNOWN'),
+    /* graphics that stopped answering (#705): new browsers, another way where there is one */
+    new GraphicsStuck('the browser drawing the film did not say which graphics chip draws it in 30 s: its graphics stopped answering')]) {
     assert.equal(failureOf(error), 'passing', error.message);
   }
   for (const message of ['ffmpeg: x264 [error]: malloc of size 4406208 failed', 'ffmpeg: exit 3221225773', 'spawn ENOMEM', 'ffmpeg: Cannot allocate memory']) {
@@ -95,7 +97,7 @@ test('what another try cannot mend is told at once', async () => {
     assert.equal(result.kept, 600);
   }
   /* an encoder that never finished a part here, or an error not known: the caller may have another way */
-  for (const error of [new Error('ffmpeg: Unknown encoder'), new Error('window.film with a frame() function did not appear within 10 s')]) {
+  for (const error of [new Error('ffmpeg: Unknown encoder'), new Error('window.bobby with a frame() function did not appear within 10 s')]) {
     assert.equal((await drawn([[0, error]])).starts.length, 1, error.message);
     assert.equal((await drawn([[60, error]])).result, 'movie', `${error.message}: once it worked, it is tried again`);
     assert.equal((await drawn([[60, error], [0, error]], { again: true })).starts.length, 3);

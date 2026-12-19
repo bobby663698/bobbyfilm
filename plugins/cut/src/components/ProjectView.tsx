@@ -17,7 +17,7 @@ import {
 } from 'bobbyfilm/editor/react';
 import { cut, laneHeight, publishCut, useAdded, wordsIn, type CutChange, type CutClip, type CutDraft, type CutFile, type CutState } from '../extend';
 import { PluginBoundary } from '../extend/boundary';
-import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planCutRanges, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withStreams, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
+import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, otherStreams, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planCutRanges, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
 import { clipRef, cutsOf, cutTrack, FILM, filmCommandOf, filmCommandOfRef, filmFrame, filmReference, filmRefOf, filmRefOfLink, isLibraryClip, isTextClip, layerRef, markRange, momentRef, onCut, orderedRange, placedGroup, rangeRef, regionRef, subtitleRef, trackRef, withLibraryLook as withLook, withRootVars, type Clip, type ClipFrameSource, type Film, type FilmRange, type Op, type ProjectSettings, type FilmCommand, type FilmRef } from '@bobbyfilm/film/page';
 import { formatDuration, fromLibrary, libraryBox, type SavedGroupClip } from 'bobbyfilm/editor';
 import { libraryItemOfClip } from '../lib/library-clip';
@@ -39,6 +39,7 @@ import { STANDARD, colorFilesChanged, readColorTexts, writeColorFiles, type Colo
 import { draftOf, filterWrite } from '../lib/clip-color';
 import { chainOf, filterUrl } from 'bobbyfilm/color';
 import { replaceClip, type ReplaceFamily } from '../lib/clip-replace';
+import { failedPageAt, failedPagesOf } from '../lib/page-failures';
 import { fillFor, filmLength, filmTemplate, isSlotSrc, markedClips, placeFrame, PRESET_ATTR, retimedTemplate, templateFolderOf, templateMark, templateMarks, templateOf, templateOfFolder, withPlaceFrame } from '../lib/template-instance';
 import { keepTemplateFilm, TemplateFilmSection, TemplateSection, type TemplateHost } from './TemplateSection';
 import { ClipMotionSection, type ClipMotionHost } from './ClipMotionSection';
@@ -174,6 +175,7 @@ function editStepLabel(edits: readonly ClipEdit[], tracks: readonly TimelineTrac
   if (props.has('fade')) return 'plugin.cut.history.stepFade';
   if (props.has('volume') || props.has('muted')) return 'plugin.cut.history.stepVolume';
   if (props.has('disabled')) return first?.value === true ? 'plugin.cut.history.stepClipsDisabled' : 'plugin.cut.history.stepClipsEnabled';
+  if (props.size === 1 && props.has('label')) return 'plugin.cut.history.stepLabel';
   if (first?.prop === 'reverse' && edits.length === 1) {
     const id = tracks.flatMap((tr) => tr.blocks).find((b) => b.loc === first.loc)?.clipId;
     if (id) return clipStep(first.value === true ? 'plugin.cut.history.stepReverse' : 'plugin.cut.history.stepForward', [id]);
@@ -248,6 +250,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     arrangement, openBlock, openLibrary, libraryPane,
   } = useFrame(projectId);
   const prioritizePlayback = undefined;
+  const pageFailures = new Map<string, import('../lib/page-failures').PageFailure>();
   /* the project as the shell read it, with what the film library adds as it opens it (its `opened` hook: the film) */
   const loaded = loadedRead as ProjectFilm | null;
   const firstRead = firstReadRaw as ProjectFilm | null;
@@ -347,7 +350,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, { presentOnDraw: true, editUnavailable: t('plugin.cut.project.filmBroken'), changedMeanwhile: t('plugin.cut.project.changedMeanwhile'), noFilmYet: () => filmNoneRef.current } as any);
   personSteps.current = film.steps.done;
   filmRef.current = film.film;
-  const { candidate, present } = film;
+  const { candidate, present, showUndrawn } = film;
+  /* the picture could not draw the film (a page of it failed to load): the timeline shows it all the same, its clips
+     where bobbyfilm.html puts them and the pages that failed marked, rather than an empty timeline */
+  React.useEffect(() => { if (previewError && candidate) showUndrawn(); }, [previewError, candidate, showUndrawn]);
   const value = film.film ?? candidate?.value ?? null;
   /* On open, use the first read for the transport and pane layout while the preview draws that revision. */
   const layoutFilm = value ?? (film.broken ? null : initial?.value);
@@ -727,9 +733,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /* the caption tracks' files, read: their cues are blocks of their rows (lib/caption-blocks) */
   const captionSrcs = React.useMemo(() => (film.film?.tracks ?? []).flatMap((tr) => (tr.captions ? [tr.captions.src] : [])), [film.film]);
   const cuesOf = useCaptionTracksOf(projectId, captionSrcs);
+  /* the clips are placed by bobbyfilm.html alone where the picture could not place them: it failed, or it never drew this
+     film (shown when it failed, and edited since: the next picture is on its way) */
+  const placedByFilm = Boolean(previewError) || (!info && Boolean(film.film));
   const baseTracks = React.useMemo(() => (
-    layoutFilm ? layoutTracks(filmShape(layoutFilm as unknown as FilmDoc, spans, mediaFacts, Boolean(previewError))) : []
-  ), [layoutFilm, spans, mediaFacts, previewError]);
+    layoutFilm ? layoutTracks(filmShape(layoutFilm as unknown as FilmDoc, spans, mediaFacts, placedByFilm)) : []
+  ), [layoutFilm, spans, mediaFacts, placedByFilm]);
   const timelineTracks = React.useMemo<TimelineTrack[]>(() => {
     if (!film.film) return [];
     const base = withCueBlocks(baseTracks, cuesOf);
@@ -756,6 +765,11 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [editModel]);
   const blocksRef = React.useRef<readonly TimelineBlock[]>([]);
   blocksRef.current = React.useMemo(() => timelineTracks.flatMap((tr) => tr.blocks), [timelineTracks]);
+  /* the film's pages that could not be drawn (their probe failed), each with why: marked on their clips, said over the
+     picture while the playhead is on one, and no pictures of them asked for (lib/page-failures) */
+  const failedPages = React.useMemo(() => failedPagesOf(blocksRef.current, pageFailures, t),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [timelineTracks, pageFailures, t]);
   /* Until the first draw, use the duration already known for this revision or the length the timeline can read.
      If the preview fails, use the timeline's length without the stand-ins for clips that have no length. */
   const cachedDuration = !film.film && !previewError && layoutFilm && initial && (!candidate || candidate.rev === initial.rev)
@@ -1591,16 +1605,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     return edit(ops, clipStep('plugin.cut.history.stepAddStreams', videos.slice(0, 2).map((c) => c.id)));
   }, [edit, editModel, t]);
   /**
-   * A placement's ops with each video's other sounds put in with it (lib/clip-streams withStreams), and a word that
-   * says so: a recording with the microphone and the computer's sound apart comes in whole.
+   * Files just put on the timeline: a video is one clip that plays its file's first sound, whatever else the file holds.
+   * Said when it holds more (a recording with the microphone and the computer's sound apart), with where they are
+   * added (`addStreams`).
    */
-  const withFileSounds = React.useCallback((ops: Op[], told?: ReadonlyMap<string, { sounds?: number; durationMs?: number }>) => {
-    const made = withStreams(editModel(), ops, (src) => {
-      const known = factsRef.current.get(src), here = told?.get(src);
-      return { sounds: here?.sounds ?? known?.sounds, durationMs: here?.durationMs ?? known?.durationMs };
-    });
-    return { ops: made.ops, said: made.added ? t('plugin.cut.timeline.streamsPlaced').replace('{n}', String(made.added)) : null };
-  }, [editModel, t]);
+  const sayOtherSounds = React.useCallback((files: readonly (ResourceDragItem & { sounds?: number })[]) => {
+    const more = files.some((f) => f.kind === 'video' && otherStreams(f.sounds ?? factsRef.current.get(f.path)?.sounds).length);
+    if (more) toast.show(t('plugin.cut.timeline.streamsMore'));
+  }, [t, toast]);
   /**
    * Clips made one compound clip (plugins/film/server/compound.mjs): their own film written under parts/, then one edit puts
    * it where they were (undone and redone as any); and one taken apart, its clips back where it plays them.
@@ -2091,18 +2103,16 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const pending = pendingDropOf(file, target, atMs);
     if (pending) setPendingDrops((all) => [...all, pending]);
     try {
-      /* a recording's other sounds come in with it, under it (lib/clip-streams) */
-      const placed = withFileSounds([
+      const failed = await edit([
         { op: 'insert', clip: plan.element as never, at: plan.at, ...(plan.track != null ? { track: plan.track } : {}) },
         ...roomFor([{ track: plan.track, atSec: plan.at, durMs: assetRunMs([file]) }], target.edit),
-      ], new Map([[file.path, file]]));
-      const failed = await edit(placed.ops, 'plugin.cut.history.stepDrop');
-      if (!failed && placed.said) toast.show(placed.said);
+      ], 'plugin.cut.history.stepDrop');
+      if (!failed) sayOtherSounds([file]);
       return failed;
     } finally {
       if (pending) setPendingDrops((all) => all.filter((d) => d.id !== pending.id));
     }
-  }, [timelineTracks, edit, roomFor, t, projectId, editModel, language, pickNewClip, insertTemplate, insertWhole, withFileSounds, toast]);
+  }, [timelineTracks, edit, roomFor, t, projectId, editModel, language, pickNewClip, insertTemplate, insertWhole, sayOtherSounds]);
   const dropAssetRef = React.useRef(dropAsset);
   dropAssetRef.current = dropAsset;
   /**
@@ -2115,11 +2125,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const at = how.atPlayhead || target != null ? snapToFrame(timeRef.current) : 'end';
     const plan = placeMedia(editModel(), { file, range: how.range ?? null, target, at, ...(how.mode ? { mode: how.mode } : {}), ...switchesOf(readTimelinePrefs()), stage: stageRef.current });
     if ('error' in plan) { toast.show(plan.error === 'locked' ? t('plugin.cut.timeline.trackLocked') : t('plugin.cut.timeline.dropNotClip')); return false; }
-    /* a recording's other sounds come in with it, under it (lib/clip-streams) */
-    const placed = withFileSounds(plan.ops, new Map([[file.path, file]]));
-    const failed = await edit(placed.ops, 'plugin.cut.history.stepDrop');
+    const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop');
     if (failed) { toast.show(failed); return false; }
-    if (placed.said) toast.show(placed.said);
+    sayOtherSounds([file]);
     if (how.follow) {
       const end = plan.startMs + plan.durMs;
       pause();
@@ -2127,7 +2135,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       else seekWhenLonger.current = end;
     }
     return true;
-  }, [editModel, edit, pause, seek, t, toast, withFileSounds]);
+  }, [editModel, edit, pause, seek, t, toast, sayOtherSounds]);
   /* a cut on the canvas: its files at the timeline's end, one after the other, then the edit shown */
   const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[]) => {
     for (const file of list) if (!(await addMedia(file))) return;
@@ -4276,7 +4284,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const span = thumbView.toMs - thumbView.fromMs;
     const fromMs = Math.max(0, thumbView.fromMs - span);
     const toMs = thumbView.toMs + span;
-    const pictures = blocksRef.current.filter((b) => (b.kind === 'mg' || b.kind === 'video') && b.src && b.endMs > fromMs && b.startMs < toMs);
+    const pictures = blocksRef.current.filter((b) => (b.kind === 'mg' || b.kind === 'video') && b.src && !failedPages.has(b.src) && b.endMs > fromMs && b.startMs < toMs);
     /* every clip's own shots are asked for before any shot past a clip's edges: the server shoots them in that order,
        and until a clip's own arrive its cells borrow the nearest it has (lib/thumb-pick) — a trimmed clip borrowed the
        frame from before its in-point, often its source's black first frame */
@@ -4325,7 +4333,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     for (const [k, u] of margins) if (!out.has(k)) out.set(k, u);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thumbView, timelineTracks, projectId, mtimeOf, folder, pageFilesTick, tweakTokens, strips, stills, fileAddress]);
+  }, [thumbView, timelineTracks, projectId, mtimeOf, folder, pageFilesTick, tweakTokens, strips, stills, fileAddress, failedPages]);
   /* drawn once loaded: a zoom keeps the pictures it has until the new shots arrive */
   const loadedThumbs = useLoadedThumbs(thumbs);
   /* each video clip's pictures from its file's strip, as shots of its own (the same keys): there from the start, and
@@ -4365,14 +4373,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const posters = React.useMemo(() => {
     const out: Record<string, string> = {};
     for (const b of blocksRef.current) {
-      if (!b.src || out[b.src]) continue;
+      if (!b.src || out[b.src] || failedPages.has(b.src)) continue;
       if (b.kind === 'mg' || (b.kind === 'video' && !/\.(png|jpe?g|webp|avif|gif|bmp|svg)$/i.test(b.src))) {
         out[b.src] = `/api/projects/${encodeURIComponent(projectId)}/media?what=poster&path=${encodeURIComponent(b.src)}&v=${mtimeOf.get(b.src) ?? 0}`;
       }
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timelineTracks, projectId, mtimeOf]);
+  }, [timelineTracks, projectId, mtimeOf, failedPages]);
   /* each drawn once it has had its turn among Editor's media requests (lib/media-queue) */
   const shownPosters = useMediaImages(posters);
   /* the film's picture at the playhead, for the library's filter and effect cards to show themselves on: the frame of
@@ -4437,8 +4445,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const unreadableFilm = film.broken ?? (!film.film && loaded && !loaded.doc && !loaded.filmMissing ? loaded : null);
   const filmProblem = filmMissing === 'gone' ? 'missing' : unreadableFilm?.rev ?? null;
   const showFilmProblem = useSettledProblem(filmProblem, agentWorking);
-  const timelineTrouble = React.useMemo(() => (agentWorking && [...mediaTrouble.values()].includes('missing')
-    ? new Map([...mediaTrouble].map(([src, why]) => [src, why === 'missing' ? 'waiting' as const : why])) : mediaTrouble), [agentWorking, mediaTrouble]);
+  const failedHere = React.useMemo(() => failedPageAt(timelineTracks, failedPages, timeMs), [timelineTracks, failedPages, timeMs]);
+  const timelineTrouble = React.useMemo(() => {
+    const out = new Map<string, 'decode' | 'unreachable' | 'missing' | 'waiting' | 'failed'>(agentWorking && [...mediaTrouble.values()].includes('missing')
+      ? [...mediaTrouble].map(([src, why]) => [src, why === 'missing' ? 'waiting' as const : why]) : mediaTrouble);
+    /* a page not there at all is missing, not failed */
+    for (const src of failedPages.keys()) if (!out.has(src)) out.set(src, 'failed');
+    return out;
+  }, [agentWorking, mediaTrouble, failedPages]);
   /** The file of a clip under the playhead that is gone (on a track that is seen), for the viewer to say. */
   const missingHere = React.useMemo(() => {
     if (!mediaTrouble.size) return null;
@@ -4598,15 +4612,13 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const last = plan.inserts.at(-1);
     /* the run is one span on its track: from the first's start to the last's end */
     const room = first && last ? roomFor([{ track: first.track, atSec: first.at, durMs: Math.round((last.at - first.at) * 1000) + last.durMs }], mode) : [];
-    /* a recording's other sounds come in with it, under it (lib/clip-streams) */
-    const placed = withFileSounds([
+    const failed = await edit([
       ...plan.inserts.map((i): Op => ({ op: 'insert', clip: i.element as never, at: i.at, ...(i.track != null ? { track: i.track } : {}) })),
       ...room,
-    ], new Map(items.map((i) => [i.path, i])));
-    const failed = await edit(placed.ops, 'plugin.cut.history.stepDrop');
-    if (!failed && placed.said) toast.show(placed.said);
+    ], 'plugin.cut.history.stepDrop');
+    if (!failed) sayOtherSounds(items);
     return failed;
-  }, [onImport, resourceOf, edit, roomFor, t, withFileSounds, toast]);
+  }, [onImport, resourceOf, edit, roomFor, t, sayOtherSounds]);
   /* on the timeline: where they were dropped, as a drag from the media pane lands */
   const dropFiles = React.useCallback(async (
     all: File[], hit: AssetLaneHit | null, atMs: number, mode?: EditMode, target?: AssetDropTarget | { replace: TimelineBlock },
@@ -4760,7 +4772,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, []);
 
   /* ── picture: the delivery frame, fullscreen ── */
-  const stage = film.film?.stage ?? { w: 1920, h: 1080 };
+  /* the film's own stage from the moment it is read: before its picture is drawn, and when it cannot be */
+  const stage = layoutFilm?.stage ?? { w: 1920, h: 1080 };
   stageRef.current = stage;
   const empty = !film.film?.tracks.some((tr) => tr.clips.length);
   /* the canvas (the stage in bobbyfilm.html), from the viewer's ratio button or the inspector: another shape
@@ -4781,7 +4794,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       box: (clip.box as FilmBox | undefined) ?? null,
       reflows: reflows.has(clip.id),
       size: clip.size ?? null,
-      fit: looks.get(clip.id)?.fit ?? null,
+      /* its bars filled with it blurred: the canvas whatever its shape, as a cover (#674) */
+      fit: /--of-fill\s*:\s*blur/.test(String(clip.style ?? '')) ? 'blur' : looks.get(clip.id)?.fit ?? null,
       position: positionOf(looks.get(clip.id)?.position),
     })));
     return [
@@ -5769,7 +5783,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                               {' · '}{t(played.rendered ? 'plugin.cut.viewer.statsRendered' : 'plugin.cut.viewer.statsLive')}
                             </div>
                           ) : null}
-                          {warningHere && !fullscreen && !agentWorking && !coverLiveOn ? (
+                          {failedHere && !fullscreen && !agentWorking && !coverLiveOn ? (
+                            <div data-preview-page-failed="" role="status" title={failedHere.why}
+                              className="absolute left-2 top-2 z-10 max-w-[90%] rounded-[4px] bg-black/75 px-2 py-1 text-[11px] text-white">
+                              {t('plugin.cut.project.previewPageFailed').replace('{file}', failedHere.file).replace('{why}', failedHere.why)}
+                            </div>
+                          ) : warningHere && !fullscreen && !agentWorking && !coverLiveOn ? (
                             <div data-preview-trim={warningHere.trimOutside ? '' : undefined}
                               data-preview-duration={warningHere.durationUnknown ? '' : undefined}
                               data-preview-missing-script={warningHere.missingScript ? '' : undefined}
@@ -5987,6 +6006,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         if (retry) await preview.current?.visionRetry?.(id);
                         return preview.current?.stage?.('vision', { id });
                       }}
+                      visionPortrait={async (id) => preview.current?.stage?.('visionPortrait', { id })}
+                      steadyStatus={async (id) => preview.current?.stage?.('processed', { id })}
                       onPreviewLook={previewLook}
                       colorHost={colorHost}
                       onStartCrop={startStageCrop}
@@ -6110,6 +6131,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     thumbs={shownThumbs}
                     posters={shownPosters}
                     mediaTrouble={timelineTrouble}
+                    failedPages={failedPages}
                     relinkCandidates={relinkCandidates}
                     onRelink={(block, path) => void relinkBlock(block, path)}
                     onViewChange={setThumbView}
@@ -6191,7 +6213,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
           slots={templateAsk.slots}
           media={(listing?.files ?? []).filter((f) => (f.kind === 'video' || f.kind === 'image') && !fromLibrary(f.path)).map((f) => ({
             path: f.path, name: f.name, kind: f.kind as 'video' | 'image', ...(f.durationMs ? { durationMs: f.durationMs } : {}),
-            thumb: (f.kind === 'video' ? mediaSources.poster?.(f) : undefined) ?? mediaSources.file(f),
+            thumb: (f.kind === 'video' ? mediaSources.poster?.(f) : mediaSources.still?.(f)) ?? mediaSources.file(f),
           }))}
           used={new Set(blocksRef.current.flatMap((b) => (b.src ? [b.src.split('#')[0]!] : [])))}
           onImport={importOwn}

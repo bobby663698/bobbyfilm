@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyOps } from '@bobbyfilm/film';
 import type { Film, Op } from '@bobbyfilm/film/page';
 import { inverse } from '../editor/undo.ts';
-import { bladeAllAt, bladeAt, cutPoints, nextCut, planNudge, planOverwriteDown, planOverwriteTrack, sideTargets, splitAllTargets, splitTargets } from './timeline-nav.ts';
+import {bladeAllAt, bladeAt, cutPoints, nextCut, planNudge, planOverwriteDown, planOverwriteTrack, sideTargets, splitAllTargets, splitTargets, speedTarget} from './timeline-nav.ts';
 import type { EditTrack } from '@bobbyfilm/film/page';
 import type { TimelineBlock, TimelineTrack } from '@bobbyfilm/film/page';
 

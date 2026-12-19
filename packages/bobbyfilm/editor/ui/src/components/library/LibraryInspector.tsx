@@ -195,7 +195,7 @@ export function LibraryInspector({ files, meta, starred, shelf, projectId, inPro
 }
 
 function Thumb({ file }: { file: WorkspaceResource }) {
-  const poster = file.kind === 'image' ? savedSources.file(file) : savedSources.poster?.(file) ?? savedSources.pagePoster?.(file);
+  const poster = file.kind === 'image' ? savedSources.still?.(file) ?? savedSources.file(file) : savedSources.poster?.(file) ?? savedSources.pagePoster?.(file);
   return <span className="library-thumb">{poster ? <img src={poster} alt="" draggable={false} /> : <FileQuestion size={18} strokeWidth={1.5} aria-hidden />}</span>;
 }
 
@@ -207,6 +207,7 @@ function OneFile({ file, meta, starred, shelf: _shelf, known, projectId: _projec
   const t = useT();
   const language = useLanguage();
   const src = savedSources.file(file);
+  const picture = savedSources.still?.(file) ?? src;
   const poster = savedSources.poster?.(file) ?? savedSources.pagePoster?.(file);
   const word = file.kind === 'mg' ? 'page' : file.kind;
   const [uses, setUses] = React.useState<AssetUse[] | null>(null);
@@ -237,7 +238,7 @@ function OneFile({ file, meta, starred, shelf: _shelf, known, projectId: _projec
           {visual ? (
             <div className="library-details-picture">
               {file.kind === 'video' ? <video key={src} src={src} poster={poster} controls className="h-full w-full object-contain" />
-                : file.kind === 'image' ? <img key={src} src={src} alt="" className="h-full w-full object-contain" />
+                : file.kind === 'image' ? <img key={src} src={picture} alt="" className="h-full w-full object-contain" />
                 : file.kind === 'audio' ? <div className="flex w-full flex-col items-center gap-4 px-4 text-[var(--text-muted)]"><AudioLines size={30} strokeWidth={1.4} aria-hidden /><audio key={src} src={src} controls className="w-full" /></div>
                 : <img key={poster} src={poster} alt="" className="h-full w-full object-contain" />}
             </div>
@@ -349,6 +350,7 @@ export function ProjectFileDetails({ file, sources, project, projectId, onClose,
   const [said, setSaid] = React.useState<string | null>(null);
   React.useEffect(() => { setSaid(null); }, [file.path]);
   const src = sources.file(file);
+  const picture = sources.still?.(file) ?? src;
   const poster = sources.poster?.(file);
   const word = file.kind === 'mg' ? 'page' : file.kind;
   const ext = file.name.includes('.') ? file.name.split('.').pop()!.toUpperCase() : '';
@@ -379,7 +381,7 @@ export function ProjectFileDetails({ file, sources, project, projectId, onClose,
           {visual ? (
             <div className="library-details-picture">
               {file.kind === 'video' ? <video key={src} src={src} poster={poster} controls className="h-full w-full object-contain" />
-                : file.kind === 'image' ? <img key={src} src={src} alt="" className="h-full w-full object-contain" />
+                : file.kind === 'image' ? <img key={src} src={picture} alt="" className="h-full w-full object-contain" />
                 : <div className="flex w-full flex-col items-center gap-4 px-4 text-[var(--text-muted)]"><AudioLines size={30} strokeWidth={1.4} aria-hidden /><audio key={src} src={src} controls className="w-full" /></div>}
             </div>
           ) : (

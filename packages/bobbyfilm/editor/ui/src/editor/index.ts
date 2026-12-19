@@ -506,3 +506,5 @@ export { presetsPack } from '@/lib/own-packs';
 export { revealInLibrary } from '@/lib/library-reveal';
 
 export { frameUrl } from '@/lib/file-refs';
+
+export { useBeautyPresets, type BeautyPreset, type BeautyPresetsStore } from '@/lib/beauty-presets';

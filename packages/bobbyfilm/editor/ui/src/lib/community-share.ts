@@ -81,7 +81,8 @@ export interface FilmRequest {
   /** its chapters as the person left them (none: an empty list); what to find it by; what is spoken in it (`none`: no words) */
   chapters?: { title: string; from: number; to: number }[]; tags?: string[]; spoken?: string;
 }
-export interface ShareJob { state: 'preparing' | 'uploading' | 'handing' | 'done' | 'failed'; sent: number; total: number; submission?: Submission; error?: string; code?: string; item?: string }
+export interface ShareJob { state: 'preparing' | 'uploading' | 'handing' | 'done' | 'failed' | 'cancelled'; sent: number; total: number; submission?: Submission; error?: string; code?: string; item?: string; detail?: string; kind?: ShareKind; title?: string; doing?: 'rendering' | 'checking' | 'shrinking' | 'reading' | 'encoding' | 'asking'; rendering?: number; shrinking?: number; read?: number; files?: number; encoding?: number; began?: number; ended?: number }
+export type ShareKind = 'pack' | 'code' | 'tutorial' | 'film';
 
 async function call<T>(path: string, method = 'GET', json?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, { method, ...(json === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) }) });
@@ -113,6 +114,14 @@ export const shareApi = {
   check: (paths: string[]) => call<{ items: Shareable[]; folder?: string; pack?: string }>('community/share/check', 'POST', { paths }),
   share: (request: ShareRequest) => call<{ job: string }>('community/share', 'POST', request),
   job: (id: string) => call<ShareJob>(`community/share/${encodeURIComponent(id)}`),
+  /** every share Editor knows, newest first: on its way, failed until put away, done in the last two minutes */
+  jobs: () => call<{ shares: Array<ShareJob & { id: string }> }>('community/share').then((r) => r.shares),
+  /** one that failed begun again as it was asked: only what the service still lacks is sent */
+  again: (id: string) => call<{ job: string }>(`community/share/${encodeURIComponent(id)}/again`, 'POST'),
+  /** one that ended put out of the list (its card closed) */
+  putAway: (id: string) => call<ShareJob & { id: string }>(`community/share/${encodeURIComponent(id)}`, 'DELETE'),
+  /** one on its way stopped, and what the service was told of it taken back */
+  cancel: (id: string) => call<ShareJob & { id: string }>(`community/share/${encodeURIComponent(id)}/cancel`, 'POST'),
   /** One of the person's own skills shared: its folder uploaded, or read from a public GitHub repository. */
   shareSkill: (uid: string, request: CodeShareRequest) => call<{ job: string }>(`skills/${encodeURIComponent(uid)}/share`, 'POST', request),
   /** A skill, workbench or connector shared from a public GitHub repository, with none of it here. */

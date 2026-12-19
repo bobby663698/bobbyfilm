@@ -8,14 +8,11 @@ import { filmHtml, readFilmFile } from '@bobbyfilm/film';
 import { openProject } from 'bobbyfilm/kernel/server/projects';
 import { startEditor } from 'bobbyfilm/server';
 
-/* a 9:16 page of one red box at (100, 200), 400 × 300, as the film's single clip */
-const PAGE = `<!doctype html><body style="margin:0;background:#222">
-<div id="box" style="position:absolute;left:100px;top:200px;width:400px;height:300px;background:#e33"></div>
-<script>window.film={duration:4,width:1080,height:1920,frame(){}}</script></body>`;
+const STILL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvE0AAAAASUVORK5CYII=', 'base64');
 
 /**
- * Editor on a 9:16 project of one page clip, its red box selected; `run` gets its X field. A layer's place follows its
- * preview: the field's value is where the picture is drawn now.
+ * Editor on a 9:16 project of one picture clip, selected; `run` gets its X field. A clip's place follows its preview:
+ * the field's value is where the picture is drawn now.
  */
 async function withPicture(name, run) {
   const scratch = await mkdtemp(join(tmpdir(), 'bf-number-fields-'));
@@ -26,8 +23,8 @@ async function withPicture(name, run) {
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, name);
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), PAGE);
-    await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 1080, h: 1920 }, tracks: [{ clips: [{ id: 'card', src: 'card.html', time: [0, 4] }] }] }));
+    await writeFile(join(root, 'still.png'), STILL);
+    await writeFile(join(root, 'bobbyfilm.html'), filmHtml({ stage: { w: 1080, h: 1920 }, tracks: [{ clips: [{ id: 'still', src: 'still.png', time: [0, 4] }] }] }));
     const project = await openProject(root);
     editor = await startEditor({ port: 0, openBrowser: () => {}, editorDir: process.env.BOBBYFILM_TEST_EDITOR_DIR });
     browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader'] });
@@ -43,20 +40,12 @@ async function withPicture(name, run) {
       return frame && overlay && frame.top >= 0 && Math.min(frame.width - overlay.width, frame.height - overlay.height) <= 2.5;
     }, shownFilm);
     const frame = await film.boundingBox();
-    const scale = frame.width / 1080;
-    /* a click on the red box on the picture selects its layer: the inspector shows its place */
-    await page.mouse.move(frame.x + 300 * scale, frame.y + 350 * scale);
-    await page.waitForTimeout(300);
-    await page.mouse.click(frame.x + 300 * scale, frame.y + 350 * scale);
+    await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
     const x = page.locator('[data-film-inspector] input[aria-label="X"]');
     await x.waitFor({ state: 'visible' });
-    /** The box's left edge as the film has it: its place in the page, moved by the layer's offset. */
-    const written = async () => {
-      const { doc } = readFilmFile(await readFile(join(root, 'bobbyfilm.html'), 'utf8'));
-      const moved = (doc.tracks[0]?.clips[0]?.overrides ?? []).find((o) => o.at === '#box');
-      return 100 + (Array.isArray(moved?.t) ? Number(moved.t[0]) : 0);
-    };
-    /** The box is at `value`: written to the film and shown by the field. */
+    /** The clip's left edge as the film has it (null: where it lands by default). */
+    const written = async () => readFilmFile(await readFile(join(root, 'bobbyfilm.html'), 'utf8')).doc.tracks[0].clips[0].box?.x ?? null;
+    /** The picture is at `value`: written to the film and shown by the field. */
     const placed = async (value, what) => {
       let field, film;
       for (const end = Date.now() + 20_000; Date.now() < end;) {
@@ -87,9 +76,9 @@ async function withPicture(name, run) {
   }
 }
 
-test('a number field at a negative value: arrows and a drag step from it, and a typed change is made once', { timeout: 180_000 }, async () => {
+test('a number field at a negative value: arrows and a drag step from it, a typed change is made once, and -500 typed is -500', { timeout: 180_000 }, async () => {
   await withPicture('Negative X', async ({ page, x, placed, shows }) => {
-    assert.equal(await x.inputValue(), '100');
+    assert.equal(await x.inputValue(), '0');
     await x.fill('(-300)');
     await x.press('Enter');
     await placed(-300, 'a negative place, typed in brackets');
@@ -115,12 +104,18 @@ test('a number field at a negative value: arrows and a drag step from it, and a 
     /* a change is made once, from the value the edit started at. Typed at a person's pace: the picture follows each
        key, and where it is drawn comes back as the field's value before the next */
     await x.focus();
-    await x.pressSequentially('-50', { delay: 300 });
+    await x.pressSequentially('-=50', { delay: 300 });
     await x.press('Enter');
-    await placed(-343, '-50 typed at -293');
+    await placed(-343, '-=50 typed at -293');
     await x.focus();
     await x.pressSequentially('+20', { delay: 300 });
     await x.press('Enter');
     await placed(-323, '+20 typed at -343');
+
+    /* in a field that goes below zero, -500 is the value it reads as, never a change of the one shown (#683) */
+    await x.focus();
+    await x.pressSequentially('-500', { delay: 300 });
+    await x.press('Enter');
+    await placed(-500, '-500 typed at -323');
   });
 });

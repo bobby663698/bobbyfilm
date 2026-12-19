@@ -19,7 +19,8 @@ export const CHUNK_SECONDS = 10;
 export const EDITOR_SHUTDOWN = 'editor-shutdown';
 /** A film is cut in at least this many chunks (none shorter than a second), so the browsers sharing a short one each
  * have their share to draw. The cut depends on the frames alone, never on how many browsers draw them: a render resumed
- * with fewer browsers (less memory free than before) finds the chunks it left. */
+ * with fewer browsers (less memory free than before) finds the chunks it left. Composing (compose.mjs) does weigh how
+ * many would draw a film, so a render resumed plans for as many as the one that stopped (`plannedFor`). */
 const CHUNKS = 16;
 /** A stopped render's chunks wait this long to be resumed; a later render in the project then removes them. */
 const KEPT_DAYS = 14;
@@ -193,8 +194,8 @@ export function sweep(renderDir, now = Date.now()) {
 
 /**
  * The chunks of a render of `out`. `kept`: the settings the chunks there were drawn with, when every file they were
- * drawn from is as it was (else null: nothing there is used). `start(settings)` uses them when the settings are those,
- * and empties the folder when not; `done(chunk)` says whether a chunk is there, whole; `file(chunk)` and
+ * drawn from is as it was (else null: nothing there is used). `start(settings, browsers)` uses them when the settings
+ * are those, and empties the folder when not (`browsers`: `plannedFor`); `done(chunk)` says whether a chunk is there, whole; `file(chunk)` and
  * `drawing(chunk)` name it whole and while it is drawn; `finished(chunk, files)` notes the files its film asked for so
  * far, then renames a chunk drawn whole into place. `close(ok)`: a render that ended (or was cancelled) removes the
  * folder, one that stopped on its own keeps its whole chunks. When another render of the same file is drawing (`private`), this one draws in a

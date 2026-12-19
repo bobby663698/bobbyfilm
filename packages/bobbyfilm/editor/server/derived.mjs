@@ -95,14 +95,47 @@ async function cached(/** @type {string} */ root, /** @type {string} */ kind, /*
  * The name a file's probe is kept under: a photograph's of its own (one kept before did not read its Exif, below), and
  * any other's since it says how many sounds the file has (one kept before did not).
  */
-const probeName = (/** @type {string} */ rel, /** @type {string} */ key) => `${key}.${/\.jpe?g$/i.test(rel) ? 6 : 7}.json`;
+// DV and MPEG-2 often store non-square pixels. Their cached dimensions used to be the encoded raster.
+const cameraContainer = (/** @type {string} */ rel) => process.platform === 'darwin' && /\.(?:dv|m2t|mpg|mpeg|mod|mkv|mov|avi)$/i.test(rel);
+// Refresh opacity facts for containers that commonly store stereoscopic HEVC, and the count of sounds for those an
+// iPhone's spatial sound comes in (it used to be counted, and was again by an FFmpeg 9 that names it).
+const probeName = (/** @type {string} */ rel, /** @type {string} */ key) => `${key}.${/\.jpe?g$/i.test(rel) ? 6 : macHeic(rel) ? 8 : /\.(?:mov|mp4|m4v|mkv)$/i.test(rel) ? 14 : cameraContainer(rel) ? (/\.m2t$/i.test(rel) ? 11 : 10) : 7}.json`;
+
+/** @type {Promise<Set<string> | null> | undefined} */
+let decoded;
+/**
+ * The codecs this ffmpeg decodes, by the names ffprobe gives them (`ffmpeg -codecs`, those marked D); null when it does
+ * not say. FFmpeg 9 names an iPhone's spatial sound (apple_apac) and has no decoder for it.
+ */
+const decodedCodecs = () => decoded ??= tool('ffmpeg', ['-hide_banner', '-codecs'])
+  .then((out) => {
+    const names = new Set(String(out).split('\n').flatMap((line) => /^ D[.E][VASDT][.I][.L][.S] (\S+)/.exec(line)?.[1] ?? []));
+    return names.size ? names : null;
+  })
+  .catch(() => null);
+
+/** A camera card can replace a movie at its old path, with its old size and modification time.
+ * @param {string} root @param {string} rel @param {string} key */
+function cameraRevision(root, rel, key) {
+  if (process.platform === 'darwin' && /\.(?:mov|mp4|m4v)$/i.test(rel)) {
+    const s = statSync(readable(root, rel), { bigint: true });
+    key = createHash('sha1').update([key, s.dev, s.ino, s.ctimeNs, s.mtimeNs].join('/')).digest('hex').slice(0, 20);
+  }
+  return key;
+}
+
+/** @param {string} root @param {string} rel @param {string} key */
+function probeFileName(root, rel, key) {
+  return probeName(rel, cameraRevision(root, rel, key));
+}
 
 /**
  * Length and picture size of a media file: `{ duration (s), width, height, fps, audio, sounds, codec, pixfmt, profile,
- * level }`; a still has no duration. `sounds`: how many sounds it holds when that is more than one (a recording with
- * the microphone and the computer's sound apart), each a clip of its own in a film (bobbyfilm.html's #track=). The size is the picture as it is shown: a video turned a quarter (a phone's portrait video)
- * has its sides swapped. `codec`, `pixfmt`, `profile` and `level` are its picture's (proxies.mjs tells heavy footage by
- * them, and asks the editor whether its browser decodes it).
+ * level }`; a still has no duration. `sounds`: how many sounds a clip of it can play (bobbyfilm.html's #track=) when that is
+ * more than one (a recording with the microphone and the computer's sound apart). The size is the picture as it is
+ * shown: a video turned a quarter (a phone's portrait video) has its sides swapped. `codec`, `pixfmt`, `profile` and
+ * `level` are its picture's (proxies.mjs tells heavy footage by them, and asks the editor whether its browser decodes
+ * it).
  * @param {string} root @param {string} rel
  */
 export async function probe(root, rel) {
@@ -114,9 +147,34 @@ export async function probe(root, rel) {
     const out = JSON.parse((await tool('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', abs])).toString());
     const video = out.streams?.find((/** @type {{ codec_type: string, disposition?: { attached_pic?: number } }} */ s) =>
       s.codec_type === 'video' && !s.disposition?.attached_pic);
-    const sounds = out.streams?.filter((/** @type {{ codec_type: string }} */ s) => s.codec_type === 'audio').length ?? 0;
-    const audio = sounds > 0;
-    const [n, d] = String(video?.avg_frame_rate ?? '0/1').split('/').map(Number);
+    const held = out.streams?.filter((/** @type {{ codec_type: string }} */ s) => s.codec_type === 'audio') ?? [];
+    const audio = held.length > 0;
+    /* up to the last one this ffmpeg decodes: the spatial sound an iPhone keeps after the stereo one is none a clip
+       could play (FFmpeg before 9 has no name for it; 9 names it and has no decoder for it) */
+    const decodes = held.length > 1 ? await decodedCodecs() : null;
+    const sounds = held.findLastIndex((/** @type {{ codec_name?: string }} */ s) => s.codec_name && (!decodes || decodes.has(s.codec_name))) + 1;
+    const legacy = cameraContainer(rel) && ['dvvideo', 'mpeg2video'].includes(video?.codec_name);
+    // The raw DV demuxer can report its 60 kHz timestamp clock as the average frame rate.
+    const rawRate = video?.r_frame_rate;
+    let rate = video?.avg_frame_rate;
+    if (legacy && rawRate && Number.parseFloat(rawRate) > 0) {
+      if (video.codec_name === 'dvvideo') rate = rawRate;
+      else if (rawRate !== rate && /\.m2t$/i.test(rel)) {
+        // Some HDV1 tapes carry a 50 Hz transport but only 25 distinct presentation times per second.
+        const [rn, rd] = String(rawRate).split('/').map(Number);
+        const sample = await tool('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', '%+#32',
+          '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', abs]).catch(() => null);
+        const ticks = sample ? JSON.parse(sample.toString()).frames?.map((/** @type {{best_effort_timestamp_time?: string}} */ frame) => Number(frame.best_effort_timestamp_time)) : null;
+        // Stopping on a packet count can flush a reordered future frame across unread B-pictures.
+        // Check consecutive instants well inside the bounded sample, before that flush.
+        if (rd > 0 && ticks?.length >= 12 && ticks.slice(1, 9).every((/** @type {number} */ t, /** @type {number} */ i) =>
+            Math.abs(t - ticks[i] - rd / rn) < 0.00005)) rate = rawRate;
+      }
+    }
+    const [n, d] = String(rate ?? '0/1').split('/').map(Number);
+    const [sarN, sarD] = String(video?.sample_aspect_ratio ?? '1:1').split(':').map(Number);
+    const nonSquare = legacy && sarN > 0 && sarD > 0 && sarN !== sarD;
+    const shownWidth = nonSquare ? Math.max(1, Math.round(video.width * sarN / sarD)) : video?.width;
     const duration = Number(out.format?.duration);
     const turn = Number(video?.side_data_list?.find((/** @type {{ rotation?: number }} */ s) => s.rotation != null)?.rotation ?? video?.tags?.rotate ?? 0);
     const quarter = photo ? await jpegOrientation(abs) >= 5 : Math.abs(Math.round(turn / 90)) % 2 === 1;
@@ -368,7 +426,7 @@ function makeStrip(abs, rel, picture, list, plan, keys, chip = []) {
 }
 
 /** When each key frame of a video's picture is (s), in order: the file's own list, read without decoding anything. */
-async function keyTimes(/** @type {string} */ abs) {
+export async function keyTimes(/** @type {string} */ abs) {
   const listed = await tool('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', abs]);
   /** @type {number[]} */
   const out = [];

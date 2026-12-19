@@ -18,6 +18,7 @@
       ],
       "shares": [
         ".bobbyfilm/settings.json",
+        ".bobbyfilm/markers.json",
         ".bobbyfilm/subtitles.json"
       ],
       "order": 0,

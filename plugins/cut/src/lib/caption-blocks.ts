@@ -4,6 +4,8 @@
  * a trim moves the cue's own edge, the cues after it staying with their words. bobbyfilm.html has no clip for a cue:
  * an edit's operations that name one are taken out of what bobbyfilm.html is sent, and made what they do to the cues
  * of the caption files instead (cueEditOf).
+ * a trim moves the cue's own edge, the cues after it staying with their words. bobbyfilm.html has no clip for a cue: an
+ * edit's operations that name one are taken out of what
  *
  * How: the film is worked out with each caption track holding its cues as stand-in clips (stills, a cue's length) and
  * the edit's operations applied to it as the server applies them (ops.mjs); where each stand-in ends up is where its

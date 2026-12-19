@@ -122,6 +122,11 @@ export interface EditorHost {
    */
   capture?: (rect: { x: number; y: number; width: number; height: number }) => Promise<string | null>;
   /**
+   * One of the app's windows has the focus: the page's window blurred for another part of the app (its Browser, another
+   * of its windows), not for another app (lib/focus-left.ts).
+   */
+  appFocused?: () => Promise<boolean>;
+  /**
    * What Editor answers the app's chat about references, given once as Editor starts: `describe`, the reference each
    * link names (null: none), for the links an agent writes and the pills kept in a conversation; `frame`, where a
    * reference's `viewer` picture is taken from (the element on screen and how much around its `crop` to keep), null
@@ -252,6 +257,10 @@ export interface EditorHost {
      */
     saveOwnModel: (config: HostOwnModelConfig) => Promise<{ ok: true; id: string } | { ok: false; error: string; code?: string; url?: string; status?: number; reason?: string }>;
     removeOwnModel: (id: string) => Promise<unknown>;
+    /** The model services running on this computer (Ollama, LM Editor, vLLM, llama.cpp), each with its models. */
+    localServices?: () => Promise<Array<{ name: string; baseUrl: string; models: string[] }>>;
+    /** The models at an address on the person's own machines, `pictures: false` where the service says it reads none; null elsewhere. */
+    modelsAt?: (format: HostByokFormat, baseUrl: string) => Promise<Array<{ id: string; pictures?: false }> | null>;
     /**
      * The MCP servers the person added to an agent themselves (its maker's not among them), each let into the app or
      * not: hidden there until let in. `filtered` false: the agent cannot be told, and has them all.

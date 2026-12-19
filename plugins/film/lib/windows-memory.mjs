@@ -11,6 +11,9 @@ export const tellCommitAvailable = (bytes) => { told = bytes; };
  * the remaining commit allowance. It can limit an export even with RAM available.
  * Only Editor's Electron process exposes it; it tells the processes it renders in
  * (startRenderWorker). Any other sees only the physical RAM.
+ * On Windows, Chromium's swapFree is GlobalMemoryStatusEx.ullAvailPageFile in KiB, the remaining commit allowance:
+ * what a program may still allocate, which can run out with plenty of RAM free. Only Editor's Electron process exposes
+ * it; it tells the processes it renders in (startRenderWorker). Any other sees only the physical RAM.
  * @param {{ platform: string, getSystemMemoryInfo?: () => { swapFree?: number } }} [runtime]
  */
 export function windowsCommitAvailable(runtime = process) {
