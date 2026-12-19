@@ -1,1 +1,21 @@
-C:/Users/JIKU/Videos/BobbyFilm/Skills/bobbyfilm-english-ip/bobbyfilm.json
+{
+  "version": "1.0.0",
+  "kind": "workflow",
+  "title": {
+    "zh": "英文 IP 剪辑",
+    "en": "English IP Editing"
+  },
+  "summary": {
+    "zh": "想把一段英文讲包视频剪顺？它帮你挑出讲得最清楚的那一遍，把特写接到主播讲到的地方。",
+    "en": "Edit presenter footage, product explainers and personal vlogs with English captions.",
+    "zh-CN": "想把一段英文讲包视频剪顺？它帮你挑出讲得最清楚的那一遍，把特写接到主播讲到的地方。"
+  },
+  "requires": [
+    "film",
+    "media"
+  ],
+  "details": {
+    "zh": "找出讲得最完整的一遍。\n讲到包扣时接上开合特写。\n核对英文字幕和原声。\n怎么用：选好主片和补拍，告诉它想重点展示什么。\n怎么用：试着说“保留试背，删掉重复介绍。说到包扣时切到开合特写。”",
+    "zh-CN": "找出讲得最完整的一遍。\n讲到包扣时接上开合特写。\n核对英文字幕和原声。\n怎么用：选好主片和补拍，告诉它想重点展示什么。\n怎么用：试着说“保留试背，删掉重复介绍。说到包扣时切到开合特写。”"
+  }
+}

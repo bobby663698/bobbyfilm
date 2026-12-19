@@ -1,0 +1,4 @@
+interface:
+  display_name: "英文 IP 剪辑总控 V2"
+  short_description: "按任务调用专项技能，把确认的剪口写成可编辑的 BobbyFilm 工程。"
+  default_prompt: "使用 $editing-director 处理当前任务。"

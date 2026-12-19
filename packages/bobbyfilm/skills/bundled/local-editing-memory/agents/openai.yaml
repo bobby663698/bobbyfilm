@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目反馈复盘"
+  short_description: "按版本或反馈编号追查评价与文件身份，区分返工和认可。"
+  default_prompt: "使用 $editing-memory 处理当前任务。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "批量主播剪辑"
+  short_description: "核对原片和转写配对，区分主片、补拍、重录和备用。"
+  default_prompt: "使用 $batch-video-editor 处理当前任务。"
