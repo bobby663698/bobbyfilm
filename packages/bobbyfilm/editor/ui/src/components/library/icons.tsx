@@ -131,13 +131,14 @@ export function CategoryIcon({ id, on, size = 22 }: { id: string; on: boolean; s
 }
 
 /** What the drawer shows where it has nothing: a box with a star (no favorites), a record (no music yet), a lens (nothing found). */
-function EmptyIcon({ kind }: { kind: 'star' | 'music' | 'search' | 'community' }) {
+export function EmptyIcon({ kind }: { kind: 'star' | 'music' | 'sound' | 'search' | 'community' }) {
   return (
     <svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8 14.5h32v22a3.5 3.5 0 0 1-3.5 3.5h-25A3.5 3.5 0 0 1 8 36.5Z" />
       <path d="M12 8.5h24" />
       {kind === 'star' ? <path d="m24 20.5 2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7Z" fill="currentColor" stroke="none" />
         : kind === 'music' ? <><circle cx="24" cy="27" r="7" /><circle cx="24" cy="27" r="1.6" fill="currentColor" stroke="none" /></>
+          : kind === 'sound' ? <path d="M13 27h3l2.4-6 3.6 12 3-9 2.4 3h5" />
           : kind === 'community' ? <><circle cx="24" cy="27" r="7" /><path d="m26.8 24.2-1.7 4.1-4.1 1.7 1.7-4.1Z" fill="currentColor" stroke="none" /></>
           : <><circle cx="22.5" cy="25.5" r="5.5" /><path d="m26.5 29.5 4 4" /></>}
     </svg>
@@ -145,7 +146,7 @@ function EmptyIcon({ kind }: { kind: 'star' | 'music' | 'search' | 'community' }
 }
 
 /** Where a list has nothing: why, and what to do instead. */
-export function Empty({ icon, text, action, onAction, block = false }: { icon: 'star' | 'music' | 'search' | 'community'; text: string; action?: string; onAction?: () => void;
+export function Empty({ icon, text, action, onAction, block = false }: { icon: 'star' | 'music' | 'sound' | 'search' | 'community'; text: string; action?: string; onAction?: () => void;
   /** its action a button of its own under the words, not a link after them */
   block?: boolean }) {
   return (

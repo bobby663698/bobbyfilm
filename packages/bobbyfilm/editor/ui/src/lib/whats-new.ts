@@ -18,43 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "2026-12-19",
   "notes": {
     "en": [
-      { "kind": "new", "text": "One-sentence film: type one line in the project's New menu or empty page and get a 12-second, three-scene draft you can edit at once." },
-      { "kind": "new", "text": "Batch export: select several projects in the library and queue 720p, 1080p or default H.264 renders in one pass." },
-      { "kind": "new", "text": "Phone preview: a finished export can now make a Wi-Fi QR link, so a phone on the same network can open the video." },
-      { "kind": "improved", "text": "Checked and surfaced the library's tags, ratings, collections and filters for reusable footage and music." },
-      { "kind": "improved", "text": "Checked Community remix, caption generation and translation, so the existing actions work as expected." }
+      { "kind": "new", "text": "Music and sound effects are now one tap away: open the Music or Sounds tab and press Get official packs to bring in the official, free-to-use tracks and effects." },
+      { "kind": "improved", "text": "The audio library refreshes its pack list when you fetch, so newly published Community music and sounds show up without reinstalling." }
     ],
     "zh-CN": [
-      { "kind": "new", "text": "一句话成片：在项目的「新建」菜单或空白页输入一句话，直接生成 12 秒三幕草稿，创建后就能继续剪辑。" },
-      { "kind": "new", "text": "批量导出：在项目库多选项目，一次排好 720p、1080p 或默认高清的导出任务，按顺序渲染。" },
-      { "kind": "new", "text": "手机扫码预览：导出完成后可以生成同一 Wi-Fi 下的扫码链接，手机直接打开视频。" },
-      { "kind": "improved", "text": "核对并补齐素材库入口：标签、星级、合集和筛选现在更方便复用素材与音乐。" },
-      { "kind": "improved", "text": "核对社区做同款、字幕生成与翻译，现有功能可以直接按预期使用。" }
+      { "kind": "new", "text": "音乐和音效一键到位：打开「音乐」或「音效」分类，点「一键获取官方素材包」，就把官方的免费可商用配乐和音效拿进素材库。" },
+      { "kind": "improved", "text": "获取时会刷新素材包列表，社区新上架的音乐和音效不用重装就能看到。" }
     ],
     "ja": [
-      { "kind": "new", "text": "一文で映画：プロジェクトの「新規」メニューや空ページに一文を入力すると、12秒・3シーンの下書きが作られ、そのまま編集できます。" },
-      { "kind": "new", "text": "一括書き出し：ライブラリで複数のプロジェクトを選び、720p、1080p、標準のH.264書き出しをまとめてキューに入れられます。" },
-      { "kind": "new", "text": "スマホプレビュー：書き出し完了後、同じWi-Fi用のQRリンクを作り、スマホで動画を開けます。" },
-      { "kind": "improved", "text": "素材ライブラリのタグ、評価、コレクション、フィルターを確認し、素材や音楽の再利用をしやすくしました。" },
-      { "kind": "improved", "text": "コミュニティの「同じものを作る」、字幕生成と翻訳を確認し、既存の操作が期待どおり使えます。" }
+      { "kind": "new", "text": "音楽と効果音がワンタップで手に入ります。「音楽」または「効果音」タブを開き、「公式パックを取得」を押すと、公式の無料利用できるBGMと効果音がライブラリに入ります。" },
+      { "kind": "improved", "text": "取得時にパック一覧を更新するので、コミュニティで新しく公開された音楽や効果音を再インストールなしで確認できます。" }
     ],
     "ko": [
-      { "kind": "new", "text": "한 문장 영화: 프로젝트의 새로 만들기 메뉴나 빈 페이지에 한 문장을 입력하면 12초 3장면 초안이 만들어지고 바로 편집할 수 있습니다." },
-      { "kind": "new", "text": "일괄 내보내기: 라이브러리에서 여러 프로젝트를 선택해 720p, 1080p 또는 기본 H.264 내보내기를 한 번에 대기열에 넣을 수 있습니다." },
-      { "kind": "new", "text": "휴대폰 미리보기: 내보내기가 끝나면 같은 Wi-Fi용 QR 링크를 만들어 휴대폰에서 영상을 바로 열 수 있습니다." },
-      { "kind": "improved", "text": "소재 라이브러리의 태그, 별점, 컬렉션, 필터를 확인하고 소재와 음악을 더 쉽게 재사용할 수 있게 했습니다." },
-      { "kind": "improved", "text": "커뮤니티 리믹스, 자막 생성과 번역을 확인해 기존 기능이 정상적으로 동작합니다." }
+      { "kind": "new", "text": "음악과 효과음을 한 번에 가져올 수 있습니다. '음악' 또는 '효과' 탭에서 '공식 팩 가져오기'를 누르면 무료로 쓸 수 있는 공식 BGM과 효과음이 라이브러리에 담깁니다." },
+      { "kind": "improved", "text": "가져올 때 팩 목록을 새로 고침하므로 커뮤니티에 새로 올라온 음악과 효과음을 재설치 없이 볼 수 있습니다." }
     ],
     "es": [
-      { "kind": "new", "text": "Película en una frase: escribe una línea en el menú Nuevo o en la página vacía y obtén un borrador de 12 segundos en tres escenas, listo para editar." },
-      { "kind": "new", "text": "Exportación por lotes: selecciona varios proyectos en la biblioteca y pon en cola exportaciones H.264 a 720p, 1080p o la calidad habitual." },
-      { "kind": "new", "text": "Vista previa en el móvil: al terminar una exportación, crea un enlace QR para la misma Wi-Fi y abre el vídeo en el teléfono." },
-      { "kind": "improved", "text": "Se revisaron y habilitaron las etiquetas, valoraciones, colecciones y filtros de la biblioteca para reutilizar material y música." },
-      { "kind": "improved", "text": "Se revisaron Remezclar en la Comunidad, la generación de subtítulos y su traducción para que las acciones existidas funcionen como se espera." }
+      { "kind": "new", "text": "La música y los efectos están a un toque: abre la pestaña Música o Sonidos y pulsa Obtener paquetes oficiales para traer pistas y efectos oficiales de uso libre." },
+      { "kind": "improved", "text": "Al obtener se actualiza la lista de paquetes, así que la música y los sonidos nuevos de la Comunidad aparecen sin reinstalar." }
     ]
   }
 };

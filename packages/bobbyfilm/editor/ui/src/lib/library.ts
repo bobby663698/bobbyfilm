@@ -181,8 +181,8 @@ onParts(() => {
   for (const fn of listeners) fn();
 });
 
-function readIndex(): Promise<LibraryIndex | null> {
-  if (index && Date.now() - readAt < 60_000) return Promise.resolve(index);
+export function readIndex(force = false): Promise<LibraryIndex | null> {
+  if (!force && index && Date.now() - readAt < 60_000) return Promise.resolve(index);
   reading ??= fetch('/api/library', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
     .then((body: LibraryIndex | null) => {

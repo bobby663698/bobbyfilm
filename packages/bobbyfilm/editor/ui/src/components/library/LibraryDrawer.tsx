@@ -24,7 +24,7 @@ import type { Viewed } from '../viewer/AssetViewer';
 import { safeName, type MediaLink, type WorkspaceResource } from '@/lib/workspace-resources';
 import {
   BUILT_IN, TEXT_COMPONENT, askHere, toggleFavorite, builtInItem, prepareLibraryItem, isLibraryItemReady, libraryDragItem, libraryUrl, mayNeedFetch, nameOf, posterUrl, prepareTemplatePreview, previewUrl, setAdded, templateExamplePath, templatePreviewUrl,
-  bybobbyfilm, inLibrary, makerName, savePack, useLibraryAdded, useLibraryFavorites, useLibraryHere, useLibraryIndex, type HereState, type LibraryCategory, type LibraryItem, type LibraryPack,
+  bybobbyfilm, inLibrary, makerName, readIndex, savePack, useLibraryAdded, useLibraryFavorites, useLibraryHere, useLibraryIndex, type HereState, type LibraryCategory, type LibraryItem, type LibraryPack,
 } from '@/lib/library';
 import { openPlugins } from '@/lib/plugins-window';
 import { sideHistory } from '@/lib/side-history';
@@ -35,7 +35,7 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { clearResourceDrag, dragPicture, setResourceDragData, type ResourceKind } from '@/lib/resource-drag';
 import { ADD_COLOR, AudioArtwork, FOOT_ROOM, HereButton, MiniPlayer, MusicCard, ROUND, SoundRow, usePlayer, type LibraryHover } from './AudioList';
-import { Empty } from './icons';
+import { Empty, EmptyIcon } from './icons';
 import { CategoryMark, useCategoryName, usePluginTabs, withTabs } from './plugin-tabs';
 import { PluginSurface } from '../surfaces';
 import { SourceBadge, sourcesIn, type Source } from './SourceChips';
@@ -705,6 +705,24 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
   const textSquare = cat === 'text' && (sectionOf(group) === ART || group === PRESETS || group === NEW_TEXT);
   const askMusic = editorHost?.ask;
   const groupName = (id: string) => own.find((g) => g.id === id)?.name ?? '';
+  /* 一键获取官方音频素材包：把该分类的官方包加入资料库并选中第一个，让音乐/音效库打开就有内容。
+     包从当前 index 动态筛（by 是官方），社区换了包也能跟上；index 还没读到就提示重试。 */
+  const [gettingOfficial, setGettingOfficial] = React.useState(false);
+  const getOfficialAudio = () => {
+    setGettingOfficial(true);
+    void readIndex(true).then(() => {
+      const official = (index?.packs ?? [])
+        .filter((p) => (p.cats ?? []).includes(cat as LibraryCategory) && Boolean(p.by) && (bybobbyfilm(p.by) || p.by!.toLowerCase() === 'openfilm'))
+        .map((p) => p.group || p.id)
+        .filter((id) => (index?.items ?? []).some((it) => it.cat === cat && it.group === id));
+      if (!official.length) { setNotice(t('assetDrawer.getOfficialNone')); return; }
+      for (const id of official) setAdded(id, true);
+      const first = official[0];
+      SHOWN.line[cat] = packKey(first); setLineKey(packKey(first));
+      pickGroup(first);
+      setNotice(t('assetDrawer.gotToLibrary'));
+    }).catch(() => setNotice(t('assetDrawer.getOfficialNone'))).finally(() => setGettingOfficial(false));
+  };
   const dragProps = (item: LibraryItem) => ({ onDragStart: dragOf(item, nameOf(item.name, lang)), onDragEnd: () => clearResourceDrag() });
   /* a long list (thousands of sounds) is drawn a page at a time, from its top again when what it lists changes */
   const pageSize = cat === 'sticker' ? STICKER_PAGE : PAGE;
@@ -1229,9 +1247,20 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
                     /* nothing got from the Community yet: the way to get some, its kind's page there */
                     : group === COMMUNITY_ALL ? <Empty icon="community" text={t('assetDrawer.communityNone').replace('{kind}', kindName)}
                         action={t('assetDrawer.getMore')} block onAction={() => openPlugins(inCommunity ? { line: `kind:${cat as LibraryCategory}` } : {})} />
-                    : cat === 'music' ? <Empty icon="music" text={t('assetDrawer.musicSoon')} action={askMusic ? t('assetDrawer.musicMake') : undefined}
-                        onAction={() => askMusic?.({ text: t('assetDrawer.musicAsk'), refs: [] })} />
-                        : null
+                    : cat === 'music' || cat === 'sound' ? (
+                      <div className="flex flex-col items-center gap-3 px-4 pt-16 text-center text-[var(--text-faint)]">
+                        <EmptyIcon kind={cat === 'sound' ? 'sound' : 'music'} />
+                        <p className="text-[12.5px] leading-relaxed">{cat === 'music' ? t('assetDrawer.musicSoon') : t('assetDrawer.soundSoon')}</p>
+                        <button type="button" data-get-official="" disabled={gettingOfficial} onClick={getOfficialAudio}
+                          className="h-8 rounded-md bg-[var(--accent)] px-3.5 text-[12px] font-semibold text-[var(--accent-fg,#fff)] transition hover:opacity-90 disabled:opacity-60">
+                          {gettingOfficial ? t('assetDrawer.getOfficialBusy') : t('assetDrawer.getOfficial')}
+                        </button>
+                        {cat === 'music' && askMusic ? (
+                          <button type="button" onClick={() => askMusic({ text: t('assetDrawer.musicAsk'), refs: [] })}
+                            className="text-[12px] font-medium text-[var(--accent)] hover:underline">{t('assetDrawer.musicMake')}</button>
+                        ) : null}
+                      </div>
+                    ) : null
                 ) : cat === 'sound' ? (
                   <div className="flex flex-col gap-0.5">
                     {items.slice(0, drawn).map((it) => (
