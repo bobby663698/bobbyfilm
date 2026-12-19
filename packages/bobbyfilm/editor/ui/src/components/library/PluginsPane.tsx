@@ -74,7 +74,7 @@ import { AuthorHead, TutorialShareFlow } from './CommunityShare';
 import { MyWorksPage, type WorkLook } from './MyWorks';
 import { PublishWindow } from './PublishFlows';
 import { shareApi, useAskedShare, type CommunityProfile, type CommunityProfileWords, type Work } from '@/lib/community-share';
-import { articleEntry, articleTitle, postsFeatured, tutorialsApi, useArticles, type CommunityTutorial } from '@/lib/community-tutorials';
+import { articleAbout, articleEntry, articleTitle, postsFeatured, tutorialsApi, useArticles, type CommunityTutorial } from '@/lib/community-tutorials';
 import { ArticleWritePage } from './ArticleWritePage';
 import { FilmPublishPage } from './FilmPublishPage';
 import { CodePublishPage } from './CodePublishPage';
@@ -1151,18 +1151,34 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
     const featuredKeys = new Set(picked.flatMap(shelf => shelf.things.map(thing => thing.key)));
     const films = featuredFirst(examples, film => `example:${film.id}`, picked);
     const packList = featuredFirst(packs, pack => `pack:${pack.id}`, picked);
-    const filmTiles = films.filter(e => e.poster).map(e => ({ key: `example:${e.id}`, label: e.title, picture: <img src={e.poster!} alt="" draggable={false} />, onOpen: () => openExample(e.id) }));
+    /* the banner: one turn per kind, as the Community has it. A cover fills the banner; a mark is the fallback for
+       a work with no cover. No author on the banner, only the line of description. */
+    const filmTiles = films.filter(e => e.poster).map(e => ({
+      key: `example:${e.id}`, label: e.title, src: e.poster, description: e.description ?? '',
+      onOpen: () => openExample(e.id),
+    }));
     const homePosts = postsFeatured(articles ?? [], social.counts, featured?.pins, 8);
     const postTiles = homePosts.filter(a => a.cover !== false).map(a => ({
-      key: articleEntry(a), label: articleTitle(a, lang),
-      picture: <img src={tutorialsApi.cover(a)} alt="" draggable={false} />,
+      key: articleEntry(a), label: articleTitle(a, lang), src: tutorialsApi.cover(a), description: articleAbout(a, lang),
       onOpen: () => openTutorial(a.owner, a.name),
     }));
-    const packTiles = packList.map(p => ({ key: `pack:${p.id}`, label: nameOf(p.name, lang), picture: <PackCover pack={p} first={packItems(library, p)[0]} lang={lang} />, onOpen: () => open(`${PACK_PAGE}${p.id}`) }));
+    const packTiles = packList.filter(p => p.cover).map(p => ({
+      key: `pack:${p.id}`, label: nameOf(p.name, lang), src: libraryUrl(p.cover!), description: p.about ?? '',
+      onOpen: () => open(`${PACK_PAGE}${p.id}`),
+    }));
     const sortedSkills = featuredFirst(byInstalls(catalogSkills), skill => `skill:${skill.uid}`, picked);
-    const skillTiles = sortedSkills.slice(0, 4).map(s => ({ key: `skill:${s.uid}`, label: words(s).title, picture: <AppIcon src={s.appIcon} kind="skill" size={112} />, onOpen: () => showPluginsLine('skills', s.uid) }));
-    /* one banner turn per kind, as the Community has it: a film, a post, a skill, a pack — not two rows of stills */
-    const tiles = [...filmTiles.slice(0, 1), ...postTiles.slice(0, 1), ...skillTiles.slice(0, 1), ...packTiles.slice(0, 1)];
+    /* skills with a cover lead their turn; the rest keep an icon mark as the fallback */
+    const skillTiles = [...sortedSkills].sort((a, b) => Number(Boolean(b.cover)) - Number(Boolean(a.cover))).slice(0, 4).map(s => ({
+      key: `skill:${s.uid}`, label: words(s).title, description: words(s).summary,
+      ...(s.cover ? { src: s.cover } : { mark: (size: number) => <AppIcon src={s.appIcon} kind="skill" size={size} /> }),
+      onOpen: () => showPluginsLine('skills', s.uid),
+    }));
+    const assetTiles = (library?.items ?? []).filter(it => it.cover || it.sample).slice(0, 4).map(it => ({
+      key: `asset:${it.id}`, label: nameOf(it.name, lang), src: libraryUrl(it.cover ?? it.sample!), description: '',
+      onOpen: () => showPluginsLine('assets'),
+    }));
+    /* one banner turn per kind, as the Community has it: film, post, skill, pack, asset — each with its own cover */
+    const tiles = [...filmTiles.slice(0, 1), ...postTiles.slice(0, 1), ...skillTiles.slice(0, 1), ...packTiles.slice(0, 1), ...assetTiles.slice(0, 1)];
     const makers = creatorsOf();
     const allMakers = new Map((featured?.makers ?? []).map(name => [name, { name, count: 0 }]));
     /* the home's plugins: editors alone, bobbyfilm's then the Community's (the four kinds mixed read as nothing); every

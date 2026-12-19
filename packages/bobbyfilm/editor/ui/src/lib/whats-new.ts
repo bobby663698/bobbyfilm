@@ -18,37 +18,37 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "date": "2026-12-19",
   "notes": {
     "en": [
       {
-        "kind": "new",
-        "text": "The Community home now shows Featured posts from the official feed, with covers and titles, and its banner cycles through films, posts, skills and packs."
+        "kind": "improved",
+        "text": "The Community banner now fills each slide with its cover, shows a short description, and cycles through films, posts, skills, packs and assets — with no author line."
       }
     ],
     "zh-CN": [
       {
-        "kind": "new",
-        "text": "社区首页现在会显示官方社区的「精选帖子」（带封面和标题），顶部横幅也会轮流展示影片、帖子、技能和素材包。"
+        "kind": "improved",
+        "text": "社区顶部横幅现在会用封面铺满整张、显示一行简介，并在影片、帖子、技能、素材包和素材之间轮流切换；不再显示作者。"
       }
     ],
     "ja": [
       {
-        "kind": "new",
-        "text": "コミュニティのホームに公式の「おすすめ投稿」が表示されるようになり、バナーは映画・投稿・スキル・素材パックを順に切り替えます。"
+        "kind": "improved",
+        "text": "コミュニティのバナーがカバーでいっぱいに表示され、短い紹介文が添えられ、映画・投稿・スキル・素材パック・素材を順に切り替えます。著者は表示しません。"
       }
     ],
     "ko": [
       {
-        "kind": "new",
-        "text": "커뮤니티 홈에 공식 「추천 게시물」이 표시되고, 배너는 영화·게시물·스킬·소재 팩을 번갈아 보여줍니다."
+        "kind": "improved",
+        "text": "커뮤니티 배너가 표지로 꽉 채워지고 짧은 소개가 표시되며 영화·게시물·스킬·소재 팩·소재를 번갈아 보여줍니다. 작성자는 표시하지 않습니다."
       }
     ],
     "es": [
       {
-        "kind": "new",
-        "text": "La portada de la Comunidad muestra ahora las Publicaciones destacadas del feed oficial, y el banner alterna películas, publicaciones, habilidades y paquetes."
+        "kind": "improved",
+        "text": "El banner de la Comunidad ahora se llena con su portada, muestra una breve descripción y alterna películas, publicaciones, habilidades, paquetes y recursos, sin mostrar al autor."
       }
     ]
   }

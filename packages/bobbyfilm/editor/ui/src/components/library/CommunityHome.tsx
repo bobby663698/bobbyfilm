@@ -43,10 +43,17 @@ export interface HeroTile {
   src?: string | null; direct?: string; look?: PictureLook; picture?: () => React.ReactNode; mark?: (size: number) => React.ReactNode; onOpen: () => void;
 }
 
-/** The older shape of a banner fixture: a title, one ready-made picture, and somewhere to go. */
-export interface LegacyHeroTile { key: string; label: string; picture: React.ReactNode; onOpen: () => void }
+/** A banner fixture: a title, its cover (or a mark when it has none), a line of description, and somewhere to go. */
+export interface LegacyHeroTile {
+  key: string; label: string; onOpen: () => void;
+  /** a cover that fills the banner; when there is none the mark shows instead */
+  src?: string | null; mark?: (size: number) => React.ReactNode;
+  /** a ready-made picture, kept for callers that have one (a title over a drawn cover) */
+  picture?: React.ReactNode;
+  description?: string;
+}
 
-/** Turn the older flat row of banner fixtures into one slide per kind, so old callers still light up the new banner. */
+/** Turn the flat row of banner fixtures into one slide per kind, so each kind gets its own turn. */
 function slidesFromLegacy(tiles: readonly LegacyHeroTile[]): HeroSlide<HeroTile>[] {
   const rows: Record<'films' | 'posts' | 'plugins' | 'skills' | 'assets', HeroTile[]> = { films: [], posts: [], plugins: [], skills: [], assets: [] };
   for (const tile of tiles) {
@@ -55,7 +62,12 @@ function slidesFromLegacy(tiles: readonly LegacyHeroTile[]): HeroSlide<HeroTile>
       : tile.key.startsWith('skill:') ? 'skill'
       : tile.key.startsWith('plugin:') ? 'plugin'
       : tile.key.startsWith('pack:') ? 'pack' : 'asset';
-    const hero: HeroTile = { key: tile.key, kind, title: tile.label, description: '', picture: () => tile.picture, onOpen: tile.onOpen };
+    const hero: HeroTile = {
+      key: tile.key, kind, title: tile.label, description: tile.description ?? '',
+      src: tile.src, mark: tile.mark,
+      ...(tile.picture ? { picture: () => tile.picture } : {}),
+      onOpen: tile.onOpen,
+    };
     if (kind === 'film') rows.films.push(hero);
     else if (kind === 'post') rows.posts.push(hero);
     else if (kind === 'skill') rows.skills.push(hero);
@@ -146,12 +158,8 @@ function HeroArtwork({ tile, lead = false }: { tile: HeroTile; lead?: boolean })
 }
 
 function HeroByline({ tile }: { tile: HeroTile }) {
-  return (
-    <span className={styles.heroByline}>
-      <Byline owner={tile.owner} />
-      {tile.length && <span>{tile.length}</span>}
-    </span>
-  );
+  /* no author on the banner: just the length when there is one */
+  return tile.length ? <span className={styles.heroByline}><span>{tile.length}</span></span> : null;
 }
 
 function HeroPicture({ tile, lead = false }: { tile: HeroTile; lead?: boolean }) {
@@ -202,7 +210,6 @@ function Hero({ slides }: { slides: readonly HeroSlide<HeroTile>[] }) {
   }, [running, clock, step]);
 
   const { icon: Icon, label: kind, action } = HERO_KINDS[tile.kind];
-  const showSummary = tile.kind !== 'film' && tile.kind !== 'post' && !!tile.description;
   const frames = [tile, ...preview];
   const iconsOnly = frames.every(item => item.mark && !item.src);
   const layout = iconsOnly ? 'icons' : (section === 'posts' || section === 'skills') ? 'print' : 'stills';
@@ -221,10 +228,9 @@ function Hero({ slides }: { slides: readonly HeroSlide<HeroTile>[] }) {
       <div className={styles.heroStory} aria-live={paused || focused ? 'polite' : 'off'}>
         <div className={styles.heroMeta}>
           <Icon size={15} aria-hidden />{t(kind)}
-          {showSummary && tile.owner && <span className={styles.ellipsis}>@{tile.owner}</span>}
         </div>
         <h1><button ref={heading} type="button" onClick={tile.onOpen} title={tile.title}>{tile.title}</button></h1>
-        {showSummary ? <p>{tile.description}</p> : <HeroByline tile={tile} />}
+        {tile.description ? <p>{tile.description}</p> : null}
       </div>
       <div className={styles.heroActions}>
         {total > 1 && <div className={styles.heroSteps}>
