@@ -8,7 +8,7 @@ const offer = agentOffer({ default: 'deepseek/deepseek-v4.1-flash-1214', data: [
   { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash', efforts: ['off', 'low', 'high', 'max'], default_effort: 'high' },
   { id: 'google/gemini-4-carbon', name: 'Gemini 4 Carbon', efforts: ['low', 'medium', 'high'], default_effort: 'high' },
   { id: 'tencent/hy4-flash', name: 'Hy4 Flash', efforts: ['off', 'on'], default_effort: 'on' },
-] }, '/v1/agent');
+] }, 'http://127.0.0.1:4510/agent');
 const harness = { ...offer, env: { BOBBYFILM_ACCOUNT_KEY: 'ofk-test' } };
 
 test('the lightest effort: off where offered, else the least; auto and names of its own are not ranked', () => {
@@ -21,7 +21,7 @@ test('the lightest effort: off where offered, else the least; auto and names of 
 
 test('quick work asks the model straight at its lightest thinking, unless an effort was chosen', () => {
   const quick = quickRequest(harness, {}, true);
-  assert.equal(quick?.url, '/v1/agent/chat/completions');
+  assert.equal(quick?.url, 'http://127.0.0.1:4510/agent/chat/completions');
   assert.equal(quick?.key, 'ofk-test');
   assert.deepEqual(quick?.body, { model: 'deepseek/deepseek-v4.1-flash-1214', stream: true, reasoning: { effort: 'none' } }, 'off is sent as none');
   assert.deepEqual(quickRequest(harness, { model: 'google/gemini-4-carbon' }, true)?.body.reasoning, { effort: 'low' });

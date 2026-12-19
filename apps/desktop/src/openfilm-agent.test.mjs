@@ -14,7 +14,7 @@ const catalog = { default: deepseek, data: [
 ] };
 
 function setup(dataDir = mkdtempSync(join(tmpdir(), 'bf-account-agent-'))) {
-  const account = { key: null, email: null, baseUrl: 'https://bobbyfilm.test/v1/agent', signingIn: false, error: null };
+  const account = { key: null, email: null, baseUrl: 'https://service.test/agent', signingIn: false, error: null };
   const calls = [];
   let closed = 0;
   let updates = 0;
@@ -123,7 +123,7 @@ test('the BobbyFilm roster entry follows Claude, shares auth actions, and never 
 });
 
 test('catalogs tolerate duplicate and malformed entries, and translate on/off reasoning for Pi', () => {
-  const offer = agentOffer({ data: [null, {}, { id: 'm', efforts: ['off', 'on'], default_effort: 'on' }, { id: 'm' }] }, 'https://bobbyfilm.test/v1/agent');
+  const offer = agentOffer({ data: [null, {}, { id: 'm', efforts: ['off', 'on'], default_effort: 'on' }, { id: 'm' }] }, 'https://service.test/agent');
   assert.equal(offer.models.length, 1);
   assert.deepEqual(offer.models[0].levels, ['off', 'high']);
   assert.equal(offer.models[0].effort, 'high');
@@ -248,7 +248,7 @@ test('a message to it while BobbyFilm could not be reached asks again before it 
 test('an account that cannot be read for a moment keeps the account, its catalog and its sessions', async () => {
   let failing = false;
   let closed = 0;
-  const account = { key: 'ofk-account', baseUrl: 'https://bobbyfilm.test/v1/agent', connection: { status: 200, catalog, error: null } };
+  const account = { key: 'ofk-account', baseUrl: 'https://service.test/agent', connection: { status: 200, catalog, error: null } };
   const agent = createBobbyFilmAgent({ dataDir: mkdtempSync(join(tmpdir(), 'bf-account-agent-')),
     readAccount: async () => { if (failing) throw new Error('The BobbyFilm account could not be read.'); return { ...account }; },
     signIn() {}, cancelSignIn() {}, signOut() {}, closeSessions: () => { closed++; }, onChange() {} });

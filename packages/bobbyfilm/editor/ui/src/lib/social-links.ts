@@ -11,7 +11,7 @@
  * An email address comes first, for everyone.
  *
  * WeChat and WeChat Channels (视频号) have no page to link to, only an id people add or search, and an email address is
- * no page either: kept as an BobbyFilm address (`https://bobbyfilm.local/wechat/<id>`, `…/email/<address>`, the Community
+ * no page either: kept as an BobbyFilm address (`http://127.0.0.1:4510/wechat/<id>`, `…/email/<address>`, the Community
  * keeps https links only), shown as the id and copied when pressed (`contact`). A reel is a showreel anywhere: a Vimeo
  * page, or any address chosen as the Reel (kept with `#reel` after it, so it is told from a website).
  */

@@ -58,7 +58,7 @@ test('a development service is asked alone', (t) => {
 
 test('read again with its tag: an unchanged index answers 304 and is the one read last; reads at once are one', async (t) => {
   isolated(t);
-  const at = 'https://bobbyfilm.local/v1/community/index';
+  const at = 'https://service.test/v1/community/index';
   /** @type {Array<string | null>} */
   const tags = [];
   let calls = 0;
@@ -86,7 +86,7 @@ test('read again with its tag: an unchanged index answers 304 and is the one rea
 test('told the index\'s tag: the one read last is it, nothing asked; another one is read at an address of its own', async (t) => {
   isolated(t);
   t.after(() => indexIs(null));
-  const at = 'https://bobbyfilm.local/v1/community/index';
+  const at = 'http://127.0.0.1:4510/v1/community/index';
   /** @type {string[]} */
   const asked = [];
   let tag = '"told-1"';

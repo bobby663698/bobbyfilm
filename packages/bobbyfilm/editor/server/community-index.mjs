@@ -8,7 +8,7 @@
 import { serviceUrl } from './providers/common.mjs';
 import { serviceFetch } from './service-fetch.mjs';
 
-const GLOBAL = 'https://bobbyfilm.local';
+const GLOBAL = 'http://127.0.0.1:4510';
 /** How long the service is waited for: within Discover's 15 s (skill-catalog.mjs REFRESH_TIMEOUT_MS). It was 6 s,
  *  and on 2026-12-15 one read in six of an unchanged index (304, no body) took 10 s from China. */
 const EACH_MS = 12_000;
