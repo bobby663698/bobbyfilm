@@ -44,7 +44,7 @@ import { envNames, providerKey, readSettings, sealKeysWith, sealPlainKeys } from
 /* the app's Editor seals the person's keys with it (startEditor `sealer`) */
 export { vaultSealer } from './keys.mjs';
 import { BrowseError, browseFolder, browsePlaces } from './browse.mjs';
-import { exampleFolder, exampleVideo, listExamples, listFeatured, listNews, listTutorials } from './examples.mjs';
+import { exampleFolder, exampleVideo, listExamples, listFeatured, listMore, listNews, listTutorials } from './examples.mjs';
 import { pickFiles, pickFolder } from './folder-picker.mjs';
 import { PROXY_HEIGHTS, readPrefs, writePrefs } from './prefs.mjs';
 import { deleteBeautyPreset, readBeautyPresets, renameBeautyPreset, saveBeautyPreset } from './beauty-presets.mjs';

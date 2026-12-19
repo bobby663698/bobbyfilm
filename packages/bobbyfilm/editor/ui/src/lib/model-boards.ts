@@ -840,6 +840,20 @@ export function picksOf(metric: Metric, rows: readonly BoardRow[]): Picks {
   return { first: byScore[0], best, value, budget };
 }
 
+
+/** A board's voted rows and its estimates together, the places each could hold (`ranks`) counted again among them all. */
+export function withEstimates(voted: readonly BoardRow[], estimates: readonly BoardRow[]): BoardRow[] {
+  const low = (row: BoardRow) => row.score - (row.ci ?? 0);
+  const high = (row: BoardRow) => row.score + (row.ci ?? 0);
+  const above = (row: BoardRow, among: readonly BoardRow[]) => among.filter(o => o !== row && low(o) > high(row)).length;
+  const reach = (row: BoardRow, among: readonly BoardRow[]) => among.filter(o => o !== row && high(o) >= low(row)).length;
+  const all = [...voted, ...estimates];
+  return keyed([
+    ...voted.map(row => (row.ranks ? { ...row, ranks: [row.ranks[0] + above(row, estimates), row.ranks[1] + reach(row, estimates)] as const } : { ...row })),
+    ...estimates.map(row => ({ ...row, ranks: [1 + above(row, all), 1 + reach(row, all)] as const })),
+  ]);
+}
+
 /** The two models the agents board runs in every agent, at the same setting, to compare the agents alone. */
 export const HARNESS_MODELS = ['GPT-6 Luna', 'GLM-5.3-Flash'] as const;
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { communityServices, fetchCommunityIndex } from './community-index.mjs';
+import { communityServices, fetchCommunityIndex, indexCurrent, indexIs } from './community-index.mjs';
 
 /** BobbyFilm's own service, in a home of its own, nothing set to another service */
 function isolated(t) {

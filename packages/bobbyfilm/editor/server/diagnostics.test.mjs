@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { recordProblem, problemsFile } from '../../src/problems.mjs';
 import { diagnosticsName, exportDiagnostics, turnLogForFile } from './diagnostics.mjs';

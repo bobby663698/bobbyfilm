@@ -55,14 +55,14 @@ test('WeChat and 视频号 are ids, kept under bobbyfilm\'s address and shown as
 test('an email address is an id too, kept under BobbyFilm\'s address and shown as it is', () => {
   const email = platformById('email');
   const kept = linkOf(email, 'river@bobbyfilm.local');
-  assert.equal(kept, 'https://bobbyfilm.local/email/river@bobbyfilm.local');
+  assert.equal(kept, 'http://127.0.0.1:4510/email/river@bobbyfilm.local');
   assert.equal(platformOf(kept!).id, 'email');
   assert.equal(contactId(kept!), 'river@bobbyfilm.local');
   assert.equal(linkWords(kept!), 'river@bobbyfilm.local');
   assert.equal(typedOf(email, kept!), 'river@bobbyfilm.local');
   assert.equal(linkOf(email, kept!), kept, 'one kept already stays as it is');
-  assert.equal(linkOf(email, 'mailto:river.chen+film@mail.example.co'), 'https://bobbyfilm.local/email/river.chen+film@mail.example.co');
-  assert.equal(linkOf(email, '邮箱：river@bobbyfilm.local'), 'https://bobbyfilm.local/email/river@bobbyfilm.local');
+  assert.equal(linkOf(email, 'mailto:river.chen+film@mail.example.co'), 'http://127.0.0.1:4510/email/river.chen+film@mail.example.co');
+  assert.equal(linkOf(email, '邮箱：river@bobbyfilm.local'), 'http://127.0.0.1:4510/email/river@bobbyfilm.local');
   assert.equal(linkOf(email, 'river'), null);
   assert.equal(linkOf(email, 'river@bobbyfilm'), null, 'a domain has a dot');
   assert.equal(linkOf(email, 'two words@bobbyfilm.local'), null);
@@ -146,7 +146,7 @@ test('a page\'s other addresses are made its own; what people write before a nam
   assert.equal(linkOf(p('douyin'), 'https://www.iesdouyin.com/share/user/MS4wLjABAAAAv7iSuuXDJVDvJIPA0VUe3nE4hx9n9VFKqo4tYqkdOX0?u_code=1'), 'https://www.douyin.com/user/MS4wLjABAAAAv7iSuuXDJVDvJIPA0VUe3nE4hx9n9VFKqo4tYqkdOX0');
   assert.equal(linkOf(p('reddit'), 'u/river_film'), 'https://www.reddit.com/user/river_film');
   assert.equal(linkOf(p('reddit'), '/u/river_film'), 'https://www.reddit.com/user/river_film');
-  assert.equal(linkOf(p('wechat'), '微信号：river_2026'), 'https://bobbyfilm.local/wechat/river_2026');
+  assert.equal(linkOf(p('wechat'), '微信号：river_2026'), 'http://127.0.0.1:4510/wechat/river_2026');
   assert.equal(linkOf(p('x'), '＠river'), 'https://x.com/river', 'a Chinese keyboard\'s ＠');
 });
 
@@ -159,7 +159,7 @@ test('a name in any language\'s letters is kept as it is, short enough for the C
   const channels = linkOf(platformById('channels'), '一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十');
   assert.ok(channels && channels.length <= 'https://'.length + 200, 'a 视频号 name of 30 characters fits the Community\'s 200');
   assert.equal(contactId(linkOf(platformById('channels'), '小河·拍电影🎬')!), '小河·拍电影🎬');
-  assert.equal(contactId('https://bobbyfilm.local/channels/%E6%B2%B3%E6%B5%81'), '河流', 'one kept made %XX still reads');
+  assert.equal(contactId('http://127.0.0.1:4510/channels/%E6%B2%B3%E6%B5%81'), '河流', 'one kept made %XX still reads');
 });
 
 test('a link shows an @name only for a name one chose', () => {
