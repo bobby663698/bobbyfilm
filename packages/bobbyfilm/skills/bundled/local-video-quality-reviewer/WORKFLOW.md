@@ -1,10 +1,10 @@
 # 同版独立审片
 
-只读审片。核对本期要求、镜头表、字幕、交付路径和参考版本。AI剪辑项目先查知识入口及所涉反馈登记。看工程时依安装版 film 和 media 的读取规范。参与制作的执行者只能写自检。提前落实独立审核者与实际看听方式，缺位项明确待核，保留本机 CLI 的真实审核校验。
+只读审片。核对本期要求、镜头表、字幕、交付路径和参考版本。工程若有知识入口及所涉反馈登记，先查。看工程时依安装版 film 和 media 的读取规范。参与制作的执行者只能写自检。提前落实独立审核者与实际看听方式，缺位项明确待核，保留本机 CLI 的真实审核校验。
 
 ## 先锁文件
 
-在本技能目录用 Python 3.9+ 运行，本机优先 E:/AI剪辑/.venv/Scripts/python.exe。依赖 FFmpeg 与 ffprobe，不在 PATH 时分别追加 --ffmpeg 和 --ffprobe 的绝对路径。
+在本技能目录用本机可用的 Python 3.9+（python 或 py -3）运行。依赖 FFmpeg 与 ffprobe，不在 PATH 时分别追加 --ffmpeg 和 --ffprobe 的绝对路径（BobbyFilm 随附的在软件目录 resources/runtime/ffmpeg 下）。
 
 ```text
 python scripts/audit.py candidate.mp4

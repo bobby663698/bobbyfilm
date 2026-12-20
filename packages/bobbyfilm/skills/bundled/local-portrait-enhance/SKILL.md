@@ -3,7 +3,7 @@ name: local-portrait-enhance
 description: 检查人像和商品清晰度
 ---
 
-> BobbyFilm skill `local/portrait-enhance`, by you.
+> BobbyFilm skill `bobbyfilm/local-portrait-enhance`.
 
 # 人像与商品保真
 

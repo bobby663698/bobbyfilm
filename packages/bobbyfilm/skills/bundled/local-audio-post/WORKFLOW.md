@@ -1,6 +1,6 @@
 # 口播声音制作
 
-先按本机 film、media 读取工程和素材约束。只做诊断时不写工程。参与 AI剪辑项目须先查知识入口与反馈登记。读取 [声音案例与复验](references/listening.md) 选择本次的保护范围。
+先按本机 film、media 读取工程和素材约束。只做诊断时不写工程。工程若含知识入口与反馈登记，先查它们。读取 [声音案例与复验](references/listening.md) 选择本次的保护范围。
 
 1. 确认源音频、保留段、声道、背景音乐、音效和用户认可的版本。标明哪路含混音或现场音乐。核对实际听音执行者和设备，无可听通道时记录未试听。保留独立源文件、原始采样率和时间轴锚点。没有授权不外传录音。
 2. 先选最吵、最轻、带齿音和动作音的句窗及结尾空隙，记录源入出点和成片入出点。分清稳定底噪、偶发碰撞、爆音、混响与现场音乐。下方工具仅为稳定底噪提供轻度对照候选。碰撞只处理相应空隙，已削波的发音优先换同句重录，缺失频段不承诺恢复。
@@ -10,11 +10,11 @@
 
 ## 本地命令
 
-在本技能目录运行。用可用 Python 3.9+，本机优先 E:/AI剪辑/.venv/Scripts/python.exe。FFmpeg 不在 PATH 时追加 --ffmpeg 和实际可执行文件绝对路径。
+在本技能目录运行。用本机可用的 Python 3.9+（python 或 py -3）。FFmpeg 不在 PATH 时追加 --ffmpeg 和实际可执行文件的绝对路径（BobbyFilm 随附的在软件目录 resources/runtime/ffmpeg 下）。
 
 ```text
 python scripts/voice.py candidate.mp4 --track 0
 python scripts/voice.py dialogue.wav --voice-only --wav dialogue_test01.wav --reduction-db 4
 ```
 
-第一条只读取第一个音频流。第二条仅限已确认独立人声，写入新 24 位 WAV，输出放 E 盘作业目录。4 dB 是试样参数。input_i 为综合 LUFS，input_tp 为 dBTP，input_lra 为 LU。无穷值须复查静音或片段过短。工具不自动调响度或验证听感，失败时不要沿用中断的输出。
+第一条只读取第一个音频流。第二条仅限已确认独立人声，写入新 24 位 WAV，输出放本次作业目录。4 dB 是试样参数。input_i 为综合 LUFS，input_tp 为 dBTP，input_lra 为 LU。无穷值须复查静音或片段过短。工具不自动调响度或验证听感，失败时不要沿用中断的输出。

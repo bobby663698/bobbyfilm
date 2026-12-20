@@ -3,7 +3,7 @@ name: local-bobbyfilm-english-ip
 description: 剪英文口播和人物短片
 ---
 
-> BobbyFilm skill `local/bobbyfilm-english-ip`, by you.
+> BobbyFilm skill `bobbyfilm/local-bobbyfilm-english-ip`.
 
 # 英文 IP 剪辑
 

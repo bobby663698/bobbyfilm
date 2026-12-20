@@ -54,14 +54,16 @@
         "single": "请在单片段粗剪工程中选中口播原片。",
         "stale": "时间轴已改变，请重新导入口播词稿。",
         "none": "在片段内未找到长停顿或相邻重复词。",
-        "invalid": "请导入有 words 数组的 JSON，每个词需有 text、start、end，时间为源片秒数。",
+        "invalid": "请导入 words 数组的 JSON（每个词 text 或 token，配 start/end 秒数），或先为片段生成转写稿。",
         "failed": "剪切未完成。",
         "hint": "请确认词稿来自所选原片，试听后再勾选要剪的范围。",
         "preview": "试听",
         "apply": "剪掉所选范围",
         "close": "关闭",
         "pause": "停顿",
-        "repeat": "重复词"
+        "repeat": "重复词",
+        "fromTranscript": "用项目转写稿",
+        "noTranscript": "所选片段还没有转写稿。先用「从语音」生成字幕后，再点这里自动取稿。"
       },
       "sent": "已把 {n} 个片段放到时间线末尾"
     }
@@ -2078,13 +2080,15 @@
     "single": "请在单片段粗剪工程中选中口播原片。",
     "stale": "时间轴已改变，请重新导入口播词稿。",
     "none": "在片段内未找到长停顿或相邻重复词。",
-    "invalid": "请导入有 words 数组的 JSON，每个词需有 text、start、end，时间为源片秒数。",
+    "invalid": "请导入 words 数组的 JSON（每个词 text 或 token，配 start/end 秒数），或先为片段生成转写稿。",
     "failed": "剪切未完成。",
     "hint": "请确认词稿来自所选原片，试听后再勾选要剪的范围。",
     "preview": "试听",
     "apply": "剪掉所选范围",
     "close": "关闭",
     "pause": "停顿",
-    "repeat": "重复词"
+    "repeat": "重复词",
+    "fromTranscript": "用项目转写稿",
+    "noTranscript": "所选片段还没有转写稿。先用「从语音」生成字幕后，再点这里自动取稿。"
   }
 }

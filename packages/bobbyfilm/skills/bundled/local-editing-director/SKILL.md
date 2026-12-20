@@ -3,7 +3,7 @@ name: local-editing-director
 description: 统筹剪辑和粗剪工程
 ---
 
-> BobbyFilm skill `local/editing-director`, by you.
+> BobbyFilm skill `bobbyfilm/local-editing-director`.
 
 # 英文 IP 剪辑总控 V2
 

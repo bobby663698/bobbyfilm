@@ -318,6 +318,14 @@ export function SkillPage({ skill, setSkills, projectId, onBack, onTry, onOn, on
           {!skill.core ? (
             <SideBlock title={t('work.mayDo')} data="may-do">
               <SideRows rows={[
+                skill.runtime ? {
+                  key: 'runtime',
+                  icon: skill.runtime.state === 'missing' ? Puzzle : skill.runtime.state === 'service' ? Globe : skill.runtime.state === 'runnable' ? SquareTerminal : ScrollText,
+                  tone: skill.runtime.state === 'runnable' || skill.runtime.state === 'method' ? 'ok' as const : 'warn' as const,
+                  text: skill.runtime.state === 'runnable' ? t('gallery.runtimeRunnable')
+                    : skill.runtime.state === 'missing' ? t('gallery.runtimeMissing').replace('{what}', (skill.runtime.missing ?? []).join(' / '))
+                    : skill.runtime.state === 'service' ? t('gallery.runtimeService') : t('gallery.runtimeMethod'),
+                } : null,
                 skill.scripts ? { key: 'scripts', icon: SquareTerminal, tone: 'warn' as const, text: t(skill.scripts === 1 ? 'gallery.scriptsOne' : 'gallery.scriptsMany').replace('{n}', String(skill.scripts)) } : null,
                 skill.program || skill.inApp ? { key: 'program', icon: SquareTerminal, tone: 'warn' as const, text: t(skill.program ? 'gallery.addsProgram' : 'gallery.addsElement') } : null,
                 /* bobbyfilm trusts it: installed, it runs from the start */
@@ -328,7 +336,7 @@ export function SkillPage({ skill, setSkills, projectId, onBack, onTry, onOn, on
                   more: <HostList hosts={skill.filesWritten.patterns} />, note: inLanguage(skill.filesWritten.why, lang) ?? undefined } : null,
                 skill.spend ? { key: 'spend', icon: Coins, tone: 'warn' as const, text: t('work.spends'), note: inLanguage(skill.spend.why, lang) ?? undefined } : null,
                 /* nothing of the above: its instructions alone */
-                !skill.scripts && !skill.program && !skill.inApp && !((skill.surface || skill.page) && hosts.length) && !skill.spend
+                !skill.runtime && !skill.scripts && !skill.program && !skill.inApp && !((skill.surface || skill.page) && hosts.length) && !skill.spend
                   ? { key: 'plain', icon: ShieldCheck, tone: 'ok' as const, text: t('assetDrawer.factScriptsNone') } : null,
               ]} />
             </SideBlock>

@@ -1,6 +1,6 @@
 # 参考视频分析
 
-开始时读 [专项记录](references/practice.md)。如属 AI剪辑，先查项目 docs/EDITING_KNOWLEDGE_INDEX.md 及对应反馈。仅分析时不改工程。制作前读本机 film、media，写入前重读 bobbyfilm.html，保留既有改动与历史交付。英文片内用英文。分开记录技术检查、实际看听范围和本人评价，未授权不发布。
+开始时读 [专项记录](references/practice.md)。若工程含 docs/EDITING_KNOWLEDGE_INDEX.md，先查它及对应反馈。仅分析时不改工程。制作前读本机 film、media，写入前重读 bobbyfilm.html，保留既有改动与历史交付。英文片内用英文。分开记录技术检查、实际看听范围和本人评价，未授权不发布。
 
 1. 固定参考片和草稿的文件、版本、时长、显示比例及观看条件。先核能否解码和实际播放。资料过期时只引用历史记录。区分商品说明、选项比较与人物行动，选择与本次目标一致的一到两个段落。
 2. 如可执行本机 Python，按下方说明生成变化候选。用实际画面补记同一镜头内部的动作起落、文字切换、人物进出。变焦、闪光和图层变化可能误报。没有变化候选也应看原片。
@@ -9,4 +9,4 @@
 
 ## 离线工具
 
-以本技能目录为基准，使用 E:/AI剪辑/.venv/Scripts/python.exe 运行 `scripts/rhythm.py reference.mp4 --compare draft.mp4`。第二个文件可省。视频需本机 PySceneDetect，固定帧率代理更便于定位。可换成 ip_ingest 生成的 shot_index.json（仅需标准库）。标准输出含候选起止秒、中点、时长与中位数。可变帧率、代理偏移或极短镜头需回原片核时间码。
+以本技能目录为基准，使用本机可用的 Python 3.9+（python 或 py -3）运行 `scripts/rhythm.py reference.mp4 --compare draft.mp4`。第二个文件可省。视频输入需本机装 PySceneDetect，固定帧率代理更便于定位；没有它时可输入镜头索引 shot_index.json（仅需标准库）。标准输出含候选起止秒、中点、时长与中位数。可变帧率、代理偏移或极短镜头需回原片核时间码。

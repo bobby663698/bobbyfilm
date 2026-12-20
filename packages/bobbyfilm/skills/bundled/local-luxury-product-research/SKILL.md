@@ -3,7 +3,7 @@ name: local-luxury-product-research
 description: 核实包款并筛选商品图
 ---
 
-> BobbyFilm skill `local/luxury-product-research`, by you.
+> BobbyFilm skill `bobbyfilm/local-luxury-product-research`.
 
 # 奢侈品商品研究
 

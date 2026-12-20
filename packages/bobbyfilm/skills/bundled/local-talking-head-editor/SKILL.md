@@ -3,7 +3,7 @@ name: local-talking-head-editor
 description: 精剪口播重复和停顿
 ---
 
-> BobbyFilm skill `local/talking-head-editor`, by you.
+> BobbyFilm skill `bobbyfilm/local-talking-head-editor`.
 
 # 口播精剪
 

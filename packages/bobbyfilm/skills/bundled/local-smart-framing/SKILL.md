@@ -3,7 +3,7 @@ name: local-smart-framing
 description: 调整横竖画幅和运镜
 ---
 
-> BobbyFilm skill `local/smart-framing`, by you.
+> BobbyFilm skill `bobbyfilm/local-smart-framing`.
 
 # 构图与运镜
 

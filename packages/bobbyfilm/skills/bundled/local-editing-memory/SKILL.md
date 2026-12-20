@@ -3,7 +3,7 @@ name: local-editing-memory
 description: 查历史反馈和返修版本
 ---
 
-> BobbyFilm skill `local/editing-memory`, by you.
+> BobbyFilm skill `bobbyfilm/local-editing-memory`.
 
 # 项目反馈复盘
 

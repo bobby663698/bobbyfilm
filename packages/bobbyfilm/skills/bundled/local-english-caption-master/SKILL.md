@@ -3,7 +3,7 @@ name: local-english-caption-master
 description: 校对英文并制作字幕轨
 ---
 
-> BobbyFilm skill `local/english-caption-master`, by you.
+> BobbyFilm skill `bobbyfilm/local-english-caption-master`.
 
 # 英文字幕
 

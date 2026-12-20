@@ -919,11 +919,27 @@ export function skillsNamed(key, where) {
   const had = [...coreSkills(), ...listSkills(where)];
   const all = [...had, ...discoverSkills().filter((d) => !had.some((s) => s.uid === d.uid))];
   const full = /^[a-z0-9-]+[/:][a-z0-9-]+$/.test(k) ? k.replace(':', '/') : null;
-  if (full) return all.filter((s) => s.uid === full).slice(0, 1);
+  if (full) {
+    const exact = all.filter((s) => s.uid === full).slice(0, 1);
+    if (exact.length) return exact;
+    /* an older name: the bundled ones are written `local/<name>` in their SKILL.md, registered as `bobbyfilm/local-<name>` */
+    const [owner, rest] = k.split(/[/:]/);
+    if (owner === 'local') {
+      const older = all.filter((s) => s.uid === `bobbyfilm/${rest}` || s.uid === `bobbyfilm/local-${rest}`);
+      if (older.length) return older.slice(0, 1);
+    }
+    return [];
+  }
   const asGiven = all.filter((s) => agentName(s) === k);
   if (asGiven.length) return asGiven.slice(0, 1);
   /* a skill's name is read as written in its SKILL.md; the key is lowercased, so both sides are compared as such */
-  return all.filter((s) => s.name.toLowerCase() === k);
+  const byName = all.filter((s) => s.name.toLowerCase() === k);
+  if (byName.length) return byName;
+  /* a short name without its owner or `local-` prefix (such as `editing-director`) */
+  return all.filter((s) => {
+    const id = s.uid.slice(s.uid.indexOf('/') + 1);
+    return id === k || id === `local-${k}` || id === `bobbyfilm-${k}`;
+  });
 }
 
 /**

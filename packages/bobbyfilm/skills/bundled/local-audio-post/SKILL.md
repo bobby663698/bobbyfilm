@@ -3,7 +3,7 @@ name: local-audio-post
 description: 检查人声、降噪和配乐
 ---
 
-> BobbyFilm skill `local/audio-post`, by you.
+> BobbyFilm skill `bobbyfilm/local-audio-post`.
 
 # 人声与配乐
 

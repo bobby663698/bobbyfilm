@@ -3,7 +3,7 @@ name: local-reference-video-analyst
 description: 分析参考片和剪辑节奏
 ---
 
-> BobbyFilm skill `local/reference-video-analyst`, by you.
+> BobbyFilm skill `bobbyfilm/local-reference-video-analyst`.
 
 # 参考视频分析
 

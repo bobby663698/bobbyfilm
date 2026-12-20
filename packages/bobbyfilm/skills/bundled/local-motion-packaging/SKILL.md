@@ -3,7 +3,7 @@ name: local-motion-packaging
 description: 设计图卡和文字动效
 ---
 
-> BobbyFilm skill `local/motion-packaging`, by you.
+> BobbyFilm skill `bobbyfilm/local-motion-packaging`.
 
 # 动态包装
 

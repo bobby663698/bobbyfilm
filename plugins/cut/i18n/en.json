@@ -54,14 +54,16 @@
         "single": "Select the original clip in a single-clip rough cut.",
         "stale": "The timeline changed. Import the transcript again.",
         "none": "No pauses or adjacent repeats found in the clip.",
-        "invalid": "Use JSON with a words array. Each word needs text, start and end in source seconds.",
+        "invalid": "Use JSON with a words array (each word text or token, with start and end in seconds), or generate the clip's transcript first.",
         "failed": "Could not apply cuts.",
         "hint": "Confirm this transcript belongs to the selected source. Preview each suggestion before selecting what to cut.",
         "preview": "Preview",
         "apply": "Cut selected ranges",
         "close": "Close",
         "pause": "Pause",
-        "repeat": "Repeated word"
+        "repeat": "Repeated word",
+        "fromTranscript": "Use project transcript",
+        "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here."
       },
       "sent": "{n} clips put at the end of the timeline"
     }
@@ -2078,13 +2080,15 @@
     "single": "Select the original clip in a single-clip rough cut.",
     "stale": "The timeline changed. Import the transcript again.",
     "none": "No pauses or adjacent repeats found in the clip.",
-    "invalid": "Use JSON with a words array. Each word needs text, start and end in source seconds.",
+    "invalid": "Use JSON with a words array (each word text or token, with start and end in seconds), or generate the clip's transcript first.",
     "failed": "Could not apply cuts.",
     "hint": "Confirm this transcript belongs to the selected source. Preview each suggestion before selecting what to cut.",
     "preview": "Preview",
     "apply": "Cut selected ranges",
     "close": "Close",
     "pause": "Pause",
-    "repeat": "Repeated word"
+    "repeat": "Repeated word",
+    "fromTranscript": "Use project transcript",
+    "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here."
   }
 }

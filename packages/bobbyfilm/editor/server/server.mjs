@@ -74,6 +74,7 @@ import { isProjectFolder, namesPath, outerProject, projectParts } from '../../sr
 import { listenLocal } from '../../src/listen-local.mjs';
 import { binDelete, binList, binProject, binRestore, recycle } from './recycle-bin.mjs';
 import { allowProjectSkill, appIconIn, revocationOf, revokedNow, trustedNow, pluginTrusted, skillFiles, commandsIn, coreSkills, elementIn, keeps, listSkills, offeredSkills, ownSkills, pluginRuns, projectSkillAllowed, pluginWrites, removeSkill, setPluginRuns, setPluginWrites, setSkillCover, setSkillOn, skillOrigins, skillsOff, thisPlatform } from '../../src/skills.mjs';
+import { skillRuntime } from '../../src/skill-runtime.mjs';
 import { startPluginPages } from './plugin-pages.mjs';
 import { startPluginPrograms } from './plugin-programs.mjs';
 import { doorRoute, useServicePrograms } from './service-programs.mjs';
@@ -1108,6 +1109,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         catalog: catalog ? { read: catalog.read } : null,
         skills: all.map((k) => ({
           ...(k.core ? { core: true } : {}), uid: k.uid, name: k.name, description: k.description, source: k.source, scripts: k.scripts.length,
+          /* whether its scripts can run here (src/skill-runtime.mjs): method only, runnable, missing what, or a service it declares */
+          ...(k.installed ? { runtime: skillRuntime(k) } : {}),
           ...(agentsCall.has(k.uid) ? { as: agentsCall.get(k.uid) } : {}),
           ...(k.shown ? { shown: k.shown } : {}), ...(k.version ? { version: k.version } : {}), ...(k.kind ? { kind: k.kind } : {}),
           ...(k.order != null ? { order: k.order } : {}), ...(k.icon ? { icon: k.icon } : {}), ...(k.repository ? { repository: k.repository } : {}),

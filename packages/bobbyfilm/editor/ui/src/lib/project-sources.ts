@@ -84,6 +84,8 @@ export type SkillEntry = {
   /** whose it is and its name, `owner/name` (bobbyfilm/src/skills.mjs SKILL_UID): how it is told apart, shared and searched */
   uid: string;
   name: string; description: string; source: 'project' | 'mine' | 'official'; scripts: number;
+  /** whether its scripts can run on this computer (src/skill-runtime.mjs): method only, runnable, what is missing, or a declared service */
+  runtime?: { state: 'method' | 'runnable' | 'missing' | 'service'; missing?: string[] };
   /** the name agents are given it by: its own, or `owner-name` beside another of that name (none: turned off) */
   as?: string;
   /** BobbyFilm's own (how a film is made, its media, its canvas): in every agent's hands, and only turned off */

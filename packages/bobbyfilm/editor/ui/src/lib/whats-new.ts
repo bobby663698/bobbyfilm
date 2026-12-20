@@ -18,28 +18,98 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "date": "2026-12-20",
   "notes": {
     "en": [
-      { "kind": "fixed", "text": "Export works again: all 8 bundled templates render to MP4, including single clips, two-clip joins, titles and clips with sound." },
-      { "kind": "fixed", "text": "Template text is readable again: titles, buttons and prices keep their intended size in vertical and horizontal videos." }
+      {
+        "kind": "improved",
+        "text": "Speech cuts can read the selected clip's own transcript (with your corrections) without importing a JSON file, and also accept transcripts that use the token field."
+      },
+      {
+        "kind": "fixed",
+        "text": "Local transcription works offline from the first launch: the built-in Whisper Base is now actually used by the transcription service and gives word-level times."
+      },
+      {
+        "kind": "fixed",
+        "text": "Bundled skills are registered under their real names; older names such as local/xxx and short names still open the same skill."
+      },
+      {
+        "kind": "new",
+        "text": "Skill pages now check your computer and say whether a skill's scripts can run here, what is missing, or whether it needs a service beyond BobbyFilm."
+      }
     ],
     "zh-CN": [
-      { "kind": "fixed", "text": "导出恢复正常：8 个自带模板都能导出 MP4，单段、双段拼接、叠标题和带声音的片段都通过。" },
-      { "kind": "fixed", "text": "模板文字恢复可读：竖屏和横屏视频里，标题、按钮和价格都保持应有的字号。" }
+      {
+        "kind": "improved",
+        "text": "口播精剪面板可以直接读所选片段自己的转写稿（连同你手改过的词），不用再导入 JSON；转写输出的 token 字段也能识别。"
+      },
+      {
+        "kind": "fixed",
+        "text": "离线转写打通了：内置的 Whisper Base 现在会被本地转写服务真正调用，断网也能出带词级时间的稿子。"
+      },
+      {
+        "kind": "fixed",
+        "text": "内置技能改用正确的登记名；旧的 local/xxx 写法和短名也照样能打开同一个技能。"
+      },
+      {
+        "kind": "new",
+        "text": "技能页现在会检测本机环境，标出这个技能是本机可执行、还缺依赖（并写明缺什么），还是需要外部服务。"
+      }
     ],
     "ja": [
-      { "kind": "fixed", "text": "書き出しが復旧しました。同梱の 8 テンプレートすべてが MP4 を生成し、単一クリップ、2 クリップの結合、タイトル、音声付きクリップも通ります。" },
-      { "kind": "fixed", "text": "テンプレートの文字が読みやすくなりました。縦型・横型ともにタイトル、ボタン、価格が正しいサイズで表示されます。" }
+      {
+        "kind": "improved",
+        "text": "音声カットは、選択したクリップ自身の文字起こし（手修正済みの語も含む）を JSON を読み込まずに使えるようになり、token フィールドの文字起こしも受け付けます。"
+      },
+      {
+        "kind": "fixed",
+        "text": "オフライン文字起こしがつながりました。内蔵の Whisper Base がローカル書き起こしサービスから実際に使われ、初回から語ごとの時刻を返します。"
+      },
+      {
+        "kind": "fixed",
+        "text": "同梱スキルは正しい登録名になりました。local/xxx や短い名前の古い書き方でも同じスキルが開きます。"
+      },
+      {
+        "kind": "new",
+        "text": "スキルページがこのパソコンの環境を調べ、そのスキルのスクリプトがここで動くか、何が足りないか、BobbyFilm 以外のサービスが必要かを表示します。"
+      }
     ],
     "ko": [
-      { "kind": "fixed", "text": "내보내기가 복구되었습니다. 기본 제공 템플릿 8개가 모두 MP4로 렌더링되며, 단일 클립, 두 클립 연결, 제목, 소리가 있는 클립도 통과합니다." },
-      { "kind": "fixed", "text": "템플릿 글자가 다시 읽기 쉬워졌습니다. 세로·가로 영화에서 제목, 버튼, 가격이 의도한 크기를 유지합니다." }
+      {
+        "kind": "improved",
+        "text": "음성 컷은 고른 클립 자체의 전사(직접 고친 단어 포함)를 JSON 업로드 없이 바로 읽으며, token 필드를 쓰는 전사도 받아들입니다."
+      },
+      {
+        "kind": "fixed",
+        "text": "오프라인 전사가 연결되었습니다. 내장 Whisper Base가 로컬 전사 서비스에서 실제로 쓰이고 첫 실행부터 단어별 시간을 줍니다."
+      },
+      {
+        "kind": "fixed",
+        "text": "기본 제공 스킬이 올바른 등록 이름으로 바뀌었고, local/xxx나 짧은 이름 같은 예전 표기로도 같은 스킬이 열립니다."
+      },
+      {
+        "kind": "new",
+        "text": "스킬 페이지가 이 컴퓨터의 환경을 확인해, 스킬 스크립트가 여기서 실행되는지, 무엇이 빠졌는지, BobbyFilm 밖의 서비스가 필요한지 알려 줍니다."
+      }
     ],
     "es": [
-      { "kind": "fixed", "text": "La exportación funciona de nuevo: las 8 plantillas incluidas generan MP4, incluidos clips simples, unión de dos clips, títulos y clips con sonido." },
-      { "kind": "fixed", "text": "El texto de las plantillas vuelve a ser legible: títulos, botones y precios conservan su tamaño en vídeos verticales y horizontales." }
+      {
+        "kind": "improved",
+        "text": "Los cortes de voz leen ya la transcripción del propio clip seleccionado (con tus correcciones) sin importar un JSON, y aceptan transcripciones que usan el campo token."
+      },
+      {
+        "kind": "fixed",
+        "text": "La transcripción local funciona sin conexión desde el primer arranque: el Whisper Base incluido ya lo usa de verdad el servicio de transcripción y da tiempos por palabra."
+      },
+      {
+        "kind": "fixed",
+        "text": "Las skills incluidas usan su nombre de registro real; los nombres antiguos como local/xxx y los cortos siguen abriendo la misma skill."
+      },
+      {
+        "kind": "new",
+        "text": "La página de cada skill comprueba tu ordenador y dice si sus scripts se ejecutan aquí, qué falta o si necesita un servicio fuera de BobbyFilm."
+      }
     ]
   }
 };

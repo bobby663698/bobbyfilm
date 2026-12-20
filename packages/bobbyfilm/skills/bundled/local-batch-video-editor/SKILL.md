@@ -3,7 +3,7 @@ name: local-batch-video-editor
 description: 整理多条视频和转写稿
 ---
 
-> BobbyFilm skill `local/batch-video-editor`, by you.
+> BobbyFilm skill `bobbyfilm/local-batch-video-editor`.
 
 # 批量主播剪辑
 

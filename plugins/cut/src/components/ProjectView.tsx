@@ -6,7 +6,7 @@
  * The film is bobbyfilm.html in the project folder. Edits made here show at once (applied with the server's own code) and
  * are written one at a time (see editor/use-film.ts); the agent's writes come in through the folder's events.
  */
-import { speechRanges, type SpeechRange } from '../lib/speech-ranges.ts';
+import { speechRanges, wordsFromCues, type SpeechRange } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload } from 'lucide-react';
@@ -3358,26 +3358,43 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   } | null>(null);
   const [speechBusy, setSpeechBusy] = React.useState(false);
   const speechText = (key: string) => t('plugin.cut.speechReview.' + key);
-  const importSpeech = async (file: File) => {
-    const snapshot = filmRef.current;
+  /* the single-clip rough cut the speech panel works on: one clip, not a still, not reversed, not on a locked track */
+  const speechClip = () => {
     const model = editModel();
     const id = selectedClips.length === 1 ? selectedClips[0]?.clipId : null;
     const track = model.find((row) => row.clips.some((clip) => clip.id === id));
     const clip = track?.clips.find((item) => item.id === id);
-    if (!clip || clip.still || clip.reverse || track?.locked || model.flatMap((row) => row.clips).length !== 1) {
-      toast.show(speechText('single'));
-      return;
-    }
+    if (!clip || clip.still || clip.reverse || track?.locked || model.flatMap((row) => row.clips).length !== 1) return null;
+    return clip;
+  };
+  const reviewSpeech = (input: unknown, clip: { startMs: number; endMs: number; inMs: number; speed: number }, snapshot: typeof filmRef.current) => {
+    const rows = speechRanges(input).map((row) => ({
+      ...row,
+      startMs: snapToFrame(clip.startMs + (row.startMs - clip.inMs) / clip.speed),
+      endMs: snapToFrame(clip.startMs + (row.endMs - clip.inMs) / clip.speed),
+    })).filter((row) => row.startMs > clip.startMs + 1 && row.endMs < clip.endMs - 1 && row.endMs - row.startMs > 1);
+    if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
+    if (!rows.length) { toast.show(speechText('none')); return; }
+    setSpeechReview({ project: projectId, snapshot, rows, picked: new Set() });
+  };
+  const importSpeech = async (file: File) => {
+    const snapshot = filmRef.current;
+    const clip = speechClip();
+    if (!clip) { toast.show(speechText('single')); return; }
     try {
       if (file.size > 16 * 1024 * 1024) throw new Error();
-      const rows = speechRanges(JSON.parse((await file.text()).replace(/^\uFEFF/, ''))).map((row) => ({
-        ...row,
-        startMs: snapToFrame(clip.startMs + (row.startMs - clip.inMs) / clip.speed),
-        endMs: snapToFrame(clip.startMs + (row.endMs - clip.inMs) / clip.speed),
-      })).filter((row) => row.startMs > clip.startMs + 1 && row.endMs < clip.endMs - 1 && row.endMs - row.startMs > 1);
-      if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
-      if (!rows.length) { toast.show(speechText('none')); return; }
-      setSpeechReview({ project: projectId, snapshot, rows, picked: new Set() });
+      reviewSpeech(JSON.parse((await file.text()).replace(/^\uFEFF/, '')), clip, snapshot);
+    } catch { toast.show(speechText('invalid')); }
+  };
+  /* the picked clip's own transcript (Editor's captions, with the person's corrections in them): no file to import */
+  const speechFromTranscript = () => {
+    const snapshot = filmRef.current;
+    const clip = speechClip();
+    if (!clip) { toast.show(speechText('single')); return; }
+    const cues = (subs.captions?.cues ?? []).filter((cue) => cue.clip === clip.id);
+    if (!cues.length) { toast.show(speechText('noTranscript')); return; }
+    try {
+      reviewSpeech(wordsFromCues(cues, clip), clip, snapshot);
     } catch { toast.show(speechText('invalid')); }
   };
   const applySpeech = async () => {
@@ -6069,6 +6086,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                       <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
                         onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importSpeech(file); }} />
                     </label>
+                    <button type="button" className="ml-1 inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy}
+                      onClick={() => speechFromTranscript()}>{speechText('fromTranscript')}</button>
                     {speechReview?.project === projectId && <div className="max-h-40 overflow-auto" aria-label={speechText('title')}>
                       <p className="text-[var(--text-muted)]">{speechText('hint')}</p>
                       {speechReview.rows.map((row, index) => (

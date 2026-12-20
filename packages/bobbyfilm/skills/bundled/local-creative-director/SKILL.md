@@ -3,7 +3,7 @@ name: local-creative-director
 description: 规划故事和镜头顺序
 ---
 
-> BobbyFilm skill `local/creative-director`, by you.
+> BobbyFilm skill `bobbyfilm/local-creative-director`.
 
 # 内容编导
 

@@ -3,7 +3,7 @@ name: local-video-quality-reviewer
 description: 审查成片并复核返修
 ---
 
-> BobbyFilm skill `local/video-quality-reviewer`, by you.
+> BobbyFilm skill `bobbyfilm/local-video-quality-reviewer`.
 
 # 独立审片
 

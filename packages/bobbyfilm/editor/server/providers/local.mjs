@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Local services as a provider: transcripts (asr) by Whisper and backgrounds taken out of pictures (cutout) by BiRefNet,
+ * Local services as a provider: transcripts (asr) by Whisper (Base built in, Small or Large v3 Turbo when installed) and
+ * backgrounds taken out of pictures (cutout) by BiRefNet,
  * run on this computer, free and offline. It takes no key: it is connected while one of its models is installed and on
  * (Settings → Services → Local services; src/local-models.mjs), and makes only the kinds it has such a model of, with
  * those models. Each run is a process of its own (src/local-run.mjs).
@@ -20,7 +21,7 @@ import { landing, madePicture, needed, round } from './common.mjs';
 const NAME = 'Local services';
 /** Every model it could run, by kind, the default first. */
 const ALL = /** @type {Partial<Record<Verb, { id: string, name: string }[]>>} */ ({
-  asr: [{ id: 'whisper-small', name: 'Whisper Small' }, { id: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo' }],
+  asr: [{ id: 'whisper-base', name: 'Whisper Base' }, { id: 'whisper-small', name: 'Whisper Small' }, { id: 'whisper-large-v3-turbo', name: 'Whisper Large v3 Turbo' }],
   cutout: [{ id: 'birefnet-lite', name: 'BiRefNet Lite' }],
 });
 
