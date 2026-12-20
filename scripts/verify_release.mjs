@@ -87,7 +87,9 @@ const sums = join(ROOT, 'release/SHA256SUMS.txt');
 if (existsSync(sums)) {
   const lines = readFileSync(sums, 'utf8').split(/\r?\n/).filter(Boolean);
   for (const line of lines) {
-    const [want, name] = line.split(/\s+/);
+    const [want, rawName] = line.split(/\s+/);
+    /* sha256sum writes `hash *file` for a file read in binary mode */
+    const name = (rawName ?? '').replace(/^\*/, '');
     const candidates = [
       join(ROOT, 'release', name),
       join(ROOT, 'apps/desktop/.release/win-x64/out', name),
