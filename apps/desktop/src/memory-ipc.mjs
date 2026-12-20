@@ -29,7 +29,19 @@ export function registerMemoryIpc({ dataDir, fromPage, now: clock = () => Date.n
   const list = (event, opts) => {
     const o = owner(event);
     const snap = store.snapshot(o);
-    return { enabled: snap.enabled, targets: snap.targets, bindings: snap.bindings, entries: snap.entries, revision: snap.revision };
+    const projectId = id(opts?.projectId);
+    /* Ordinary chat may only read this person's entries for the current project and its bound profile.
+       Everything else (another project's private entries, other profiles) is visible only in the management
+       view, which asks for it explicitly. The page cannot widen its own scope by naming a project. */
+    const manage = opts?.manage === true;
+    let entries = snap.entries;
+    if (!manage && projectId) {
+      const profileId = snap.bindings[projectId] ?? '';
+      entries = snap.entries.filter((e) => e.scope === 'general'
+        || (e.scope === 'project' && e.scopeId === projectId)
+        || (e.scope === 'profile' && profileId && e.scopeId === profileId));
+    }
+    return { enabled: snap.enabled, targets: snap.targets, bindings: snap.bindings, entries, revision: snap.revision };
   };
   /** @param {any} event @param {any} opts */
   const preview = (event, opts) => {

@@ -216,9 +216,6 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
   /** @type {Map<string, string>} task id → batch id */
   const batchOfTask = new Map();
   for (const b of state.batches) for (const t of b.tasks) batchOfTask.set(t.taskId, b.id);
-  /** @type {Map<string, { size:number, mtimeMs:number, sha:string }>} small files' content hashes by path */
-  const contentHashMemo = new Map();
-
   // ── the queue file: single writer, atomic replacement, last good copy kept ──────────────────────────────
 
   /** @param {any} a */
@@ -374,10 +371,13 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     /* The queue file lives in the app's user data, but a test or a self-contained project may put it inside the
        project: its own writes would then change the film's fingerprint. Deliveries written into the project must
        not look like a source change either. Neither is part of what the film plays. */
-    const skip = exclude.filter(Boolean).map((p) => resolve(p));
+    /* Only concrete queue/output files are excluded. An output folder that *is* the project folder cannot be
+       excluded as a directory: the film's nested CSS and media live there and must take part in the fingerprint. */
+    const rootAbs = resolve(root);
+    const skipDirs = exclude.filter(Boolean).map((p) => resolve(p)).filter((p) => p !== rootAbs);
     const excluded = (/** @type {string} */ rel) => {
       const abs = resolve(root, rel);
-      return skip.some((p) => abs === p || abs.startsWith(p + '/') || abs.startsWith(p + '\\'));
+      return skipDirs.some((p) => abs === p || abs.startsWith(p + '/') || abs.startsWith(p + '\\'));
     };
     /* `filmClosure` returns path → size; sort by path so unrelated folder listings cannot change the digest */
     const paths = [...closure.keys()].filter((rel) => !excluded(rel)).sort();
@@ -388,16 +388,11 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
       let st;
       try { st = statSync(abs); } catch { complete = false; media.push([rel, size, '']); continue; }
       if (!st.isFile()) { complete = false; continue; }
+      /* Always hash the bytes. Size and mtime are not identity: a same-size file written within the same
+         timestamp tick (or restored with its old stamp) must still be seen as a change. */
       let content = '';
-      const seen = contentHashMemo.get(abs);
-      if (seen && seen.size === st.size && seen.mtimeMs === st.mtimeMs) content = seen.sha;
-      else {
-        try {
-          /* stream files of any size: a same-size media replacement must not look unchanged */
-          content = await hashFile(abs);
-          contentHashMemo.set(abs, { size: st.size, mtimeMs: st.mtimeMs, sha: content });
-        } catch { content = ''; complete = false; }
-      }
+      try { content = await hashFile(abs); }
+      catch { content = ''; complete = false; }
       media.push([rel, size, content]);
     }
     const body = sha256(JSON.stringify({ film: sha256(text), settings: sha256(settingsText), params: paramsOf(ask), media }));
@@ -508,6 +503,15 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
           continue;
         }
         const room = await checkSpace({ folder: batch.folder, projectPath: project.path, estimateBytes: task.estimateBytes }, space);
+        /* space probing is asynchronous: a cancel can be saved while it was in flight. The cancel wins. */
+        if (task.cancelIntent || task.status === 'cancelled') {
+          task.status = 'cancelled';
+          task.attempt = null;
+          task.startedAt = null;
+          task.reason = { code: 'cancelled-during-space' };
+          await persist().catch((e) => { saveProblem = String(e?.message ?? e); });
+          continue;
+        }
         if (!room.ok) {
           const bad = room.volumes.find((v) => v.state === 'short' || v.state === 'unknown');
           await block(task, { ...bad, code: bad?.state === 'unknown' ? 'space-unknown' : 'low-space', folder: batch.folder, estimateBytes: task.estimateBytes });
@@ -531,6 +535,16 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
           task.startedAt = null;
           task.reason = { code: 'queue-save-failed', message: saveProblem };
           return;
+        }
+        /* last check before handing the job over: a cancel saved while the attempt was being written wins */
+        if (task.cancelIntent || task.status === 'cancelled') {
+          task.status = 'cancelled';
+          task.attempt = null;
+          task.attempts.pop();
+          task.startedAt = null;
+          task.reason = { code: 'cancelled-before-submit' };
+          await persist().catch((e) => { saveProblem = String(e?.message ?? e); });
+          continue;
         }
         let job;
         try {
@@ -689,10 +703,19 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
    * @param {BatchTask} task
    */
   function trustedReceipt(task) {
-    const a = task.attempts.find((x) => x.outcome === 'done');
+    /* The receipt must belong to the attempt this task is actually in, not to an older try that happened to
+       use the same path: an old receipt plus a plausible file is not proof of this delivery. */
+    const current = task.attempt;
+    /* The receipt must be the *latest* attempt's, not an older try's: an old receipt for the same path plus a
+       plausible file is not proof of this delivery. With a live pointer it must be that attempt; when the
+       pointer was lost in a crash, the last saved attempt is the one that could have written the file. */
+    const latest = task.attempts.at(-1);
+    const a = task.attempts.find((x) => x.outcome === 'done'
+      && (current ? x.attemptId === current.attemptId : latest && x.attemptId === latest.attemptId));
     if (!a || !task.fingerprint || !task.targetPath) return false;
     const recorded = /** @type {any} */ (a);
-    return recorded.taskId === task.taskId && recorded.fingerprint === task.fingerprint
+    return recorded.taskId === task.taskId
+      && recorded.fingerprint === task.fingerprint
       && recorded.targetPath === task.targetPath && typeof recorded.sha256 === 'string' && recorded.sha256.length > 0;
   }
 
@@ -700,18 +723,20 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     let changed = false;
     for (const batch of state.batches) {
       for (const task of batch.tasks) {
-        if (task.status !== 'waiting' || !task.targetPath) continue;
-        const file = task.targetPath;
-        if (!existsSync(file)) continue;
-        /* a saved cancel intent is decisive: a late file never becomes a delivery, nor is it rendered again */
+        if (task.status !== 'waiting') continue;
+        /* A saved cancel intent is decisive and is handled FIRST: whether or not an output path was ever
+           recorded, and whether or not a file appeared there, a cancelled task stays cancelled. */
         if (task.cancelIntent) {
           task.status = 'cancelled';
           task.finishedAt = task.finishedAt ?? now();
           task.error = null;
-          task.reason = { code: 'cancelled-late-file', file };
+          task.reason = { code: 'cancelled-late-file', ...(task.targetPath ? { file: task.targetPath } : {}) };
           changed = true;
           continue;
         }
+        if (!task.targetPath) continue;
+        const file = task.targetPath;
+        if (!existsSync(file)) continue;
         let st;
         try { st = await stat(file); } catch { continue; }
         if (!st.isFile() || st.size <= 0) continue;

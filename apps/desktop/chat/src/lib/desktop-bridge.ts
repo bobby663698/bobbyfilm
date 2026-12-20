@@ -161,7 +161,7 @@ export interface MemoryPreview {
 export interface DesktopBridge {
   /** BobbyFilm's own AI memory; absent on an older shell. */
   memory?: {
-    list(): Promise<{ enabled: boolean; entries: MemoryEntry[]; bindings: Record<string, string>; targets: Record<string, { allowed: boolean }> }>;
+    list(opts?: { projectId?: string; manage?: boolean }): Promise<{ enabled: boolean; entries: MemoryEntry[]; bindings: Record<string, string>; targets: Record<string, { allowed: boolean }> }>;
     settings(): Promise<{ enabled: boolean; targets: Record<string, { allowed: boolean; generation: number }>; bindings: Record<string, string> }>;
     setEnabled(enabled: boolean): Promise<unknown>;
     upsert(entry: Partial<MemoryEntry>, revision?: number): Promise<MemoryEntry>;

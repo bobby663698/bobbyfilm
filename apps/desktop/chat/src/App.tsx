@@ -1602,7 +1602,12 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
 
   const editComposerCard = (
     <div className="flex flex-col gap-1">
-      <MemoryBar bridge={app.memory} projectId={project.id} target={agent} onPreview={memoryReady} />
+      <MemoryBar bridge={app.memory} projectId={project.id} target={agent} onPreview={memoryReady}
+        onRemember={() => {
+          /* the person's own last prompt, never a model reply or a caption */
+          const mine = [...ordered].reverse().find((turn) => turn.prompt);
+          return mine?.prompt ?? '';
+        }} />
       <div
         onKeyDownCapture={onComposerKey}
         data-prompt-shell=""

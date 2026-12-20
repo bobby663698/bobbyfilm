@@ -4,7 +4,7 @@
  * only shows what was decided and asks the person; the ordinary edit route does the write and keeps the undo step.
  */
 export type AssistPreview = {
-  plan: { planId: string; baseRev: string; filmMs: [number, number]; src: string; clipId: string; volume: number };
+  plan: { planId: string; baseRev: string; filmMs: [number, number]; src: string; clipId: string; sourceClipId?: string; overlayId?: string; volume: number };
   ops: unknown[];
   candidate: unknown;
   verdict: { verdict: 'allow' | 'reject'; reason: { code: string; message?: string } | null };
@@ -25,7 +25,7 @@ export function BrollPanel({ preview, showCandidate, busy, text, onToggle, onCon
   const allowed = preview.verdict.verdict === 'allow';
   const ms = (n: number) => `${(n / 1000).toFixed(2)}s`;
   return (
-    <div className="mt-1 rounded border border-[var(--border)] p-2" role="region" aria-label={text('title')}>
+    <div className="mt-1 rounded border border-[var(--border)] p-2" role="region" aria-label={text('title')} data-assist-preview="1" data-view={showCandidate ? 'candidate' : 'original'}>
       <div className="font-medium">{text('title')}</div>
       <p className="mt-0.5 text-[var(--text-muted)]">{text('summary')}</p>
       <p className="mt-0.5">{text('range').replace('{from}', ms(preview.plan.filmMs[0])).replace('{to}', ms(preview.plan.filmMs[1]))}</p>

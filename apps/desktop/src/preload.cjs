@@ -137,7 +137,7 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
 
   /* the product's AI memory (memory-ipc.mjs): this app's own confirmed preferences; one-shot previews before a send */
   memory: {
-    list: () => ipcRenderer.invoke('desktop:memory:list'),
+    list: (opts) => ipcRenderer.invoke('desktop:memory:list', opts),
     settings: () => ipcRenderer.invoke('desktop:memory:settings'),
     setEnabled: (enabled) => ipcRenderer.invoke('desktop:memory:set-enabled', { enabled }),
     upsert: (entry, revision) => ipcRenderer.invoke('desktop:memory:upsert', { entry, revision }),

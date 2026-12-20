@@ -10,22 +10,29 @@ const before = {
     { id: 'locked-end', locked: true, clips: [{ id: 'title', src: 'assets/title.mp4', at: 9, time: [0, 1] }] },
     { id: 'voice', clips: [{ id: 'host', src: 'assets/host.mp4', time: [0, 10], volume: 1 }] },
     { id: 'subtitle', clips: [{ id: 'sub', src: 'subs/cue.html', time: [0, 10] }] },
+    { id: 'detail', clips: [{ id: 'existing-detail', src: 'assets/detail.mp4', at: 12, time: [5, 7] }] },
   ],
 };
 const planInput = {
   projectId: 'A', timelineId: 'main', baseRev: 'r17', fps: 30,
-  filmMs: [4000, 8000], clip: { id: 'overlay-01', src: 'assets/detail.mp4', sourceMs: [5000, 7000] },
+  filmMs: [4000, 6000], clip: { id: 'existing-detail', src: 'assets/detail.mp4', sourceMs: [5000, 7000] },
 };
 
-test('prepareTask snaps to frames, bounds 4–6 s, and refuses an invalid range', () => {
+test('prepareTask snaps to frames, allows a 2 s span at second 4–6, and refuses invalid ranges', () => {
   const plan = prepareTask(planInput);
-  assert.deepEqual(plan.filmMs, [4000, 8000]);
+  assert.deepEqual(plan.filmMs, [4000, 6000]);
+  assert.equal(plan.sourceClipId, 'existing-detail');
+  assert.notEqual(plan.overlayId, plan.sourceClipId, 'the overlay has its own id');
   assert.equal(plan.volume, 0);
   assert.equal(plan.state, 'preview');
-  assert.throws(() => prepareTask({ ...planInput, filmMs: [1, 2000] }), (e) => e.code === 'BAD_DURATION');
+  assert.throws(() => prepareTask({ ...planInput, filmMs: [1, 300] }), (e) => e.code === 'BAD_SPAN');
+  /* a two-second span in the film at second 4–6 is legal (the old BAD_DURATION bug) */
+  assert.deepEqual(prepareTask({ ...planInput, filmMs: [4000, 6000] }).filmMs, [4000, 6000]);
+  /* a four-second gap cannot be covered by a two-second detail */
+  assert.throws(() => prepareTask({ ...planInput, filmMs: [4000, 8000] }), (e) => e.code === 'SOURCE_TOO_SHORT');
   assert.throws(() => prepareTask({ ...planInput, filmMs: [6000, 4000] }), (e) => e.code === 'BAD_RANGE');
   /* a 29.97 fps project lands on its own frame grid */
-  const p = prepareTask({ ...planInput, fps: 29.97, filmMs: [4000, 8000] });
+  const p = prepareTask({ ...planInput, fps: 29.97, filmMs: [4000, 6000] });
   assert.ok(Math.abs(p.filmMs[0] / (1000 / 29.97) - Math.round(p.filmMs[0] / (1000 / 29.97))) < 1e-6);
 });
 

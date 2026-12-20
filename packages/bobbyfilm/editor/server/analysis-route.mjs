@@ -12,7 +12,7 @@ import { assetIdentity } from './asset-identity.mjs';
 import { createJobStore } from './analysis-jobs.mjs';
 import { speechIndex, speechHits } from './speech-index.mjs';
 import { shotIndex, shotCacheKey, pictureHits } from './shot-index.mjs';
-import { clipTool, shotTimes } from './clip-tools.mjs';
+import { clipTool } from './clip-tools.mjs';
 
 const CACHE = '.bobbyfilm/analysis-cache';
 const LABELS = '.bobbyfilm/shot-labels.json';
@@ -81,8 +81,15 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
             await jobs.finish(job.id, index);
           } else {
             const found = await detect(root, { op: 'shots', path: asset.rel, most: shotOpts.most, work: true });
-            const times = shotTimes(found.times ?? [], found.duration ?? 0, shotOpts.most);
-            const index = shotIndex(asset, times, shotOpts);
+            /* clipTool already ran shot detection: `times` are the detected starts in seconds, and `paths` their
+               stills. Passing them through shotTimes again drops every cut except the first. */
+            const times = (Array.isArray(found?.times) ? found.times : [])
+              .map((/** @type {unknown} */ t) => Number(t)).filter((/** @type {number} */ t) => Number.isFinite(t) && t >= 0)
+              .sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
+            const index = shotIndex(asset, times, {
+              ...shotOpts,
+              ...(Array.isArray(found?.paths) ? { stills: found.paths.slice(0, times.length) } : {}),
+            });
             await writeCache(root, key, index);
             await jobs.finish(job.id, index);
           }

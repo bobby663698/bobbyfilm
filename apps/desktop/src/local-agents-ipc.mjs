@@ -53,6 +53,7 @@ import { RECORDED_AGENTS, recordedModel } from './agent-records.mjs';
 import { skillStore } from './agent-skills.mjs';
 import { AGENTS, AgentSession, HARNESS_AGENTS, isAgentId, isChatAgent, listAgents, openAgentSignIn, optionsForModel, probeFolder } from './agents.mjs';
 import { loggedBlocks, logsDir, openLog } from './chat-store.mjs';
+import { withoutMemoryBlock } from './memory-select.mjs';
 import { loginShellVariables } from './environment.mjs';
 import { turnOutcome } from './turn-notices.mjs';
 
@@ -380,7 +381,7 @@ export function registerLocalAgentIpc(ipcMain, { trusted, binDir = null, fallbac
     entry.between = [];
     if (turn) {
       entry.turn = turn;
-      file.write(recovering ? 'resume' : 'prompt', { agent: entry.agent, cwd: entry.cwd, session: entry.info ?? null, opened: entry.session.opened ?? null, meta, text, images: images.length });
+      file.write(recovering ? 'resume' : 'prompt', { agent: entry.agent, cwd: entry.cwd, session: entry.info ?? null, opened: entry.session.opened ?? null, meta, text: withoutMemoryBlock(text), images: images.length });
     }
     const from = Date.now();
     activePrompts++;

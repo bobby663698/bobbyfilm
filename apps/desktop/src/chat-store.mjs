@@ -43,6 +43,7 @@ import { closeSync, createWriteStream, existsSync, fsyncSync, mkdirSync, openSyn
 import { open as openAsync, rename as renameAsync, rm as rmAsync } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { PROJECT_DIR, settleEarlierDir } from 'bobbyfilm/kernel/project-folder';
+import { withoutMemoryBlock } from './memory-select.mjs';
 
 /** a turn's id (`local:…`) and the file it names (no `:`, which Windows does not allow in a name) */
 const ID = /^[\w:-]{1,120}$/;
@@ -567,9 +568,15 @@ export function saveLogImage(project, data, mimeType) {
 
 /** A message's blocks as the log keeps them: each picture's bytes kept apart (saveLogImage), the rest as it went. */
 export function loggedBlocks(project, blocks) {
-  return (Array.isArray(blocks) ? blocks : []).map((b) => (b?.type === 'image' && typeof b.data === 'string'
-    ? { type: 'image', mimeType: b.mimeType, bytes: Buffer.byteLength(b.data, 'base64'), file: saveLogImage(project, b.data, b.mimeType) }
-    : b));
+  return (Array.isArray(blocks) ? blocks : []).map((b) => {
+    if (b?.type === 'image' && typeof b.data === 'string') {
+      return { type: 'image', mimeType: b.mimeType, bytes: Buffer.byteLength(b.data, 'base64'), file: saveLogImage(project, b.data, b.mimeType) };
+    }
+    /* an injected preference block is context for the model, not a line in a saved request. Only the
+       person's own words are kept, so a phrase the app added never leaks into a log or a shared record. */
+    if (b?.type === 'text' && typeof b.text === 'string') return { ...b, text: withoutMemoryBlock(b.text) };
+    return b;
+  });
 }
 
 /**

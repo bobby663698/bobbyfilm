@@ -26,10 +26,12 @@ export function shotCacheKey(asset, opts = {}) {
 
 /**
  * @param {{ assetId: string, hash: string }} asset @param {number[]} times second-based starts from `shotTimes`
- * @param {{ most?: number, fps?: number, version?: string, itemId?: string, manual?: Record<string, string> }} [opts]
+ * @param {{ most?: number, fps?: number, version?: string, itemId?: string, manual?: Record<string, string>, detected?: boolean, stills?: string[] }} [opts]
  */
 export function shotIndex(asset, times, opts = {}) {
-  const sampled = evenlySpaced(times);
+  /* Evenly spaced times can be either real cuts that happen to be regular or sampled stills. The caller that
+     ran scene detection says which; without that word, equal spacing is treated as sampling. */
+  const sampled = opts.detected === true ? false : evenlySpaced(times);
   const cacheKey = shotCacheKey(asset, opts);
   const shots = times.map((/** @type {number} */ t, /** @type {number} */ i) => {
     const startMs = Math.round(t * 1000);
@@ -42,6 +44,8 @@ export function shotIndex(asset, times, opts = {}) {
       sourceMs: endMs == null ? [startMs] : [startMs, endMs],
       boundaryKind: sampled ? 'sampled' : (i === 0 ? 'start' : 'detected'),
       proof: sampled ? 'even-sampling' : 'scene-change',
+      /* the still this shot's picture came from, so a cut stays tied to what was actually seen */
+      ...(Array.isArray(opts.stills) && opts.stills[i] ? { still: opts.stills[i] } : {}),
       ...(opts.itemId ? { itemId: opts.itemId } : {}),
       ...(opts.manual?.[id] ? { manual: opts.manual[id], boundaryKind: 'manual', proof: 'human-verified' } : {}),
     };

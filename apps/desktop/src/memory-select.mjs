@@ -48,7 +48,8 @@ export function selectMemory(input) {
     const applies = raw.appliesTo && typeof raw.appliesTo === 'object' ? raw.appliesTo : {};
     const context = { task, ...(input.appliesTo ?? {}) };
     let matched = true;
-    for (const [k, v] of Object.entries(applies)) if (context[k] !== v && context[k] !== undefined) { matched = false; break; }
+    /* A required condition with no value in this turn is not satisfied: the entry must not be carried. */
+    for (const [k, v] of Object.entries(applies)) if (context[k] === undefined || context[k] !== v) { matched = false; break; }
     if (!matched) { skipped.push({ id: raw.id, why: 'conditions' }); continue; }
     if (Array.isArray(raw.exceptions) && raw.exceptions.some((x) => typeof x === 'string' && context[x] !== undefined)) { skipped.push({ id: raw.id, why: 'exception' }); continue; }
     const key = String(raw.key ?? '');
@@ -82,9 +83,20 @@ export function selectMemory(input) {
   return { entries, skipped, chars, generation: null, reasons: [] };
 }
 
+/** The first line of the block the app puts before the user's words. Logs and archives strip everything up to
+ * the blank line after it: a confirmed preference is context for the model, never a line in a saved request. */
+export const MEMORY_BLOCK_PREFIX = 'User-confirmed preferences from this app, for this request only.';
+
 /** The block appended to a normal send. The user's own words always come after it. */
 export function memoryBlock(result) {
   if (!result?.entries?.length) return '';
   const lines = result.entries.map((e) => `- ${e.text}${e.override !== undefined ? ` (this turn: ${e.override})` : ''}`);
-  return `User-confirmed preferences from this app, for this request only. The user's message below takes priority.\n${lines.join('\n')}`;
+  return `${MEMORY_BLOCK_PREFIX} The user's message below takes priority.\n${lines.join('\n')}`;
+}
+
+/** What may be written to a request log or archive: the user's own words, without an injected preference block. */
+export function withoutMemoryBlock(text) {
+  if (typeof text !== 'string' || !text.startsWith(MEMORY_BLOCK_PREFIX)) return text;
+  const cut = text.indexOf('\n\n');
+  return cut < 0 ? '' : text.slice(cut + 2);
 }

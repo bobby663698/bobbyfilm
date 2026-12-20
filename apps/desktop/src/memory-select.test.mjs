@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMemoryStore } from './memory-store.mjs';
-import { selectMemory, memoryBlock } from './memory-select.mjs';
+import { selectMemory, memoryBlock, MEMORY_BLOCK_PREFIX, withoutMemoryBlock } from './memory-select.mjs';
 
 const target = 'assistant-a/service-1';
 const base = { ownerId: 'local-demo', enabled: true, projectId: 'A', profileId: 'lily', target, allowedTargets: { [target]: { allowed: true } }, task: 'audio' };
@@ -102,4 +102,16 @@ test('memory-store: atomic CRUD, revision conflict, per-owner isolation and targ
     assert.equal(again.settings('owner-a').bindings.A, 'lily');
     assert.equal(again.settings('owner-b').enabled, false);
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('M06/P02: a preference block is stripped before a request is logged or archived', () => {
+  const r = selectMemory({ ...base, entries: [{ id: 'm1', scope: 'general', scopeId: '', key: 'note', value: 'A-DEMO-117', text: 'A-DEMO-117 remember me', enabled: true, confirmedAt: 1, revision: 1 }] });
+  const block = memoryBlock(r);
+  assert.ok(block.startsWith(MEMORY_BLOCK_PREFIX));
+  assert.ok(block.includes('A-DEMO-117'));
+  const sent = `${block}\n\n${'the person'}'s own words`;
+  const logged = withoutMemoryBlock(sent);
+  assert.ok(!logged.includes('A-DEMO-117'), 'the injected phrase is gone from the log');
+  assert.equal(logged, "the person's own words", 'the user text is untouched');
+  assert.equal(withoutMemoryBlock("the person's own words"), "the person's own words");
 });

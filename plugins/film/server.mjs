@@ -67,6 +67,7 @@ import {
 import { recentExports, rememberExport } from './server/export-history.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist } from './server/assist-preview.mjs';
+import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
@@ -838,6 +839,16 @@ export default (editor) => {
       const body = await editor.readJson(req);
       try { return previewAssist({ projectId: params.project, before, body }); }
       catch (e) { throw new editor.HttpError(400, e instanceof Error ? e.message : String(e)); }
+    },
+    /* Confirmation re-checks the plan against the film as it is on disk *now* (not the revision the preview was
+       built on) before any ops are handed to the ordinary edit route. A stale plan writes nothing. */
+    'POST /projects/:project/assist/commit': async ({ req, params }) => {
+      const body = await editor.readJson(req);
+      if (!isRecord(body) || !isRecord(body.plan)) throw new HttpError(400, 'assist/commit: { plan, receipt }');
+      const before = await readProjectFilm(await root(params.project));
+      const result = commitOnce(/** @type {any} */ (body.plan), before.rev, body.receipt);
+      if (result.code !== 'OK') throw new HttpError(409, 'the film changed since the preview: look again', 'STALE_REV');
+      return { code: result.code, ops: result.ops, receipt: result.receipt, rev: before.rev };
     },
     'GET /projects/:project/assist/state': async ({ params }) => ({ state: await readAssistState(await root(params.project)) }),
     'PUT /projects/:project/assist/state': async ({ req, params }) => {

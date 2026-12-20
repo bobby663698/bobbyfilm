@@ -96,6 +96,9 @@ export const filmApi = {
       ordinary edit route after the person confirms. The candidate is never applied here. */
   assistPreview: (id: string, input: { baseRev?: string | null, fps?: number, filmMs?: [number, number], clip?: { id: string, src: string, sourceMs: [number, number] }, trackIndex?: number }) =>
     film().post<{ plan: { planId: string; baseRev: string; filmMs: [number, number]; src: string; clipId: string; volume: number }; ops: FilmOp[]; candidate: FilmOfApi | null; verdict: { verdict: 'allow' | 'reject'; reason: { code: string; message?: string } | null }; rev: string }>(`${p(id)}/assist/preview`, input),
+  /** re-check a previewed plan against the film as it is now; the returned ops are the only ones allowed to write */
+  assistCommit: (id: string, input: { plan: unknown; receipt?: unknown }) =>
+    film().post<{ code: string; ops: FilmOp[]; receipt: unknown; rev: string }>(`${p(id)}/assist/commit`, input),
   /** where the last controlled edit reached, kept in the project so reopening can say what is in use */
   assistState: (id: string) => film().get<{ state: Record<string, unknown> | null }>(`${p(id)}/assist/state`).then((r) => r.state),
   putAssistState: (id: string, state: Record<string, unknown>) => film().put<{ state: Record<string, unknown> }>(`${p(id)}/assist/state`, { state }).then((r) => r.state),

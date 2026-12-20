@@ -13,6 +13,9 @@ import { opsFor, prepareTask, validateCandidate } from './assist-plan.mjs';
 export function previewAssist({ projectId, before, body }) {
   if (!Array.isArray(body.filmMs) || body.filmMs.length !== 2 || !body.clip) throw Object.assign(new Error('assist/preview: { filmMs: [from, to], clip: { id, src, sourceMs } }'), { code: 'INPUT_MISSING' });
   const doc = before.doc ?? { tracks: [] };
+  /* the source clip must really be on this film: a made-up or copied id is never accepted */
+  const found = (doc.tracks ?? []).some((/** @type {any} */ t) => (t?.clips ?? []).some((/** @type {any} */ c) => c?.id === body.clip?.id));
+  if (!found) throw Object.assign(new Error('assist/preview: the chosen source clip is not on this film'), { code: 'SOURCE_MISSING' });
   const plan = prepareTask({ projectId, baseRev: body.baseRev ?? before.rev, fps: body.fps ?? 30, filmMs: body.filmMs, clip: body.clip, trackIndex: body.trackIndex });
   const ops = opsFor(plan);
   let candidate = null;

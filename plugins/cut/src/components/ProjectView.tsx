@@ -3384,10 +3384,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const [assistState, setAssistState] = React.useState<Record<string, unknown> | null>(null);
   const [assistCandidate, setAssistCandidate] = React.useState(false);
   const [assistBusy, setAssistBusy] = React.useState(false);
+  /* The two pictures A/B actually shows: the film as read, and the checked candidate. Both live in memory only;
+     switching draws the other one in the same player at the same time, without writing bobbyfilm.html. */
+  const assistFilms = React.useRef<{ original: unknown; candidate: unknown } | null>(null);
   React.useEffect(() => {
     setAssistPreview(null);
     setAssistCandidate(false);
     setAssistState(null);
+    assistFilms.current = null;
     void filmApi.assistState(projectId).then((s) => setAssistState(s && s.project === projectId ? s : null), () => setAssistState(null));
   }, [projectId]);
   /* one picked speech sentence and one selected picture clip make a plan; nothing is written yet */
@@ -3402,27 +3406,63 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const sourceMs = [clip.inMs ?? 0, (clip.inMs ?? 0) + (clip.endMs - clip.startMs) * (clip.speed ?? 1)];
     setAssistBusy(true);
     try {
-      const preview = await filmApi.assistPreview(projectId, {
+      const result = await filmApi.assistPreview(projectId, {
         baseRev: film.rev, fps: footageRate, filmMs: [row.startMs, row.endMs],
         clip: { id: clip.clipId!, src: clip.src!, sourceMs: [sourceMs[0], sourceMs[1]] },
       });
       if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
+      assistFilms.current = { original: snapshot, candidate: result.candidate };
       setAssistCandidate(false);
-      setAssistPreview(preview);
+      setAssistPreview(result);
+      /* draw the original explicitly so A/B starts from a known picture, not whatever was on screen */
+      preview.current?.update(snapshot as never);
     } catch (e) { toast.showError(e instanceof Error ? e.message : String(e)); }
     finally { setAssistBusy(false); }
+  };
+  /* The A/B switch draws the other film in the same player at the same playhead. It never writes the project. */
+  const toggleAssist = () => {
+    if (!assistFilms.current) return;
+    setAssistCandidate((was) => {
+      const next = !was;
+      preview.current?.update((next ? assistFilms.current!.candidate : assistFilms.current!.original) as never);
+      return next;
+    });
   };
   const confirmAssist = async () => {
     if (!assistPreview || assistPreview.verdict.verdict !== 'allow') return;
     setAssistBusy(true);
-    const err = await edit(assistPreview.ops as never, 'plugin.cut.assist.title');
-    if (err) toast.showError(err);
-    else {
-      const state = { planId: assistPreview.plan.planId, project: projectId, status: 'applied', clipId: assistPreview.plan.clipId, src: assistPreview.plan.src, rev: film.rev, at: Date.now(), filmMs: assistPreview.plan.filmMs };
+    /* re-read the film now: a hand edit or another writer since the preview must not be overwritten */
+    const latest = await filmApi.film(projectId);
+    if (latest.rev !== assistPreview.plan.baseRev) {
+      toast.show(assistText('changed'));
+      preview.current?.update((assistFilms.current?.original) as never);
+      assistFilms.current = null;
+      setAssistPreview(null);
+      setAssistBusy(false);
+      return;
+    }
+    /* the server re-reads the film and checks the plan in the same step that hands back the write ops */
+    let committed;
+    try { committed = await filmApi.assistCommit(projectId, { plan: assistPreview.plan }); }
+    catch (e) {
+      toast.show(e instanceof Error ? e.message : String(e));
+      preview.current?.update((assistFilms.current?.original) as never);
+      assistFilms.current = null;
+      setAssistPreview(null);
+      setAssistBusy(false);
+      return;
+    }
+    const err = await edit(committed.ops as never, 'plugin.cut.assist.title');
+    if (err) {
+      toast.showError(err);
+      preview.current?.update((assistFilms.current?.original) as never);
+    } else {
+      const state = { planId: assistPreview.plan.planId, project: projectId, status: 'applied', clipId: assistPreview.plan.overlayId ?? assistPreview.plan.clipId, sourceClipId: assistPreview.plan.sourceClipId, src: assistPreview.plan.src, rev: film.rev, at: Date.now(), filmMs: assistPreview.plan.filmMs };
       setAssistState(state);
       void filmApi.putAssistState(projectId, state).catch(() => {});
       setAssistPreview(null);
     }
+    assistFilms.current = null;
     setAssistBusy(false);
   };
   const cancelAssist = () => {
@@ -3430,6 +3470,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const state = { planId: assistPreview.plan.planId, project: projectId, status: 'cancelled', clipId: assistPreview.plan.clipId, src: assistPreview.plan.src, at: Date.now(), filmMs: assistPreview.plan.filmMs };
     setAssistState(state);
     void filmApi.putAssistState(projectId, state).catch(() => {});
+    preview.current?.update((assistFilms.current?.original) as never);
+    assistFilms.current = null;
     setAssistPreview(null);
   };
   const speechSameSource = (a: string, b: string) => a.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase();
@@ -6465,7 +6507,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                       </div>
                     </div>}
                     {assistPreview && <BrollPanel preview={assistPreview} showCandidate={assistCandidate} busy={assistBusy}
-                      text={assistText} onToggle={() => setAssistCandidate((v) => !v)}
+                      text={assistText} onToggle={toggleAssist}
                       onConfirm={() => void confirmAssist()} onCancel={cancelAssist} />}
                     {!assistPreview && assistState?.project === projectId && <div className="mt-1 rounded border border-[var(--border)] p-2 text-[var(--text-muted)]" role="status">
                       {assistText(assistState.status === 'applied' ? 'resumeApplied' : 'resumeCancelled')}
