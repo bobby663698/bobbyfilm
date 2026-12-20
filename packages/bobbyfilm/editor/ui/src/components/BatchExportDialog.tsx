@@ -146,7 +146,9 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     setBusy(label);
     setError('');
     try {
-      const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(batch.id)}/${path}`, { ...init, signal: controller.signal });
+      /* the batch itself when `path` is empty (PATCH /batches/:id: another folder); a trailing slash is another route */
+      const url = `${BASE}/${encodeURIComponent(batch.id)}${path ? `/${path}` : ''}`;
+      const r = await call<{ batch: Batch }>(url, { ...init, signal: controller.signal });
       setBatch(r.batch);
       after?.(r.batch);
       const s = summarizeBatch(r.batch.tasks);
