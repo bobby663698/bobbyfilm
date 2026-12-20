@@ -44,6 +44,100 @@ export function wordsFromCues(cues: readonly CueLike[], clip: { startMs: number;
   return { words };
 }
 
+/** A clip as the retake finder reads it: its cues on the film, and where it sits in the film and in its source. */
+export interface TakeSource {
+  clipId: string;
+  src?: string;
+  startMs: number;
+  endMs: number;
+  inMs: number;
+  speed: number;
+  cues: readonly CueLike[];
+}
+
+/** One sentence heard in one take, in film ms, with the source span that identifies the recording it came from. */
+export interface TakeSentence {
+  clipId: string;
+  startMs: number;
+  endMs: number;
+  text: string;
+  sourceKey: string;
+}
+
+/** Sentences spoken again (same words in different recordings): one of them is kept, the others are offered to cut. */
+export interface RetakeGroup {
+  id: string;
+  text: string;
+  takes: TakeSentence[];
+}
+
+/**
+ * The sentences of one clip's transcript, in film milliseconds, split where the speech pauses for 650 ms or more.
+ * Only word-level timings count: the words come from the cues, converted to source seconds for the clip's speed and
+ * back with the film's own formula. A clip with sentence-level cues only cannot be mapped this way precisely.
+ */
+export function speechSentences(take: TakeSource): TakeSentence[] {
+  const speed = take.speed > 0 ? take.speed : 1;
+  const words = wordsFromCues(take.cues, take).words;
+  const toFilm = (sec: number) => take.startMs + (sec * 1000 - take.inMs) / speed;
+  const out: TakeSentence[] = [];
+  let current: Word[] = [];
+  let previousEnd = -Infinity;
+  const flush = () => {
+    if (!current.length) return;
+    const first = current[0]!;
+    const last = current[current.length - 1]!;
+    const raw = current.map((w) => w.text).join(' ').replace(/\s+/g, ' ').trim();
+    current = [];
+    const text = raw.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!text) return;
+    const startMs = Math.max(take.startMs, Math.min(take.endMs, toFilm(first.start)));
+    const endMs = Math.max(take.startMs, Math.min(take.endMs, toFilm(last.end)));
+    if (!(endMs > startMs)) return;
+    const sourceStart = Math.round(first.start * 1000);
+    const sourceEnd = Math.round(last.end * 1000);
+    out.push({ clipId: take.clipId, startMs, endMs, text, sourceKey: `${take.src ?? `clip:${take.clipId}`}|${sourceStart}|${sourceEnd}` });
+  };
+  for (const word of words) {
+    if (current.length && word.start * 1000 - previousEnd >= 650) flush();
+    current.push(word);
+    previousEnd = word.end * 1000;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Group the same sentence recorded separately more than once, across the takes the person picked.
+ * A source span referenced twice on the timeline (same file, same source range) is one recording, not a second take.
+ * Different words (a changed amount, an opposite, another model) never share a group, so they are never offered to cut.
+ */
+export function retakeGroups(takes: readonly TakeSource[]): RetakeGroup[] {
+  const all = takes.flatMap((take) => speechSentences(take));
+  /** @type {Map<string, TakeSentence[]>} */
+  const byText = new Map();
+  for (const sentence of all) {
+    let rows = byText.get(sentence.text);
+    if (!rows) { rows = []; byText.set(sentence.text, rows); }
+    rows.push(sentence);
+  }
+  const groups: RetakeGroup[] = [];
+  for (const [text, rows] of byText) {
+    if (rows.length < 2) continue;
+    const seen = new Set<string>();
+    const unique: TakeSentence[] = [];
+    for (const row of [...rows].sort((a, b) => a.startMs - b.startMs)) {
+      if (seen.has(row.sourceKey)) continue;
+      seen.add(row.sourceKey);
+      unique.push(row);
+    }
+    if (unique.length < 2) continue;
+    groups.push({ id: `take:${text}:${unique[0]!.clipId}:${Math.round(unique[0]!.startMs)}`, text, takes: unique });
+  }
+  groups.sort((a, b) => a.takes[0]!.startMs - b.takes[0]!.startMs);
+  return groups;
+}
+
 export function speechRanges(input: unknown): SpeechRange[] {
   const words = (input as { words?: unknown } | null)?.words;
   if (!Array.isArray(words) || !words.length || words.length > 100000) throw new Error('Expected timed words.');

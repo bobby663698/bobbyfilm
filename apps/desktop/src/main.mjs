@@ -1328,6 +1328,8 @@ async function start() {
     shell: await shellEnvReady,
     extra: {
       BOBBYFILM_HOME: EDITOR_HOME,
+      /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
+      BOBBYFILM_USER_DATA: DATA,
       /* an update replaces the Mac app whole, so nothing of the person's may be kept inside it (locations.mjs). On
          Windows the installer removes the program's own files only (build/installer.nsh): any folder will do */
       ...(app.isPackaged && mac ? { BOBBYFILM_INSTALL_DIR: dirname(dirname(process.resourcesPath)) } : {}),

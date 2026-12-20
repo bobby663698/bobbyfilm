@@ -196,7 +196,7 @@ export { diskFull, exportsRoot };
  *   phaseAt: number | null, progressAt?: number, phaseProgress: number | null, packageFile?: string, packageFolder?: string, openingFolder?: string, audioPhase: AudioPhase | null,
  *   framesDone: number, framesTotal: number, rate: number, etaMs: number | null, encoder: string | null, hevcMasterDepth?: number | null,
  *   out?: string, outputs: string[], bytes: number | null, alpha: { any: boolean } | null, error?: string, cancelling?: boolean,
- *   at: number, startedAt: number | null, finishedAt: number | null, draftsRefused?: string, destinationAccess?: 'denied' | 'readOnly' | 'notDirectory', diskFull?: boolean, lowMemory?: boolean, resumable?: boolean, againAs?: string, missingProjectFiles?: string[], captionSourceFailure?: CaptionSourceError['detail'], timelineFailure?: TimelineFailure, missingAudioTrack?: MissingAudioTrack, unavailableMedia?: UnavailableMedia, pageReadyFailure?: { clip: string, source: string }, rendererClipFailure?: { clip: string, source: string, renderTime?: number }, pageFrameFailure?: import('../lib/host.mjs').PageFrameFailure, software?: boolean,
+ *   at: number, startedAt: number | null, finishedAt: number | null, draftsRefused?: string, destinationAccess?: 'denied' | 'readOnly' | 'notDirectory', diskFull?: boolean, lowMemory?: boolean, resumable?: boolean, againAs?: string, missingProjectFiles?: string[], captionSourceFailure?: CaptionSourceError['detail'], timelineFailure?: TimelineFailure, missingAudioTrack?: MissingAudioTrack, unavailableMedia?: UnavailableMedia, pageReadyFailure?: { clip: string, source: string }, rendererClipFailure?: { clip: string, source: string, renderTime?: number }, pageFrameFailure?: import('../lib/host.mjs').PageFrameFailure, software?: boolean, targetPath?: string, stoppedBy?: 'shutdown' | 'user',
  *   renderWorkers?: number, postWorkers?: number, mediaStats?: Record<string, unknown>[], draftPictures?: Record<string, string> }} ExportJob
  */
 /** @typedef {{ from: number, to: number, route: string, reason: string, state: string, at: number }} ChunkRouteEvent */
@@ -2261,6 +2261,8 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
       update(job, { encoder });
       const target = clip ? clip.dir : burn ? burn.dir : root;
       const out = freeFile(dir, baseName(job.name, ask), CODEC_EXT[codec]);
+      /* the name the delivery will have: a batch remembers it before the render starts, so a crash can be checked */
+      update(job, { targetPath: out });
       if (codec !== 'png') {
         const part = partialOf(out, job.id);
         if (destination) monitor = await observeStage(part, destination, (proof) => { observed.proof = proof; });
@@ -4232,9 +4234,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
   }
 
   /** @param {ExportJob} job */
-  function cancelWaiting(job) {
+  function cancelWaiting(job, stoppedBy = 'user') {
     work.delete(job.id);
-    update(job, { status: 'cancelled', finishedAt: Date.now() });
+    update(job, { status: 'cancelled', finishedAt: Date.now(), stoppedBy });
     if (!previews.has(job) && (process.platform === 'darwin' || process.platform === 'win32')) exportLog(job, []);
   }
 
@@ -4417,9 +4419,10 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
     cancel(/** @type {string} */ id) {
       const job = jobs.find((j) => j.id === id);
       if (!job) throw new ExportError('no such export', 404);
-      if (job.status === 'waiting') { cancelWaiting(job); return; }
+      if (job.status === 'waiting') { cancelWaiting(job, 'user'); return; }
       const running = work.get(id);
       if (!running || running.abort.signal.aborted) return;
+      job.stoppedBy = 'user';
       /* said at once: stopping a render takes a moment (its browsers and encoders closing) */
       update(job, { cancelling: true, etaMs: null });
       running.abort.abort();
@@ -4443,8 +4446,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
       for (const { abort } of preparing.values()) abort.abort();
       for (const job of jobs) {
         if (job.status === 'waiting') {
-          cancelWaiting(job);
+          cancelWaiting(job, 'shutdown');
         } else {
+          job.stoppedBy = 'shutdown';
           work.get(job.id)?.abort.abort(job.kind === 'video' ? EDITOR_SHUTDOWN : undefined);
         }
       }

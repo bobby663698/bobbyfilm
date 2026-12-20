@@ -63,7 +63,19 @@
         "pause": "Pause",
         "repeat": "Repeated word",
         "fromTranscript": "Use project transcript",
-        "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here."
+        "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here.",
+        "find": "Find pauses & retakes",
+        "selectHint": "Select one or more speech clips on the timeline (forward, unlocked).",
+        "pauses": "Pauses and repeated words",
+        "retakes": "Retake groups (same sentence recorded more than once; the last take is kept by default)",
+        "keepAll": "Keep all",
+        "take": "Take {n}",
+        "selectClip": "Select the speech clips to tighten on the timeline first.",
+        "selectOne": "A word-sheet import belongs to one clip; select a single clip.",
+        "sentenceOnly": "The selected clips only have sentence-level timing (no word timings): you can read the words but not cut words precisely.",
+        "reverseOff": "Reversed clips or speed curves do not take part in speech tightening in this version.",
+        "linkedLocked": "A linked track is locked; cutting would take it out of sync. Unlock it first.",
+        "tracksConflict": "The selected clips share a linked track; this version cannot tighten several main tracks in one step. Do them one at a time."
       },
       "sent": "{n} clips put at the end of the timeline"
     }
@@ -2089,6 +2101,18 @@
     "pause": "Pause",
     "repeat": "Repeated word",
     "fromTranscript": "Use project transcript",
-    "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here."
+    "noTranscript": "The selected clip has no transcript yet. Make captions from its speech first, then take the words here.",
+    "find": "Find pauses & retakes",
+    "selectHint": "Select one or more speech clips on the timeline (forward, unlocked).",
+    "pauses": "Pauses and repeated words",
+    "retakes": "Retake groups (same sentence recorded more than once; the last take is kept by default)",
+    "keepAll": "Keep all",
+    "take": "Take {n}",
+    "selectClip": "Select the speech clips to tighten on the timeline first.",
+    "selectOne": "A word-sheet import belongs to one clip; select a single clip.",
+    "sentenceOnly": "The selected clips only have sentence-level timing (no word timings): you can read the words but not cut words precisely.",
+    "reverseOff": "Reversed clips or speed curves do not take part in speech tightening in this version.",
+    "linkedLocked": "A linked track is locked; cutting would take it out of sync. Unlock it first.",
+    "tracksConflict": "The selected clips share a linked track; this version cannot tighten several main tracks in one step. Do them one at a time."
   }
 }

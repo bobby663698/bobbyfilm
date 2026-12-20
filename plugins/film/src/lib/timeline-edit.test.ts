@@ -19,6 +19,7 @@ import {
   planFillGaps,
   planCutRange,
   planCutRanges,
+  planCutRangesOnTracks,
   planDetachAudio,
   planEdges,
   planLink,
@@ -790,4 +791,26 @@ test('two approved ranges split one source in a single edit without modifying th
     [0, [0, 2]], [2, [3, 5]], [4, [6, 9]],
   ]);
   assert.deepEqual(filmOf(m), original);
+});
+
+
+test('a speech cut tightens only its main track and the linked clips of an unlocked linked track', () => {
+  const m = model(
+    [['voice', 0, 6], ['next', 6, 9]],
+    [['music', 0, 9]],
+    [['cam', 0, 6, { link: 'g1' }]],
+    { locked: true, clips: [['frozen', 0, 6, { link: 'g1' }]] },
+    { locked: true, clips: [['held', 0, 9]] },
+  );
+  const linked = new Map<number, ReadonlySet<string>>([[2, new Set(['cam'])]]);
+  const plan = planCutRangesOnTracks(m, [{ startMs: 2000, endMs: 3000 }], new Set([0, 2]), linked);
+  const out = r3 as never;
+  const tracks = after(m, plan);
+  assert.deepEqual(tracks, [
+    [['voice', 0, 2], ['voice-b', 2, 5], ['next', 5, 8]],
+    [['music', 0, 9]],
+    [['cam', 0, 2], ['cam-b', 2, 5]],
+    [['frozen', 0, 6]],
+    [['held', 0, 9]],
+  ]);
 });

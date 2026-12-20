@@ -18,97 +18,97 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.5.2",
+  "version": "1.6.0",
   "date": "2026-12-20",
   "notes": {
     "en": [
       {
-        "kind": "improved",
-        "text": "Speech cuts can read the selected clip's own transcript (with your corrections) without importing a JSON file, and also accept transcripts that use the token field."
-      },
-      {
-        "kind": "fixed",
-        "text": "Local transcription works offline from the first launch: the built-in Whisper Base is now actually used by the transcription service and gives word-level times."
-      },
-      {
-        "kind": "fixed",
-        "text": "Bundled skills are registered under their real names; older names such as local/xxx and short names still open the same skill."
+        "kind": "new",
+        "text": "Batch export: pick many projects at once, save the whole list first, close the window and carry on. After a restart waiting and interrupted items continue, finished items are skipped, and a full drive can be switched to another folder."
       },
       {
         "kind": "new",
-        "text": "Skill pages now check your computer and say whether a skill's scripts can run here, what is missing, or whether it needs a service beyond BobbyFilm."
+        "text": "Speech rough cut works on several clips at once: pauses and repeated words are found per clip, retakes of the same sentence are grouped with the last one kept by default, and applied cuts touch only the chosen speech track and its linked, unlocked tracks."
+      },
+      {
+        "kind": "improved",
+        "text": "Cuts honour a clip's constant speed and frame-snapped positions, keep a locked track or linked clips protected, and ask before dropping anything."
+      },
+      {
+        "kind": "fixed",
+        "text": "Batch export keeps each project's real frame rate instead of falling back to 30 fps, and the export window now reads the chosen drive's free space."
       }
     ],
     "zh-CN": [
       {
-        "kind": "improved",
-        "text": "口播精剪面板可以直接读所选片段自己的转写稿（连同你手改过的词），不用再导入 JSON；转写输出的 token 字段也能识别。"
-      },
-      {
-        "kind": "fixed",
-        "text": "离线转写打通了：内置的 Whisper Base 现在会被本地转写服务真正调用，断网也能出带词级时间的稿子。"
-      },
-      {
-        "kind": "fixed",
-        "text": "内置技能改用正确的登记名；旧的 local/xxx 写法和短名也照样能打开同一个技能。"
+        "kind": "new",
+        "text": "批量导出：在项目库里一次选多个项目，整批先存盘再排队，关掉窗口也照常导出。重启后等待中和被中断的继续做，做完的自动跳过；盘满可以换输出目录接着来。"
       },
       {
         "kind": "new",
-        "text": "技能页现在会检测本机环境，标出这个技能是本机可执行、还缺依赖（并写明缺什么），还是需要外部服务。"
+        "text": "口播精剪支持一次选中多个片段：每个片段内找长停顿和重复词，同一句话录了几遍会归成重录组（默认保留最后一遍），并且只剪选中的口播主轨和与它关联且未锁定的轨道，其他轨不动。"
+      },
+      {
+        "kind": "improved",
+        "text": "剪切按片段的恒定倍速换算并对齐项目帧，锁定轨和关联轨受保护，应用前会再次核对，应用后可一次撤销。"
+      },
+      {
+        "kind": "fixed",
+        "text": "批量导出保留各项目的真实帧率，不再回落到 30 帧；导出窗口也能读到目标盘的剩余空间了。"
       }
     ],
     "ja": [
       {
-        "kind": "improved",
-        "text": "音声カットは、選択したクリップ自身の文字起こし（手修正済みの語も含む）を JSON を読み込まずに使えるようになり、token フィールドの文字起こしも受け付けます。"
-      },
-      {
-        "kind": "fixed",
-        "text": "オフライン文字起こしがつながりました。内蔵の Whisper Base がローカル書き起こしサービスから実際に使われ、初回から語ごとの時刻を返します。"
-      },
-      {
-        "kind": "fixed",
-        "text": "同梱スキルは正しい登録名になりました。local/xxx や短い名前の古い書き方でも同じスキルが開きます。"
+        "kind": "new",
+        "text": "まとめて書き出し：プロジェクトを複数選び、リスト全体を先に保存してから順番に書き出します。ウィンドウを閉じても続行し、再起動後は待機中・中断分を再開、完了分はスキップ。容量不足時は別フォルダーに切り替えられます。"
       },
       {
         "kind": "new",
-        "text": "スキルページがこのパソコンの環境を調べ、そのスキルのスクリプトがここで動くか、何が足りないか、BobbyFilm 以外のサービスが必要かを表示します。"
+        "text": "発話のラフ編集が複数クリップに対応：クリップごとに長い無音と繰り返し語を見つけ、同じ文の録り直しはグループ化して既定で最後のテイクを残します。選んだ発話トラックとリンクされた未ロックのトラックだけを整えます。"
+      },
+      {
+        "kind": "improved",
+        "text": "カットはクリップの一定倍速を換算してプロジェクトのフレームに合わせ、ロックされたトラックやリンクを保護します。適用前に再確認し、1回の取り消しで戻せます。"
+      },
+      {
+        "kind": "fixed",
+        "text": "まとめて書き出しで各プロジェクトの実際のフレームレートを保つようになり、書き出し画面が選択先ドライブの空き容量を読めるようになりました。"
       }
     ],
     "ko": [
       {
-        "kind": "improved",
-        "text": "음성 컷은 고른 클립 자체의 전사(직접 고친 단어 포함)를 JSON 업로드 없이 바로 읽으며, token 필드를 쓰는 전사도 받아들입니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "오프라인 전사가 연결되었습니다. 내장 Whisper Base가 로컬 전사 서비스에서 실제로 쓰이고 첫 실행부터 단어별 시간을 줍니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "기본 제공 스킬이 올바른 등록 이름으로 바뀌었고, local/xxx나 짧은 이름 같은 예전 표기로도 같은 스킬이 열립니다."
+        "kind": "new",
+        "text": "일괄 내보내기: 프로젝트를 한 번에 여러 개 선택하면 목록 전체를 먼저 저장한 뒤 차례로 내보냅니다. 창을 닫아도 계속되고, 재시작하면 대기·중단 항목은 이어서, 완료 항목은 건너뜁니다. 용량이 부족하면 다른 폴더로 바꿔 계속할 수 있습니다."
       },
       {
         "kind": "new",
-        "text": "스킬 페이지가 이 컴퓨터의 환경을 확인해, 스킬 스크립트가 여기서 실행되는지, 무엇이 빠졌는지, BobbyFilm 밖의 서비스가 필요한지 알려 줍니다."
+        "text": "발화 러프 컷이 여러 클립을 지원합니다. 클립마다 긴 멈춤과 반복 단어를 찾고, 같은 문장의 재녹음은 묶어서 기본으로 마지막 테이크를 남깁니다. 선택한 발화 트랙과 연결된 잠금 해제 트랙만 다듬습니다."
+      },
+      {
+        "kind": "improved",
+        "text": "컷은 클립의 일정 배속을 환산해 프로젝트 프레임에 맞추고, 잠긴 트랙과 연결을 보호합니다. 적용 전에 다시 확인하며 한 번의 실행 취소로 되돌릴 수 있습니다."
+      },
+      {
+        "kind": "fixed",
+        "text": "일괄 내보내기가 각 프로젝트의 실제 프레임레이트를 유지하고, 내보내기 창이 선택한 드라이브의 여유 공간을 읽습니다."
       }
     ],
     "es": [
       {
-        "kind": "improved",
-        "text": "Los cortes de voz leen ya la transcripción del propio clip seleccionado (con tus correcciones) sin importar un JSON, y aceptan transcripciones que usan el campo token."
-      },
-      {
-        "kind": "fixed",
-        "text": "La transcripción local funciona sin conexión desde el primer arranque: el Whisper Base incluido ya lo usa de verdad el servicio de transcripción y da tiempos por palabra."
-      },
-      {
-        "kind": "fixed",
-        "text": "Las skills incluidas usan su nombre de registro real; los nombres antiguos como local/xxx y los cortos siguen abriendo la misma skill."
+        "kind": "new",
+        "text": "Exportación en lote: elige varios proyectos a la vez, guarda toda la lista primero y se ejecutan en orden. Cerrar la ventana no detiene la exportación; al reiniciar se retoman los pendientes o interrumpidos y se omiten los terminados. Si el disco se llena, puedes cambiar la carpeta de salida."
       },
       {
         "kind": "new",
-        "text": "La página de cada skill comprueba tu ordenador y dice si sus scripts se ejecutan aquí, qué falta o si necesita un servicio fuera de BobbyFilm."
+        "text": "El corte de voz trabaja con varios clips: busca pausas largas y palabras repetidas en cada clip, agrupa las regrabaciones de la misma frase (por defecto conserva la última toma) y solo ajusta la pista de voz elegida y sus pistas vinculadas sin bloquear."
+      },
+      {
+        "kind": "improved",
+        "text": "Los cortes respetan la velocidad constante del clip y se alinean al fotograma del proyecto, protegen pistas bloqueadas y vínculos, vuelven a comprobar antes de aplicar y se deshacen con un solo paso."
+      },
+      {
+        "kind": "fixed",
+        "text": "La exportación en lote conserva la velocidad de fotogramas real de cada proyecto y la ventana de exportación ya lee el espacio libre de la unidad elegida."
       }
     ]
   }

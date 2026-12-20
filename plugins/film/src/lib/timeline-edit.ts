@@ -758,13 +758,26 @@ export function planCutRanges(model: EditModel, ranges: readonly { startMs: numb
   return planOf(d);
 }
 
-function cutRange(d: Draft, range: { startMs: number; endMs: number }): void {
+/**
+ * Cut ranges on the chosen tracks only: tracks outside `tracks` keep every clip at its place (no trim, no ripple).
+ * Speech review uses it so an unrelated or linked track is never tightened along with the selected one.
+ */
+export function planCutRangesOnTracks(model: EditModel, ranges: readonly { startMs: number; endMs: number }[], tracks: ReadonlySet<number>, clipsByTrack?: ReadonlyMap<number, ReadonlySet<string>>): EditPlan {
+  const d = draftOf(model);
+  for (const range of [...ranges].sort((a, b) => b.startMs - a.startMs)) cutRange(d, range, tracks, clipsByTrack);
+  return planOf(d);
+}
+
+function cutRange(d: Draft, range: { startMs: number; endMs: number }, only?: ReadonlySet<number>, clipsByTrack?: ReadonlyMap<number, ReadonlySet<string>>): void {
   const { startMs: a, endMs: b } = range;
   const len = b - a;
   if (!(len > TOUCH_MS)) return;
   for (const t of d.tracks) {
     if (t.locked) continue;
+    if (only && !only.has(t.index)) continue;
+    const onlyClips = clipsByTrack?.get(t.index);
     for (const c of [...t.clips]) {
+      if (onlyClips && !onlyClips.has(c.id)) continue;
       if (c.endMs <= a + TOUCH_MS) continue;
       if (c.startMs >= b - TOUCH_MS) { shiftClip(c, -len); continue; }
       if (c.startMs >= a - TOUCH_MS && c.endMs <= b + TOUCH_MS) { t.clips.splice(t.clips.indexOf(c), 1); continue; }

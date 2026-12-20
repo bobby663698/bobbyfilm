@@ -62,6 +62,7 @@ import {
   COVER_FRAME_W, CoverError, HttpError, exportsRoot, keepAside, listProjects, openProject, projectById, readCover, reveal, servable, setCover, trashFile,
 } from 'bobbyfilm/plugin-server';
 import { recentExports, rememberExport } from './server/export-history.mjs';
+import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
@@ -230,6 +231,8 @@ export async function derive(root, { what, path: at, folder, folderOf, params, l
 
 /** @type {ReturnType<typeof createExports> | null} the film's exports, once its routes are made */
 let exportQueue = null;
+/** @type {ReturnType<typeof createBatches> | null} batches of exports, saved under the app's user data folder */
+let batchQueue = null;
 /** @type {Map<string, string>} each project's folder by its id, for the pages told of its exports */
 const exportRoots = new Map();
 /** @type {Map<string, { close: () => void }>} phone shares by job id, closed when replaced or Editor stops */
@@ -298,6 +301,8 @@ export async function close() {
   for (const project of await listProjects().catch(() => [])) cancelPreviews(project.path);
   await closePageFrames();
   await exporting;
+  /* whatever the stop interrupted stays waiting in the saved queue for the next launch */
+  await batchQueue?.settleShutdown();
 }
 
 /**
@@ -360,7 +365,38 @@ export default (editor) => {
       if (!(await answer(req, res, at, params['*'] ? `${first}/${params['*']}` : first, url))) throw new editor.HttpError(404, 'no such API');
     })]));
   const translate = (/** @type {string} */ at) => editor.translator(at);
-  const exports = exportQueue = createExports({ onChange: (job) => { const at = exportRoots.get(job.project); if (at) editor.emit(at, { type: 'export', job }); } });
+  const exports = exportQueue = createExports({ onChange: (job) => { batchQueue?.jobChanged(job); const at = exportRoots.get(job.project); if (at) editor.emit(at, { type: 'export', job }); } });
+  const batches = batchQueue = createBatches({
+    exports,
+    projectOf: async (id) => { try { return await editor.project(id); } catch { return null; } },
+  });
+  void batches.ready();
+  /** A batch as the window reads it: the saved tasks, with a running task's live progress from the engine. @param {any} batch */
+  const batchView = (batch) => ({
+    id: batch.id, createdAt: batch.createdAt, updatedAt: batch.updatedAt, folder: batch.folder, preset: batch.preset,
+    tasks: batch.tasks.map((/** @type {any} */ task) => {
+      const live = task.status === 'running' && task.attempt?.jobId
+        ? exports.list(task.project.id).find((job) => job.id === task.attempt.jobId) : undefined;
+      return {
+        taskId: task.taskId, project: task.project, status: task.status, reason: task.reason ?? null, error: task.error ?? null,
+        lastError: task.lastError ?? null, fingerprint: task.fingerprint, fps: task.fps, estimateBytes: task.estimateBytes,
+        durationSec: task.durationSec, targetPath: task.targetPath ?? null, target: task.target ?? null,
+        outputs: task.outputs, bytes: task.bytes ?? null, queuedAt: task.queuedAt, startedAt: task.startedAt,
+        finishedAt: task.finishedAt, elapsedMs: task.elapsedMs, attempts: task.attempts,
+        ...(live ? { live: { status: live.status, progress: live.progress, phase: live.phase, framesDone: live.framesDone, framesTotal: live.framesTotal, etaMs: live.etaMs } } : {}),
+      };
+    }),
+  });
+  /** A batch's refusal as the HTTP error it is. @param {() => Promise<any>} run */
+  const batching = async (run) => {
+    await batches.ready();
+    try { return await run(); } catch (e) {
+      if (/** @type {any} */ (e)?.status >= 400 && /** @type {any} */ (e)?.status < 600 && /** @type {any} */ (e)?.code) {
+        throw new editor.HttpError(/** @type {any} */ (e).status, /** @type {any} */ (e).message, { code: /** @type {any} */ (e).code });
+      }
+      throw e;
+    }
+  };
   /** An export's refusal (exports.mjs ExportError) as the HTTP error it is. @param {() => unknown} run */
   const exporting = async (run) => {
     try { return await run(); } catch (e) {
@@ -466,12 +502,45 @@ export default (editor) => {
   return {
     /* exports (what one asks: see exports.mjs). GET also says where they go by default, what this machine encodes and
        how many subtitle cues the film has (the subtitle choices need some), and how big the project and its parts are */
+    /* batches (batches.mjs): a whole list of exports saved first, then run one at a time by the queue above */
+    'GET /batches': ({ url }) => batching(async () => {
+      const only = url.searchParams.get('active');
+      const all = batches.listBatches().filter((b) => !only || b.tasks.some((t) => t.status === 'waiting' || t.status === 'running' || t.status === 'blocked'));
+      return { batches: all.slice(0, 30).map(batchView) };
+    }),
+    'POST /batches': ({ req }) => batching(async () => {
+      const body = /** @type {any} */ (await editor.readJson(req));
+      const folder = typeof body?.folder === 'string' && body.folder.trim() ? body.folder : exportsRoot();
+      return { batch: batchView(await batches.createBatch({ ...body, folder })) };
+    }),
+    'GET /batches/:batch': ({ params }) => batching(async () => ({ batch: batchView(batches.getBatch(params.batch)) })),
+    'POST /batches/:batch/retry': ({ params }) => batching(async () => {
+      const done = await batches.retryFailed(params.batch);
+      return { retried: done.retried, batch: batchView(done.batch) };
+    }),
+    'POST /batches/:batch/retry-blocked': ({ params }) => batching(async () => {
+      const done = await batches.retryBlocked(params.batch);
+      return { released: done.released, batch: batchView(done.batch) };
+    }),
+    'POST /batches/:batch/tasks/:task/retry': ({ params }) => batching(async () => ({ batch: batchView(await batches.retryTask(params.batch, params.task)) })),
+    'POST /batches/:batch/tasks/:task/cancel': ({ params }) => batching(async () => ({ batch: batchView(await batches.cancelTask(params.batch, params.task)) })),
+    'POST /batches/:batch/tasks/:task/rebase': ({ params }) => batching(async () => ({ batch: batchView(await batches.rebaseTask(params.batch, params.task)) })),
+    /* another destination folder for what still waits here (a full drive left for one with room) */
+    'PATCH /batches/:batch': ({ req, params }) => batching(async () => {
+      const body = /** @type {any} */ (await editor.readJson(req));
+      return { batch: batchView(await batches.setFolder(params.batch, body?.folder)) };
+    }),
     'GET /projects/:project/exports': async ({ params, url }) => {
       const project = await editor.project(params.project);
       const view = url.searchParams.get('view');
       if (view === 'queue') return { exports: exports.list(project.id) };
       if (view === 'captions') return await exports.captionInfo(project.path);
       if (view === 'project') return await projectSizes(project.path);
+      if (view === 'space') {
+        const folder = url.searchParams.get('folder')?.trim() || exportsRoot();
+        const free = await freeSpaceOf(folder);
+        return { folder, volume: free.volume, freeBytes: free.ok ? free.freeBytes : null, totalBytes: free.ok ? free.totalBytes : null, lowAPFS: false };
+      }
       const settings = async () => ({ folder: exportsRoot(), can: await exportCapabilities(), drafts: draftApps() });
       if (view === 'settings') return await settings();
       const [config, captions, sizes] = await Promise.all([settings(), exports.captionInfo(project.path), projectSizes(project.path)]);

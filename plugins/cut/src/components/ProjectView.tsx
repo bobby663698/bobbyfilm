@@ -6,7 +6,7 @@
  * The film is bobbyfilm.html in the project folder. Edits made here show at once (applied with the server's own code) and
  * are written one at a time (see editor/use-film.ts); the agent's writes come in through the folder's events.
  */
-import { speechRanges, wordsFromCues, type SpeechRange } from '../lib/speech-ranges.ts';
+import { retakeGroups, speechRanges, wordsFromCues, type CueLike, type RetakeGroup, type SpeechRange, type TakeSentence } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload } from 'lucide-react';
@@ -17,7 +17,7 @@ import {
 } from 'bobbyfilm/editor/react';
 import { cut, laneHeight, publishCut, useAdded, wordsIn, type CutChange, type CutClip, type CutDraft, type CutFile, type CutState } from '../extend';
 import { PluginBoundary } from '../extend/boundary';
-import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, otherStreams, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planCutRanges, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
+import { addCue, applyOps, assetDropInsert, assetRunInsert, assetRunMs, clipboardItemsOf, clipboardNow, compactScale, compoundFolder, compoundOf, coversApi, coverThumb, shapeOf, createViewerZoom, cuePlain, cueRule, cutForClick, cutMovesOn, declared, dissolvedOf, editModelOf, exactRate, FILM_SUBTITLE_LANGUAGES, filmApi, filmClipKind, filmDocLoc, filmFrameBox, filmShape, filmSrcIsPage, filmSrcIsStill, filmSrcKind, filmTrackBadges, findTransitions, foldHeads, footageFps, frameMs, freshLink, headsOf, headStyle, isLibraryText, joinedStyle, laneOfBlock, layoutTracks, linkedIds, madeOfSpeech, magnetOn, mainTrackOf, missingStreams, nestedFilmSrc, otherStreams, parseFilmDocLoc, PARTS, pasteEdit, pendingDropOf, pictureCuts, placeCues, planAddStreams, planCutRange, planCutRangesOnTracks, planDetachAudio, planMove, planRemoveTransition, planResizeTransition, planRippleTrim, planRoom, planSpeed, planTransition, PLAYBACK_SPEED_MAX, Player, presetsOn, Preview, readMotion, readVtt, restStyle, setCueRule, setTimecodeFps, shifted, slowestSpeed, snapToFrame, soundLaneHit, soundOnly, speechClips, srcInto, srcOutOf, stepFrames, takesMotion, takesSpeed, textVars, TRANSITION_MS, untouchedSpeech, usePreviewPrefs, useSettledProblem, withCutMove, withIds, withMotion, withoutRunKeys, withPendingBlocks, withPreset, withWords, writePreviewPref, writeVtt, type AssetDropTarget, type AssetLaneHit, type AssetRunInsert, type ClipFacts, type CoverList, type EditMode, type FilmBox, type FilmDoc, type FilmFrameId, type FilmInfo, type FilmOverride, type FilmValue, type MediaFacts, type MgTransform, type Motion, type NodeOverride, type OverridePivot, type PendingDrop, type PlayedReport, type Preset, type PresetSlot, type PreviewHandle, type StageElement, type StageElementStyle, type StageGeometry, type TimelineBlock, type TimelineClipboardItem, type TimelineTrack, type TransitionAsk, type TransitionPlan } from '@bobbyfilm/film/page';
 import { clipRef, cutsOf, cutTrack, FILM, filmCommandOf, filmCommandOfRef, filmFrame, filmReference, filmRefOf, filmRefOfLink, isLibraryClip, isTextClip, layerRef, markRange, momentRef, onCut, orderedRange, placedGroup, rangeRef, regionRef, subtitleRef, trackRef, withLibraryLook as withLook, withRootVars, type Clip, type ClipFrameSource, type Film, type FilmRange, type Op, type ProjectSettings, type FilmCommand, type FilmRef } from '@bobbyfilm/film/page';
 import { formatDuration, fromLibrary, libraryBox, type SavedGroupClip } from 'bobbyfilm/editor';
 import { libraryItemOfClip } from '../lib/library-clip';
@@ -3353,69 +3353,162 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   templateItemsRef.current = (libraryIndex?.items ?? []).filter((i) => i.cat === 'template' && i.kind === 'group');
   /* the range marked on the timeline (⇧-drag on the ruler, I and O): Editor's, told to the app with the selection */
   const [rangeSelection, setMarkedRange] = React.useState<FilmRange | null>(null);
+  /* multi-clip speech rough cut: each selected forward clip off locked tracks keeps its transcript words and place.
+     Ranges are planned per main track and tightened only on that track and its linked, unlocked tracks. */
+  type SpeechTakeView = {
+    clipId: string; track: number; startMs: number; endMs: number; inMs: number; speed: number; src?: string;
+    cues: readonly (CueLike & { clip?: string })[]; precise: boolean; badge: string;
+  };
+  type SpeechRow = SpeechRange & { id: string; clipId: string; track: number };
+  type SpeechRetake = Omit<RetakeGroup, 'takes'> & { takes: (TakeSentence & { track: number; badge: string })[] };
   const [speechReview, setSpeechReview] = React.useState<{
-    project: string; snapshot: typeof filmRef.current; rows: SpeechRange[]; picked: ReadonlySet<number>;
+    project: string; snapshot: typeof filmRef.current; key: string; rows: SpeechRow[]; groups: SpeechRetake[];
+    kept: ReadonlyMap<string, number | null>; picked: ReadonlySet<number>;
   } | null>(null);
   const [speechBusy, setSpeechBusy] = React.useState(false);
   const speechText = (key: string) => t('plugin.cut.speechReview.' + key);
-  /* the single-clip rough cut the speech panel works on: one clip, not a still, not reversed, not on a locked track */
-  const speechClip = () => {
+  const speechTakes = () => {
     const model = editModel();
-    const id = selectedClips.length === 1 ? selectedClips[0]?.clipId : null;
-    const track = model.find((row) => row.clips.some((clip) => clip.id === id));
-    const clip = track?.clips.find((item) => item.id === id);
-    if (!clip || clip.still || clip.reverse || track?.locked || model.flatMap((row) => row.clips).length !== 1) return null;
-    return clip;
+    const picks = selectedClips.filter((b) => b.clipId && !b.cue);
+    const views: SpeechTakeView[] = [];
+    let locked = false;
+    let reverse = false;
+    for (const b of picks) {
+      const row = model.find((r) => r.clips.some((c) => c.id === b.clipId));
+      const clip = row?.clips.find((c) => c.id === b.clipId);
+      if (!row || !clip) continue;
+      if (clip.cue || row.captions) continue;
+      if (row.locked) { locked = true; continue; }
+      if (clip.reverse || (b as { reverse?: boolean }).reverse) { reverse = true; continue; }
+      if (clip.still) continue;
+      const cues = ((subs.captions?.cues ?? []) as readonly (CueLike & { clip?: string })[]).filter((cue) => cue.clip === clip.id);
+      const precise = cues.length > 0 && cues.every((cue) => Array.isArray(cue.words) && cue.words.length > 0);
+      const trackRow = tracksRef.current.find((r) => r.docIndex === row.index);
+      views.push({ clipId: clip.id, track: row.index, startMs: clip.startMs, endMs: clip.endMs, inMs: clip.inMs, speed: clip.speed > 0 ? clip.speed : 1, ...(b.src ? { src: b.src } : {}), cues, precise, badge: trackRow?.badge ?? trackRow?.name ?? `${row.index}` });
+    }
+    return { model, views, locked, reverse };
   };
-  const reviewSpeech = (input: unknown, clip: { startMs: number; endMs: number; inMs: number; speed: number }, snapshot: typeof filmRef.current) => {
-    const rows = speechRanges(input).map((row) => ({
-      ...row,
-      startMs: snapToFrame(clip.startMs + (row.startMs - clip.inMs) / clip.speed),
-      endMs: snapToFrame(clip.startMs + (row.endMs - clip.inMs) / clip.speed),
-    })).filter((row) => row.startMs > clip.startMs + 1 && row.endMs < clip.endMs - 1 && row.endMs - row.startMs > 1);
+  const speechKey = (views: readonly SpeechTakeView[]) => {
+    const locks = editModel().map((r) => `${r.index}:${r.locked ? 1 : 0}`).join(',');
+    return `${locks}|` + views.map((v) => `${v.clipId}@${v.startMs}-${v.endMs}:${v.inMs}:${v.speed}:${v.precise ? 1 : 0}:${v.cues.map((c) => `${c.startMs}+${c.durMs}:${c.text ?? ''}:${(c.words ?? []).map((w) => `${w.text}/${w.startMs}/${w.durMs}`).join(';')}`).join('|')}`).join('||');
+  };
+  const setSpeechFound = (views: readonly SpeechTakeView[], inputs: ReadonlyMap<string, unknown>, snapshot: typeof filmRef.current) => {
     if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
-    if (!rows.length) { toast.show(speechText('none')); return; }
-    setSpeechReview({ project: projectId, snapshot, rows, picked: new Set() });
+    const rows: SpeechRow[] = [];
+    for (const view of views) {
+      if (!view.precise && !inputs.has(view.clipId)) continue;
+      const input = inputs.has(view.clipId) ? inputs.get(view.clipId) : wordsFromCues(view.cues, view);
+      let found: SpeechRange[];
+      try { found = speechRanges(input); } catch { toast.show(speechText('invalid')); return; }
+      for (const row of found) {
+        const startMs = snapToFrame(view.startMs + (row.startMs - view.inMs) / view.speed);
+        const endMs = snapToFrame(view.startMs + (row.endMs - view.inMs) / view.speed);
+        if (startMs > view.startMs + 1 && endMs < view.endMs - 1 && endMs - startMs > 1) {
+          rows.push({ ...row, startMs, endMs, id: `${view.clipId}:${row.reason}:${startMs}:${endMs}`, clipId: view.clipId, track: view.track });
+        }
+      }
+    }
+    const preciseViews = views.filter((v) => v.precise);
+    const grouped = retakeGroups(preciseViews.map((v) => ({ clipId: v.clipId, ...(v.src ? { src: v.src } : {}), startMs: v.startMs, endMs: v.endMs, inMs: v.inMs, speed: v.speed, cues: v.cues })));
+    const byClip = new Map(views.map((v) => [v.clipId, v]));
+    const groups: SpeechRetake[] = grouped.map((g) => ({
+      ...g,
+      takes: g.takes.map((take) => ({ ...take, track: byClip.get(take.clipId)?.track ?? 0, badge: byClip.get(take.clipId)?.badge ?? '' })),
+    }));
+    if (!rows.length && !groups.length) { toast.show(speechText(views.some((v) => !v.precise) ? 'sentenceOnly' : 'none')); return; }
+    const kept = new Map<string, number | null>(groups.map((g) => [g.id, g.takes.length - 1]));
+    setSpeechReview({ project: projectId, snapshot, key: speechKey(views), rows, groups, kept, picked: new Set() });
   };
   const importSpeech = async (file: File) => {
     const snapshot = filmRef.current;
-    const clip = speechClip();
-    if (!clip) { toast.show(speechText('single')); return; }
+    const { views, locked, reverse } = speechTakes();
+    if (locked) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
+    if (reverse) { toast.show(speechText('reverseOff')); return; }
+    if (views.length !== 1) { toast.show(speechText('selectOne')); return; }
     try {
       if (file.size > 16 * 1024 * 1024) throw new Error();
-      reviewSpeech(JSON.parse((await file.text()).replace(/^\uFEFF/, '')), clip, snapshot);
+      const input = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      setSpeechFound(views, new Map([[views[0]!.clipId, input]]), snapshot);
     } catch { toast.show(speechText('invalid')); }
   };
-  /* the picked clip's own transcript (Editor's captions, with the person's corrections in them): no file to import */
+  /* the selected clips' own transcripts (Editor's captions, with the person's corrections in them): no file to import */
   const speechFromTranscript = () => {
     const snapshot = filmRef.current;
-    const clip = speechClip();
-    if (!clip) { toast.show(speechText('single')); return; }
-    const cues = (subs.captions?.cues ?? []).filter((cue) => cue.clip === clip.id);
-    if (!cues.length) { toast.show(speechText('noTranscript')); return; }
-    try {
-      reviewSpeech(wordsFromCues(cues, clip), clip, snapshot);
-    } catch { toast.show(speechText('invalid')); }
+    const { views, locked, reverse } = speechTakes();
+    if (locked) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
+    if (reverse) { toast.show(speechText('reverseOff')); return; }
+    if (!views.length) { toast.show(speechText('selectClip')); return; }
+    if (!views.some((v) => v.cues.length)) { toast.show(speechText('noTranscript')); return; }
+    if (!views.some((v) => v.precise)) { toast.show(speechText('sentenceOnly')); return; }
+    setSpeechFound(views, new Map(), snapshot);
+  };
+  const speechAllowed = (model: ReturnType<typeof editModel>, trackIndex: number) => {
+    const main = model.find((r) => r.index === trackIndex);
+    const links = new Set((main?.clips ?? []).map((c) => c.link).filter((l): l is string => Boolean(l)));
+    const allowed = new Set<number>([trackIndex]);
+    const clipsByTrack = new Map<number, ReadonlySet<string>>();
+    const locked: number[] = [];
+    for (const row of model) {
+      if (row.index === trackIndex) continue;
+      const linked = new Set(row.clips.filter((c) => c.link && links.has(c.link)).map((c) => c.id));
+      if (!linked.size) continue;
+      if (row.locked) { locked.push(row.index); continue; }
+      allowed.add(row.index);
+      clipsByTrack.set(row.index, linked);
+    }
+    return { allowed, clipsByTrack, locked };
+  };
+  const mergeSpeechRanges = (ranges: readonly { startMs: number; endMs: number }[]) => {
+    const out: { startMs: number; endMs: number }[] = [];
+    for (const range of [...ranges].sort((a, b) => a.startMs - b.startMs)) {
+      const last = out[out.length - 1];
+      if (last && range.startMs <= last.endMs + 1) last.endMs = Math.max(last.endMs, range.endMs);
+      else out.push({ ...range });
+    }
+    return out;
   };
   const applySpeech = async () => {
     if (!speechReview || speechBusy) return;
-    if (speechReview.project !== projectId || speechReview.snapshot !== filmRef.current) {
+    const { views, locked, reverse, model } = speechTakes();
+    if (speechReview.project !== projectId || speechReview.snapshot !== filmRef.current || speechReview.key !== speechKey(views) || locked || reverse) {
       setSpeechReview(null);
-      toast.show(speechText('stale'));
+      toast.show(locked ? t('plugin.cut.timeline.trackLocked') : speechText('stale'));
       return;
     }
-    const ranges = speechReview.rows.filter((_, index) => speechReview.picked.has(index));
-    const combined: SpeechRange[] = [];
-    for (const range of ranges) {
-      const last = combined.at(-1);
-      if (last && range.startMs <= last.endMs + 1) last.endMs = Math.max(range.endMs, last.endMs);
-      else combined.push({ ...range });
+    const byTrack = new Map<number, { startMs: number; endMs: number }[]>();
+    const add = (track: number, startMs: number, endMs: number) => {
+      const list = byTrack.get(track) ?? [];
+      list.push({ startMs, endMs });
+      byTrack.set(track, list);
+    };
+    speechReview.rows.forEach((row, index) => { if (speechReview.picked.has(index)) add(row.track, row.startMs, row.endMs); });
+    const viewByClip = new Map(views.map((v) => [v.clipId, v]));
+    for (const group of speechReview.groups) {
+      const kept = speechReview.kept.get(group.id);
+      if (kept == null) continue;
+      group.takes.forEach((take, index) => {
+        if (index === kept) return;
+        const view = viewByClip.get(take.clipId);
+        if (!view) return;
+        const startMs = snapToFrame(Math.max(view.startMs, take.startMs));
+        const endMs = snapToFrame(Math.min(view.endMs, take.endMs));
+        if (endMs - startMs > 1) add(view.track, startMs, endMs);
+      });
     }
-    const plan = planCutRanges(editModel(), combined);
-    if (!plan.ops.length) return;
+    const ops: Op[] = [];
+    const used: Set<number>[] = [];
+    for (const [track, ranges] of byTrack) {
+      const { allowed, clipsByTrack, locked: blocked } = speechAllowed(model, track);
+      if (blocked.length) { toast.show(speechText('linkedLocked')); return; }
+      if (used.some((set) => [...set].some((x) => allowed.has(x)))) { toast.show(speechText('tracksConflict')); return; }
+      const plan = planCutRangesOnTracks(model, mergeSpeechRanges(ranges), allowed, clipsByTrack.size ? clipsByTrack : undefined);
+      ops.push(...plan.ops);
+      used.push(allowed);
+    }
+    if (!ops.length) return;
     setSpeechBusy(true);
     try {
-      const problem = await edit(plan.ops, 'plugin.cut.speechReview.title');
+      const problem = await edit(ops, 'plugin.cut.speechReview.title');
       if (problem) toast.showError(problem);
       else { stopPlayback(); setSpeechReview(null); setMarkedRange(null); }
     } catch { toast.show(speechText('failed')); }
@@ -6081,17 +6174,21 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   {/* the project's timelines as tabs, once there is more than one (TimelineTabs) */}
                   {timelines.tabs}
                   <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
-                    <label className="inline-flex cursor-pointer items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] focus-within:outline">
-                      {speechText('import')}
-                      <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
-                        onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importSpeech(file); }} />
-                    </label>
-                    <button type="button" className="ml-1 inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy}
-                      onClick={() => speechFromTranscript()}>{speechText('fromTranscript')}</button>
-                    {speechReview?.project === projectId && <div className="max-h-40 overflow-auto" aria-label={speechText('title')}>
-                      <p className="text-[var(--text-muted)]">{speechText('hint')}</p>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button type="button" className="inline-flex items-center rounded px-2 py-1 font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy}
+                        onClick={() => speechFromTranscript()}>{speechText('find')}</button>
+                      <label className="inline-flex cursor-pointer items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] focus-within:outline">
+                        {speechText('import')}
+                        <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
+                          onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importSpeech(file); }} />
+                      </label>
+                      <span className="text-[var(--text-muted)]">{speechText('selectHint')}</span>
+                    </div>
+                    {speechReview?.project === projectId && <div className="mt-1 max-h-48 overflow-auto rounded border border-[var(--border)] p-2" aria-label={speechText('title')}>
+                      <p className="mb-1 text-[var(--text-muted)]">{speechText('hint')}</p>
+                      {speechReview.rows.length > 0 && <div className="mb-1 font-medium text-[var(--text-muted)]">{speechText('pauses')}</div>}
                       {speechReview.rows.map((row, index) => (
-                        <div key={index} className="flex items-center gap-2 py-1">
+                        <div key={row.id} className="flex items-center gap-2 py-1">
                           <label className="flex min-w-0 flex-1 items-center gap-2">
                             <input type="checkbox" disabled={speechBusy} checked={speechReview.picked.has(index)}
                               onChange={(event) => {
@@ -6103,7 +6200,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                                   return { ...current, picked };
                                 });
                               }} />
-                            <span className="truncate">{(row.startMs / 1000).toFixed(2)}–{(row.endMs / 1000).toFixed(2)} · {speechText(row.reason)} · {row.context}</span>
+                            <span className="truncate">[{(row.startMs / 1000).toFixed(2)}–{(row.endMs / 1000).toFixed(2)}] {speechText(row.reason)} · {row.context}</span>
                           </label>
                           <button type="button" disabled={speechBusy} className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" onClick={() => {
                             if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
@@ -6112,8 +6209,48 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                           }}>{speechText('preview')}</button>
                         </div>
                       ))}
-                      <div className="flex gap-2">
-                        <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy || !speechReview.picked.size}
+                      {speechReview.groups.length > 0 && <>
+                        <div className="mt-2 mb-1 font-medium text-[var(--text-muted)]">{speechText('retakes')}</div>
+                        {speechReview.groups.map((group) => (
+                          <div key={group.id} className="mb-1 rounded bg-[var(--bg-field)] p-1.5">
+                            <div className="truncate text-[var(--text)]" title={group.text}>{group.text}</div>
+                            <label className="mt-0.5 flex items-center gap-2">
+                              <input type="radio" disabled={speechBusy} name={`speech-${group.id}`}
+                                checked={speechReview.kept.get(group.id) === null}
+                                onChange={() => setSpeechReview((current) => {
+                                  if (!current) return current;
+                                  const kept = new Map(current.kept);
+                                  kept.set(group.id, null);
+                                  return { ...current, kept };
+                                })} />
+                              <span>{speechText('keepAll')}</span>
+                            </label>
+                            {group.takes.map((take, index) => (
+                              <div key={`${take.clipId}:${take.startMs}`} className="flex items-center gap-2 py-0.5">
+                                <label className="flex min-w-0 flex-1 items-center gap-1.5">
+                                  <input type="radio" disabled={speechBusy} name={`speech-${group.id}`}
+                                    checked={speechReview.kept.get(group.id) === index}
+                                    onChange={() => setSpeechReview((current) => {
+                                      if (!current) return current;
+                                      const kept = new Map(current.kept);
+                                      kept.set(group.id, index);
+                                      return { ...current, kept };
+                                    })} />
+                                  <span className="truncate">{speechText('take').replace('{n}', String(index + 1))} · {take.badge} · {(take.startMs / 1000).toFixed(2)}–{(take.endMs / 1000).toFixed(2)}</span>
+                                </label>
+                                <button type="button" disabled={speechBusy} className="rounded px-2 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => {
+                                  if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
+                                  setMarkedRange({ startMs: take.startMs, endMs: take.endMs });
+                                  playRange({ startMs: Math.max(0, take.startMs - 500), endMs: Math.min(totalMs, take.endMs + 500) });
+                                }}>{speechText('preview')}</button>
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </>}
+                      <div className="mt-1 flex gap-2">
+                        <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50"
+                          disabled={speechBusy || (!speechReview.picked.size && !speechReview.groups.some((g) => speechReview.kept.get(g.id) != null))}
                           onClick={() => void applySpeech()}>{speechText('apply')}</button>
                         <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" disabled={speechBusy}
                           onClick={() => { stopPlayback(); setMarkedRange(null); setSpeechReview(null); }}>{speechText('close')}</button>

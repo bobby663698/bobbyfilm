@@ -1,26 +1,26 @@
 /**
  * Export several projects at once (the Projects library's "Export selected").
  *
- * One H.264 delivery is queued on each picked project; the film plugin's single machine-wide queue runs them in turn.
- * The dialog starts them, then polls each project's queue until every job has ended, showing one line per film.
+ * One H.264 delivery is saved for each picked project as one batch (`POST /batches`); the film plugin runs them one
+ * after another through its single export queue, from its own saved list: closing this window stops only the watching.
+ * The dialog reads the batch back (`GET /batches/:id`) and shows every task's state, paused reasons, the failed list
+ * to retry, and another destination folder for a full drive.
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CircleAlert, Film, Loader2, X } from 'lucide-react';
+import { Check, CircleAlert, Download, Film, FolderOpen, Loader2, PauseCircle, SkipForward, X } from 'lucide-react';
 
 import { call } from '@/api';
 import { useT } from '@/i18n';
 import { LARGE_DIALOG, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 import {
-  batchRequest, mergeJobs, summarize,
-  type BatchJob, type BatchPreset, type BatchSummary,
+  BATCH_PRESETS, blockKind, failuresCsv, newBatchId, summarizeBatch, taskProgress,
+  type Batch, type BatchPreset, type BatchSummary, type BatchTask,
 } from '@/lib/batch-export';
 
 export interface BatchTarget {
   id: string;
   name: string;
-  /** The project's frame rate, when known. */
-  fps?: number;
 }
 
 const PRESET_LABEL: Record<BatchPreset, string> = {
@@ -29,12 +29,25 @@ const PRESET_LABEL: Record<BatchPreset, string> = {
   default: 'batchExport.presetDefault',
 };
 
-/** Read the queue of one project, as the film plugin keeps it. */
-async function readQueue(projectId: string, signal: AbortSignal): Promise<BatchJob[]> {
-  const r = await call<{ exports?: BatchJob[] }>(
-    `plugins/film/projects/${encodeURIComponent(projectId)}/exports?view=queue`, { signal, cache: 'no-store' },
-  );
-  return r.exports ?? [];
+const BASE = 'plugins/film/batches';
+
+async function readBatch(id: string, signal: AbortSignal): Promise<Batch> {
+  const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(id)}`, { signal, cache: 'no-store' });
+  return r.batch;
+}
+
+/** Bytes as a short size a person reads ("1.4 GB"). */
+function sizeText(bytes: number | undefined): string {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '—';
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+function timeText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
 }
 
 export function BatchExportDialog({ open, targets, onClose }: {
@@ -44,56 +57,57 @@ export function BatchExportDialog({ open, targets, onClose }: {
 }) {
   const t = useT();
   const [preset, setPreset] = React.useState<BatchPreset>('hd');
-  const [jobs, setJobs] = React.useState<BatchJob[]>([]);
-  const [phase, setPhase] = React.useState<'pick' | 'running' | 'done' | 'error'>('pick');
+  const [batch, setBatch] = React.useState<Batch | null>(null);
+  const [phase, setPhase] = React.useState<'pick' | 'running' | 'error'>('pick');
   const [error, setError] = React.useState('');
+  const [folder, setFolder] = React.useState('');
+  const [busy, setBusy] = React.useState('');
   const dialog = React.useRef<HTMLDivElement>(null);
   const life = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
     setPreset('hd');
-    setJobs([]);
+    setBatch(null);
     setPhase('pick');
     setError('');
+    setBusy('');
     const raf = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     return () => { cancelAnimationFrame(raf); life.current?.abort(); life.current = null; };
   }, [open]);
 
+  const watch = (id: string, controller: AbortController) => {
+    const tick = async () => {
+      if (controller.signal.aborted) return;
+      try {
+        const next = await readBatch(id, controller.signal);
+        setBatch(next);
+        setFolder((current) => current || next.folder);
+        const s = summarizeBatch(next.tasks);
+        if (s.finished) { setPhase('running'); return; }
+      } catch {
+        // a transient read failure keeps what is shown; the next tick tries again
+      }
+      if (!controller.signal.aborted) window.setTimeout(() => void tick(), 1000);
+    };
+    window.setTimeout(() => void tick(), 300);
+  };
+
   const start = async () => {
     if (phase !== 'pick' || !targets.length) return;
-    setPhase('running');
     setError('');
     life.current?.abort();
     const controller = new AbortController();
     life.current = controller;
     try {
-      const queued: BatchJob[] = [];
-      for (const target of targets) {
-        if (controller.signal.aborted) return;
-        const request = batchRequest(preset, target.fps ?? 30, t(PRESET_LABEL[preset]), target.name);
-        const r = await call<{ exports?: BatchJob[] }>(
-          `plugins/film/projects/${encodeURIComponent(target.id)}/exports`,
-          { method: 'POST', json: { jobs: [request] }, signal: controller.signal },
-        );
-        queued.push(...(r.exports ?? []));
-      }
-      setJobs(queued);
-      // Poll every project's queue until all jobs have ended.
-      const watch = async () => {
-        if (controller.signal.aborted) return;
-        try {
-          const lists = await Promise.all(targets.map((x) => readQueue(x.id, controller.signal)));
-          const wanted = new Set(queued.map((j) => j.id));
-          const live = lists.flat().filter((j) => wanted.has(j.id));
-          setJobs((prev) => mergeJobs(prev, live));
-          if (summarize(mergeJobs(queued, live)).finished) { setPhase('done'); return; }
-        } catch {
-          // A transient read failure keeps the last state; the next tick tries again.
-        }
-        if (!controller.signal.aborted) window.setTimeout(() => void watch(), 1000);
-      };
-      window.setTimeout(() => void watch(), 1000);
+      const r = await call<{ batch: Batch }>(BASE, {
+        method: 'POST', signal: controller.signal,
+        json: { batchId: newBatchId(), preset, label: t(PRESET_LABEL[preset]), targets: targets.map((x) => ({ id: x.id, name: x.name })) },
+      });
+      setBatch(r.batch);
+      setFolder(r.batch.folder);
+      setPhase('running');
+      watch(r.batch.id, controller);
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(e instanceof Error ? e.message : String(e));
@@ -101,9 +115,68 @@ export function BatchExportDialog({ open, targets, onClose }: {
     }
   };
 
+  /** Run a change on the saved batch and show what it answers. */
+  const act = async (label: string, path: string, init: RequestInit & { json?: unknown }, after?: (b: Batch) => void) => {
+    if (!batch || busy) return;
+    const controller = new AbortController();
+    life.current?.abort();
+    life.current = controller;
+    setBusy(label);
+    setError('');
+    try {
+      const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(batch.id)}/${path}`, { ...init, signal: controller.signal });
+      setBatch(r.batch);
+      after?.(r.batch);
+      const s = summarizeBatch(r.batch.tasks);
+      if (!s.finished) watch(r.batch.id, controller);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+    } finally { setBusy(''); }
+  };
+
   if (!open || typeof document === 'undefined') return null;
-  const summary: BatchSummary = summarize(jobs);
+  const tasks = batch?.tasks ?? [];
+  const summary: BatchSummary = summarizeBatch(tasks);
   const x = (key: string) => t(`batchExport.${key}`);
+  const anySpace = tasks.some((task) => { const k = blockKind(task); return k === 'space' || k === 'unknown'; });
+  const anyChanged = tasks.some((task) => blockKind(task) === 'changed');
+  const anyOtherBlocked = tasks.some((task) => { const k = blockKind(task); return k !== null && k !== 'changed' && k !== 'space' && k !== 'unknown'; });
+  const finishedCount = summary.done + summary.exists + summary.failed + summary.cancelled;
+  const statusText = (task: BatchTask): string => {
+    switch (task.status) {
+      case 'waiting': return x('queued');
+      case 'running': return `${x('running')} ${Math.round(taskProgress(task) * 100)}%`;
+      case 'done': return x('done');
+      case 'exists': return x('exists');
+      case 'failed': return x('failed');
+      case 'cancelled': return x('cancelled');
+      default: return x('blocked');
+    }
+  };
+  const blockText = (task: BatchTask): string => {
+    const kind = blockKind(task);
+    const r = task.reason ?? {};
+    switch (kind) {
+      case 'space': return x('lowSpace').replace('{volume}', r.volume ?? '?').replace('{short}', sizeText(r.shortBytes))
+        + ' · ' + x('lowSpaceDetail').replace('{need}', sizeText(r.needBytes)).replace('{free}', sizeText(r.freeBytes));
+      case 'unknown': return x('spaceUnknown').replace('{volume}', r.volume ?? '?');
+      case 'changed': return r.code === 'media-changed' ? x('mediaChanged') : x('sourceChanged');
+      case 'missing': return r.code === 'no-film' ? x('noFilm') : x('missingProject');
+      default: return x('otherBlocked').replace('{reason}', r.message ?? r.code ?? '');
+    }
+  };
+  const downloadFailures = () => {
+    if (!batch) return;
+    const blob = new Blob([failuresCsv(batch)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bobbyfilm-export-failures-${batch.id}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   return createPortal(
     <div className={LARGE_DIALOG} style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -114,7 +187,7 @@ export function BatchExportDialog({ open, targets, onClose }: {
         aria-label={x('title')}
         tabIndex={-1}
         className={LARGE_DIALOG_SURFACE}
-        style={{ width: 'min(520px, calc(100vw - 32px))', maxHeight: 'min(680px, calc(100vh - 48px))', overflow: 'hidden', outline: 'none' }}
+        style={{ width: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(720px, calc(100vh - 48px))', overflow: 'hidden', outline: 'none' }}
         onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}
       >
         <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
@@ -124,7 +197,7 @@ export function BatchExportDialog({ open, targets, onClose }: {
             className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><X size={16} /></button>
         </header>
 
-        <div className="max-h-[420px] overflow-y-auto px-4 py-3">
+        <div className="max-h-[480px] overflow-y-auto px-4 py-3">
           {phase === 'pick' ? (
             <>
               <p className="mb-3 text-[12.5px] leading-snug text-[var(--text-muted)]">
@@ -140,7 +213,7 @@ export function BatchExportDialog({ open, targets, onClose }: {
               </div>
               <div className="text-[12px] font-medium text-[var(--text-muted)]">{x('presetLabel')}</div>
               <div className="mt-1.5 flex gap-1.5">
-                {(['sd', 'hd', 'default'] as const).map((id) => (
+                {BATCH_PRESETS.map((id) => (
                   <button key={id} type="button" onClick={() => setPreset(id)}
                     className={`h-8 flex-1 rounded-lg border px-2 text-[12.5px] transition ${preset === id
                       ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
@@ -155,34 +228,99 @@ export function BatchExportDialog({ open, targets, onClose }: {
               <div className="mb-3">
                 <div className="flex items-baseline justify-between text-[12px] tabular-nums">
                   <span className="text-[var(--text-muted)]">{x('phase')}</span>
-                  <span className="text-[var(--text)]">{summary.done + summary.failed + summary.cancelled} / {summary.total}</span>
+                  <span className="text-[var(--text)]">{finishedCount} / {summary.total}</span>
                 </div>
                 <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-[var(--bg-field)]">
                   <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.round(summary.progress * 100)}%` }} />
                 </div>
+                <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--text-muted)]">
+                  {summary.done ? <span>{x('done')} {summary.done}</span> : null}
+                  {summary.exists ? <span>{x('exists')} {summary.exists}</span> : null}
+                  {summary.running ? <span>{x('running')} {summary.running}</span> : null}
+                  {summary.waiting ? <span>{x('queued')} {summary.waiting}</span> : null}
+                  {summary.blocked ? <span className="text-[var(--err)]">{x('blocked')} {summary.blocked}</span> : null}
+                  {summary.failed ? <span className="text-[var(--err)]">{x('failed')} {summary.failed}</span> : null}
+                  {summary.cancelled ? <span>{x('cancelled')} {summary.cancelled}</span> : null}
+                  {summary.elapsedMs ? <span>{x('elapsed')} {timeText(summary.elapsedMs)}</span> : null}
+                </div>
+                {batch ? <div className="mt-1 break-all text-[11px] text-[var(--text-faint)]">{x('folderLabel')}: {batch.folder}</div> : null}
               </div>
+
+              {anySpace ? (
+                <div className="mb-2 rounded-[7px] border border-[var(--border)] bg-[var(--bg-field)] p-2.5">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] text-[var(--text)]">
+                    <FolderOpen size={13} className="shrink-0 text-[var(--accent)]" />
+                    {x('changeFolderHint')}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input value={folder} onChange={(e) => setFolder(e.target.value)} aria-label={x('folderLabel')}
+                      className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg-input,var(--bg-field))] px-2 text-[12px] text-[var(--text)] outline-none" />
+                    <button type="button" disabled={!folder.trim() || !!busy}
+                      onClick={() => void act('folder', '', { method: 'PATCH', json: { folder: folder.trim() } })}
+                      className="h-8 shrink-0 rounded-lg bg-[var(--accent)] px-3 text-[12px] font-medium text-[var(--accent-ink)] disabled:opacity-50">
+                      {x('folderApply')}
+                    </button>
+                  </div>
+                  <div className="mt-1.5">
+                    <button type="button" disabled={!batch || !!busy}
+                      onClick={() => void act('retry', 'retry-blocked', { method: 'POST', json: {} })}
+                      className="h-7 rounded-md border border-[var(--border)] px-2.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] disabled:opacity-50">
+                      {x('retryBlocked')}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               <ul className="flex flex-col gap-1">
-                {jobs.map((job) => (
-                  <li key={job.id} className="flex items-center gap-2 rounded-[7px] bg-[var(--bg-field)] px-2.5 py-1.5 text-[12.5px]">
-                    {job.status === 'done' ? <Check size={14} className="shrink-0 text-[var(--ok)]" />
-                      : job.status === 'failed' ? <CircleAlert size={14} className="shrink-0 text-[var(--err)]" />
-                        : <Loader2 size={14} className="shrink-0 animate-spin text-[var(--accent)]" />}
-                    <span className="min-w-0 flex-1 truncate text-[var(--text)]" title={job.name}>{job.name}</span>
-                    <span className="shrink-0 tabular-nums text-[11.5px] text-[var(--text-faint)]">
-                      {job.status === 'running' ? `${Math.round(job.progress * 100)}%`
-                        : job.status === 'waiting' ? x('queued')
-                          : job.status === 'done' ? x('done')
-                            : job.status === 'failed' ? x('failed') : x('cancelled')}
-                    </span>
-                  </li>
-                ))}
+                {tasks.map((task) => {
+                  const kind = blockKind(task);
+                  const running = task.status === 'running';
+                  const cancellable = task.status === 'waiting' || task.status === 'running' || kind !== null;
+                  return (
+                    <li key={task.taskId} className="rounded-[7px] bg-[var(--bg-field)] px-2.5 py-1.5 text-[12.5px]">
+                      <div className="flex items-center gap-2">
+                        {task.status === 'done' || task.status === 'exists' ? <Check size={14} className="shrink-0 text-[var(--ok)]" />
+                          : task.status === 'failed' ? <CircleAlert size={14} className="shrink-0 text-[var(--err)]" />
+                            : task.status === 'blocked' ? <PauseCircle size={14} className="shrink-0 text-[var(--err)]" />
+                              : task.status === 'cancelled' ? <SkipForward size={14} className="shrink-0 text-[var(--text-faint)]" />
+                                : task.status === 'running' ? <Loader2 size={14} className="shrink-0 animate-spin text-[var(--accent)]" />
+                                  : <Loader2 size={14} className="shrink-0 text-[var(--text-faint)]" />}
+                        <span className="min-w-0 flex-1 truncate text-[var(--text)]" title={task.project.name}>{task.project.name}</span>
+                        <span className="shrink-0 tabular-nums text-[11.5px] text-[var(--text-faint)]">{statusText(task)}</span>
+                        {kind === 'changed' ? (
+                          <button type="button" disabled={!!busy}
+                            onClick={() => void act('rebase', `tasks/${encodeURIComponent(task.taskId)}/rebase`, { method: 'POST', json: {} })}
+                            className="h-6 shrink-0 rounded-md border border-[var(--border)] px-2 text-[11px] text-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-50">
+                            {x('rebase')}
+                          </button>
+                        ) : null}
+                        {cancellable ? (
+                          <button type="button" disabled={!!busy}
+                            aria-label={x('cancelTask')} title={x('cancelTask')}
+                            onClick={() => void act('cancel', `tasks/${encodeURIComponent(task.taskId)}/cancel`, { method: 'POST', json: {} })}
+                            className="rounded p-0.5 text-[var(--text-faint)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:opacity-50">
+                            <X size={13} />
+                          </button>
+                        ) : null}
+                      </div>
+                      {task.status === 'blocked' ? <p className="mt-1 text-[11.5px] leading-snug text-[var(--err)]">{blockText(task)}</p> : null}
+                      {task.status === 'failed' && task.error ? <p className="mt-1 break-words text-[11.5px] leading-snug text-[var(--err)]">{task.error}</p> : null}
+                      {task.status !== 'failed' && task.lastError && (running || task.status === 'waiting') ? (
+                        <p className="mt-1 break-words text-[11px] leading-snug text-[var(--text-faint)]">{x('lastError')}: {task.lastError}</p>
+                      ) : null}
+                      {running && task.live?.etaMs != null && task.live.etaMs > 0 ? (
+                        <p className="mt-1 text-[11px] text-[var(--text-faint)]">≈ {timeText(task.live.etaMs)}</p>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
               {error ? <p role="alert" className="mt-2 break-words text-[12px] text-[var(--err)]">{error}</p> : null}
             </>
           )}
         </div>
 
-        <footer className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
           {phase === 'pick' ? (
             <>
               <button type="button" onClick={onClose}
@@ -193,10 +331,37 @@ export function BatchExportDialog({ open, targets, onClose }: {
               </button>
             </>
           ) : (
-            <button type="button" onClick={onClose} disabled={phase === 'running'}
-              className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] transition enabled:hover:bg-[var(--bg-hover)] disabled:cursor-default disabled:opacity-50">
-              {phase === 'running' ? x('runningHint') : x('close')}
-            </button>
+            <>
+              {phase === 'error' && error ? (
+                <button type="button" onClick={() => { setPhase('pick'); setError(''); }}
+                  className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">{t('confirm.cancel')}</button>
+              ) : null}
+              <span className="mr-auto text-[11.5px] text-[var(--text-faint)]">{summary.finished ? '' : x('backgroundHint')}</span>
+              {summary.failed ? (
+                <button type="button" disabled={!batch || !!busy}
+                  onClick={() => void act('retry', 'retry', { method: 'POST', json: {} })}
+                  className="h-8 rounded-lg border border-[var(--border)] px-3 text-[12.5px] text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-50">
+                  {x('retryFailed')}
+                </button>
+              ) : null}
+              {anySpace || anyChanged || anyOtherBlocked ? (
+                <button type="button" disabled={!batch || !!busy}
+                  onClick={() => void act('retryBlocked', 'retry-blocked', { method: 'POST', json: {} })}
+                  className="h-8 rounded-lg border border-[var(--border)] px-3 text-[12.5px] text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-50">
+                  {x('recheck')}
+                </button>
+              ) : null}
+              {summary.failed || summary.cancelled ? (
+                <button type="button" onClick={downloadFailures}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] px-3 text-[12.5px] text-[var(--text)] hover:bg-[var(--bg-hover)]">
+                  <Download size={13} /> {x('downloadFailures')}
+                </button>
+              ) : null}
+              <button type="button" onClick={onClose}
+                className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)]">
+                {x('close')}
+              </button>
+            </>
           )}
         </footer>
       </div>
