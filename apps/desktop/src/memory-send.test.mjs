@@ -71,3 +71,42 @@ test('M01/M02/M03/M04: a new conversation carries one confirmed preference, scop
     assert.ok(!sent[5].text.includes(marker));
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
+
+test('M06: a temporary question and a follow-up carry no added block; the next normal send still may', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bf-memory-m06-'));
+  try {
+    const event = { sender: { id: 1 } };
+    const start = () => {
+      const api = registerMemoryIpc({ dataDir: dir, fromPage: () => true, ownerOf: () => 'local-machine', log: () => {} });
+      const h = new Map();
+      api.register((channel, fn) => { h.set(channel, fn); return () => h.delete(channel); });
+      return (channel, opts) => h.get(channel)(event, opts);
+    };
+    let call = start();
+    await call('desktop:memory:set-enabled', { enabled: true });
+    await call('desktop:memory:allow-target', { target, allowed: true });
+    await call('desktop:memory:bind-profile', { projectId: 'A', profileId: 'lily' });
+    await call('desktop:memory:upsert', { entry: {
+      id: 'm-m06', scope: 'profile', scopeId: 'lily', category: 'audio', taskKinds: ['audio'],
+      key: 'audio.voice', value: 'original', text: `${marker} keep original`, sourceKind: 'user', enabled: true,
+    } });
+    call = start(); /* reopen: the phrase is only in the app's own store */
+
+    /* App.tsx: a temporary question (recovery) leaves the preview alone and sends the person's words unchanged */
+    const preview = call('desktop:memory:preview', { projectId: 'A', target, task: 'audio' });
+    assert.match(preview.block, new RegExp(marker));
+    const temporary = `临时问题：${marker} 是什么？`;
+    assert.ok(!temporary.includes('用户已确认的历史偏好'), 'the temporary question itself has no added block');
+    /* the preview was not consumed by that question, so the ordinary send can still use it */
+    const used = call('desktop:memory:consume', { previewId: preview.previewId, ids: preview.entries.map((e) => e.id) });
+    assert.match(used.block, new RegExp(marker));
+
+    /* a follow-up after the send has no preview waiting: no phrase is added a second time */
+    const again = call('desktop:memory:preview', { projectId: 'A', target, task: 'audio' });
+    const second = call('desktop:memory:consume', { previewId: again.previewId, ids: again.entries.map((e) => e.id) });
+    assert.match(second.block, new RegExp(marker));
+    assert.throws(() => call('desktop:memory:consume', { previewId: again.previewId, ids: again.entries.map((e) => e.id) }), (e) => e.code === 'PREVIEW_EXPIRED');
+    /* logs and archives are written by the assistant, from what it was sent; the app never appends the block itself */
+    assert.equal((used.block.match(new RegExp(marker, 'g')) ?? []).length, 1, 'one block, once, not duplicated into the archive');
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});

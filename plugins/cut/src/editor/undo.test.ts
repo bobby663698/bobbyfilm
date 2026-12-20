@@ -149,3 +149,29 @@ test('a caption track put in is taken out by undo; one taken out comes back wher
   const dropped = applyOps(structuredClone(hidden), drop) as Film;
   assert.deepEqual(applyOps(structuredClone(dropped), inverse(hidden, dropped, drop)), hidden);
 });
+
+test('D07: undoing an assistant b-roll keeps the subtitles the person changed afterwards', () => {
+  /* the film as the assistant saw it: a main voice, a locked tail and a subtitle clip */
+  const before: Film = film(
+    [{ id: 'host', src: 'assets/host.mp4', time: [0, 10], volume: 1 }],
+    [{ id: 'sub', src: 'subs/cue.html', time: [0, 10] }],
+    [{ id: 'title', src: 'assets/title.mp4', at: 9, time: [0, 1] }],
+  );
+  before.tracks[2].locked = true;
+  /* the assistant's one approved step: an inserted silent picture track */
+  const assist: Op[] = [{ op: 'insert', track: { insert: 1 }, at: 4, clip: { id: 'overlay-01', src: 'assets/detail.mp4', time: [5, 7], volume: 0 } }];
+  const afterAssist = apply(before, assist);
+  assert.equal(afterAssist.tracks.length, 4);
+
+  /* the person then edits a subtitle on the film as it now stands */
+  const human: Op[] = props(['sub', 'src', 'subs/corrected.html']);
+  const afterHuman = apply(afterAssist, human);
+  assert.equal(afterHuman.tracks[2].clips[0].src, 'subs/corrected.html');
+
+  /* undoing the assistant's step is worked out from the two films of that step, not from the file as it is now */
+  const back = apply(afterHuman, inverse(before, afterAssist, assist));
+  assert.equal(back.tracks.length, 3, 'the added picture track is gone');
+  assert.ok(!back.tracks.some((t) => t.clips.some((c) => c.id === 'overlay-01')), 'only the assistant clip went');
+  assert.equal(back.tracks[1].clips[0].src, 'subs/corrected.html', 'the later hand edit stays');
+  assert.equal(back.tracks[2].clips[0].id, 'title', 'the locked tail is untouched');
+});

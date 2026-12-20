@@ -92,6 +92,7 @@ import { voicesRoute } from './voices.mjs';
 import { localModelsRoute } from './local-models.mjs';
 import { agentWriteRoute } from './agent-write.mjs';
 import { clipToolsRoute } from './clip-tools.mjs';
+import { createAnalysisRoute } from './analysis-route.mjs';
 import { createAsks, getRoute, subtitleTranscriber, subtitleTranslator } from './get.mjs';
 import { chosenFolder, locations, savedRoot, sharedPref } from '../../src/locations.mjs';
 import { doctor } from '../../src/doctor.mjs';
@@ -227,6 +228,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     /* media that went missing is looked for unasked (media-reconnect.mjs): the pages hear how many came back */
     onProject: createReconnector({ onFound: (root, found) => watchers.emit(root, { type: 'files', reconnected: found.length }) }),
   });
+  /* P05: local media analysis, kept with each project; a restart says what finished and what was cancelled */
+  const analysisRoute = createAnalysisRoute();
   const sweepMedia = indexMedia ? setTimeout(() => { void mediaIndex.sweep().catch(() => {}); }, 20_000) : null;
   sweepMedia?.unref();
   /* the copies of footage no one used for a month, and those of footage changed since (storage.mjs
@@ -1677,6 +1680,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (await agentWriteRoute(req, res, rest, askAgent, project.path)) return;
     /* a clip trimmed, its sound or its shots taken out, cropped: on this computer (clip-tools.mjs) */
     if (await clipToolsRoute(req, res, project.path, rest)) return;
+    /* P05: local analysis jobs, word/picture indexes and scoped search (analysis-route.mjs) */
+    if (await analysisRoute(req, res, project.path, rest)) return;
     if (!rest) {
       /* `folder`: the project's files on the film's origin, where the preview loads them */
       if (req.method === 'GET') {
