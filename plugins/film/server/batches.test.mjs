@@ -152,7 +152,7 @@ test('tasks run one at a time to done; the queue survives a restart and picks up
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
 
-test('a delivery written just before a crash is recognised on restart, not made twice', async () => {
+test('a file written before a crash is accepted only with a trusted receipt; without one it waits to be verified', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bf-batches-'));
   try {
     const projects = [await project(root, 'p1')];
@@ -171,9 +171,13 @@ test('a delivery written just before a crash is recognised on restart, not made 
     const queue = JSON.parse(await readFile(queuePath, 'utf8'));
     const task = queue.batches[0].tasks[0];
     task.status = 'running';
-    task.attempt = { attemptId: 'a-x', jobId: 'j9', startedAt: Date.now() - 5000, endedAt: null, outcome: null };
-    task.targetPath = join(out, 'finished-before-crash.mp4');
-    await writeFile(task.targetPath, 'a whole finished delivery');
+    const file = join(out, 'finished-before-crash.mp4');
+    await writeFile(file, 'a whole finished delivery');
+    const sha = await (await import('node:crypto')).createHash('sha256').update('a whole finished delivery').digest('hex');
+    /* group 1: a trusted receipt from this very attempt (task id, fingerprint, target path, digest) */
+    task.attempt = null;
+    task.attempts = [{ attemptId: 'a-x', jobId: 'j9', startedAt: Date.now() - 5000, endedAt: Date.now(), outcome: 'done', taskId: task.taskId, fingerprint: task.fingerprint, targetPath: file, sha256: sha, bytes: 25 }];
+    task.targetPath = file;
     await writeFile(queuePath, JSON.stringify(queue));
     /** @type {{ current: any }} */
     const ref2 = { current: null };
@@ -184,9 +188,34 @@ test('a delivery written just before a crash is recognised on restart, not made 
     await new Promise((r) => setTimeout(r, 50));
     const back = again.getBatch('b-crash').tasks[0];
     assert.equal(back.status, 'done');
-    assert.equal(back.target?.path, task.targetPath);
+    assert.equal(back.target?.path, file);
     assert.equal(eng2.submitted.length, 0, 'nothing was rendered again');
     await again.settleShutdown();
+
+    /* group 2: a plausible file with no receipt is found, kept, and not marked done or re-rendered */
+    const queue2 = JSON.parse(await readFile(queuePath, 'utf8'));
+    const task2 = queue2.batches[0].tasks[0];
+    task2.status = 'waiting';
+    task2.attempts = [];
+    task2.target = null;
+    const file2 = join(out, 'unverified-file.mp4');
+    await writeFile(file2, 'another plausible file');
+    task2.targetPath = file2;
+    const queuePath2 = join(root, 'userdata', 'exports-queue-2.json');
+    await writeFile(queuePath2, JSON.stringify(queue2));
+    /** @type {{ current: any }} */
+    const ref3 = { current: null };
+    const eng3 = engine(ref3);
+    const third = createBatches({ exports: eng3.api, projectOf: async (id) => projects.find((p) => p.id === id) ?? null, queuePath: queuePath2, space: spaceOk });
+    ref3.current = third;
+    await third.ready();
+    await new Promise((r) => setTimeout(r, 50));
+    const found = third.getBatch('b-crash').tasks[0];
+    assert.equal(found.status, 'unverified');
+    assert.ok(found.reason?.code === 'found-file-unverified');
+    assert.equal(eng3.submitted.length, 0, 'no trusted receipt: the file is not rendered over');
+    assert.equal(await readFile(file2, 'utf8'), 'another plausible file', 'the found file is kept');
+    await third.settleShutdown();
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
 

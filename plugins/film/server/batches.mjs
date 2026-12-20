@@ -22,8 +22,13 @@ import { dirname, join, parse, resolve } from 'node:path';
 import { editorHomeDir } from 'bobbyfilm/kernel/locations';
 import { FILM_FILE, readFilmFile } from '../lib/film-doc.mjs';
 import { readProjectSettings, PROJECT_SETTINGS_FILE } from './project-settings.mjs';
+import { filmClosure, folderView } from './closure.mjs';
 
 const QUEUE_VERSION = 1;
+/** A fingerprint made before this version cannot say what a delivery of today depends on; never reuse on it. */
+const FINGERPRINT_VERSION = 2;
+const FINGERPRINT_PREFIX = `v${FINGERPRINT_VERSION}:`;
+const UNVERIFIABLE_PREFIX = `v${FINGERPRINT_VERSION}-unverified:`;
 /** What a batch keeps of finished tasks that are not its own (for skipping what was already delivered). */
 const KEPT_BATCHES = 40;
 const MiB = 1024 * 1024;
@@ -69,21 +74,6 @@ function fpsOfFilm(text, setting) {
   const m = /data-bobbyfilm-frame-cut\s*=\s*["']([0-9]+(?:\.[0-9]+)?)["']/.exec(text);
   const marked = m ? Number(m[1]) : NaN;
   return known(marked) ? marked : FPS_DEFAULT;
-}
-
-/** The files a film names: clips' media, styles, fonts, scripts and nested pages. @param {string} text @returns {string[]} */
-function referencedFiles(text) {
-  const out = new Set();
-  const add = (/** @type {string} */ raw) => {
-    const v = raw.trim();
-    if (!v || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(v)) return;
-    const clean = decodeURI(v.split(/[?#]/)[0].replace(/\\/g, '/'));
-    if (clean && !clean.startsWith('../') && !clean.includes('/../')) out.add(clean.replace(/^\.\//, ''));
-  };
-  for (const m of text.matchAll(/\b(?:src|href|poster)\s*=\s*["']([^"']+)["']/gi)) add(m[1]);
-  for (const m of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)) add(m[1]);
-  for (const m of text.matchAll(/@import\s+["']([^"']+)["']/gi)) add(m[1]);
-  return [...out].sort();
 }
 
 /** How long the film plays, in seconds, from its clips' places; at least 5. @param {string} text */
@@ -180,7 +170,7 @@ async function defaultProbe(file) {
   } catch { return false; }
 }
 
-/** @typedef {'waiting' | 'running' | 'done' | 'exists' | 'failed' | 'cancelled' | 'blocked'} TaskStatus */
+/** @typedef {'waiting' | 'running' | 'done' | 'exists' | 'failed' | 'cancelled' | 'blocked' | 'unverified'} TaskStatus */
 
 /**
  * @typedef {{
@@ -231,6 +221,21 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
 
   // ── the queue file: single writer, atomic replacement, last good copy kept ──────────────────────────────
 
+  /** @param {any} a */
+  function normalizedAttempt(a) {
+    return {
+      attemptId: String(a.attemptId ?? ''), jobId: a.jobId ?? null,
+      startedAt: Number(a.startedAt) || 0, endedAt: a.endedAt ?? null, outcome: a.outcome ?? null,
+      ...(a.error ? { error: String(a.error) } : {}),
+      /* the proof that ties an attempt to one exact delivery, kept across a restart */
+      ...(a.taskId ? { taskId: String(a.taskId) } : {}),
+      ...(a.fingerprint ? { fingerprint: String(a.fingerprint) } : {}),
+      ...(a.targetPath ? { targetPath: String(a.targetPath) } : {}),
+      ...(a.sha256 ? { sha256: String(a.sha256) } : {}),
+      ...(typeof a.bytes === 'number' ? { bytes: a.bytes } : {}),
+    };
+  }
+
   function load() {
     const main = queuePath;
     for (const candidate of [main, main + '.bak']) {
@@ -276,7 +281,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
       };
       for (const t of b.tasks) {
         if (!t || typeof t.taskId !== 'string' || !t.project || typeof t.project.id !== 'string') continue;
-        const status = ['waiting', 'running', 'done', 'exists', 'failed', 'cancelled', 'blocked'].includes(t.status) ? t.status : 'waiting';
+        const status = ['waiting', 'running', 'done', 'exists', 'failed', 'cancelled', 'blocked', 'unverified'].includes(t.status) ? t.status : 'waiting';
         /** @type {BatchTask} */
         const task = {
           taskId: t.taskId,
@@ -292,8 +297,8 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
           error: typeof t.error === 'string' ? t.error : null,
           lastError: typeof t.lastError === 'string' ? t.lastError : null,
           ...(t.cancelIntent ? { cancelIntent: true } : {}),
-          attempt: t.attempt && typeof t.attempt === 'object' ? { attemptId: String(t.attempt.attemptId ?? ''), jobId: t.attempt.jobId ?? null, startedAt: Number(t.attempt.startedAt) || 0, endedAt: t.attempt.endedAt ?? null, outcome: t.attempt.outcome ?? null } : null,
-          attempts: Array.isArray(t.attempts) ? t.attempts.map((/** @type {any} */ a) => ({ attemptId: String(a?.attemptId ?? ''), jobId: a?.jobId ?? null, startedAt: Number(a?.startedAt) || 0, endedAt: a?.endedAt ?? null, outcome: a?.outcome ?? null, ...(a?.error ? { error: String(a.error) } : {}) })) : [],
+          attempt: t.attempt && typeof t.attempt === 'object' ? normalizedAttempt(t.attempt) : null,
+          attempts: Array.isArray(t.attempts) ? t.attempts.filter((/** @type {any} */ a) => a && typeof a === 'object').map(normalizedAttempt) : [],
           targetPath: typeof t.targetPath === 'string' ? t.targetPath : null,
           outputs: Array.isArray(t.outputs) ? t.outputs.filter((/** @type {unknown} */ f) => typeof f === 'string') : [],
           target: t.target && typeof t.target.path === 'string' ? { path: t.target.path, bytes: Number(t.target.bytes) || 0, sha256: String(t.target.sha256 ?? '') } : null,
@@ -352,28 +357,57 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     return JSON.stringify(o);
   }
 
-  /** The film and everything a delivery of it depends on. @param {string} root @param {string} text @param {Record<string, any>} ask */
-  async function fingerprintOf(root, text, ask) {
+  /**
+   * The film and everything a delivery of it depends on: the full closure (nested pages, styles, fonts, scripts,
+   * media and sidecars) rather than only the files named in the top-level film. Each dependency is identified by
+   * its content, not just its path, size and mtime: a change inside a nested stylesheet or a same-size media
+   * replacement must make the next batch render again. Older fingerprints have no version and are never reused.
+   * @param {string} root @param {string} text @param {Record<string, any>} ask
+   */
+  async function fingerprintOf(root, text, ask, exclude = []) {
     const settingsText = await readFile(join(root, PROJECT_SETTINGS_FILE), 'utf8').catch(() => '');
-    /** @type {[string, number, number, string][]} */
+    /** @type {[string, number, string][]} stable relative path, size, content digest */
     const media = [];
-    for (const rel of referencedFiles(text)) {
+    let complete = true;
+    const closure = await filmClosure(folderView(root)).catch(() => null);
+    if (!closure) return `${UNVERIFIABLE_PREFIX}${sha256(JSON.stringify({ film: sha256(text), settings: sha256(settingsText), params: paramsOf(ask), reason: 'closure-failed' }))}`;
+    /* The queue file lives in the app's user data, but a test or a self-contained project may put it inside the
+       project: its own writes would then change the film's fingerprint. Deliveries written into the project must
+       not look like a source change either. Neither is part of what the film plays. */
+    const skip = exclude.filter(Boolean).map((p) => resolve(p));
+    const excluded = (/** @type {string} */ rel) => {
+      const abs = resolve(root, rel);
+      return skip.some((p) => abs === p || abs.startsWith(p + '/') || abs.startsWith(p + '\\'));
+    };
+    /* `filmClosure` returns path → size; sort by path so unrelated folder listings cannot change the digest */
+    const paths = [...closure.keys()].filter((rel) => !excluded(rel)).sort();
+    for (const rel of paths) {
+      const size = closure.get(rel);
+      if (typeof size !== 'number' || size < 0) { complete = false; continue; }
       const abs = join(root, rel);
       let st;
-      try { st = statSync(abs); } catch { media.push([rel, -1, 0, '']); continue; }
-      if (!st.isFile()) continue;
+      try { st = statSync(abs); } catch { complete = false; media.push([rel, size, '']); continue; }
+      if (!st.isFile()) { complete = false; continue; }
       let content = '';
-      if (st.size <= 2 * MiB) {
-        const seen = contentHashMemo.get(abs);
-        if (seen && seen.size === st.size && seen.mtimeMs === st.mtimeMs) content = seen.sha;
-        else if (rel === FILM_FILE) content = '';
-        else {
-          try { content = sha256(await readFile(abs)); contentHashMemo.set(abs, { size: st.size, mtimeMs: st.mtimeMs, sha: content }); } catch { content = ''; }
-        }
+      const seen = contentHashMemo.get(abs);
+      if (seen && seen.size === st.size && seen.mtimeMs === st.mtimeMs) content = seen.sha;
+      else {
+        try {
+          /* stream files of any size: a same-size media replacement must not look unchanged */
+          content = await hashFile(abs);
+          contentHashMemo.set(abs, { size: st.size, mtimeMs: st.mtimeMs, sha: content });
+        } catch { content = ''; complete = false; }
       }
-      media.push([rel, st.size, Math.round(st.mtimeMs), content]);
+      media.push([rel, size, content]);
     }
-    return sha256(JSON.stringify({ film: sha256(text), settings: sha256(settingsText), params: paramsOf(ask), media }));
+    const body = sha256(JSON.stringify({ film: sha256(text), settings: sha256(settingsText), params: paramsOf(ask), media }));
+    /* a dynamic external dependency cannot be verified from this folder: never auto-reuse a delivery of it */
+    return `${complete ? FINGERPRINT_PREFIX : UNVERIFIABLE_PREFIX}${body}`;
+  }
+
+  /** Whether this task's fingerprint can be the basis for reusing an earlier delivery. @param {BatchTask} task */
+  function reusable(task) {
+    return typeof task.fingerprint === 'string' && task.fingerprint.startsWith(FINGERPRINT_PREFIX);
   }
 
   /** @param {string} root @param {string} text @param {number} settingFps */
@@ -384,7 +418,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
 
   /** A file already delivered for this exact content and settings, still whole on disk. @param {BatchTask} task */
   async function deliveredFor(task) {
-    if (!task.fingerprint) return null;
+    if (!reusable(task)) return null;
     for (const b of state.batches) {
       for (const other of b.tasks) {
         if (other === task) continue;
@@ -457,7 +491,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         const settings = await readProjectSettings(project.path).catch(() => ({}));
         const info = describe(project.path, text, /** @type {any} */ (settings).fps);
         if (info.rev !== task.filmRev) { await block(task, { code: 'source-changed', queuedRev: task.filmRev, currentRev: info.rev, name: project.name }); continue; }
-        const fingerprint = await fingerprintOf(project.path, text, task.ask);
+        const fingerprint = await fingerprintOf(project.path, text, task.ask, [queuePath, batch.folder]);
         if (fingerprint !== task.fingerprint) { await block(task, { code: 'media-changed', name: project.name }); continue; }
         const delivered = await deliveredFor(task);
         if (delivered) {
@@ -534,10 +568,33 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
       if (path) {
         try {
           const st = await stat(path);
-          if (st.isFile() && st.size > 0) target = { path, bytes: st.size, sha256: await hashFile(path) };
+          if (st.isFile() && st.size > 0) {
+            const sha = await hashFile(path);
+            if (sha && (await probeFile(path).catch(() => false))) target = { path, bytes: st.size, sha256: sha };
+          }
         } catch { /* an export that says done has its file; if it vanished, its absence is not a delivery */ }
       }
+      /* a cancel that was saved before this late result wins: the file is kept, but never marked done */
+      if (task.cancelIntent) {
+        attempt.outcome = 'cancelled';
+        task.status = 'cancelled';
+        task.finishedAt = attempt.endedAt;
+        task.reason = { code: 'cancelled-late-file', file: path };
+        task.attempt = null;
+        task.startedAt = null;
+        await persist().catch((e) => { saveProblem = String(e?.message ?? e); });
+        schedule();
+        return;
+      }
       attempt.outcome = 'done';
+      if (target) {
+        /* the receipt of this attempt: what recovery checks a found file against */
+        attempt.taskId = task.taskId;
+        attempt.fingerprint = task.fingerprint;
+        attempt.targetPath = target.path;
+        attempt.sha256 = target.sha256;
+        attempt.bytes = target.bytes;
+      }
       if (!target) {
         task.status = 'failed';
         task.error = `The export reported done but its file is not on disk: ${path ?? '(no path)'}`;
@@ -625,6 +682,20 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
 
   // ── coming back: a finished file, or the same task again ────────────────────────────────────────────────
 
+  /**
+   * A file at the output path is only a delivery when the queue also holds the receipt of this very attempt:
+   * the task id, attempt id, input fingerprint and target path it was made for, and a recorded digest. Text at
+   * the path, a video from another task, or a file left by a cancelled task are not a delivery.
+   * @param {BatchTask} task
+   */
+  function trustedReceipt(task) {
+    const a = task.attempts.find((x) => x.outcome === 'done');
+    if (!a || !task.fingerprint || !task.targetPath) return false;
+    const recorded = /** @type {any} */ (a);
+    return recorded.taskId === task.taskId && recorded.fingerprint === task.fingerprint
+      && recorded.targetPath === task.targetPath && typeof recorded.sha256 === 'string' && recorded.sha256.length > 0;
+  }
+
   async function recover() {
     let changed = false;
     for (const batch of state.batches) {
@@ -632,20 +703,47 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         if (task.status !== 'waiting' || !task.targetPath) continue;
         const file = task.targetPath;
         if (!existsSync(file)) continue;
-        if (!(await probeFile(file)) || (await hashFile(file).catch(() => '')) === '') continue;
-        try {
-          const st = await stat(file);
-          if (!st.isFile() || st.size <= 0) continue;
-          const sha = await hashFile(file);
-          task.status = 'done';
-          task.target = { path: file, bytes: st.size, sha256: sha };
-          task.outputs = [file];
-          task.bytes = st.size;
+        /* a saved cancel intent is decisive: a late file never becomes a delivery, nor is it rendered again */
+        if (task.cancelIntent) {
+          task.status = 'cancelled';
           task.finishedAt = task.finishedAt ?? now();
           task.error = null;
-          task.reason = null;
+          task.reason = { code: 'cancelled-late-file', file };
           changed = true;
-        } catch { /* not a delivery: it is made again */ }
+          continue;
+        }
+        let st;
+        try { st = await stat(file); } catch { continue; }
+        if (!st.isFile() || st.size <= 0) continue;
+        if (!(await probeFile(file).catch(() => false))) continue;
+        const sha = await hashFile(file).catch(() => '');
+        if (!sha) continue;
+        if (!trustedReceipt(task)) {
+          /* a file with no trustworthy receipt stays where it is and is shown for a person to check */
+          task.status = 'unverified';
+          task.reason = { code: 'found-file-unverified', file, bytes: st.size, sha256: sha, attempts: task.attempts.length };
+          task.error = null;
+          task.finishedAt = task.finishedAt ?? now();
+          changed = true;
+          continue;
+        }
+        const receipt = /** @type {any} */ (task.attempts.find((x) => x.outcome === 'done'));
+        if (sha !== receipt.sha256 || st.size !== receipt.bytes) {
+          task.status = 'failed';
+          task.reason = null;
+          task.error = 'the file at the output path is not the recorded delivery';
+          task.finishedAt = task.finishedAt ?? now();
+          changed = true;
+          continue;
+        }
+        task.status = 'done';
+        task.target = { path: file, bytes: st.size, sha256: sha };
+        task.outputs = [file];
+        task.bytes = st.size;
+        task.finishedAt = task.finishedAt ?? now();
+        task.error = null;
+        task.reason = null;
+        changed = true;
       }
     }
     if (changed) await persist().catch((e) => { saveProblem = String(e?.message ?? e); });
@@ -703,7 +801,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
       const quality = preset === 'sd' ? 'standard' : 'high';
       const shortEdge = preset === 'sd' ? 720 : 1080;
       const ask = { kind: 'video', codec: 'h264', frame: 'native', fill: 'contain', shortEdge, fps: info.fps, quality, audio: true, label: typeof body.label === 'string' ? body.label : '', name: project.name };
-      const fingerprint = await fingerprintOf(project.path, text, ask);
+      const fingerprint = await fingerprintOf(project.path, text, ask, [queuePath, folder]);
       const base = { ask, durationSec: info.durationSec };
       tasks.push({
         taskId: `t-${randomBytes(5).toString('hex')}`,
@@ -841,7 +939,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     task.fps = info.fps;
     task.durationSec = info.durationSec;
     task.ask = { ...task.ask, fps: info.fps, name: project.name };
-    task.fingerprint = await fingerprintOf(project.path, text, task.ask);
+    task.fingerprint = await fingerprintOf(project.path, text, task.ask, [queuePath, batch.folder]);
     task.estimateBytes = estimateDelivery({ ask: task.ask, durationSec: info.durationSec });
     task.status = 'waiting';
     task.reason = null;
