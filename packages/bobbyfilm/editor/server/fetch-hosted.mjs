@@ -19,6 +19,7 @@ import { requireOutsideInstallation } from '../../src/locations.mjs';
 import { PROJECT_DIR, namesPath, projectMarks, projectShares } from '../../src/project-folder.mjs';
 import { FetchError } from './fetch-error.mjs';
 import { serviceUrl } from './providers/common.mjs';
+import { serviceFetch } from './service-fetch.mjs';
 
 /** `text` without the runs at its ends of the characters `edge` takes, one pass each way (an end-anchored regex such as `-+$` scans every run again: quadratic on a long one) */
 const trimEnds = (/** @type {string} */ text, /** @type {(c: string) => boolean} */ edge) => {

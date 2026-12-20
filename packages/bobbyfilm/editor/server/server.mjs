@@ -48,7 +48,7 @@ import { exampleFolder, exampleVideo, listExamples, listFeatured, listMore, list
 import { pickFiles, pickFolder } from './folder-picker.mjs';
 import { PROXY_HEIGHTS, readPrefs, writePrefs } from './prefs.mjs';
 import { deleteBeautyPreset, readBeautyPresets, renameBeautyPreset, saveBeautyPreset } from './beauty-presets.mjs';
-import { ensurePlayback, previewPlaying, proxyScan, readyProxy } from './proxies.mjs';
+import { ensurePlayback, ensureProxies, playChecks, previewPlaying, proxyScan, readyProxy } from './proxies.mjs';
 import { stopVisionDownloads } from '../../src/vision-assets.mjs';
 import { npmBobbyfilm, olderThanThis } from '../client.mjs';
 import { createWatchers } from './watch.mjs';
@@ -62,7 +62,7 @@ import { createMediaIndexer, mediaSummary } from './media-index.mjs';
 import { carryMade, madeView } from './media-made.mjs';
 import { pluginOfSkill, pluginStates, pluginsDir, removePlugin, setPluginOn, setWorkbenchOrder, setWorkbenchStart, workbenchOrder, workbenchStart } from '../../src/plugins.mjs';
 import { createReconnector, missingMedia, reconnect } from './media-reconnect.mjs';
-import { clearProjectCache, storage, sweepProjectCopies } from './storage.mjs';
+import { AUTO, appParts, autoCleanOn, cacheBudget, clearAppCache, clearProjectCache, lastAutoClean, setAutoClean, storage, storageHint, sweepProjectCopies } from './storage.mjs';
 import { chooseStorage } from './saved-location.mjs';
 import { moveToTrash } from './trash.mjs';
 import { SavedError, TEXT_COMPONENT, TEXT_OWN_FONTS, bundlePoster, copyFromLibrary, libraryPath, savePack, libraryRel, libraryRoot as savedLibrary, saveFile, takeSaved } from './saved.mjs';
@@ -80,6 +80,7 @@ import { startPluginPrograms } from './plugin-programs.mjs';
 import { doorRoute, useServicePrograms } from './service-programs.mjs';
 import { createPluginServers } from './plugin-servers.mjs';
 import { communityStats, countInstall } from './community-stats.mjs';
+import { FeedError, readFeed } from './community-feed.mjs';
 import { searchCommunity } from './community-search.mjs';
 import { addComment, keepCommentPicture, communityProfile, communityService, entryComments, likedComments, setCommentLike, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, readPublicProfile, removeComment, reportEntry, setLike, setSave, socialCounts, socialMine, saveCommunityProfile, shareJob, shareables, sharesRunning, README, startCodeShare, startShare, withdrawSubmission, deleteWork, communityTutorial, keepTutorialPicture, keepTutorialPictureFrom, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, tutorialAgain, articleAgain, myWorks, setAvatar, removeAvatar, workWords, setWorkWords } from './community-share.mjs';
 import { fetchHostedProject, hostedAddress, parseHosted } from './fetch-hosted.mjs';
@@ -842,7 +843,7 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (parts[0] === 'storage' && parts[1] === 'hint' && parts.length === 2 && req.method === 'GET') return json(res, 200, await storageHint());
     if (parts[0] === 'storage' && parts[1] === 'hint' && parts[2] === 'clear' && parts.length === 3 && req.method === 'POST') {
       let freed = 0;
-      for (const p of (await listProjects()).filter((p) => !p.missing)) freed += await clearProjectCache(p.path, { busy: await busy(p.path) });
+      for (const p of (await listProjects()).filter((p) => !p.missing)) freed += await clearProjectCache(p.path, { busy: agentIn(p.path) || Boolean(await busyInPlugins(p.id)) });
       freed += await clearProjectCache(savedRoot());
       freed += await clearAppCache();
       return json(res, 200, { freed, hint: await storageHint({ fresh: true }) });

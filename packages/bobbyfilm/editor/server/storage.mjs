@@ -27,6 +27,7 @@ import { sweepSeek } from '../../src/seekable.mjs';
 import { mySkillsDir } from '../../src/skills.mjs';
 import { TOOL_DIR, listProjects } from './projects.mjs';
 import { sweepProxies } from './proxies.mjs';
+import { binDelete, binList } from './recycle-bin.mjs';
 
 /**
  * The cache's folders that hold only what can be made again: among them where a draft's drawn clips went, for the next

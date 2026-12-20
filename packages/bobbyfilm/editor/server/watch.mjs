@@ -8,6 +8,7 @@
  * watched.
  */
 import { readdirSync, statSync, watch } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { mediaReferences, readableLink, referenceSource } from '../../src/media-links.mjs';
 
@@ -16,6 +17,8 @@ import { mediaReferences, readableLink, referenceSource } from '../../src/media-
 const IGNORED = /(^|[/\\])(\.[^/\\]+|node_modules|dist|build)([/\\]|$)/;
 /** How long changes are gathered before one event: an agent writes a file in several chunks, and often several files. */
 const SETTLE_MS = 120;
+/** Most files a project scan keeps, so a huge folder still opens. */
+const SCAN_MAX = 10000;
 /** How long missing project files are rechecked before their pages are told (the project gone, or a file followed). */
 const GONE_RECHECK_MS = 400;
 /** A native watcher can miss an edit, a replacement, or the loss of its root. */
