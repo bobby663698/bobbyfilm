@@ -826,7 +826,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
   async function rebaseTask(batchId, taskId) {
     await ready();
     const { batch, task } = findTask(batchId, taskId);
-    if (task.status !== 'blocked' || task.reason?.code !== 'source-changed') throw httpError(409, 'this task is not waiting for a changed project', 'not-changed');
+    if (task.status !== 'blocked' || !['source-changed', 'media-changed'].includes(task.reason?.code)) throw httpError(409, 'this task is not waiting for a changed project', 'not-changed');
     const project = await projectOf(task.project.id).catch(() => null);
     if (!project) throw httpError(404, 'the project is not there any more', 'project-missing');
     const text = await readFile(join(project.path, FILM_FILE), 'utf8').catch(() => null);
