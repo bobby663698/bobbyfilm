@@ -23,6 +23,8 @@ export type FfmpegState = boolean | null | { state: 'downloading'; progress?: nu
  * (`error`: 'agent-busy' | 'exporting' | 'install-failed'); a failed check is the menu's to say.
  */
 interface AppBridge {
+  /** BobbyFilm's own AI memory (src/memory-ipc.mjs); absent on an older shell. */
+  memory?: import('./lib/desktop-bridge').DesktopBridge['memory'];
   hello(): Promise<{ platform: string; flavor: string; theme: Theme; language: string; chatOpen: boolean; project: Project | null; selection: ReferenceSelection | null; ffmpeg: FfmpegState; version: string; chatMin: number }>;
   onTheme(listener: (theme: Theme) => void): () => void;
   /** Editor's language (its <html lang>) */

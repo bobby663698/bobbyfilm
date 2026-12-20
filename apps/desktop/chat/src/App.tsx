@@ -23,6 +23,7 @@ import { Popover } from '@/components/Popover';
 import { AddSkillDialog, type PickedSkill } from '@/components/AddSkill';
 import { SKILLS_CHANGED } from 'bobbyfilm/editor-ui/lib/project-sources.ts';
 import { CardButton } from '@/components/ComposerCard';
+import { MemoryBar } from '@/components/MemoryBar';
 import { SpendAskCard } from '@/components/SpendAskCard';
 import { AgentPermissionCard } from '@/components/AgentPermissionCard';
 import { LocalAgentQuestionCard } from '@/components/TurnQuestionCard';
@@ -389,6 +390,11 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   const [scrolled, setScrolled] = React.useState(false);
   const tail = useLiveTurnHold(thread.pinIfFollowing, active);
   const composerRef = React.useRef<PromptEditorHandle>(null);
+  /* the memory preview the person saw before sending; consumed once by the next normal send */
+  const memoryRef = React.useRef<{ previewId: string; ids: string[] } | null>(null);
+  const memoryReady = React.useCallback((preview: import('@/lib/desktop-bridge').MemoryPreview | null, ids: string[]) => {
+    memoryRef.current = preview ? { previewId: preview.previewId, ids } : null;
+  }, []);
   /* the composer and what stands on it (a question, a permission): its height is all this view keeps while the assets
      are open, the drawer above meeting it */
   const composerBlockRef = React.useRef<HTMLDivElement>(null);
@@ -1209,14 +1215,27 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     /* each finished by its workbench as it is sent (an example's folder fetched) */
     const completed = refs.length && app.completeInEditor ? app.completeInEditor(refs).catch(() => refs) : Promise.resolve(refs);
     const prepared = completed.then((ready) => Promise.all([referencePictures(ready, { project: project.path, turnId: id }), skillTexts, keptNote(project.id, conversation)])
-      .then(async ([{ pictures, images }, skills, kept]) => ({
-        renewForSources,
-        localSources,
-        text: soFar(instruction + editorReferencesText(ready, { pictures }) + shown.note + kept.text + notesOfUndo.take(conversation, by) + skills.map((s) => `\n\n${s.text}`).join('')),
-        images: [...images, ...await attachedPictures(files, PROMPT_PICTURES_MAX - images.length)],
-        skills: skills.map((s) => s.name),
-        said: kept.said,
-      })));
+      .then(async ([{ pictures, images }, skills, kept]) => {
+        /* the memory block is taken from the preview the person saw, in the main process, once. Temporary questions
+           and a resumed turn do not add preferences: they need their own context and permission. */
+        let memoryText = '';
+        const use = memoryRef.current;
+        memoryRef.current = null;
+        if (use && app.memory && !recovery) {
+          try {
+            const got = await app.memory.consume(use.previewId, use.ids);
+            memoryText = got.block ? `${got.block}\n\n` : '';
+          } catch { /* an expired or revoked preview sends without memory, never with stale text */ }
+        }
+        return {
+          renewForSources,
+          localSources,
+          text: soFar(memoryText + instruction + editorReferencesText(ready, { pictures }) + shown.note + kept.text + notesOfUndo.take(conversation, by) + skills.map((s) => `\n\n${s.text}`).join('')),
+          images: [...images, ...await attachedPictures(files, PROMPT_PICTURES_MAX - images.length)],
+          skills: skills.map((s) => s.name),
+          said: kept.said,
+        };
+      }));
     if (conversation === shownSession.current) thread.scrollToBottom({ smooth: true });
     return runTurn(openTurn(id, instruction, display, turnAttachments(files), { conversation, by, recovery, message }), prepared, message);
   }
@@ -1583,6 +1602,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
 
   const editComposerCard = (
     <div className="flex flex-col gap-1">
+      <MemoryBar bridge={app.memory} projectId={project.id} target={agent} onPreview={memoryReady} />
       <div
         onKeyDownCapture={onComposerKey}
         data-prompt-shell=""

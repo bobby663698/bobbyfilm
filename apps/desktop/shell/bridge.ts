@@ -49,6 +49,8 @@ interface Native {
   };
   tabs: NonNullable<EditorHost['tabs']>;
   localAgents: Record<string, unknown>;
+  /* the product's own AI memory (memory-ipc.mjs) */
+  memory: Record<string, (...args: never[]) => Promise<unknown>>;
   chat: Record<string, (...args: never[]) => Promise<unknown>>;
   /* the composer's Skills button (src/skills-ipc.mjs) */
   skills: Record<string, (...args: never[]) => Promise<unknown>>;
@@ -758,6 +760,7 @@ const ready = hello.then((h) => {
     refreshModels: native.agents.refreshModels,
   },
   localAgents: native.localAgents,
+  memory: native.memory,
   openSettings: (section: string) => command?.({ type: 'settings', section: section === 'providers' ? 'providers' : 'agents' }),
   async hello() {
     const h = await ready;

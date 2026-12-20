@@ -145,7 +145,32 @@ export interface LocalAgentQuestion {
 /** An answer: the option picked, or the text written. */
 export type LocalAgentAnswer = { label: string } | { text: string };
 
+/** One confirmed preference in BobbyFilm's own memory (desktop memory-store.mjs). */
+export interface MemoryEntry {
+  id: string; scope: 'project' | 'profile' | 'general'; scopeId: string; category: string;
+  taskKinds: string[]; key: string; value: string; text: string; sourceKind: string;
+  enabled: boolean; confirmedAt: number; revision: number; updatedAt: number;
+  appliesTo?: Record<string, string>; exceptions?: string[];
+}
+/** What the main process will put in front of the model for one request. */
+export interface MemoryPreview {
+  previewId: string; entries: { id: string; revision: number; scope: string; key: string; text: string; value: string; override?: string }[];
+  skipped: { id: string; why: string }[]; chars: number; block: string; generation: number;
+}
+
 export interface DesktopBridge {
+  /** BobbyFilm's own AI memory; absent on an older shell. */
+  memory?: {
+    list(): Promise<{ enabled: boolean; entries: MemoryEntry[]; bindings: Record<string, string>; targets: Record<string, { allowed: boolean }> }>;
+    settings(): Promise<{ enabled: boolean; targets: Record<string, { allowed: boolean; generation: number }>; bindings: Record<string, string> }>;
+    setEnabled(enabled: boolean): Promise<unknown>;
+    upsert(entry: Partial<MemoryEntry>, revision?: number): Promise<MemoryEntry>;
+    remove(id: string, revision: number): Promise<{ removed: boolean }>;
+    bindProfile(projectId: string, profileId: string): Promise<unknown>;
+    allowTarget(target: string, allowed: boolean): Promise<unknown>;
+    preview(opts: { projectId: string; target: string; task: string; override?: Record<string, string> }): Promise<MemoryPreview>;
+    consume(previewId: string, ids: string[], clear?: boolean): Promise<{ block: string; ids: string[] }>;
+  };
   /** The shell's version, to spot an old shell when debugging. */
   version: string;
   /** IPC contract version; separate from the installed application's version. */

@@ -35,6 +35,7 @@ import { shouldRestartOnGpuCrash, softwareGpuEnv } from './gpu-fallback.mjs';
 import { applicationMenuTemplate } from './menu.mjs';
 import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
 import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
+import { registerMemoryIpc } from './memory-ipc.mjs';
 import { logFile } from './log-file.mjs';
 import { forkConversation } from './conversation-fork.mjs';
 import { navigationSessions } from './session-navigation.mjs';
@@ -2061,6 +2062,12 @@ async function start() {
   agentHandle('desktop:agents:own-model-remove', ({ id }) => { roster.removeOwnModel(String(id)); return { ok: true }; });
   agentHandle('desktop:agents:own-services', () => roster.localServices());
   agentHandle('desktop:agents:own-models-at', ({ format, baseUrl }) => roster.modelsAt({ format, baseUrl }));
+  /* the product's AI memory: the main process owns the file, checks the window and keeps previews one-shot */
+  const memory = registerMemoryIpc({
+    dataDir: DATA, fromPage, log: timedLog,
+    ownerOf: () => memory.store.localOwnerId,
+  });
+  memory.register((channel, fn) => ipcMain.handle(channel, fn));
   ipcMain.handle('desktop:reveal', (event, path) => { if (fromPage(event) && typeof path === 'string' && path) shell.showItemInFolder(path); });
   /* on the window of the page that asks (an editor's own one: its export's "Save to") */
   ipcMain.handle('desktop:pick-folder', (event, options) => (fromPage(event) ? pickFolder(options, pageOf(event.sender)?.window) : null));

@@ -135,6 +135,19 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
     onEvent: on('desktop:local-agents:event'),
   },
 
+  /* the product's AI memory (memory-ipc.mjs): this app's own confirmed preferences; one-shot previews before a send */
+  memory: {
+    list: () => ipcRenderer.invoke('desktop:memory:list'),
+    settings: () => ipcRenderer.invoke('desktop:memory:settings'),
+    setEnabled: (enabled) => ipcRenderer.invoke('desktop:memory:set-enabled', { enabled }),
+    upsert: (entry, revision) => ipcRenderer.invoke('desktop:memory:upsert', { entry, revision }),
+    remove: (id, revision) => ipcRenderer.invoke('desktop:memory:remove', { id, revision }),
+    bindProfile: (projectId, profileId) => ipcRenderer.invoke('desktop:memory:bind-profile', { projectId, profileId }),
+    allowTarget: (target, allowed) => ipcRenderer.invoke('desktop:memory:allow-target', { target, allowed }),
+    preview: (opts) => ipcRenderer.invoke('desktop:memory:preview', opts),
+    consume: (previewId, ids, clear) => ipcRenderer.invoke('desktop:memory:consume', { previewId, ids, clear }),
+  },
+
   /* the chat's record of a project (chat-store.mjs): conversations, finished turns (.bobbyfilm/chat), each turn's log (.bobbyfilm/logs) */
   chat: {
     load: (project) => ipcRenderer.invoke('desktop:chat:load', { project }),
