@@ -515,6 +515,8 @@ export const es: Words = {
   batchExport: {
     title: 'Exportar proyectos seleccionados',
     menuLabel: 'Exportar seleccionados',
+    openQueue: 'Cola de exportación',
+    noBatch: 'Aún no hay lotes de exportación.',
     intro: 'Pone en cola una exportación de vídeo para cada uno de los {n} proyectos seleccionados. Se renderizan uno tras otro en este equipo.',
     presetLabel: 'Calidad',
     presetSd: '720p',

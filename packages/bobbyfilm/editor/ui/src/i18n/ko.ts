@@ -510,6 +510,8 @@ export const ko: Words = {
   batchExport: {
     title: '선택한 프로젝트 내보내기',
     menuLabel: '일괄 내보내기',
+    openQueue: '내보내기 대기열',
+    noBatch: '내보내기 배치가 아직 없습니다.',
     intro: '선택한 {n}개 프로젝트에 동영상 내보내기를 각각 등록합니다. 이 컴퓨터에서 순서대로 렌더링됩니다.',
     presetLabel: '화질',
     presetSd: '720p',

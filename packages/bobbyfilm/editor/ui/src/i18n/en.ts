@@ -517,6 +517,8 @@ export const en = {
   batchExport: {
     title: 'Export selected projects',
     menuLabel: 'Export selected',
+    openQueue: 'Export queue',
+    noBatch: 'No export batch yet.',
     intro: 'Queue one video export for each of the {n} selected projects. They render one after another on this machine.',
     presetLabel: 'Quality',
     presetSd: '720p',

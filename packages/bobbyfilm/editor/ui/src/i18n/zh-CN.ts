@@ -516,6 +516,8 @@ export const zhCN: Words = {
   batchExport: {
     title: '批量导出项目',
     menuLabel: '批量导出',
+    openQueue: '导出队列',
+    noBatch: '还没有导出批次。',
     intro: '为选中的 {n} 个项目各排一个视频导出任务，它们会在这台电脑上依次渲染。',
     presetLabel: '画质',
     presetSd: '720p 标准',

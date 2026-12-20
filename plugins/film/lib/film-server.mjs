@@ -33,9 +33,9 @@ export { mixLoudness, mixedWaveform } from 'bobbyfilm/kernel/server/derived';
 export { SavedError } from 'bobbyfilm/kernel/server/saved';
 export { bringClip, clipFiles, fitTaken, saveClip, saveGroup } from '../server/saved-clips.mjs';
 /* a page clip's look as the person changed it (plugins/film/server/film.mjs) */
-export { pageClipLook } from '../server/film.mjs';
-export { compoundFolder } from '../server/compound.mjs';
+export { filmStageOf, pageClipLook } from '../server/film.mjs';
+export { compoundFolder, nestedFilmSrc } from '../server/compound.mjs';
 export {
-  CoverFilmError, coverFolder, coverFrame, coverLook, coverLooks, coverPeek, coverPicture, discardCover, drawCovers, listCovers, mainCover, madeCoverPictures,
+  CoverFilmError, clearMainCover, coverFolder, coverFrame, coverLook, coverLooks, coverPeek, coverPicture, discardCover, drawCover, drawCovers, healCover, listCovers, mainCover, mainCoverPicture, madeCoverPictures,
   makeCover, restoreCover, setMainCover, sharpenCovers, warmCovers,
 } from '../server/covers.mjs';

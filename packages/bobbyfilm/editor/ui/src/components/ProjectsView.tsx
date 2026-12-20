@@ -77,6 +77,7 @@ export function ProjectsView({
   onDelete,
   onDeleteItems,
   onBatchExport,
+  onOpenBatchQueue,
   folders,
   onCreateFolder,
   onRenameFolder,
@@ -121,6 +122,8 @@ export function ProjectsView({
   onDeleteItems: (projectIds: string[], folderIds: string[]) => void;
   /** Export several projects at once with one delivery each. */
   onBatchExport?: (projects: LibraryProject[]) => void;
+  /** Show the saved export queue again (the batch still going, or the last one). */
+  onOpenBatchQueue?: () => void;
   /** The list's folders. */
   folders: ProjectFolder[];
   /** Make a folder; resolves to it (null: it could not be made). */
@@ -399,6 +402,7 @@ export function ProjectsView({
     },
     { id: 'folder', icon: <FolderPlus size={14} />, label: t('projects.newFolder'), onSelect: () => void newFolder() },
     { id: 'import', icon: <FolderOpen size={14} />, label: t('projects.openFolder'), onSelect: onOpenFolder },
+    ...(onOpenBatchQueue ? [{ id: 'queue', icon: <Film size={14} />, label: t('batchExport.openQueue'), onSelect: onOpenBatchQueue }] : []),
     { id: 'github', icon: <Github size={14} />, label: t('projects.getFromGitHub'), onSelect: onGetFromGitHub },
     /* the desktop's page: an example film to start from, in the Community */
     ...(inPage ? [{ id: 'example', icon: <ArrowUpRight size={14} />, label: t('desktopNavigation.startExample'), onSelect: openExampleFilms }] : []),

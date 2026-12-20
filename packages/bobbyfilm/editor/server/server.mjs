@@ -997,7 +997,7 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
       /* each with where Editor keeps its poster and, once kept, its look (community-pictures.mjs) */
       /* past what the index carries, how many there are in all (`more`): the rest read a page at a time (community/feed) */
       const [examples, more] = await Promise.all([listExamples(), listMore()]);
-      return json(res, 200, { examples: await pictures.withFilmPictures(examples, (owner, name) => `${hostedAddress(owner, name)}/poster`), ...(more ? { more: { films: more.examples, head: more.head } } : {}) });
+      return json(res, 200, { examples: await withFilmPictures(examples, (owner, name) => `${hostedAddress(owner, name)}/poster`), ...(more ? { more: { films: more.examples, head: more.head } } : {}) });
     }
     /* the Community's films or posts a page at a time, past what its index carries (community-feed.mjs), each as the
        lists read them, with its picture as Editor keeps it */
@@ -1005,8 +1005,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
       try {
         const page = await readFeed(url.searchParams);
         const items = url.searchParams.get('kind') === 'films'
-          ? await pictures.withFilmPictures(/** @type {any} */ (page.items), (owner, name) => `${hostedAddress(owner, name)}/poster`)
-          : await pictures.withTutorialPictures(/** @type {any} */ (page.items), (owner, name) => tutorialCover(owner, name, communityTutorial));
+          ? await withFilmPictures(/** @type {any} */ (page.items), (owner, name) => `${hostedAddress(owner, name)}/poster`)
+          : await withTutorialPictures(/** @type {any} */ (page.items), (owner, name) => tutorialCover(owner, name, communityTutorial));
         return json(res, 200, { ...page, items });
       } catch (e) {
         if (e instanceof FeedError) return json(res, 400, { error: e.message });

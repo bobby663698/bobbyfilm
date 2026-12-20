@@ -103,6 +103,11 @@ let givenUp = 0;
 let idle = null;
 
 export class PageFrameError extends Error {}
+/** A page whose facts were asked for and could not be given: a page that is not a film or a file it asks for is not there (`missing`: the files). */
+export class PageFactsError extends PageFrameError {
+  /** @param {string} message @param {string[]} [missing] */
+  constructor(message, missing = []) { super(message); this.name = 'PageFactsError'; this.missing = missing; }
+}
 
 /** What a kept file of JSON says; null when it is not there or cannot be read as one (cut short, written by hand). */
 const readJson = (/** @type {string} */ path) => readFile(path, 'utf8').then((t) => JSON.parse(t)).catch(() => null);

@@ -12,7 +12,7 @@ import { Check, CircleAlert, Download, Film, FolderOpen, Loader2, PauseCircle, S
 
 import { call } from '@/api';
 import { useT } from '@/i18n';
-import { LARGE_DIALOG, LARGE_DIALOG_SURFACE } from './dialog-chrome';
+import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 import {
   BATCH_PRESETS, blockKind, failuresCsv, newBatchId, summarizeBatch, taskProgress,
   type Batch, type BatchPreset, type BatchSummary, type BatchTask,
@@ -50,10 +50,12 @@ function timeText(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
 }
 
-export function BatchExportDialog({ open, targets, onClose }: {
+export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null }: {
   open: boolean;
   targets: readonly BatchTarget[];
   onClose: () => void;
+  /** a saved batch to show again (the queue button in the projects page): its progress, paused tasks and failures */
+  resumeBatchId?: string | null;
 }) {
   const t = useT();
   const [preset, setPreset] = React.useState<BatchPreset>('hd');
@@ -73,8 +75,28 @@ export function BatchExportDialog({ open, targets, onClose }: {
     setError('');
     setBusy('');
     const raf = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
-    return () => { cancelAnimationFrame(raf); life.current?.abort(); life.current = null; };
-  }, [open]);
+    const controller = new AbortController();
+    life.current?.abort();
+    life.current = controller;
+    if (resumeBatchId) {
+      setPhase('running');
+      void (async () => {
+        try {
+          const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(resumeBatchId)}`, { signal: controller.signal, cache: 'no-store' });
+          if (controller.signal.aborted) return;
+          setBatch(r.batch);
+          setFolder(r.batch.folder);
+          watch(r.batch.id, controller);
+        } catch (e) {
+          if (!controller.signal.aborted) {
+            setError(e instanceof Error ? e.message : String(e));
+            setPhase('error');
+          }
+        }
+      })();
+    }
+    return () => { cancelAnimationFrame(raf); controller.abort(); if (life.current === controller) life.current = null; };
+  }, [open, resumeBatchId]);
 
   const watch = (id: string, controller: AbortController) => {
     const tick = async () => {
@@ -179,7 +201,7 @@ export function BatchExportDialog({ open, targets, onClose }: {
   };
 
   return createPortal(
-    <div className={LARGE_DIALOG} style={{ alignItems: 'center', justifyContent: 'center' }}>
+    <div className={LARGE_DIALOG_BACKDROP}>
       <div
         ref={dialog}
         role="dialog"

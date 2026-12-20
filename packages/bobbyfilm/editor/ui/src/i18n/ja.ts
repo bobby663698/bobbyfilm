@@ -515,6 +515,8 @@ export const ja: Words = {
   batchExport: {
     title: '選択したプロジェクトを書き出し',
     menuLabel: 'まとめて書き出し',
+    openQueue: '書き出しキュー',
+    noBatch: '書き出しバッチはまだありません。',
     intro: '選択した {n} 個のプロジェクトに動画書き出しを1件ずつ登録します。このマシンで順番にレンダリングされます。',
     presetLabel: '画質',
     presetSd: '720p',

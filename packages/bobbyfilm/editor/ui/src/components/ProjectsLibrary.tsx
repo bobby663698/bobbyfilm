@@ -19,7 +19,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
-import { api, ApiError, LIBRARY_EVENT, type Project } from '@/api';
+import { api, ApiError, call, LIBRARY_EVENT, type Project } from '@/api';
 import { recycleRefusalOf, recycleRefusalWords, type RecycleRefusal } from '@/lib/recycle';
 import { useT } from '@/i18n';
 import { folderApi, folderCounts, folderTrail, newProjectIn, type ProjectFolder } from '@/lib/project-folders';
@@ -331,6 +331,7 @@ export function ProjectsPopover({
   const [pendingFolder, setPendingFolder] = React.useState<ProjectFolder | null>(null);
   const [pendingBatch, setPendingBatch] = React.useState<{ projectIds: string[]; folders: ProjectFolder[] } | null>(null);
   const [batchTargets, setBatchTargets] = React.useState<BatchTarget[] | null>(null);
+  const [batchResume, setBatchResume] = React.useState<string | null>(null);
   const [autoFilm, setAutoFilm] = React.useState(false);
   const [busy, setBusy] = React.useState<'creating' | 'opening' | 'duplicating' | null>(null);
   /* Editor's folder browser (no app to pick folders), "Get from GitHub", and a folder without a film to start one in */
@@ -339,6 +340,18 @@ export function ProjectsPopover({
   const [askStart, setAskStart] = React.useState<string | null>(null);
   const close = React.useCallback(() => onClose?.(), [onClose]);
 
+  /* the queue the page's context menu opens: the batch still going, or the last one it made, read back from the film plugin */
+  const openBatchQueue = React.useCallback(async () => {
+    try {
+      const r = await call<{ batches: { id: string; tasks: { status: string }[] }[] }>('plugins/film/batches', { cache: 'no-store' });
+      const target = r.batches.find((b) => b.tasks.some((task) => task.status === 'waiting' || task.status === 'running' || task.status === 'blocked')) ?? r.batches[0];
+      if (!target) { lib.flash(t('batchExport.noBatch')); return; }
+      setBatchTargets([]);
+      setBatchResume(target.id);
+    } catch (e) {
+      lib.flash(e instanceof Error ? e.message : String(e));
+    }
+  }, [lib, t]);
   React.useEffect(() => {
     if (!open || embedded) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !pendingDelete && !pendingFolder && !pendingBatch && !askStart) close(); };
@@ -574,7 +587,8 @@ export function ProjectsPopover({
                 onRename={(projectId, name) => void lib.renameProject(projectId, name)}
                 onDuplicate={(project) => void duplicateProject(project)}
                 onRemoveFromList={(ids) => void lib.removeFromList(ids)}
-                onBatchExport={(projects) => setBatchTargets(projects.map((p) => ({ id: p.id, name: p.name })))}
+                onBatchExport={(projects) => { setBatchResume(null); setBatchTargets(projects.map((p) => ({ id: p.id, name: p.name }))); }}
+                onOpenBatchQueue={() => void openBatchQueue()}
                 /* an agent working in one: said at once, before asking (the server refuses it too) */
                 onDelete={(ids) => void lib.workingIn(ids).then((working) => {
                   if (working) lib.flash(lib.agentRunning(working, ids.length));
@@ -741,7 +755,8 @@ export function ProjectsPopover({
       <BatchExportDialog
         open={batchTargets !== null}
         targets={batchTargets ?? []}
-        onClose={() => setBatchTargets(null)}
+        resumeBatchId={batchResume}
+        onClose={() => { setBatchTargets(null); setBatchResume(null); }}
       />
     </>
   );

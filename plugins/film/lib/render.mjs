@@ -2271,6 +2271,21 @@ export function defaultWorkers({ cores, available, efficiencyCores = 0 } = machi
 }
 
 /**
+ * How many browsers a render uses: the person's own number of workers when they set one, else as many as the
+ * machine takes (`defaultWorkers`), kept within what the frames and the free memory allow.
+ * @param {number | null | undefined} asked @param {number} [frames]
+ * @param {{ available: number, cores?: number, efficiencyCores?: number }} [budget] @param {number | null} [each]
+ */
+export function renderWorkerLimit(asked, frames, budget = machine(), each = WORKER_MEMORY) {
+  const chosen = typeof asked === 'number' && Number.isFinite(asked) ? Math.max(1, Math.floor(asked)) : null;
+  if (chosen == null) return defaultWorkers(budget, frames ?? Infinity, each ?? WORKER_MEMORY);
+  if (frames === undefined) return Math.min(chosen, 64);
+  const byFrames = Math.max(1, Math.floor(frames / FRAMES_PER_WORKER));
+  const byMemory = each && each > 0 ? Math.max(1, Math.floor((budget.available - RESERVE) / each)) : chosen;
+  return Math.max(1, Math.min(chosen, byFrames, byMemory));
+}
+
+/**
  * How many more browsers of `each` the memory free now takes, past the `have` already drawing (theirs is taken from
  * what is free already), up to `most`: a host drawing page after page grows its browsers as memory allows.
  * @param {number} have @param {number} most @param {number} each @param {{ available: number }} [budget]
