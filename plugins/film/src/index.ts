@@ -64,6 +64,23 @@ const p = (id: string) => `projects/${encodeURIComponent(id)}`;
 /** One of a project's timelines: its folder, name, and the project it opens as. */
 export interface FilmTimeline { folder: string; name: string; main: boolean; id: string; nests: string[] }
 
+/** P06: one structured problem found in a rendered output. */
+export interface FilmFinding {
+  findingId: string; kind: 'flash' | 'jump' | 'still' | 'dark' | 'silence';
+  severity: 'risk' | 'info'; space: 'film' | 'sound';
+  rangeMs: [number, number]; evidence: { detail: string; ms: number; fps?: number };
+  status: 'pending' | 'design' | 'to-fix' | 'watched' | 'listened';
+  reviewer: string | null; note?: string; reviewedAt?: number;
+  ruleVersion: string; outputHash: string;
+}
+/** P06: a review bound to one file's content hash; human checks never inherit across a re-export. */
+export interface FilmReview {
+  outputId: string; outputHash: string; ruleVersion: string; projectRev: string | null;
+  findings: FilmFinding[];
+  checks: { watched: boolean; listened: boolean; evaluated: boolean; published: boolean };
+  createdAt: number;
+}
+
 export const filmApi = {
   film: (id: string, signal?: AbortSignal) => projectCalls.read(id, signal) as Promise<ProjectFilm>,
   /** the film changed by ops from the revision `base` (`undo`: the edit puts back an earlier one: Editor keeps the
@@ -102,6 +119,20 @@ export const filmApi = {
   /** where the last controlled edit reached, kept in the project so reopening can say what is in use */
   assistState: (id: string) => film().get<{ state: Record<string, unknown> | null }>(`${p(id)}/assist/state`).then((r) => r.state),
   putAssistState: (id: string, state: Record<string, unknown>) => film().put<{ state: Record<string, unknown> }>(`${p(id)}/assist/state`, { state }).then((r) => r.state),
+  /** P06 审片：对一个已登记的导出输出逐帧检测；同字节复用旧报告，重导出后新报告从零开始。 */
+  review: (id: string, input: { outputId?: string; path?: string; fps?: number }) =>
+    film().post<{ report: FilmReview; reused: boolean; file: string }>(`${p(id)}/reviews`, input),
+  /** 读某输出的当前报告与历史（传 file 用现文件哈希核对；旧报告仅作对照）。 */
+  reviews: (id: string, opts?: { outputId?: string; file?: string }) => {
+    const q = new URLSearchParams();
+    if (opts?.outputId) q.set('outputId', opts.outputId);
+    if (opts?.file) q.set('file', opts.file);
+    const s = q.toString();
+    return film().get<{ live: FilmReview | null; history: FilmReview[]; reports?: Record<string, FilmReview[]> }>(`${p(id)}/reviews${s ? `?${s}` : ''}`);
+  },
+  /** 标一条 finding 为设计选择 / 待改 / 已看 / 已听；报告过期时拒绝（需重新审片）。 */
+  markReviewFinding: (id: string, outputId: string, findingId: string, input: { hash: string; status: string; reviewer?: string; note?: string }) =>
+    film().patch<{ report: FilmReview }>(`${p(id)}/reviews/${encodeURIComponent(outputId)}/findings/${encodeURIComponent(findingId)}`, input).then((r) => r.report),
   /** its markers (`.bobbyfilm/markers.json`, the edit's lib/markers): the whole list, read and written */
   markers: (id: string) => film().get<{ markers: unknown }>(`${p(id)}/markers`).then((r) => r.markers),
   putMarkers: (id: string, markers: unknown[]) => film().put<{ markers: unknown }>(`${p(id)}/markers`, { markers }).then((r) => r.markers),

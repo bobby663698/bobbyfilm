@@ -1,4 +1,4 @@
-import { Ban, Check, CircleAlert, FolderOpen, Loader2, Play, RotateCw, Smartphone, X } from 'lucide-react';
+import { Ban, Check, CircleAlert, FolderOpen, Loader2, Play, RotateCw, ScanEye, Smartphone, X } from 'lucide-react';
 import React from 'react';
 
 import { Popover, PhoneShareDialog } from 'bobbyfilm/editor/ui';
@@ -11,6 +11,7 @@ import {
 } from '@bobbyfilm/film/page';
 import { capCutDraftHints } from '../../lib/nle-settings';
 import { destinationAccessKey } from '../../lib/destination-access';
+import { ReviewPanel } from './ReviewPanel';
 
 /* A card stays until the person closes it: a finished export is found where it was left, its file one click away.
    Closed, the tray is gone until the next export, under whose card the earlier ones are listed (kept by the film
@@ -48,6 +49,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   const [jobs, setJobs] = React.useState<ExportJob[]>([]);
   const [open, setOpen] = React.useState(false);
   const [phoneJob, setPhoneJob] = React.useState<{ id: string; name: string; project?: string } | null>(null);
+  const [reviewJob, setReviewJob] = React.useState<{ id: string; name: string; file: string; project?: string } | null>(null);
   const id = React.useId();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const panel = React.useCallback((node: HTMLElement | null) => { node?.focus({ preventScroll: true }); }, []);
@@ -251,6 +253,16 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                   <span className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
+                      data-export-review=""
+                      onClick={() => setReviewJob({ id: job.id, name: job.label || job.name, file: job.outputs[0]!, project: job.project })}
+                      title={t('plugin.cut.review.open')}
+                      aria-label={t('plugin.cut.review.open')}
+                      className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+                    >
+                      <ScanEye size={13} />
+                    </button>
+                    <button
+                      type="button"
                       data-export-phone=""
                       onClick={() => setPhoneJob({ id: job.id, name: job.label || job.name, project: job.project })}
                       title={t('plugin.cut.exportTray.onPhone')}
@@ -292,6 +304,15 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         jobId={phoneJob.id}
         name={phoneJob.name}
         onClose={() => setPhoneJob(null)}
+      />
+    ) : null}
+    {reviewJob ? (
+      <ReviewPanel
+        projectId={reviewJob.project ?? projectId}
+        jobId={reviewJob.id}
+        file={reviewJob.file}
+        name={reviewJob.name}
+        onClose={() => setReviewJob(null)}
       />
     ) : null}
     </>

@@ -29,10 +29,10 @@ const FULL = { w: 64, h: 36 };
  * What is wrong in a rendered film, by time: `file` from `from` for `length` seconds (all of it without), at its frame
  * rate `fps`. Findings are sorted by time, `from` and `to` in seconds of the file. `alpha`: a transparent film, read
  * with `decode` (look's libvpx), watched over gray and not judged for black.
- * @param {string} file @param {{ fps: number, from?: number, length?: number, decode?: string[], alpha?: boolean }} opts
+ * @param {string} file @param {{ fps: number, from?: number, length?: number, decode?: string[], alpha?: boolean, ffmpeg?: string }} opts
  * @returns {Promise<Finding[]>}
  */
-export async function watch(file, { fps, from = 0, length, decode = [], alpha = false }) {
+export async function watch(file, { fps, from = 0, length, decode = [], alpha = false, ffmpeg = 'ffmpeg' }) {
   const low = lowRate(alpha);
   const full = fullRate();
   const span = [...(from > 0 ? ['-ss', String(from)] : []), ...(length != null ? ['-t', String(length)] : [])];
@@ -51,7 +51,7 @@ export async function watch(file, { fps, from = 0, length, decode = [], alpha = 
     for (let y = 0; y < FULL.h; y += 1) f.copy(small, y * FULL.w, (LOW.h + y) * LOW.w, (LOW.h + y) * LOW.w + FULL.w);
     full.take(small);
     n += 1;
-  });
+  }, ffmpeg);
   const at = (/** @type {number} */ t) => Math.round((from + t) * 100) / 100;
   /* one fault seen at both rates (or in two runs that touch) is said once; a frame called a flash is not a jump too */
   const found = [...low.found(), ...full.found(fps)].sort((a, b) => a.from - b.from);
@@ -67,10 +67,10 @@ export async function watch(file, { fps, from = 0, length, decode = [], alpha = 
   return out.map((f) => ({ ...f, from: at(f.from), to: at(f.to) }));
 }
 
-/** ffmpeg's stdout read in frames of `size`. @param {string[]} argv @param {number} size @param {(frame: Buffer) => void} take */
-function frames(argv, size, take) {
+/** ffmpeg's stdout read in frames of `size`. @param {string[]} argv @param {number} size @param {(frame: Buffer) => void} take @param {string} command */
+function frames(argv, size, take, command = 'ffmpeg') {
   return new Promise((done, fail) => {
-    const p = spawn('ffmpeg', argv, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const p = spawn(command, argv, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let err = '';
     p.stderr.on('data', (d) => { err += d; });
     let rest = Buffer.alloc(0);

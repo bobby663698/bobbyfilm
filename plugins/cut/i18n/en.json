@@ -838,6 +838,22 @@
   "exportDialog": {
     "close": "Close"
   },
+  "review": {
+    "open": "Review this export",
+    "title": "Review",
+    "rule": "Rule",
+    "recheck": "Check again",
+    "close": "Close",
+    "watching": "Watching every frame…",
+    "all": "All", "film": "Picture", "sound": "Sound",
+    "historyNote": "{n} earlier report(s) kept for comparison only",
+    "prev": "Previous", "next": "Next problem", "none": "No problems found in this range.",
+    "kind": {"flash": "White flash", "jump": "Jumping frame", "still": "Still picture", "dark": "Near black", "silence": "Long silence"},
+    "detectedBy": "Detected automatically", "design": "Keep this effect", "tofix": "Mark to fix",
+    "watched": "Watched", "listened": "Listened", "reviewer": "Reviewer",
+    "evaluated": "Evaluated", "published": "Approved to publish",
+    "done": "Done", "undone": "Not done"
+  },
   "exportTray": {
     "showFailureDetails": "Export failed. Open the error details to read or copy them.",
     "almostDone": "Almost done…",

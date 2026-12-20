@@ -48,6 +48,7 @@
  * (what it serves of the projects on their origin), and `history` and `watch` (history.mjs, watch.mjs).
  */
 import { existsSync, statSync } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -73,6 +74,8 @@ import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
 import { readMarkers, writeMarkers } from './markers.mjs';
+import { RULE_VERSION, collect as collectReview, outputHash as reviewHash, frameJpeg as reviewFrameJpeg } from './server/review.mjs';
+import { readReviews, reportsOf, saveReport, reviewFor, markOnLive } from './server/review-store.mjs';
 import { TIMELINES, TimelineError, createTimeline, deleteTimeline, listTimelines, makeMainTimeline, orderTimelines, renameTimeline, timelineEntries, timelineOuter } from './server/timelines.mjs';
 import { designedCoverFrame, retryFilmFrames } from './server/pageframes.mjs';
 import { checkFilm, remixCheckState } from './server/remix-check.mjs';
@@ -855,6 +858,79 @@ export default (editor) => {
       const body = await editor.readJson(req);
       if (!isRecord(body)) throw new HttpError(400, 'which state? { state }');
       return { state: await writeAssistState(await root(params.project), body.state) };
+    },
+    /* P06 审片：只看当前工程登记过的导出输出（job id）或它的输出文件，绝不接受任意外部路径。 */
+    'POST /projects/:project/reviews': async ({ req, params }) => {
+      const projectId = params.project;
+      const at = await root(projectId);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      if (!isRecord(body)) throw new editor.HttpError(400, 'review: { outputId, fps? }');
+      const jobs = exports.list(projectId);
+      let file = '';
+      let outputId = '';
+      if (typeof body.outputId === 'string') {
+        const job = jobs.find((j) => j.id === body.outputId);
+        if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
+        outputId = job.id;
+        file = String(job.outputs?.[0] ?? job.out ?? '');
+      } else if (typeof body.path === 'string') {
+        const asked = resolve(body.path);
+        const listed = jobs.flatMap((j) => (j.outputs ?? []).map((o) => ({ id: j.id, o })));
+        const hit = listed.find((x) => resolve(x.o) === asked);
+        if (!hit) throw new editor.HttpError(404, 'that file is not an output of this project');
+        outputId = hit.id;
+        file = hit.o;
+      } else throw new editor.HttpError(400, 'review: { outputId } or { path }');
+      if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
+      const hash = await reviewHash(file);
+      const projectRev = (await readProjectFilm(at)).rev;
+      /* a previous run on the same bytes keeps its human marks; a re-export is a new run under a new hash */
+      const prior = await reportsOf(at, outputId);
+      const known = prior.find((r) => r.outputHash === hash && (r.ruleVersion ?? '1') === RULE_VERSION);
+      if (known) return { report: known, reused: true, file };
+      const report = await collectReview({ file, outputId, projectRev, fps: Number(body.fps) || undefined });
+      const saved = await saveReport(at, report);
+      return { report: saved.report, reused: !saved.changed, file };
+    },
+    /* One evidence frame of a registered output, served from its real file (which can be outside the project, in the
+       exports folder). Only an id this project actually exported is accepted. */
+    'GET /projects/:project/reviews/:outputId/frame': async ({ params, url, res }) => {
+      const job = exports.list(params.project).find((j) => j.id === params.outputId);
+      if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
+      const file = String(job.outputs?.[0] ?? job.out ?? '');
+      if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
+      const jpeg = await reviewFrameJpeg(file, Number(url.searchParams.get('ms')) || 0, Number(url.searchParams.get('w')) || 360);
+      if (!jpeg) throw new editor.HttpError(400, 'could not read a frame of that export');
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'content-length': jpeg.length });
+      res.end(jpeg);
+      return true;
+    },
+    'GET /projects/:project/reviews': async ({ params, url }) => {
+      const at = await root(params.project);
+      const outputId = url.searchParams.get('outputId');
+      if (outputId) {
+        const file = url.searchParams.get('file') ?? '';
+        const hash = file && existsSync(file) ? await reviewHash(file) : '';
+        if (hash) return { ...(await reviewFor(at, outputId, hash, RULE_VERSION)) };
+        return { live: null, history: await reportsOf(at, outputId) };
+      }
+      return { reports: await readReviews(at) };
+    },
+    'PATCH /projects/:project/reviews/:outputId/findings/:findingId': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      if (!isRecord(body) || typeof body.hash !== 'string') throw new editor.HttpError(400, 'review: { hash, status, reviewer?, note? }');
+      try {
+        const report = await markOnLive(at, params.outputId, body.hash, RULE_VERSION, params.findingId, {
+          status: body.status, reviewer: body.reviewer, note: body.note,
+        });
+        return { report };
+      } catch (e) {
+        const code = /** @type {{ code?: string }} */ (e).code;
+        if (code === 'STALE_REPORT' || code === 'NO_REPORT') throw new editor.HttpError(409, e instanceof Error ? e.message : String(e), code);
+        if (code === 'NO_FINDING' || code === 'BAD_STATUS') throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), code);
+        throw e;
+      }
     },
     'GET /projects/:project/markers': async ({ params }) => ({ markers: await readMarkers(await root(params.project)) }),
     'PUT /projects/:project/markers': async ({ req, params }) => {

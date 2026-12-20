@@ -806,6 +806,22 @@
   "exportDialog": {
     "close": "閉じる"
   },
+  "review": {
+    "open": "この書き出しを審査",
+    "title": "審査",
+    "rule": "ルール",
+    "recheck": "再検査",
+    "close": "閉じる",
+    "watching": "全フレームを検査中…",
+    "all": "すべて", "film": "映像", "sound": "音声",
+    "historyNote": "比較用に以前のレポートを {n} 件保持しています",
+    "prev": "前へ", "next": "次の問題", "none": "この範囲では問題は見つかりませんでした。",
+    "kind": {"flash": "白フラッシュ", "jump": "飛びフレーム", "still": "止まった映像", "dark": "ほぼ黒", "silence": "長い無音"},
+    "detectedBy": "自動検出", "design": "この効果を保持", "tofix": "修正対象にする",
+    "watched": "視聴済み", "listened": "試聴済み", "reviewer": "レビュアー",
+    "evaluated": "評価済み", "published": "公開承認済み",
+    "done": "完了", "undone": "未完了"
+  },
   "exportTray": {
     "showFailureDetails": "書き出しに失敗しました。エラーの詳細を開くと、内容を確認してコピーできます。",
     "almostDone": "まもなく完了…",

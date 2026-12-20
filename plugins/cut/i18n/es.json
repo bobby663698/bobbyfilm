@@ -806,6 +806,22 @@
   "exportDialog": {
     "close": "Cerrar"
   },
+  "review": {
+    "open": "Revisar esta exportación",
+    "title": "Revisión",
+    "rule": "Regla",
+    "recheck": "Volver a comprobar",
+    "close": "Cerrar",
+    "watching": "Revisando cada fotograma…",
+    "all": "Todo", "film": "Imagen", "sound": "Sonido",
+    "historyNote": "Se conservan {n} informe(s) anterior(es) solo para comparar",
+    "prev": "Anterior", "next": "Siguiente problema", "none": "No se encontraron problemas en este rango.",
+    "kind": {"flash": "Destello blanco", "jump": "Fotograma saltado", "still": "Imagen quieta", "dark": "Casi negro", "silence": "Silencio prolongado"},
+    "detectedBy": "Detectado automáticamente", "design": "Conservar este efecto", "tofix": "Marcar para corregir",
+    "watched": "Visto", "listened": "Escuchado", "reviewer": "Revisor",
+    "evaluated": "Evaluado", "published": "Aprobado para publicar",
+    "done": "Hecho", "undone": "Sin hacer"
+  },
   "exportTray": {
     "showFailureDetails": "La exportación ha fallado. Abre los detalles del error para leerlos o copiarlos.",
     "almostDone": "Casi listo…",

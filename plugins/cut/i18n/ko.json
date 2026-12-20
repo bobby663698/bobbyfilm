@@ -806,6 +806,22 @@
   "exportDialog": {
     "close": "닫기"
   },
+  "review": {
+    "open": "이 내보내기 검토",
+    "title": "검토",
+    "rule": "규칙",
+    "recheck": "다시 검사",
+    "close": "닫기",
+    "watching": "모든 프레임 검사 중…",
+    "all": "전체", "film": "화면", "sound": "소리",
+    "historyNote": "비교용으로 이전 보고서 {n}개를 보관했습니다",
+    "prev": "이전", "next": "다음 문제", "none": "이 범위에서 문제가 없습니다.",
+    "kind": {"flash": "흰 섬광", "jump": "튀는 프레임", "still": "멈춘 화면", "dark": "거의 검정", "silence": "긴 무음"},
+    "detectedBy": "자동 감지", "design": "이 효과 유지", "tofix": "수정 표시",
+    "watched": "봄", "listened": "들음", "reviewer": "검토자",
+    "evaluated": "평가됨", "published": "게시 승인됨",
+    "done": "완료", "undone": "미완료"
+  },
   "exportTray": {
     "showFailureDetails": "내보내지 못했습니다. 오류 세부 정보를 열어 내용을 확인하거나 복사할 수 있습니다.",
     "almostDone": "거의 다 됐어요…",
