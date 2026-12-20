@@ -2105,5 +2105,25 @@
     "gestureUnknown": "미판단",
     "gestureYes": "있음",
     "gestureNo": "없음"
+  },
+  "assist": {
+    "title": "내 방식대로 화면 채우기",
+    "summary": "4–6초 화면, 원래 목소리는 유지, 새 클로즈업은 무음.",
+    "range": "{from}부터 {to}까지",
+    "source": "클로즈업: {src}",
+    "showOriginal": "원본 보기",
+    "showCandidate": "후보 보기",
+    "candidateNote": "후보: 무음 화면 트랙 1개 추가",
+    "originalNote": "원본: 모든 트랙 그대로",
+    "safe": "확인 완료: 다른 변경은 없습니다.",
+    "reject": "차단됨({code}). 프로젝트는 변경되지 않았습니다.",
+    "confirm": "한 번 적용",
+    "applying": "적용 중…",
+    "cancel": "버리기",
+    "pickSentence": "먼저 음성 검토에서 문장을 하나 선택하세요.",
+    "pickFootage": "타임라인에서 클로즈업 클립을 하나 선택하세요(음성 클립 제외).",
+    "resumeApplied": "지난번: 화면을 채웠습니다. 실행 취소는 이 단계만 되돌립니다.",
+    "resumeCancelled": "지난번: 후보를 버렸습니다.",
+    "changed": "프로젝트가 변경되었습니다. 문장을 다시 선택하세요."
   }
 }

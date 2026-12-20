@@ -2137,5 +2137,25 @@
     "gestureUnknown": "Unknown",
     "gestureYes": "Yes",
     "gestureNo": "No"
+  },
+  "assist": {
+    "title": "Fill picture my way",
+    "summary": "4–6 seconds of picture, original voice kept, new close-up silent.",
+    "range": "From {from} to {to}",
+    "source": "Close-up: {src}",
+    "showOriginal": "Show original",
+    "showCandidate": "Show candidate",
+    "candidateNote": "Candidate: one extra silent picture track",
+    "originalNote": "Original: every track as it is",
+    "safe": "Checked: nothing else changes.",
+    "reject": "Blocked ({code}); the film was not changed.",
+    "confirm": "Apply once",
+    "applying": "Applying…",
+    "cancel": "Discard",
+    "pickSentence": "Pick one sentence in the speech review first.",
+    "pickFootage": "Select one close-up clip on the timeline (not the speech clip).",
+    "resumeApplied": "Last time: picture filled. Undo takes back only this step.",
+    "resumeCancelled": "Last time: candidate discarded.",
+    "changed": "The film changed since; pick the sentence again."
   }
 }

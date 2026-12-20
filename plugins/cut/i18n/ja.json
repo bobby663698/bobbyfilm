@@ -2105,5 +2105,25 @@
     "gestureUnknown": "未判定",
     "gestureYes": "あり",
     "gestureNo": "なし"
+  },
+  "assist": {
+    "title": "いつもの方法で画像を補う",
+    "summary": "4〜6秒の映像、元の声はそのまま、新しい接写は無音。",
+    "range": "{from} から {to}",
+    "source": "接写: {src}",
+    "showOriginal": "元を見る",
+    "showCandidate": "候補を見る",
+    "candidateNote": "候補: 無音の映像トラックを1本追加",
+    "originalNote": "元: すべてのトラックは変更なし",
+    "safe": "確認済み: 他の変更はありません。",
+    "reject": "ブロックされました（{code}）。プロジェクトは変更されていません。",
+    "confirm": "一度だけ適用",
+    "applying": "適用中…",
+    "cancel": "破棄",
+    "pickSentence": "まず音声レビューで文を1つ選択してください。",
+    "pickFootage": "タイムラインで接写クリップを1つ選んでください（音声クリップ以外）。",
+    "resumeApplied": "前回: 画像を補いました。元に戻すとこの手順だけ取り消せます。",
+    "resumeCancelled": "前回: 候補を破棄しました。",
+    "changed": "プロジェクトが変更されました。文を選び直してください。"
   }
 }

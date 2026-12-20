@@ -92,6 +92,13 @@ export const filmApi = {
   setCover: (id: string, from: { file: Blob } | { path: string } | { ms: number }) => ('ms' in from
     ? film().post<{ cover: number | null }>(`${p(id)}/cover/frame`, from).then((r) => r.cover)
     : projectCalls.setCover(id, from)),
+  /** one controlled, silent overlay: planned and checked on a copy of the film as it is now, written only by the
+      ordinary edit route after the person confirms. The candidate is never applied here. */
+  assistPreview: (id: string, input: { baseRev?: string | null, fps?: number, filmMs?: [number, number], clip?: { id: string, src: string, sourceMs: [number, number] }, trackIndex?: number }) =>
+    film().post<{ plan: { planId: string; baseRev: string; filmMs: [number, number]; src: string; clipId: string; volume: number }; ops: FilmOp[]; candidate: FilmOfApi | null; verdict: { verdict: 'allow' | 'reject'; reason: { code: string; message?: string } | null }; rev: string }>(`${p(id)}/assist/preview`, input),
+  /** where the last controlled edit reached, kept in the project so reopening can say what is in use */
+  assistState: (id: string) => film().get<{ state: Record<string, unknown> | null }>(`${p(id)}/assist/state`).then((r) => r.state),
+  putAssistState: (id: string, state: Record<string, unknown>) => film().put<{ state: Record<string, unknown> }>(`${p(id)}/assist/state`, { state }).then((r) => r.state),
   /** its markers (`.bobbyfilm/markers.json`, the edit's lib/markers): the whole list, read and written */
   markers: (id: string) => film().get<{ markers: unknown }>(`${p(id)}/markers`).then((r) => r.markers),
   putMarkers: (id: string, markers: unknown[]) => film().put<{ markers: unknown }>(`${p(id)}/markers`, { markers }).then((r) => r.markers),

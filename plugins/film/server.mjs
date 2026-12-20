@@ -32,6 +32,9 @@
  *                                render: a video into the project's folder) and sharing it (POST share → { job })
  *   projects/<p>/cover/frame     POST { ms }: the project's cover made of the film at that moment
  *   projects/<p>/mix-loudness    POST { sounds, duration }: how loud the film's sound is as mixed
+ *   projects/<p>/assist/preview  POST { baseRev, fps, filmMs, clip, trackIndex }: a controlled silent overlay planned
+ *                                from the film as it is now, with the candidate and the protection verdict; writes nothing
+ *   projects/<p>/assist/state    GET or PUT: the last controlled edit's state, kept with the project for reopening
  *   projects/<p>/bring           POST { from, clip }: a clip of another project brought in with the files it needs
  *   projects/<p>/covers[/…]      the film's covers, each a film of one frame under covers/: GET → { covers, main,
  *                                looks, made }; POST to make one (from a moment of the film, a picture, a color, a look
@@ -63,6 +66,8 @@ import {
 } from 'bobbyfilm/plugin-server';
 import { recentExports, rememberExport } from './server/export-history.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
+import { previewAssist } from './server/assist-preview.mjs';
+import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
@@ -825,6 +830,20 @@ export default (editor) => {
         const now = await readProjectFilm(at);
         throw new editor.HttpError(e.kind === 'conflict' ? 409 : 422, e.message, { rev: now.rev, doc: now.doc });
       }
+    },
+    /* one controlled, silent overlay: prepared and checked against the film as it is now, never written here. The page
+       shows the candidate, then asks the ordinary edit route to write it as one undo step. */
+    'POST /projects/:project/assist/preview': async ({ req, params }) => {
+      const before = await readProjectFilm(await root(params.project));
+      const body = await editor.readJson(req);
+      try { return previewAssist({ projectId: params.project, before, body }); }
+      catch (e) { throw new editor.HttpError(400, e instanceof Error ? e.message : String(e)); }
+    },
+    'GET /projects/:project/assist/state': async ({ params }) => ({ state: await readAssistState(await root(params.project)) }),
+    'PUT /projects/:project/assist/state': async ({ req, params }) => {
+      const body = await editor.readJson(req);
+      if (!isRecord(body)) throw new HttpError(400, 'which state? { state }');
+      return { state: await writeAssistState(await root(params.project), body.state) };
     },
     'GET /projects/:project/markers': async ({ params }) => ({ markers: await readMarkers(await root(params.project)) }),
     'PUT /projects/:project/markers': async ({ req, params }) => {

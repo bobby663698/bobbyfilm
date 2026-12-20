@@ -2137,5 +2137,25 @@
     "gestureUnknown": "未判断",
     "gestureYes": "有",
     "gestureNo": "无"
+  },
+  "assist": {
+    "title": "按我的习惯补画面",
+    "summary": "4–6 秒换画面，保留原声，新增特写静音。",
+    "range": "从 {from} 到 {to}",
+    "source": "特写：{src}",
+    "showOriginal": "看原版",
+    "showCandidate": "看候选",
+    "candidateNote": "候选：多一条静音画面轨",
+    "originalNote": "原版：所有轨保持原样",
+    "safe": "已核对：其他地方不变。",
+    "reject": "已拦截（{code}），工程未改动。",
+    "confirm": "确认应用",
+    "applying": "正在应用…",
+    "cancel": "放弃",
+    "pickSentence": "请先在口播审阅里勾选一句话。",
+    "pickFootage": "请在时间线上选中一段特写（不要选那句口播）。",
+    "resumeApplied": "上次：已补画面。撤销只撤回这一步。",
+    "resumeCancelled": "上次：候选已放弃。",
+    "changed": "工程已变化，请重新选句子。"
   }
 }

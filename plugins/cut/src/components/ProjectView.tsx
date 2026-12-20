@@ -12,6 +12,7 @@ import * as ReactDOM from 'react-dom';
 import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload } from 'lucide-react';
 import { copiedKeys, curveAt, curvedMotion, keyedBox, keyId, movedKeys, pastedKeys, poseAt, withoutKeys, type CopiedKeys } from '../lib/motion-keys';
 import { CoverDesigner, type CoverLivePlace, type CoverPlayer } from './cover/CoverDesigner';
+import { BrollPanel, type AssistPreview } from './BrollPanel';
 import {
   useFrame, useKeyHint, useLanguage, useMediaImages, usePageInFront, usePluginsOn, usePublishWiring, useRecorder, useSteady, useT,
 } from 'bobbyfilm/editor/react';
@@ -3375,6 +3376,62 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   } | null>(null);
   const [speechBusy, setSpeechBusy] = React.useState(false);
   const speechText = (key: string) => t('plugin.cut.speechReview.' + key);
+  /* ── the first controlled edit: one silent picture over a hand-picked 4–6 second sentence ──
+     The server plans and checks on a copy; this page shows the candidate and asks once. The ordinary edit route
+     writes it as one undo step, so a later hand edit is kept when the person undoes this. */
+  const assistText = (key: string) => t('plugin.cut.assist.' + key);
+  const [assistPreview, setAssistPreview] = React.useState<AssistPreview | null>(null);
+  const [assistState, setAssistState] = React.useState<Record<string, unknown> | null>(null);
+  const [assistCandidate, setAssistCandidate] = React.useState(false);
+  const [assistBusy, setAssistBusy] = React.useState(false);
+  React.useEffect(() => {
+    setAssistPreview(null);
+    setAssistCandidate(false);
+    setAssistState(null);
+    void filmApi.assistState(projectId).then((s) => setAssistState(s && s.project === projectId ? s : null), () => setAssistState(null));
+  }, [projectId]);
+  /* one picked speech sentence and one selected picture clip make a plan; nothing is written yet */
+  const openAssist = async () => {
+    if (!speechReview || speechReview.project !== projectId || speechReview.picked.size !== 1) { toast.show(assistText('pickSentence')); return; }
+    const row = speechReview.rows[[...speechReview.picked][0]!];
+    if (!row) { toast.show(assistText('pickSentence')); return; }
+    const footage = selectedClips.filter((b) => b.clipId && b.clipId !== row.clipId && b.src && !filmSrcIsStill(b.src));
+    if (footage.length !== 1) { toast.show(assistText('pickFootage')); return; }
+    const clip = footage[0]!;
+    const snapshot = filmRef.current;
+    const sourceMs = [clip.inMs ?? 0, (clip.inMs ?? 0) + (clip.endMs - clip.startMs) * (clip.speed ?? 1)];
+    setAssistBusy(true);
+    try {
+      const preview = await filmApi.assistPreview(projectId, {
+        baseRev: film.rev, fps: footageRate, filmMs: [row.startMs, row.endMs],
+        clip: { id: clip.clipId!, src: clip.src!, sourceMs: [sourceMs[0], sourceMs[1]] },
+      });
+      if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
+      setAssistCandidate(false);
+      setAssistPreview(preview);
+    } catch (e) { toast.showError(e instanceof Error ? e.message : String(e)); }
+    finally { setAssistBusy(false); }
+  };
+  const confirmAssist = async () => {
+    if (!assistPreview || assistPreview.verdict.verdict !== 'allow') return;
+    setAssistBusy(true);
+    const err = await edit(assistPreview.ops as never, 'plugin.cut.assist.title');
+    if (err) toast.showError(err);
+    else {
+      const state = { planId: assistPreview.plan.planId, project: projectId, status: 'applied', clipId: assistPreview.plan.clipId, src: assistPreview.plan.src, rev: film.rev, at: Date.now(), filmMs: assistPreview.plan.filmMs };
+      setAssistState(state);
+      void filmApi.putAssistState(projectId, state).catch(() => {});
+      setAssistPreview(null);
+    }
+    setAssistBusy(false);
+  };
+  const cancelAssist = () => {
+    if (!assistPreview) return;
+    const state = { planId: assistPreview.plan.planId, project: projectId, status: 'cancelled', clipId: assistPreview.plan.clipId, src: assistPreview.plan.src, at: Date.now(), filmMs: assistPreview.plan.filmMs };
+    setAssistState(state);
+    void filmApi.putAssistState(projectId, state).catch(() => {});
+    setAssistPreview(null);
+  };
   const speechSameSource = (a: string, b: string) => a.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase();
   /* `only`: the clips a plan was made for; the review keeps working when the selection moves on to something else */
   const speechTakesWith = (allCues: readonly SpeechCue[], only?: readonly string[]) => {
@@ -6271,6 +6328,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     <div className="flex flex-wrap items-center gap-1">
                       <button type="button" className="inline-flex items-center rounded px-2 py-1 font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy}
                         onClick={() => speechFromTranscript()}>{speechText('find')}</button>
+                      <button type="button" className="inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={assistBusy}
+                        onClick={() => void openAssist()}>{assistText('title')}</button>
                       <label className="inline-flex cursor-pointer items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] focus-within:outline">
                         {speechText('import')}
                         <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
@@ -6404,6 +6463,13 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" disabled={speechBusy}
                           onClick={() => { stopPlayback(); setMarkedRange(null); setSpeechReview(null); setSpeechTranscribe(null); }}>{speechText('close')}</button>
                       </div>
+                    </div>}
+                    {assistPreview && <BrollPanel preview={assistPreview} showCandidate={assistCandidate} busy={assistBusy}
+                      text={assistText} onToggle={() => setAssistCandidate((v) => !v)}
+                      onConfirm={() => void confirmAssist()} onCancel={cancelAssist} />}
+                    {!assistPreview && assistState?.project === projectId && <div className="mt-1 rounded border border-[var(--border)] p-2 text-[var(--text-muted)]" role="status">
+                      {assistText(assistState.status === 'applied' ? 'resumeApplied' : 'resumeCancelled')}
+                      {typeof assistState.rev === 'string' && assistState.rev !== film.rev ? ` ${assistText('changed')}` : ''}
                     </div>}
                   </div>
                   <Timeline

@@ -2105,5 +2105,25 @@
     "gestureUnknown": "Sin determinar",
     "gestureYes": "Sí",
     "gestureNo": "No"
+  },
+  "assist": {
+    "title": "Rellenar imagen a mi manera",
+    "summary": "4–6 segundos de imagen, voz original conservada, primer plano nuevo sin sonido.",
+    "range": "De {from} a {to}",
+    "source": "Primer plano: {src}",
+    "showOriginal": "Ver original",
+    "showCandidate": "Ver candidato",
+    "candidateNote": "Candidato: una pista de imagen sin sonido añadida",
+    "originalNote": "Original: todas las pistas igual",
+    "safe": "Comprobado: nada más cambia.",
+    "reject": "Bloqueado ({code}); el proyecto no cambió.",
+    "confirm": "Aplicar una vez",
+    "applying": "Aplicando…",
+    "cancel": "Descartar",
+    "pickSentence": "Marca primero una frase en la revisión de voz.",
+    "pickFootage": "Selecciona un primer plano en la línea de tiempo (no el clip de voz).",
+    "resumeApplied": "Última vez: imagen rellenada. Deshacer solo quita este paso.",
+    "resumeCancelled": "Última vez: candidato descartado.",
+    "changed": "El proyecto cambió; vuelve a elegir la frase."
   }
 }

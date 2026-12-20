@@ -9,7 +9,9 @@ import { randomBytes } from 'node:crypto';
 
 /** Plan ids are stable for one prepared task, so replaying a commit is recognised. */
 export const newPlanId = () => `ap-${randomBytes(6).toString('hex')}`;
+/** @param {number} fps */
 export const frameMs = (fps) => 1000 / (Number(fps) > 0 && Number(fps) <= 120 ? Number(fps) : 30);
+/** @param {number} ms @param {number} fps */
 const snap = (ms, fps) => Math.round(Math.round(ms / frameMs(fps)) * frameMs(fps) * 1000) / 1000;
 
 /**
@@ -36,7 +38,8 @@ export function prepareTask(input) {
   };
 }
 
-/** The ops that realize exactly one overlay. `at` and `time` are seconds; the clip is always silent. */
+/** The ops that realize exactly one overlay. `at` and `time` are seconds; the clip is always silent.
+ * @param {ReturnType<typeof prepareTask>} plan */
 export function opsFor(plan) {
   return [{ op: 'insert', track: { insert: plan.trackIndex }, at: plan.filmMs[0] / 1000,
     clip: { id: plan.clipId, src: plan.src, time: [plan.sourceMs[0] / 1000, plan.sourceMs[1] / 1000], volume: 0 } }];
@@ -46,11 +49,12 @@ export function opsFor(plan) {
 function tracksOf(doc) {
   return Array.isArray(doc?.tracks) ? doc.tracks : [];
 }
-/** @param {any} doc */
+/** @param {any} doc @param {string} id */
 function clipOf(doc, id) {
   for (const track of tracksOf(doc)) for (const clip of track?.clips ?? []) if (clip?.id === id) return { clip, track };
   return null;
 }
+/** @param {any} a @param {any} b */
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -67,9 +71,9 @@ export function validateCandidate(plan, before, candidate) {
   const added = clipOf(candidate, plan.clipId);
   if (!added || !added.track || added.track.locked) return { verdict: 'reject', reason: { code: 'OVERLAY_MISSING' } };
   /* one new track holds only the overlay; every original track is matched by identity, not by array index */
-  const withOverlay = after.filter((t) => (t?.clips ?? []).some((/** @type {any} */ c) => c?.id === plan.clipId));
+  const withOverlay = after.filter((/** @type {any} */ t) => (t?.clips ?? []).some((/** @type {any} */ c) => c?.id === plan.clipId));
   if (withOverlay.length !== 1 || (withOverlay[0].clips ?? []).length !== 1) return { verdict: 'reject', reason: { code: 'OVERLAY_TRACK' } };
-  const rest = after.filter((t) => t !== withOverlay[0]);
+  const rest = after.filter((/** @type {any} */ t) => t !== withOverlay[0]);
   if (rest.length !== base.length) return { verdict: 'reject', reason: { code: 'TRACK_COUNT' } };
   const clip = added.clip;
   if (clip.src !== plan.src) return { verdict: 'reject', reason: { code: 'OTHER_ITEM' } };
