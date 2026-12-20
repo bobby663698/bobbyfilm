@@ -4245,11 +4245,14 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
      * The desktop/Editor HTTP entry. Read each selected film once before accepting any of the batch.
      * The next project can be admitted and cancelled while this disk is slow; dispatch keeps request order.
      * @param {{ id: string, name: string, path: string }} project
-     * @param {{ jobs?: unknown, folder?: unknown, filmRev?: string }} body @param {ExportTimelines} [more] @param {{ single?: boolean, allowIndexPage?: boolean }} [options]
+     * A `filmText` already read for this submission is used as-is, so an edit between admitting the job and reading
+     * the film again cannot swap the version that was queued. `filmRev` still checks that the text is that version.
+     * @param {{ jobs?: unknown, folder?: unknown, filmRev?: string, filmText?: string }} body @param {ExportTimelines} [more] @param {{ single?: boolean, allowIndexPage?: boolean }} [options]
      */
     async submit(project, body, more = {}, { single = false, allowIndexPage = false } = {}) {
       const asks = checkedJobs(body?.jobs);
       const folder = folderOf(body.folder);
+      const given = typeof body.filmText === 'string' ? body.filmText : undefined;
       if (closing) throw new ExportError('Editor is closing', 503);
       const order = ++received;
       const abort = new AbortController();
@@ -4266,7 +4269,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
         const rev = typeof body.filmRev === 'string' ? body.filmRev : undefined;
         // A batch reads its timelines in order. An unrelated request may use the other slot.
         for (const [root, name] of paths) {
-          const text = await readSnapshot(root, root === project.path ? rev : undefined, abort.signal);
+          const text = root === project.path && given !== undefined
+            ? checkRevision(given, rev)
+            : await readSnapshot(root, root === project.path ? rev : undefined, abort.signal);
           if (text === undefined) {
             if (root === project.path && allowIndexPage) continue; // Community can render an index.html before the project has a film.
             if (root === project.path) throw new ExportError('This project has no film yet: start one in the edit.', 409, 'no-film');

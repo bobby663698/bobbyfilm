@@ -500,7 +500,9 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         }
         let job;
         try {
-          const submitted = await exports.submit(project, { jobs: [task.ask], folder: batch.folder }, {}, { single: true });
+          /* the film was read and checked above: hand that exact text to the engine, so an edit after the job
+             was admitted cannot change which version renders */
+          const submitted = await exports.submit(project, { jobs: [task.ask], folder: batch.folder, filmText: text }, {}, { single: true });
           job = Array.isArray(submitted) ? submitted[0] : submitted?.export ?? submitted;
         } catch (e) {
           await fail(task, /** @type {Error} */ (e)?.message ?? String(e));
