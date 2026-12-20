@@ -2082,7 +2082,26 @@
     "selectOne": "La importación de guion corresponde a un solo clip; selecciona un único clip.",
     "sentenceOnly": "Los clips seleccionados solo tienen tiempos por frase (sin tiempos por palabra): puedes leer el guion, pero no cortar palabras con precisión.",
     "reverseOff": "Los clips invertidos o con curvas de velocidad no participan en el ajuste de voz en esta versión.",
-    "linkedLocked": "Una pista vinculada está bloqueada; cortar la desincronizaría. Desbloquéala primero.",
-    "tracksConflict": "Los clips seleccionados comparten una pista vinculada; esta versión no puede ajustar varias pistas principales a la vez. Hazlo de una en una."
+    "linkedLocked": "Un clip seleccionado está en una pista bloqueada ({tracks}); cortar lo desincronizaría. Desbloquéala primero.",
+    "tracksConflict": "Los clips seleccionados comparten una pista vinculada; esta versión no puede ajustar varias pistas principales a la vez. Hazlo de una en una.",
+    "sentenceOnlyTitle": "Transcripción por frases (solo lectura, sin cortes por palabra)",
+    "transcribeTitle": "Generar transcripción",
+    "transcribeAsk": "Los clips seleccionados aún no tienen transcripción: {files}. Se pedirá al servicio de transcripción configurado que reconozca la voz.",
+    "transcribeWhere": "A dónde va: la transcripción la hace el servicio configurado en Ajustes → Servicios. Si se ejecuta en este ordenador, el audio no sale de aquí; si es un servicio en la nube o de pago, el audio de los clips seleccionados se envía a él y se cobra según tu cuenta o clave y la autorización que ya diste.",
+    "transcribeGo": "Generar transcripción",
+    "transcribing": "Transcribiendo…",
+    "transcribeFailed": "La transcripción no terminó. Inténtalo más tarde o revisa el servicio de transcripción en Ajustes → Servicios.",
+    "connectTranscriber": "Conectar un servicio de transcripción",
+    "cancel": "Cancelar",
+    "wrongSource": "La transcripción no coincide con la fuente seleccionada ({tracks}); se bloqueó. Genera o importa de nuevo la hoja de palabras de esa fuente.",
+    "lockedTracks": "Un clip seleccionado está en una pista bloqueada ({tracks}) y no puede entrar en el ajuste de voz. Desbloquéala primero.",
+    "risk_protected": "Contiene datos protegidos como importes o negaciones",
+    "risk_emphasis": "Posible énfasis deliberado o diferencia de redacción",
+    "risk_gesture": "Muestra algo con las manos; gesto sin confirmar",
+    "riskNote": "Compara de oído antes de cortar; por defecto se conservan todas las tomas ({why}).",
+    "gesture": "Gesto",
+    "gestureUnknown": "Sin determinar",
+    "gestureYes": "Sí",
+    "gestureNo": "No"
   }
 }

@@ -1,9 +1,17 @@
+/** Why a suggested cut needs a person to listen before it is trusted. */
+export type SpeechRisk = 'protected' | 'emphasis' | 'gesture';
+
 export interface SpeechRange {
   startMs: number;
   endMs: number;
   reason: 'pause' | 'repeat';
   context: string;
+  /** Set when the suggestion may be deliberate (emphasis, protected words); never checked by default. */
+  risk?: SpeechRisk[];
 }
+
+/** What a take shows with its hands: only a person can say; the first version never assumes "no". */
+export type GestureMark = 'yes' | 'no' | 'unknown';
 
 /** One word as a transcript may write it: the panel's `text/start/end` (seconds), or a transcript's `token` with `start/end` or `startSec/endSec`. */
 type TimedWord = {
@@ -60,7 +68,10 @@ export interface TakeSentence {
   clipId: string;
   startMs: number;
   endMs: number;
+  /** Normalized words (lowercase, letters and digits only) used to group retakes. */
   text: string;
+  /** The words as the transcript wrote them (spacing, case and punctuation kept), for reading and risk checks. */
+  spoken: string;
   sourceKey: string;
 }
 
@@ -96,7 +107,7 @@ export function speechSentences(take: TakeSource): TakeSentence[] {
     if (!(endMs > startMs)) return;
     const sourceStart = Math.round(first.start * 1000);
     const sourceEnd = Math.round(last.end * 1000);
-    out.push({ clipId: take.clipId, startMs, endMs, text, sourceKey: `${take.src ?? `clip:${take.clipId}`}|${sourceStart}|${sourceEnd}` });
+    out.push({ clipId: take.clipId, startMs, endMs, text, spoken: raw, sourceKey: `${take.src ?? `clip:${take.clipId}`}|${sourceStart}|${sourceEnd}` });
   };
   for (const word of words) {
     if (current.length && word.start * 1000 - previousEnd >= 650) flush();
@@ -105,6 +116,30 @@ export function speechSentences(take: TakeSource): TakeSentence[] {
   }
   flush();
   return out;
+}
+
+const PROTECTED_WORDS = /[0-9$¥€£%]|(?:\b(?:no|not|never|without|none|nobody|nothing|nor|dont|doesnt|didnt|isnt|arent|cant|wont|couldnt|shouldnt|wouldnt)\b|不|没|别|无|未|非)/i;
+const NEGATIONS = /(?:\b(?:no|not|never|without|none|nobody|nothing|nor)\b|不|没|没有|别|无|未|非|勿|莫)/i;
+/** Words that often come with a pointing or showing hand: the action around them may not be over when the sentence ends. */
+const SHOWING = /\b(?:this|these|those|here|there|look|see|show|watch|point|like\s+this|this\s+one|over\s+here)\b|这个|这些|这里|这款|那只|看这里|看看|展示|比划|手势/i;
+const EMPHASIS_WORDS = /^(?:very|really|so|too|absolutely|totally|definitely|super|extremely|太|很|非常|特别|真的|超|好)$/i;
+
+/**
+ * Why the retakes of one sentence must all be kept until a person compares them. The first version can only flag
+ * differences it can see: how the takes were written (case, punctuation), protected information (amounts, negations)
+ * and showing words whose hand gesture nobody has marked as finished ("no").
+ */
+export function retakeGroupRisk(group: Pick<RetakeGroup, 'takes'>, gestureOf?: (take: TakeSentence) => GestureMark | undefined): SpeechRisk[] {
+  const risks: SpeechRisk[] = [];
+  const spoken = group.takes.map((take) => take.spoken || take.text);
+  if (new Set(spoken).size > 1) {
+    const all = spoken.join(' ');
+    risks.push(PROTECTED_WORDS.test(all) || NEGATIONS.test(all) ? 'protected' : 'emphasis');
+  }
+  if (spoken.some((text) => SHOWING.test(text))) {
+    if (group.takes.some((take) => (gestureOf?.(take) ?? 'unknown') !== 'no')) risks.push('gesture');
+  }
+  return risks;
 }
 
 /**
@@ -143,6 +178,8 @@ export function speechRanges(input: unknown): SpeechRange[] {
   if (!Array.isArray(words) || !words.length || words.length > 100000) throw new Error('Expected timed words.');
   const ranges: SpeechRange[] = [];
   let previous: { start: number; end: number; text: string } | undefined;
+  let run = 0;
+  const norm = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   for (const raw of words) {
     const word = raw as TimedWord | null;
     const text = typeof word?.text === 'string' ? word.text : typeof word?.token === 'string' ? word.token : null;
@@ -157,10 +194,13 @@ export function speechRanges(input: unknown): SpeechRange[] {
       if (start - previous.end >= 0.65) {
         ranges.push({ startMs: previous.end * 1000 + 120, endMs: start * 1000 - 120, reason: 'pause', context });
       }
-      const normalized = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-      const token = normalized(text);
-      if (start >= previous.end && end > start && token && token === normalized(previous.text)) {
-        ranges.push({ startMs: start * 1000, endMs: end * 1000, reason: 'repeat', context });
+      const token = norm(text);
+      const same = Boolean(token) && token === norm(previous.text);
+      run = same ? run + 1 : 0;
+      if (start >= previous.end && end > start && same) {
+        /* a word said again on purpose ("very, very good"), or a third time in a row, is left for a person to judge */
+        const risk = run >= 2 || EMPHASIS_WORDS.test(token) ? ['emphasis' as const] : undefined;
+        ranges.push({ startMs: start * 1000, endMs: end * 1000, reason: 'repeat', context, ...(risk ? { risk } : {}) });
       }
     }
     previous = { start, end: Math.max(end, previous?.end ?? 0), text };

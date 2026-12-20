@@ -578,6 +578,17 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
       task.status = 'waiting';
       task.attempt = null;
       task.startedAt = null;
+    } else if (job.diskFull) {
+      /* the drive filled while writing: pause this item for a folder with room, never keep a half file as delivered */
+      const batch = state.batches.find((b) => b.id === batchOfTask.get(task.taskId));
+      attempt.outcome = 'failed';
+      attempt.error = String(job.error ?? 'the disk is full');
+      task.status = 'blocked';
+      task.reason = { code: 'low-space', folder: batch?.folder ?? null, estimateBytes: task.estimateBytes, message: attempt.error };
+      task.lastError = attempt.error;
+      task.finishedAt = attempt.endedAt;
+      task.attempt = null;
+      task.startedAt = null;
     } else {
       attempt.outcome = 'failed';
       attempt.error = String(job.error ?? 'the export failed');

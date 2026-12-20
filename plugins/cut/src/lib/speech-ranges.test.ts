@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { retakeGroups, speechRanges, speechSentences, wordsFromCues, type CueLike } from './speech-ranges.ts';
+import { retakeGroupRisk, retakeGroups, speechRanges, speechSentences, wordsFromCues, type CueLike } from './speech-ranges.ts';
 
 test('proposes a pause and repeated word from source time', () => {
   const rows = speechRanges({ words: [
@@ -71,4 +71,33 @@ test('retake groups count separate recordings of the same sentence, and the same
   const other = { clipId: 'd', src: 'o.mp4', startMs: 8000, endMs: 9000, inMs: 0, speed: 1,
     cues: takeCues(8000, 0, 1, [['same', 0, 0.2], ['price', 0.2, 0.5], ['ninety', 0.6, 0.9]]) };
   assert.deepEqual(retakeGroups([a, other]), []);
+});
+
+test('keeps the spoken wording and flags deliberate repeats for a person to check', () => {
+  const rows = speechRanges({ words: [
+    { text: 'Very,', start: 0, end: 0.3 },
+    { text: 'very', start: 0.35, end: 0.6 },
+    { text: 'good', start: 0.65, end: 0.9 },
+  ] });
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0]!.risk, ['emphasis']);
+  const sentences = speechSentences({ clipId: 'c1', src: 'm.mp4', startMs: 0, endMs: 2000, inMs: 0, speed: 1,
+    cues: takeCues(0, 0, 1, [['Same', 0, 0.2], ['price', 0.2, 0.5]]) });
+  assert.equal(sentences[0]!.spoken, 'Same price');
+});
+
+test('flags protected wording differences and showing gestures in retakes until a person marks them', () => {
+  const one = { clipId: 'a', src: 'm.mp4', startMs: 0, endMs: 2000, inMs: 0, speed: 1,
+    cues: takeCues(0, 0, 1, [['costs', 0, 0.2], ['$10', 0.2, 0.5]]) };
+  const two = { clipId: 'b', src: 'n.mp4', startMs: 2000, endMs: 4000, inMs: 0, speed: 1,
+    cues: takeCues(2000, 0, 1, [['costs', 0, 0.2], ['$10!', 0.2, 0.5]]) };
+  const protectedGroup = retakeGroups([one, two])[0]!;
+  assert.deepEqual(retakeGroupRisk(protectedGroup), ['protected']);
+
+  const show = (clipId: string, startMs: number, src: string) => ({ clipId, src, startMs, endMs: startMs + 2000, inMs: 0, speed: 1,
+    cues: takeCues(startMs, 0, 1, [['look', 0, 0.2], ['at', 0.2, 0.35], ['this', 0.35, 0.6]]) });
+  const gestureGroup = retakeGroups([show('a', 0, 'm.mp4'), show('b', 2000, 'n.mp4')])[0]!;
+  assert.deepEqual(retakeGroupRisk(gestureGroup), ['gesture']);
+  assert.deepEqual(retakeGroupRisk(gestureGroup, () => 'no'), []);
+  assert.deepEqual(retakeGroupRisk(gestureGroup, (take) => (take.clipId === 'a' ? 'no' : 'unknown')), ['gesture']);
 });

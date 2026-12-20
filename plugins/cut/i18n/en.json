@@ -2112,7 +2112,26 @@
     "selectOne": "A word-sheet import belongs to one clip; select a single clip.",
     "sentenceOnly": "The selected clips only have sentence-level timing (no word timings): you can read the words but not cut words precisely.",
     "reverseOff": "Reversed clips or speed curves do not take part in speech tightening in this version.",
-    "linkedLocked": "A linked track is locked; cutting would take it out of sync. Unlock it first.",
-    "tracksConflict": "The selected clips share a linked track; this version cannot tighten several main tracks in one step. Do them one at a time."
+    "linkedLocked": "A selected clip is on a locked track ({tracks}); cutting would take it out of sync. Unlock it first.",
+    "tracksConflict": "The selected clips share a linked track; this version cannot tighten several main tracks in one step. Do them one at a time.",
+    "sentenceOnlyTitle": "Sentence-level transcript (read only, no word cuts)",
+    "transcribeTitle": "Generate transcript",
+    "transcribeAsk": "The selected clips have no transcript yet: {files}. The transcription service configured now will be asked to recognise the speech.",
+    "transcribeWhere": "Where it goes: transcription is handled by the service set in Settings → Services. If it runs on this computer, the audio stays here; if it is a cloud or paid service, the audio of the selected clips is sent to it and billed under your account or key and the authorisation you already gave.",
+    "transcribeGo": "Generate transcript",
+    "transcribing": "Transcribing…",
+    "transcribeFailed": "Transcription did not finish. Try again later, or check the transcription service in Settings → Services.",
+    "connectTranscriber": "Connect a transcription service",
+    "cancel": "Cancel",
+    "wrongSource": "The transcript does not match the selected source ({tracks}); blocked. Generate or import the word sheet for that source again.",
+    "lockedTracks": "A selected clip is on a locked track ({tracks}) and cannot join speech tightening. Unlock it first.",
+    "risk_protected": "Contains protected details such as amounts or negations",
+    "risk_emphasis": "Possible deliberate emphasis or wording difference",
+    "risk_gesture": "Shows something with the hands; gesture not confirmed",
+    "riskNote": "Compare by ear before cutting; all takes are kept by default ({why}).",
+    "gesture": "Gesture",
+    "gestureUnknown": "Unknown",
+    "gestureYes": "Yes",
+    "gestureNo": "No"
   }
 }

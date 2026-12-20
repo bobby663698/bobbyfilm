@@ -2112,7 +2112,26 @@
     "selectOne": "导入词稿一次只对应一个片段，请只选中一个片段。",
     "sentenceOnly": "所选片段只有句级时间（没有逐词时间），可以看稿但不能据此精确删词。",
     "reverseOff": "倒放或变速曲线片段首版不参与口播精剪。",
-    "linkedLocked": "关联轨道已锁定，剪切会使它失去同步，请先解锁该轨道。",
-    "tracksConflict": "所选片段共用了关联轨，首版不能在同一次操作里剪多条主轨；请分开处理。"
+    "linkedLocked": "所选片段有轨道已锁定（{tracks}），剪切会使它失去同步，请先解锁该轨道。",
+    "tracksConflict": "所选片段共用了关联轨，首版不能在同一次操作里剪多条主轨；请分开处理。",
+    "sentenceOnlyTitle": "句级时间稿件（只能看，不能按词删）",
+    "transcribeTitle": "生成转写稿",
+    "transcribeAsk": "所选片段还没有转写稿：{files}。将调用当前配置的转写服务识别语音。",
+    "transcribeWhere": "处理去向：转写由「设置 → 服务」里配置的转写服务处理。若该服务在本机运行，音频不离开这台电脑；若是云端或付费服务，所选片段的音频会发送给该服务，费用由其按你的账号或密钥和已有授权结算。",
+    "transcribeGo": "继续生成转写",
+    "transcribing": "正在生成转写…",
+    "transcribeFailed": "转写没有完成，请稍后再试，或在「设置 → 服务」检查转写服务。",
+    "connectTranscriber": "去设置连接转写服务",
+    "cancel": "取消",
+    "wrongSource": "转写稿与所选原片（{tracks}）对不上，已拦截。请重新生成或导入对应原片的词稿。",
+    "lockedTracks": "所选片段在已锁定的轨道上（{tracks}），不能参与口播精剪；请先解锁。",
+    "risk_protected": "含金额或否定等保护信息",
+    "risk_emphasis": "疑似刻意强调或写法有差异",
+    "risk_gesture": "含展示动作，手势未确认",
+    "riskNote": "需人工对照试听，默认全部保留（{why}）。",
+    "gesture": "手势",
+    "gestureUnknown": "未判断",
+    "gestureYes": "有",
+    "gestureNo": "无"
   }
 }
