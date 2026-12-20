@@ -2061,6 +2061,8 @@
     "title": "Sugerencias de recorte de voz",
     "single": "Selecciona el clip de voz original en un proyecto de corte de un solo clip.",
     "stale": "La línea de tiempo cambió; vuelve a importar el guion de palabras.",
+    "recomputed": "La línea de tiempo cambió; el plan se recalculó con la línea actual. Revísalo y aplícalo de nuevo.",
+    "recomputed": "La línea de tiempo cambió; el plan se recalculó con la línea actual. Revísalo y aplícalo de nuevo.",
     "none": "No se encontraron pausas largas ni palabras repetidas contiguas dentro del clip.",
     "invalid": "Importa un JSON con un array words (cada palabra con text o token y start/end en segundos) o genera primero la transcripción del clip.",
     "failed": "No se pudo completar el corte.",

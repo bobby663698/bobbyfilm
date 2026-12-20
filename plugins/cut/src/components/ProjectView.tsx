@@ -3365,9 +3365,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   type SpeechRetake = Omit<RetakeGroup, 'takes'> & { takes: SpeechRetakeTake[] };
   type SpeechReadOnly = { id: string; clipId: string; badge: string; startMs: number; endMs: number; text: string };
   const [speechReview, setSpeechReview] = React.useState<{
-    project: string; snapshot: typeof filmRef.current; key: string; rows: SpeechRow[]; groups: SpeechRetake[];
+    project: string; snapshot: string; key: string; views: readonly SpeechTakeView[]; rows: SpeechRow[]; groups: SpeechRetake[];
     kept: ReadonlyMap<string, number | null>; picked: ReadonlySet<number>; readOnly: SpeechReadOnly[];
-    gestures: ReadonlyMap<string, GestureMark>;
+    gestures: ReadonlyMap<string, GestureMark>; inputs: ReadonlyMap<string, unknown>;
   } | null>(null);
   /* a selected clip with no transcript yet: ask before handing its sound to the configured service */
   const [speechTranscribe, setSpeechTranscribe] = React.useState<{
@@ -3376,9 +3376,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const [speechBusy, setSpeechBusy] = React.useState(false);
   const speechText = (key: string) => t('plugin.cut.speechReview.' + key);
   const speechSameSource = (a: string, b: string) => a.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/#.*$/, '').replace(/\\/g, '/').toLowerCase();
-  const speechTakesWith = (allCues: readonly SpeechCue[]) => {
+  /* `only`: the clips a plan was made for; the review keeps working when the selection moves on to something else */
+  const speechTakesWith = (allCues: readonly SpeechCue[], only?: readonly string[]) => {
     const model = editModel();
-    const picks = selectedClips.filter((b) => b.clipId && !b.cue);
+    const picks = only
+      ? blocksRef.current.filter((b) => b.clipId && !b.cue && only.includes(b.clipId))
+      : selectedClips.filter((b) => b.clipId && !b.cue);
     const views: SpeechTakeView[] = [];
     const locked: string[] = [];
     const reverse: string[] = [];
@@ -3407,13 +3410,16 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     }
     return { model, views, locked, reverse, wrong };
   };
-  const speechTakes = () => speechTakesWith((subs.captions?.cues ?? []) as readonly SpeechCue[]);
+  const speechTakes = (only?: readonly string[]) => speechTakesWith((subs.captions?.cues ?? []) as readonly SpeechCue[], only);
+  /* the whole film's content, as text: a late re-read of the same timeline keeps the plan, a real change (a moved
+     clip, another track, a lock, different words) does not. */
+  const speechSnapshot = () => { const doc = filmRef.current; return doc ? JSON.stringify(doc) : 'none'; };
   const speechKey = (views: readonly SpeechTakeView[]) => {
     const locks = editModel().map((r) => `${r.index}:${r.locked ? 1 : 0}`).join(',');
     return `${locks}|` + views.map((v) => `${v.clipId}@${v.track}:${v.startMs}-${v.endMs}:${v.inMs}:${v.speed}:${v.src ?? ''}#${v.fileKey}:${v.precise ? 1 : 0}:${v.cues.map((c) => `${c.src ?? ''}/${c.line ?? ''}/${c.startMs}+${c.durMs}:${c.text ?? ''}:${(c.words ?? []).map((w) => `${w.text}/${w.startMs}/${w.durMs}`).join(';')}`).join('|')}`).join('||');
   };
-  const setSpeechFound = (views: readonly SpeechTakeView[], inputs: ReadonlyMap<string, unknown>, snapshot: typeof filmRef.current) => {
-    if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
+  const setSpeechFound = (views: readonly SpeechTakeView[], inputs: ReadonlyMap<string, unknown>, snapshot: typeof filmRef.current): boolean => {
+    if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return false; }
     const rows: SpeechRow[] = [];
     const readOnly: SpeechReadOnly[] = [];
     for (const view of views) {
@@ -3427,7 +3433,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       }
       const input = inputs.has(view.clipId) ? inputs.get(view.clipId) : wordsFromCues(view.cues, view);
       let found: SpeechRange[];
-      try { found = speechRanges(input); } catch { toast.show(speechText('invalid')); return; }
+      try { found = speechRanges(input); } catch { toast.show(speechText('invalid')); return false; }
       for (const row of found) {
         const startMs = snapToFrame(view.startMs + (row.startMs - view.inMs) / view.speed);
         const endMs = snapToFrame(view.startMs + (row.endMs - view.inMs) / view.speed);
@@ -3446,10 +3452,11 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         return { ...take, track: view?.track ?? 0, badge: view?.badge ?? '', key: `${take.clipId}:${take.startMs}` };
       }),
     }));
-    if (!rows.length && !groups.length && !readOnly.length) { toast.show(speechText(views.some((v) => !v.precise) ? 'sentenceOnly' : 'none')); return; }
+    if (!rows.length && !groups.length && !readOnly.length) { toast.show(speechText(views.some((v) => !v.precise) ? 'sentenceOnly' : 'none')); return false; }
     /* risky retakes (protected words, suspected emphasis, unmarked showing hands) keep every take until compared */
     const kept = new Map<string, number | null>(groups.map((g) => [g.id, retakeGroupRisk(g).length ? null : g.takes.length - 1]));
-    setSpeechReview({ project: projectId, snapshot, key: speechKey(views), rows, groups, kept, picked: new Set(), readOnly, gestures: new Map() });
+    setSpeechReview({ project: projectId, snapshot: speechSnapshot(), key: speechKey(views), views, rows, groups, kept, picked: new Set(), readOnly, gestures: new Map(), inputs });
+    return true;
   };
   const speechSelectionProblem = (res: ReturnType<typeof speechTakesWith>): string | null => {
     if (res.locked.length) return speechText('lockedTracks').replace('{tracks}', res.locked.join('、'));
@@ -3543,14 +3550,23 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   };
   const applySpeech = async () => {
     if (!speechReview || speechBusy) return;
-    const res = speechTakes();
+    /* the plan's own clips, not whatever is selected now: looking at a row or playing a preview must not disarm it */
+    const res = speechTakes(speechReview.views.map((v) => v.clipId));
     const { views, model } = res;
     const lockedNames = res.locked.join('、');
-    const changed = speechReview.project !== projectId || speechReview.snapshot !== filmRef.current || speechReview.key !== speechKey(views)
-      || res.locked.length > 0 || res.reverse.length > 0 || res.wrong.length > 0;
-    if (changed) {
+    if (speechReview.project !== projectId || res.locked.length > 0 || res.reverse.length > 0 || res.wrong.length > 0) {
       setSpeechReview(null);
-      toast.show(res.locked.length ? speechText('lockedTracks').replace('{tracks}', lockedNames) : speechText('stale'));
+      toast.show(res.locked.length ? speechText('lockedTracks').replace('{tracks}', lockedNames)
+        : res.reverse.length ? speechText('reverseOff') : res.wrong.length ? speechText('wrongSource').replace('{tracks}', res.wrong.join('、')) : speechText('stale'));
+      return;
+    }
+    if (speechReview.snapshot !== speechSnapshot() || speechReview.key !== speechKey(views)) {
+      /* the film moved since the plan (an edit, a lock, different words or files): never apply the old plan; plan again
+         from the film as it is now and let the person look at the new one before applying */
+      const inputs = speechReview.inputs;
+      setSpeechReview(null);
+      if (!res.views.length) { toast.show(speechText('selectClip')); return; }
+      if (setSpeechFound(res.views, inputs, filmRef.current)) toast.show(speechText('recomputed'));
       return;
     }
     const byTrack = new Map<number, { startMs: number; endMs: number }[]>();
@@ -6248,7 +6264,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   </div>
                 )}
                 {(film.film || previewError) && <div className="absolute inset-0 flex min-h-0 min-w-0 flex-col" data-timeline-scope="main"
-                  style={timelineMetersShown ? { right: AUDIO_METERS_WIDTH } : undefined}>
+                  style={{ containerType: 'size', ...(timelineMetersShown ? { right: AUDIO_METERS_WIDTH } : {}) }}>
                   {/* the project's timelines as tabs, once there is more than one (TimelineTabs) */}
                   {timelines.tabs}
                   <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
@@ -6276,7 +6292,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                           onClick={() => setSpeechTranscribe(null)}>{speechText('cancel')}</button>
                       </div>
                     </div>}
-                    {speechReview?.project === projectId && <div className="mt-1 max-h-48 overflow-auto rounded border border-[var(--border)] p-2" aria-label={speechText('title')}>
+                    {speechReview?.project === projectId && <div className="mt-1 overflow-auto rounded border border-[var(--border)] p-2" style={{ maxHeight: 'clamp(64px, calc(100cqh - 142px), 192px)' }} aria-label={speechText('title')}>
                       <p className="mb-1 text-[var(--text-muted)]">{speechText('hint')}</p>
                       {speechReview.readOnly.length > 0 && <div className="mb-1 rounded bg-[var(--bg-field)] p-1.5">
                         <div className="font-medium text-[var(--text-muted)]">{speechText('sentenceOnlyTitle')}</div>
@@ -6285,7 +6301,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                           <div key={line.id} className="flex items-center gap-2 py-0.5">
                             <span className="min-w-0 flex-1 truncate text-[var(--text-muted)]">[{line.badge}] {line.text}</span>
                             <button type="button" disabled={speechBusy} className="rounded px-2 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => {
-                              if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
+                              if (speechReview.snapshot !== speechSnapshot()) { toast.show(speechText('stale')); return; }
                               playRange({ startMs: Math.max(0, line.startMs - 500), endMs: Math.min(totalMs, line.endMs + 500) });
                             }}>{speechText('preview')}</button>
                           </div>
@@ -6309,7 +6325,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                             {row.risk?.length ? <span className="shrink-0 text-[var(--warn)]">{row.risk.map((risk) => speechText('risk_' + risk)).join(' / ')}</span> : null}
                           </label>
                           <button type="button" disabled={speechBusy} className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" onClick={() => {
-                            if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
+                            if (speechReview.snapshot !== speechSnapshot()) { toast.show(speechText('stale')); return; }
                             setMarkedRange(row);
                             playRange({ startMs: Math.max(0, row.startMs - 500), endMs: Math.min(totalMs, row.endMs + 500) });
                           }}>{speechText('preview')}</button>
@@ -6371,7 +6387,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                                   </select>
                                 </label>
                                 <button type="button" disabled={speechBusy} className="rounded px-2 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => {
-                                  if (speechReview.snapshot !== filmRef.current) { toast.show(speechText('stale')); return; }
+                                  if (speechReview.snapshot !== speechSnapshot()) { toast.show(speechText('stale')); return; }
                                   setMarkedRange({ startMs: take.startMs, endMs: take.endMs });
                                   playRange({ startMs: Math.max(0, take.startMs - 500), endMs: Math.min(totalMs, take.endMs + 500) });
                                 }}>{speechText('preview')}</button>
