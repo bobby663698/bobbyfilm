@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RULE_VERSION, outputHash, findingId, filmFindings, soundFindings,
+  captionFindings, contentFindings, readTextInputs,
   makeReport, appliesTo, markFinding, collect,
 } from './review.mjs';
 
@@ -40,6 +41,104 @@ test('soundFindings: silence is a sound risk, needs a human listen', () => {
   assert.equal(out[0].status, 'pending');
 });
 
+test('captionFindings: out-of-range, overlap, missing qualifier and number are local detections', () => {
+  const cues = [
+    { startMs: 0, endMs: 1000, text: 'this is a bag' },
+    { startMs: 900, endMs: 2000, text: 'look at the clasp' },       // overlaps the previous
+    { startMs: 9000, endMs: 12000, text: 'it costs 20 dollars' },    // out of range (film 10s)
+    { startMs: 4000, endMs: 5000, text: 'it costs 30 dollars' },
+    { startMs: 6000, endMs: 7000, text: 'you can open it' },
+  ];
+  const confirmed = [
+    { startMs: 0, endMs: 1000, text: 'this is not a bag' },          // lost "not"
+    { startMs: 4000, endMs: 5000, text: 'it costs 20 dollars' },     // number changed 20->30
+    { startMs: 20000, endMs: 21000, text: 'a completely different line' }, // no cue near -> missing
+  ];
+  const out = captionFindings(cues, confirmed, { hash: HASH, durationMs: 10000 });
+  const kinds = out.map((f) => f.kind);
+  assert.ok(kinds.includes('caption-overlap'), 'overlap detected');
+  assert.ok(kinds.includes('caption-out-of-range'), 'out-of-range detected');
+  assert.ok(kinds.includes('caption-qualifier'), 'lost qualifier detected');
+  assert.ok(kinds.includes('caption-number'), 'changed number detected');
+  assert.ok(kinds.includes('caption-missing'), 'whole line missing detected');
+  for (const f of out) {
+    assert.equal(f.space, 'caption');
+    assert.equal(f.status, 'pending');
+    assert.equal(f.outputHash, HASH);
+    assert.equal(f.ruleVersion, RULE_VERSION);
+    /* readability of face/mouth/gesture/product/phone is never decided by a detector */
+    assert.equal(f.evidence.checked, false);
+    assert.equal(f.evidence.human, 'unreadable');
+  }
+  /* no confirmed script -> no caption comparison, no guessing */
+  assert.deepEqual(captionFindings(cues, [], { hash: HASH }).filter((f) => f.kind.startsWith('caption-missing') || f.kind === 'caption-qualifier' || f.kind === 'caption-number'), []);
+});
+
+test('contentFindings: version mismatch, missing line and repeated claim', () => {
+  const confirmed = [
+    { startMs: 0, text: 'watch the clasp', evidenceId: 'talk.vtt' },
+    { startMs: 2000, text: 'here it opens', evidenceId: 'detail.vtt' },
+    { startMs: 4000, text: 'again it opens', evidenceId: 'detail.vtt' },  // same source twice
+    { startMs: 6000, text: 'the other bag', evidenceId: 'other.vtt' },    // not on the film
+  ];
+  const cues = [
+    { startMs: 0, text: 'watch the clasp' },
+    { startMs: 2000, text: 'here it opens' },
+    { startMs: 4000, text: 'again it opens' },
+  ];
+  const out = contentFindings(confirmed, cues, { hash: HASH, projectRev: 'rev-live', reportRev: 'rev-old' });
+  const kinds = out.map((f) => f.kind);
+  assert.ok(kinds.includes('content-version'), 'version mismatch detected');
+  assert.ok(kinds.some((k) => k === 'content-missing'), 'a confirmed line absent on the film detected');
+  assert.ok(kinds.includes('content-repeated-claim'), 'same source twice detected');
+  for (const f of out) {
+    assert.equal(f.space, 'content');
+    assert.equal(f.evidence.checked, false);
+    assert.equal(f.evidence.human, 'unconfirmed');
+    assert.equal(f.status, 'pending');
+  }
+  assert.deepEqual(contentFindings([], [], { hash: HASH }), []);
+});
+
+test('readTextInputs: reads visible caption tracks and transcript lines, skips hidden/translation tracks', async () => {
+  const deps = {
+    readProject: async () => ({ value: { tracks: [
+      { captions: { src: 'captions/main.vtt' } },
+      { hidden: true, captions: { src: 'captions/hidden.vtt' } },
+      { captions: { src: '../outside.vtt' } }, // path outside the project is refused
+    ] } }),
+    readText: async (file) => {
+      if (file.endsWith('main.vtt')) return 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nwatch the clasp';
+      if (file.endsWith('hidden.vtt')) return 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nhidden line';
+      if (file.endsWith('talk.vtt')) return 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nwatch the clasp';
+      if (file.endsWith('talk.en.vtt')) return 'WEBVTT\n\n00:00:05.000 --> 00:00:06.000\ntranslation line';
+      return null;
+    },
+    readVtt: (text) => {
+      const cues = [];
+      for (const block of text.split(/\n{2,}/)) {
+        const rows = block.split('\n');
+        const t = rows.findIndex((r) => r.includes('-->'));
+        if (t < 0 || rows[0] === 'WEBVTT') continue;
+        const [a, b] = rows[t].split('-->');
+        const sec = (s) => { const [h, m, rest] = s.trim().split(':'); return Number(h) * 3600 + Number(m) * 60 + Number(rest); };
+        cues.push({ start: sec(a), end: sec(b), text: rows[t + 1] });
+      }
+      return { cues };
+    },
+  };
+  /* readdir from deps is not injectable, so only assert the caption track side here; transcript walk is best-effort. */
+  const inputs = await readTextInputs('/project', deps);
+  assert.ok(inputs, 'reads something');
+  assert.equal(inputs.cues.length, 1, 'only the visible in-project caption track');
+  assert.equal(inputs.cues[0].text, 'watch the clasp');
+  assert.equal(inputs.cues[0].startMs, 0);
+  assert.equal(inputs.cues[0].endMs, 1000);
+  /* no caption track and no deps -> null, never guesses */
+  const none = await readTextInputs('/project', { readProject: async () => ({ value: { tracks: [] } }), readText: async () => null, readVtt: deps.readVtt });
+  assert.equal(none, null);
+});
+
 test('makeReport: detection does not imply watched/listened/evaluated/published', () => {
   const report = makeReport({ outputId: 'out-1', hash: HASH, findings: filmFindings([{ kind: 'dark', from: 0, to: 1 }], { hash: HASH }) });
   assert.deepEqual(report.checks, { watched: false, listened: false, evaluated: false, published: false });
@@ -70,7 +169,8 @@ test('A06: after a re-export the old report binds the old hash and is stale', ()
   assert.equal(marked.outputHash, HASH);
   assert.equal(marked.findings[0].status, 'design');
   /* a different rule version also makes it stale */
-  assert.equal(appliesTo(report, HASH, '2'), false);
+  const otherRule = RULE_VERSION === '2' ? '3' : '2';
+  assert.equal(appliesTo(report, HASH, otherRule), false);
 });
 
 test('A06: collect builds a fresh report from a changed file with fresh checks', async () => {
@@ -80,10 +180,20 @@ test('A06: collect builds a fresh report from a changed file with fresh checks',
     silence: async () => [{ from: 1, to: 2 }],
     probe: async () => ({ fps: 30, durationMs: 3000, width: 640, height: 360, hasAudio: true }),
   };
-  const first = await collect({ file: new URL('./review.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'), outputId: 'out-1', projectRev: 'rev-a' }, deps);
+  const file = new URL('./review.mjs', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1');
+  const first = await collect({ file, outputId: 'out-1', projectRev: 'rev-a' }, deps);
   assert.equal(first.outputHash.length, 64);
   assert.equal(first.findings.length, 2);
   assert.equal(first.projectRev, 'rev-a');
   assert.deepEqual(first.checks, { watched: false, listened: false, evaluated: false, published: false });
   assert.equal(n, 1);
+  /* with a confirmed script the caption/content dimensions are checked too */
+  const withText = await collect({
+    file, outputId: 'out-1', projectRev: 'rev-a', durationMs: 3000,
+    captions: { cues: [{ startMs: 0, endMs: 1000, text: 'is a bag' }], confirmed: [{ startMs: 0, endMs: 1000, text: 'is not a bag' }] },
+    content: { confirmed: [{ startMs: 0, text: 'is not a bag', evidenceId: 's1' }], cues: [{ startMs: 0, text: 'is a bag' }], reportRev: 'rev-a' },
+  }, deps);
+  assert.ok(withText.findings.some((f) => f.kind === 'caption-qualifier'), 'caption finding appended');
+  assert.ok(withText.findings.some((f) => f.kind === 'content-missing'), 'content finding appended');
+  assert.deepEqual(withText.checks, { watched: false, listened: false, evaluated: false, published: false });
 });

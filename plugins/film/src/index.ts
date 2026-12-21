@@ -66,9 +66,13 @@ export interface FilmTimeline { folder: string; name: string; main: boolean; id:
 
 /** P06: one structured problem found in a rendered output. */
 export interface FilmFinding {
-  findingId: string; kind: 'flash' | 'jump' | 'still' | 'dark' | 'silence';
-  severity: 'risk' | 'info'; space: 'film' | 'sound';
-  rangeMs: [number, number]; evidence: { detail: string; ms: number; fps?: number };
+  findingId: string;
+  kind: 'flash' | 'jump' | 'still' | 'dark' | 'silence'
+    | 'caption-out-of-range' | 'caption-overlap' | 'caption-missing' | 'caption-qualifier' | 'caption-number' | 'caption-missing-word'
+    | 'content-version' | 'content-missing' | 'content-repeated-claim';
+  severity: 'risk' | 'info'; space: 'film' | 'sound' | 'caption' | 'content';
+  rangeMs: [number, number];
+  evidence: { detail: string; ms: number; fps?: number; checked?: boolean; human?: string };
   status: 'pending' | 'design' | 'to-fix' | 'watched' | 'listened';
   reviewer: string | null; note?: string; reviewedAt?: number;
   ruleVersion: string; outputHash: string;

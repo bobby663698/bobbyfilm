@@ -74,8 +74,9 @@ import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
 import { readMarkers, writeMarkers } from './markers.mjs';
-import { RULE_VERSION, collect as collectReview, outputHash as reviewHash, frameJpeg as reviewFrameJpeg } from './server/review.mjs';
+import { RULE_VERSION, collect as collectReview, outputHash as reviewHash, frameJpeg as reviewFrameJpeg, readTextInputs as reviewTextInputs } from './server/review.mjs';
 import { readReviews, reportsOf, saveReport, reviewFor, markOnLive } from './server/review-store.mjs';
+import { readVtt as reviewReadVtt } from 'bobbyfilm/kernel/webvtt';
 import { TIMELINES, TimelineError, createTimeline, deleteTimeline, listTimelines, makeMainTimeline, orderTimelines, renameTimeline, timelineEntries, timelineOuter } from './server/timelines.mjs';
 import { designedCoverFrame, retryFilmFrames } from './server/pageframes.mjs';
 import { checkFilm, remixCheckState } from './server/remix-check.mjs';
@@ -888,7 +889,15 @@ export default (editor) => {
       const prior = await reportsOf(at, outputId);
       const known = prior.find((r) => r.outputHash === hash && (r.ruleVersion ?? '1') === RULE_VERSION);
       if (known) return { report: known, reused: true, file };
-      const report = await collectReview({ file, outputId, projectRev, fps: Number(body.fps) || undefined });
+      /* 字幕/内容维度：只读工程内的字幕轨与词稿做本地对照；读不到就跳过，保持画面/声音检测，不猜测不外传。 */
+      const text = await reviewTextInputs(at).catch(() => null);
+      const report = await collectReview({
+        file, outputId, projectRev, fps: Number(body.fps) || undefined,
+        ...(text ? {
+          captions: { cues: text.cues, confirmed: text.confirmed },
+          content: { confirmed: text.confirmed, cues: text.cues, reportRev: projectRev },
+        } : {}),
+      });
       const saved = await saveReport(at, report);
       return { report: saved.report, reused: !saved.changed, file };
     },

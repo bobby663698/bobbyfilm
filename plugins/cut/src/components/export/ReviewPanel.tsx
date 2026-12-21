@@ -47,7 +47,7 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
   const [history, setHistory] = React.useState<FilmReview[]>([]);
   const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState('');
-  const [space, setSpace] = React.useState<'all' | 'film' | 'sound'>('all');
+  const [space, setSpace] = React.useState<'all' | 'film' | 'sound' | 'caption' | 'content'>('all');
   const [index, setIndex] = React.useState(0);
   const [reviewer, setReviewer] = React.useState('');
 
@@ -120,7 +120,7 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
           <div className="flex min-h-0 flex-1">
             {/* left: filter by space */}
             <nav className="flex w-[140px] shrink-0 flex-col gap-1 border-r border-[var(--border)] bg-[var(--dialog-side)] p-2.5">
-              {(['all', 'film', 'sound'] as const).map((s) => (
+              {(['all', 'film', 'sound', 'caption', 'content'] as const).map((s) => (
                 <button key={s} type="button" data-review-filter={s}
                   onClick={() => { setSpace(s); setIndex(0); }}
                   className={`rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition ${space === s ? 'bg-[var(--bg-hover)] font-medium text-[var(--text)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}>
@@ -181,8 +181,13 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
                 </div>
               ) : null}
 
-              {/* human checks: never set by detection */}
+              {/* five columns of the report (taskbook 2.5): program check, watched, listened, evaluated, published.
+                  Detection never sets a human column; unreadable/unconfirmed findings stay "未完成" for a person. */}
               <div className="mt-auto border-t border-[var(--border)] pt-3 text-[11px] text-[var(--text-faint)]" data-review-checks="">
+                <div className="flex items-center justify-between py-0.5">
+                  <span>{x('program')}</span>
+                  <span data-check="program">{all.length}</span>
+                </div>
                 {(['watched', 'listened', 'evaluated', 'published'] as const).map((k) => (
                   <div key={k} className="flex items-center justify-between py-0.5">
                     <span>{x(k)}</span>
