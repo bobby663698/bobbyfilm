@@ -18,97 +18,117 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.6.0",
-  "date": "2026-12-20",
+  "version": "1.7.0",
+  "date": "2026-12-21",
   "notes": {
     "en": [
       {
         "kind": "new",
-        "text": "Batch export: pick many projects at once, save the whole list first, close the window and carry on. After a restart waiting and interrupted items continue, finished items are skipped, and a full drive can be switched to another folder."
+        "text": "Project-wide material search: find shots across every analysed clip by words, captions or manual labels, including Chinese searches that match English dialogue; a small local word list works with no model or network."
       },
       {
         "kind": "new",
-        "text": "Speech rough cut works on several clips at once: pauses and repeated words are found per clip, retakes of the same sentence are grouped with the last one kept by default, and applied cuts touch only the chosen speech track and its linked, unlocked tracks."
+        "text": "Quality checks and duplicate scan run locally and deterministically: low light, blur and near-black frames, plus repeated shots, with results registered into the project index as you go."
       },
       {
         "kind": "improved",
-        "text": "Cuts honour a clip's constant speed and frame-snapped positions, keep a locked track or linked clips protected, and ask before dropping anything."
+        "text": "Review playback shows evidence frames and continuous clips, links related findings and jumps back to the exact timeline position; the report keeps five columns for program checks, watching, listening, your rating and publish approval."
+      },
+      {
+        "kind": "improved",
+        "text": "Caption and content findings are checked locally against the transcript, and cancelled analyses never leave stale results in the cache or the search index."
       },
       {
         "kind": "fixed",
-        "text": "Batch export keeps each project's real frame rate instead of falling back to 30 fps, and the export window now reads the chosen drive's free space."
+        "text": "Packaging now ships the AI memory preference module in unpacked form, so the app starts cleanly after installation."
       }
     ],
     "zh-CN": [
       {
         "kind": "new",
-        "text": "批量导出：在项目库里一次选多个项目，整批先存盘再排队，关掉窗口也照常导出。重启后等待中和被中断的继续做，做完的自动跳过；盘满可以换输出目录接着来。"
+        "text": "全项目找素材：分析过的片段可以按台词、字幕或人工标签跨项目搜，中文也能搜到英文台词；没有模型、不联网时用本地小词表照样能找。"
       },
       {
         "kind": "new",
-        "text": "口播精剪支持一次选中多个片段：每个片段内找长停顿和重复词，同一句话录了几遍会归成重录组（默认保留最后一遍），并且只剪选中的口播主轨和与它关联且未锁定的轨道，其他轨不动。"
+        "text": "画质检查和重复扫描都在本地确定性地跑：过暗、模糊、近黑帧和重复镜头逐项列出，结果边跑边登记进项目索引。"
       },
       {
         "kind": "improved",
-        "text": "剪切按片段的恒定倍速换算并对齐项目帧，锁定轨和关联轨受保护，应用前会再次核对，应用后可一次撤销。"
+        "text": "审片支持证据帧和连续回放，能把相关发现互相关联，并一键回到时间线的准确位置；报告保留五栏：程序检查、实际观看、实际听音、用户评价、发布授权。"
+      },
+      {
+        "kind": "improved",
+        "text": "字幕和内容维度在本地与转录文本对照检查；取消的分析不会再往缓存和检索索引里留过期结果。"
       },
       {
         "kind": "fixed",
-        "text": "批量导出保留各项目的真实帧率，不再回落到 30 帧；导出窗口也能读到目标盘的剩余空间了。"
+        "text": "安装包现在把 AI 记忆偏好模块按 unpacked 形式一并带上，装完能正常启动。"
       }
     ],
     "ja": [
       {
         "kind": "new",
-        "text": "まとめて書き出し：プロジェクトを複数選び、リスト全体を先に保存してから順番に書き出します。ウィンドウを閉じても続行し、再起動後は待機中・中断分を再開、完了分はスキップ。容量不足時は別フォルダーに切り替えられます。"
+        "text": "プロジェクト全体の素材検索：解析済みクリップをセリフ・字幕・手動ラベルで横断検索でき、日本語や中国語の入力で英語のセリフも見つかります。モデルやネットワークがなくてもローカルの小さな語彙で検索できます。"
       },
       {
         "kind": "new",
-        "text": "発話のラフ編集が複数クリップに対応：クリップごとに長い無音と繰り返し語を見つけ、同じ文の録り直しはグループ化して既定で最後のテイクを残します。選んだ発話トラックとリンクされた未ロックのトラックだけを整えます。"
+        "text": "画質チェックと重複スキャンはローカルで決定的に動作し、暗すぎ・ぼけ・ほぼ黒のフレームや似たショットを列挙して、結果を解析と同時にプロジェクト索引へ登録します。"
       },
       {
         "kind": "improved",
-        "text": "カットはクリップの一定倍速を換算してプロジェクトのフレームに合わせ、ロックされたトラックやリンクを保護します。適用前に再確認し、1回の取り消しで戻せます。"
+        "text": "レビュー再生では証拠フレームと連続再生、関連する指摘の連携、タイムラインの該当位置への復帰ができます。レポートはプログラム検査・実際の視聴・実際の音・評価・公開許可の5列を保ちます。"
+      },
+      {
+        "kind": "improved",
+        "text": "字幕と内容の指摘はローカルで文字起こしと照合し、キャンセルした解析の古い結果がキャッシュや検索索引に残りません。"
       },
       {
         "kind": "fixed",
-        "text": "まとめて書き出しで各プロジェクトの実際のフレームレートを保つようになり、書き出し画面が選択先ドライブの空き容量を読めるようになりました。"
+        "text": "AIメモリ設定モジュールをアンパック形式で同梱するようになり、インストール後に正常に起動します。"
       }
     ],
     "ko": [
       {
         "kind": "new",
-        "text": "일괄 내보내기: 프로젝트를 한 번에 여러 개 선택하면 목록 전체를 먼저 저장한 뒤 차례로 내보냅니다. 창을 닫아도 계속되고, 재시작하면 대기·중단 항목은 이어서, 완료 항목은 건너뜁니다. 용량이 부족하면 다른 폴더로 바꿔 계속할 수 있습니다."
+        "text": "프로젝트 전체素材 검색: 분석한 클립을 대사·자막·수동 라벨로 가로지르며 찾고, 한국어·중국어 입력으로 영어 대사도 찾을 수 있습니다. 모델이나 네트워크가 없어도 로컬 소규모 단어 목록으로 검색됩니다."
       },
       {
         "kind": "new",
-        "text": "발화 러프 컷이 여러 클립을 지원합니다. 클립마다 긴 멈춤과 반복 단어를 찾고, 같은 문장의 재녹음은 묶어서 기본으로 마지막 테이크를 남깁니다. 선택한 발화 트랙과 연결된 잠금 해제 트랙만 다듬습니다."
+        "text": "화질 검사와 중복 스캔은 로컬에서 결정적으로 실행되어 너무 어두움·흐림·거의 검은 프레임과 비슷한 샷을 나열하고, 결과를 분석 즉시 프로젝트 색인에 등록합니다."
       },
       {
         "kind": "improved",
-        "text": "컷은 클립의 일정 배속을 환산해 프로젝트 프레임에 맞추고, 잠긴 트랙과 연결을 보호합니다. 적용 전에 다시 확인하며 한 번의 실행 취소로 되돌릴 수 있습니다."
+        "text": "검토 재생에서 증거 프레임과 연속 재생, 관련 지적의 연결, 타임라인의 정확한 위치로 복귀가 가능합니다. 보고서는 프로그램 검사·실제 시청·실제 청취·평가·게시 승인의 다섯 칸을 유지합니다."
+      },
+      {
+        "kind": "improved",
+        "text": "자막과 내용 지적은 로컬에서 전사 결과와 대조하며, 취소한 분석의 낡은 결과가 캐시나 검색 색인에 남지 않습니다."
       },
       {
         "kind": "fixed",
-        "text": "일괄 내보내기가 각 프로젝트의 실제 프레임레이트를 유지하고, 내보내기 창이 선택한 드라이브의 여유 공간을 읽습니다."
+        "text": "AI 기억 설정 모듈을 압축 해제 형태로 함께 포함하여 설치 후 정상적으로 시작됩니다."
       }
     ],
     "es": [
       {
         "kind": "new",
-        "text": "Exportación en lote: elige varios proyectos a la vez, guarda toda la lista primero y se ejecutan en orden. Cerrar la ventana no detiene la exportación; al reiniciar se retoman los pendientes o interrumpidos y se omiten los terminados. Si el disco se llena, puedes cambiar la carpeta de salida."
+        "text": "Búsqueda de material en todo el proyecto: encuentra planos en todos los clips analizados por diálogo, subtítulos o etiquetas manuales; las búsquedas en chino o español también encuentran diálogos en inglés. Sin modelo ni red, una lista local de palabras sigue funcionando."
       },
       {
         "kind": "new",
-        "text": "El corte de voz trabaja con varios clips: busca pausas largas y palabras repetidas en cada clip, agrupa las regrabaciones de la misma frase (por defecto conserva la última toma) y solo ajusta la pista de voz elegida y sus pistas vinculadas sin bloquear."
+        "text": "Los controles de calidad y la búsqueda de duplicados se ejecutan en local de forma determinista: poca luz, desenfoque, fotogramas casi negros y planos repetidos, registrando los resultados en el índice del proyecto."
       },
       {
         "kind": "improved",
-        "text": "Los cortes respetan la velocidad constante del clip y se alinean al fotograma del proyecto, protegen pistas bloqueadas y vínculos, vuelven a comprobar antes de aplicar y se deshacen con un solo paso."
+        "text": "La reproducción de revisión muestra fotogramas de evidencia y clips continuos, vincula hallazgos relacionados y vuelve al punto exacto de la línea de tiempo; el informe mantiene cinco columnas: comprobación automática, visionado, escucha, valoración y autorización de publicación."
+      },
+      {
+        "kind": "improved",
+        "text": "Los hallazgos de subtítulos y contenido se comprueban en local contra la transcripción, y un análisis cancelado nunca deja resultados obsoletos en la caché ni en el índice de búsqueda."
       },
       {
         "kind": "fixed",
-        "text": "La exportación en lote conserva la velocidad de fotogramas real de cada proyecto y la ventana de exportación ya lee el espacio libre de la unidad elegida."
+        "text": "El paquete incluye ahora el módulo de preferencias de memoria de IA sin empaquetar, para que la aplicación arranque limpia tras la instalación."
       }
     ]
   }
