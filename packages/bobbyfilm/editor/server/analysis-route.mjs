@@ -2,20 +2,20 @@
 /**
  * P05's HTTP surface, on a project's own origin. Analysis writes only inside the project, uses the local shot
  * detector and the person's corrected transcript, and never needs a model or the network. A job's cancel intent is
- * kept with it; a result that arrives after a cancel is discarded. Search reads the finished index and keeps words
- * and pictures apart, so a line that was said and a shot that was filmed can be compared, not mistaken for each other.
+ * kept with it; a result that arrives after a cancel is discarded and never reaches the cache. Each completed
+ * index is registered so a project-wide search works without the user supplying an internal cache key.
  */
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HttpError, writeAtomic } from 'bobbyfilm/plugin-server';
 import { assetIdentity } from './asset-identity.mjs';
 import { createJobStore } from './analysis-jobs.mjs';
-import { speechIndex, speechHits } from './speech-index.mjs';
-import { shotIndex, shotCacheKey, pictureHits } from './shot-index.mjs';
+import { speechIndex } from './speech-index.mjs';
+import { shotIndex, shotCacheKey } from './shot-index.mjs';
 import { clipTool } from './clip-tools.mjs';
+import { bindItem, projectSearch, registerIndex, CATALOG, LABELS } from './project-search.mjs';
 
 const CACHE = '.bobbyfilm/analysis-cache';
-const LABELS = '.bobbyfilm/shot-labels.json';
 /** @param {any} res @param {number} status @param {unknown} body */
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); return true; };
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -37,21 +37,33 @@ async function labelsOf(root) {
   try { return JSON.parse(await readFile(join(root, LABELS), 'utf8')); } catch { return {}; }
 }
 
-/** @param {{ detect?: (root: string, body: any) => Promise<any> }} [opts] */
+/**
+ * @param {{ detect?: (root: string, body: any) => Promise<any> }} [opts]
+ */
 export function createAnalysisRoute({ detect = clipTool } = {}) {
   /** @type {Map<string, ReturnType<typeof createJobStore>>} */
   const roots = new Map();
-  /** @param {string} root */
+  /**
+   * One store per project, restored exactly once. Concurrent requests during startup share the same ready()
+   * instead of each resetting the in-memory job list to empty.
+   * @param {string} root
+   */
   const store = (root) => {
-    if (!roots.has(root)) roots.set(root, createJobStore(root));
-    return /** @type {ReturnType<typeof createJobStore>} */ (roots.get(root));
+    if (!roots.has(root)) {
+      const created = createJobStore(root);
+      roots.set(root, created);
+      /* ready() is async; keep a promise so the first requests all await the same restoration */
+      Object.defineProperty(created, 'readyPromise', { value: created.ready(), configurable: true });
+    }
+    const s = /** @type {ReturnType<typeof createJobStore> & { readyPromise?: Promise<unknown> }} */ (roots.get(root));
+    return s.readyPromise ? s.readyPromise.then(() => s) : Promise.resolve(s);
   };
 
   /** @param {any} req @param {any} res @param {string} root @param {string} rest */
   return async function analysisRoute(req, res, root, rest) {
     const parts = rest.split('/').filter(Boolean).map((/** @type {string} */ p) => { try { return decodeURIComponent(p); } catch { return p; } });
     if (!['analysis', 'shots'].includes(parts[0] ?? '')) return false;
-    const jobs = store(root);
+    const jobs = await store(root);
     const url = new URL(req.url ?? '/', 'http://localhost');
 
     if (parts[0] === 'analysis' && parts.length === 1 && req.method === 'POST') {
@@ -65,33 +77,45 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
       const asset = await assetIdentity(root, body.path);
       const kind = String(body.kind);
       const wordsOpts = { language: typeof body.language === 'string' ? body.language : undefined };
-      const shotOpts = { most: Number(body.most) || 24, ...(typeof body.itemId === 'string' ? { itemId: body.itemId } : {}) };
-      /* the words are read now so a corrected line is part of their key; the picture key needs no words at all */
+      const itemId = typeof body.itemId === 'string' ? body.itemId : undefined;
+      const shotOpts = { most: Number(body.most) || 24 };
+      /* words are read now so a corrected line is part of their key; the picture key needs no words, no item */
       const key = kind === 'speech' ? (await speechIndex(root, asset, wordsOpts)).cacheKey : shotCacheKey(asset, shotOpts);
       const cached = await readCache(root, key);
       if (cached) return json(res, 200, { job: { status: 'done', cacheKey: cached.cacheKey }, cached: true, result: cached });
 
       const job = await jobs.start({ project: 'local', kind, cacheKey: key });
-      /* run locally, without a service; the job is cancelled first so a late result can never mark it done */
+      /* Run locally. The result is staged first; only a job still valid at commit time may write the cache or
+         register for project search. A cancel that arrives during decoding therefore cannot leave a usable hit. */
       void (async () => {
         try {
+          let index;
           if (kind === 'speech') {
-            const index = await speechIndex(root, asset, wordsOpts);
-            await writeCache(root, key, index);
-            await jobs.finish(job.id, index);
+            index = await speechIndex(root, asset, wordsOpts);
           } else {
             const found = await detect(root, { op: 'shots', path: asset.rel, most: shotOpts.most, work: true });
-            /* clipTool already ran shot detection: `times` are the detected starts in seconds, and `paths` their
-               stills. Passing them through shotTimes again drops every cut except the first. */
+            /* clipTool already ran shot detection: `times` are the detected starts in seconds, `paths` their
+               stills. Re-running shotTimes here would drop every cut except the first. */
             const times = (Array.isArray(found?.times) ? found.times : [])
               .map((/** @type {unknown} */ t) => Number(t)).filter((/** @type {number} */ t) => Number.isFinite(t) && t >= 0)
               .sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
-            const index = shotIndex(asset, times, {
+            /* the detector states whether the times are cuts; do not guess from equal spacing */
+            index = shotIndex(asset, times, {
               ...shotOpts,
+              detected: found?.detected === true || found?.sampled === false,
               ...(Array.isArray(found?.paths) ? { stills: found.paths.slice(0, times.length) } : {}),
             });
-            await writeCache(root, key, index);
-            await jobs.finish(job.id, index);
+          }
+          /* stage the result under this run's id first; only a still-valid job may promote it to the cache */
+          await writeCache(root, `staged-${job.id}`, index);
+          const committed = await jobs.finish(job.id, index);
+          if (!committed || committed.status !== 'done' || committed.cancelIntent) return;
+          await writeCache(root, key, index);
+          await registerIndex(root, { rel: asset.rel, kind, assetId: asset.assetId, cacheKey: key });
+          if (kind === 'shots' && itemId) {
+            const startMs = Math.round(Number(body.atMs) || 0);
+            const endMs = Number.isFinite(Number(body.endMs)) ? Math.round(Number(body.endMs)) : startMs + 1000;
+            await bindItem(root, { assetId: asset.assetId, sourceMs: [startMs, endMs], itemId });
           }
         } catch (e) { await jobs.fail(job.id, e instanceof Error ? e.message : String(e)); }
       })();
@@ -111,20 +135,19 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
     if (parts[0] === 'analysis' && parts.length === 1 && req.method === 'GET') return json(res, 200, { jobs: jobs.list() });
 
     if (parts[0] === 'shots' && parts.length === 2 && parts[1] === 'search' && req.method === 'GET') {
-      const query = url.searchParams.get('query') ?? '';
-      const itemId = url.searchParams.get('itemId') ?? undefined;
-      const key = url.searchParams.get('cacheKey') ?? '';
-      const index = key ? await readCache(root, key) : null;
-      if (!index || !Array.isArray(index.shots)) throw new HttpError(404, 'no such shot index');
-      const labels = await labelsOf(root);
-      const withLabels = index.shots.map((/** @type {any} */ s) => labels[s.id] ? { ...s, manual: labels[s.id], boundaryKind: 'manual', proof: 'human-verified' } : s);
-      const wordsKey = url.searchParams.get('wordsKey') ?? '';
-      const words = wordsKey ? await readCache(root, wordsKey) : null;
-      return json(res, 200, {
-        speech: words ? speechHits(words, query) : [],
-        picture: pictureHits({ shots: withLabels }, { query, ...(itemId ? { itemId } : {}), includeSampled: url.searchParams.get('sampled') === '1' }),
-      });
+      const q = {
+        query: url.searchParams.get('query') ?? '',
+        ...(url.searchParams.get('itemId') ? { itemId: url.searchParams.get('itemId') ?? undefined } : {}),
+        ...(url.searchParams.get('scope') ? { scope: url.searchParams.get('scope') ?? undefined } : {}),
+        ...(url.searchParams.get('cacheKey') ? { cacheKey: url.searchParams.get('cacheKey') ?? undefined } : {}),
+        ...(url.searchParams.get('wordsKey') ? { wordsKey: url.searchParams.get('wordsKey') ?? undefined } : {}),
+        offset: Number(url.searchParams.get('offset')) || 0,
+        limit: Number(url.searchParams.get('limit')) || 50,
+        includeSampled: url.searchParams.get('sampled') === '1',
+      };
+      return json(res, 200, await projectSearch(root, q));
     }
+
     if (parts[0] === 'shots' && parts.length === 2 && parts[1] !== 'search' && req.method === 'PATCH') {
       let body;
       try {
@@ -132,11 +155,32 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
         for await (const chunk of req) chunks.push(chunk);
         body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
       } catch { throw new HttpError(400, 'a JSON body'); }
-      if (!isRecord(body) || typeof body.manual !== 'string' || !body.manual.trim()) throw new HttpError(400, 'manual: the label');
+      if (!isRecord(body)) throw new HttpError(400, 'a JSON body');
+      const id = parts[1];
       const labels = await labelsOf(root);
-      labels[parts[1]] = body.manual.trim().slice(0, 300);
+      /* content labels, item confirmation and boundary source are three separate facts */
+      if (typeof body.manual === 'string' && body.manual.trim()) labels[id] = { ...(isRecord(labels[id]) ? labels[id] : {}), manual: body.manual.trim().slice(0, 300) };
+      if (body.itemId && typeof body.itemId === 'string') {
+        const assetId = id.split(':').slice(0, -1).join(':');
+        const sourceMs = String(id).split(':').slice(-1)[0];
+        const startMs = Number(sourceMs) || 0;
+        await bindItem(root, { assetId, sourceMs: [startMs, startMs + 1000], itemId: body.itemId });
+      }
+      if (!Object.keys(labels).length) return json(res, 200, { id, manual: '' });
       await writeAtomic(join(root, LABELS), `${JSON.stringify(labels, null, 2)}\n`);
-      return json(res, 200, { id: parts[1], manual: labels[parts[1]] });
+      return json(res, 200, { id, manual: isRecord(labels[id]) ? labels[id].manual : labels[id] });
+    }
+    if (parts[0] === 'shots' && parts.length === 2 && parts[1] !== 'search' && req.method === 'POST') {
+      /* explicit item confirmation of an interval: { assetId, sourceMs:[a,b], itemId } */
+      let body;
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      } catch { throw new HttpError(400, 'a JSON body'); }
+      if (!isRecord(body) || typeof body.assetId !== 'string' || !Array.isArray(body.sourceMs) || typeof body.itemId !== 'string') throw new HttpError(400, 'assetId, sourceMs and itemId');
+      const bound = await bindItem(root, { assetId: body.assetId, sourceMs: body.sourceMs.map((/** @type {unknown} */ n) => Number(n) || 0), itemId: body.itemId });
+      return json(res, 200, bound);
     }
     return false;
   };

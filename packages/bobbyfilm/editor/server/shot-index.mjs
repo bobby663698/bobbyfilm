@@ -56,6 +56,8 @@ export function shotIndex(asset, times, opts = {}) {
 /**
  * Picture hits are kept apart from words. A similar-looking object of another item is never a hit when the person
  * asked to see only this one, and a sampled still is not a cut.
+ * A sampled still that a person confirmed with a label is searchable, but its boundaryKind stays `sampled`:
+ * being able to find it never turns an evenly spaced sample into a detected cut.
  * @param {{ shots: any[], excluded?: readonly string[] }} index @param {{ query: string, itemId?: string, includeSampled?: boolean }} ask
  */
 export function pictureHits(index, ask) {
@@ -65,7 +67,8 @@ export function pictureHits(index, ask) {
     if (!q) return false;
     if (excluded.has(s.id)) return false;
     if (ask.itemId && s.itemId && s.itemId !== ask.itemId) return false;
-    if (s.boundaryKind === 'sampled' && !ask.includeSampled) return false;
+    const humanConfirmed = s.proof === 'human-verified' && Boolean(s.manual);
+    if (s.boundaryKind === 'sampled' && !ask.includeSampled && !humanConfirmed) return false;
     const words = [s.action, s.label, s.manual, s.itemId].filter(Boolean).join(' ').toLowerCase();
     return words.includes(q);
   }).map((s) => ({ ...s, kind: 'picture' }));

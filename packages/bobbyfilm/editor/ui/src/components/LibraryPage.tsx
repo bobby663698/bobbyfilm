@@ -43,6 +43,7 @@ import { bybobbyfilm, makerName, nameOf, toggleFavorite, useLibraryFavorites, us
 import { CATEGORIES, LibraryDrawer, type LibraryActions } from './library/LibraryDrawer';
 import { openInAssets } from './library/LibraryKind';
 import { PluginsPane } from './library/PluginsPane';
+import { AssetFindPanel } from './library/AssetFindPanel';
 import { useLibraryArrangement } from './library/arrangement';
 import { arrangedCategories, FIRST_CATEGORY } from '@/lib/library-categories';
 import { api } from '@/api';
@@ -133,6 +134,8 @@ const refused = async (): Promise<MediaResult> => 'failed';
 
 export function LibraryPage({ projectId }: { projectId: string | null }) {
   const t = useT();
+  /* P05: the project-wide find panel (local words and labels, no model) is opened from the toolbar */
+  const [findOpen, setFindOpen] = React.useState(false);
   /* the Community's part is drawn afresh for another account in use */
   const account = useCurrentAccount();
   const { ready, folders } = useLibraryPlaces();
@@ -575,6 +578,13 @@ export function LibraryPage({ projectId }: { projectId: string | null }) {
                     { id: 'list', label: t('resourceCenter.view_list'), checked: display === 'list', onSelect: () => show('list') }]} />
               )}
               <span className="side-page-tool-sep" aria-hidden />
+              <Tooltip label={t('desktopNavigation.libFindTitle')} side="bottom">
+                <button type="button" className="files-details-toggle" aria-pressed={findOpen}
+                  aria-label={t('desktopNavigation.libFindTitle')} data-library-find=""
+                  onClick={() => setFindOpen(!findOpen)}>
+                  <Sparkles size={16} strokeWidth={1.7} aria-hidden />
+                </button>
+              </Tooltip>
               {/* what is done here: a new folder (only where folders are: 全部文件, a folder); the details pane's switch */}
               {browsing ? command('folder', <FolderPlus size={16} strokeWidth={1.7} />, t('assets.newFolder'), false, () => commands.current?.newFolder()) : null}
               <Tooltip label={t('desktopNavigation.libDetailsPane')} side="bottom">
@@ -583,6 +593,11 @@ export function LibraryPage({ projectId }: { projectId: string | null }) {
                 </button>
               </Tooltip>
             </div>
+            {findOpen ? (
+              <div className="find-panel-wrap" data-find-wrap="">
+                <AssetFindPanel projectId={projectId} onClose={() => setFindOpen(false)} />
+              </div>
+            ) : null}
             <div className="files-body" style={{ '--details-w': `${detailsWidth}px` } as React.CSSProperties}>
               <div className="files-content">
               {chips.length ? (
