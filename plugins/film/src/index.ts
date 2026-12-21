@@ -69,7 +69,10 @@ export interface FilmFinding {
   findingId: string;
   kind: 'flash' | 'jump' | 'still' | 'dark' | 'silence'
     | 'caption-out-of-range' | 'caption-overlap' | 'caption-missing' | 'caption-qualifier' | 'caption-number' | 'caption-missing-word'
-    | 'content-version' | 'content-missing' | 'content-repeated-claim';
+    | 'content-version' | 'content-missing' | 'content-repeated-claim'
+    | 'quality-blur' | 'quality-overexposed' | 'quality-shake'
+    | 'sound-missing-track' | 'sound-clipping' | 'sound-cut' | 'sound-tail-silence' | 'sound-music-overSpeech'
+    | 'duplicate-exact' | 'duplicate-similar' | 'duplicate-rerecord';
   severity: 'risk' | 'info'; space: 'film' | 'sound' | 'caption' | 'content';
   rangeMs: [number, number];
   evidence: { detail: string; ms: number; fps?: number; checked?: boolean; human?: string };
@@ -137,6 +140,15 @@ export const filmApi = {
   /** 标一条 finding 为设计选择 / 待改 / 已看 / 已听；报告过期时拒绝（需重新审片）。 */
   markReviewFinding: (id: string, outputId: string, findingId: string, input: { hash: string; status: string; reviewer?: string; note?: string }) =>
     film().patch<{ report: FilmReview }>(`${p(id)}/reviews/${encodeURIComponent(outputId)}/findings/${encodeURIComponent(findingId)}`, input).then((r) => r.report),
+  /** P05×P06 联动：把素材侧证据对照到这份报告，追加可核对线索。 */
+  linkReview: (id: string, outputId: string, input: { hash: string; wordHits?: unknown[]; pictureHits?: unknown[]; duplicates?: unknown[]; captionCues?: unknown[] }) =>
+    film().post<{ report: FilmReview; added: number }>(`${p(id)}/reviews/${encodeURIComponent(outputId)}/link`, input),
+  /** 回到时间线：核对报告版本与导出区间，返回成片时间能否映射回工程时间。 */
+  reviewMapping: (id: string, outputId: string, file?: string) => {
+    const q = file ? `?file=${encodeURIComponent(file)}` : '';
+    return film().get<{ canJump: boolean; reason: string; exportType: string; offsetMs: number | null; reportRev: string | null; projectRev: string | null; reportFound: boolean }>(
+      `${p(id)}/reviews/${encodeURIComponent(outputId)}/mapping${q}`);
+  },
   /** its markers (`.bobbyfilm/markers.json`, the edit's lib/markers): the whole list, read and written */
   markers: (id: string) => film().get<{ markers: unknown }>(`${p(id)}/markers`).then((r) => r.markers),
   putMarkers: (id: string, markers: unknown[]) => film().put<{ markers: unknown }>(`${p(id)}/markers`, { markers }).then((r) => r.markers),

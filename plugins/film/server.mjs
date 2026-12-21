@@ -75,7 +75,11 @@ import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
 import { readMarkers, writeMarkers } from './markers.mjs';
 import { RULE_VERSION, collect as collectReview, outputHash as reviewHash, frameJpeg as reviewFrameJpeg, readTextInputs as reviewTextInputs } from './server/review.mjs';
-import { readReviews, reportsOf, saveReport, reviewFor, markOnLive } from './server/review-store.mjs';
+import { checkSound as reviewSoundDetail } from './server/sound-detail.mjs';
+import { serveOutputMedia as reviewServeMedia } from './server/review-media.mjs';
+import { timeMapping as reviewTimeMapping } from './server/review-mapping.mjs';
+import { linkFindings as reviewLinkFindings } from './server/review-link.mjs';
+import { readReviews, reportsOf, saveReport, reviewFor, markOnLive, appendFindings } from './server/review-store.mjs';
 import { readVtt as reviewReadVtt } from 'bobbyfilm/kernel/webvtt';
 import { TIMELINES, TimelineError, createTimeline, deleteTimeline, listTimelines, makeMainTimeline, orderTimelines, renameTimeline, timelineEntries, timelineOuter } from './server/timelines.mjs';
 import { designedCoverFrame, retryFilmFrames } from './server/pageframes.mjs';
@@ -898,6 +902,11 @@ export default (editor) => {
           content: { confirmed: text.confirmed, cues: text.cues, reportRev: projectRev },
         } : {}),
       });
+      /* 声音细查：缺轨、爆音、剪口突变、处理延时，纯本地。失败不破坏其它维度，只是这一维停在未检查。 */
+      try {
+        const sound = await reviewSoundDetail(file, { hash, rule: RULE_VERSION });
+        if (sound.findings.length) report.findings.push(...sound.findings);
+      } catch { /* the sound dimension stays unchecked rather than failing the whole review */ }
       const saved = await saveReport(at, report);
       return { report: saved.report, reused: !saved.changed, file };
     },
@@ -913,6 +922,48 @@ export default (editor) => {
       res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'content-length': jpeg.length });
       res.end(jpeg);
       return true;
+    },
+    /* P05×P06 联动：把素材侧证据（台词/画面/实物/重复）对照到这份报告，追加可核对线索。 */
+    'POST /projects/:project/reviews/:outputId/link': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      if (!isRecord(body) || typeof body.hash !== 'string') throw new editor.HttpError(400, 'link: { hash, wordHits?, pictureHits?, duplicates?, captionCues? }');
+      const findings = reviewLinkFindings({
+        hash: body.hash,
+        ...(Array.isArray(body.wordHits) ? { wordHits: body.wordHits } : {}),
+        ...(Array.isArray(body.pictureHits) ? { pictureHits: body.pictureHits } : {}),
+        ...(Array.isArray(body.duplicates) ? { duplicates: body.duplicates } : {}),
+        ...(Array.isArray(body.captionCues) ? { captionCues: body.captionCues } : {}),
+      });
+      const saved = await appendFindings(at, params.outputId, body.hash, RULE_VERSION, findings);
+      return { report: saved.report, added: saved.added };
+    },
+    /* 回到时间线：核对报告的工程版本与导出区间，决定能否把成片时间映射回工程时间。 */
+    'GET /projects/:project/reviews/:outputId/mapping': async ({ params, url }) => {
+      const at = await root(params.project);
+      const outputId = params.outputId;
+      const file = url.searchParams.get('file') ?? '';
+      const hash = file && existsSync(file) ? await reviewHash(file) : '';
+      const list = await reportsOf(at, outputId);
+      const report = (hash ? list.find((r) => r.outputHash === hash) : null) ?? list[0] ?? null;
+      const job = exports.list(params.project).find((j) => j.id === outputId);
+      const ask = /** @type {any} */ (job?.ask ?? {});
+      const projectRev = (await readProjectFilm(at)).rev;
+      const map = reviewTimeMapping({
+        reportRev: report?.projectRev ?? null,
+        projectRev,
+        range: Array.isArray(ask.range) ? ask.range : null,
+        ranges: Array.isArray(ask.ranges) ? ask.ranges : null,
+      });
+      return { ...map, reportRev: report?.projectRev ?? null, projectRev, reportFound: Boolean(report) };
+    },
+    /* 连续回放：把本工程登记的成片按 Range 流式交给浏览器，播放器自行 seek/循环/逐帧/听音。 */
+    'GET /projects/:project/reviews/:outputId/media': async ({ params, req, res }) => {
+      const job = exports.list(params.project).find((j) => j.id === params.outputId);
+      if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
+      const file = String(job.outputs?.[0] ?? job.out ?? '');
+      if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
+      return await reviewServeMedia({ file, req, res });
     },
     'GET /projects/:project/reviews': async ({ params, url }) => {
       const at = await root(params.project);

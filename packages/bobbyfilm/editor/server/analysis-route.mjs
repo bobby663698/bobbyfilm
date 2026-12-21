@@ -13,7 +13,10 @@ import { createJobStore } from './analysis-jobs.mjs';
 import { speechIndex } from './speech-index.mjs';
 import { shotIndex, shotCacheKey } from './shot-index.mjs';
 import { clipTool } from './clip-tools.mjs';
-import { bindItem, projectSearch, registerIndex, CATALOG, LABELS } from './project-search.mjs';
+import { bindItem, projectSearch, registerIndex, catalogOf, CATALOG, LABELS } from './project-search.mjs';
+import { checkQuality } from './quality-check.mjs';
+import { groupDuplicates, duplicateFindings, attachHashes } from './duplicate-check.mjs';
+import { pushLatency, markFirstSearchable, summarize, readMetrics, writeMetrics } from './perf-metrics.mjs';
 
 const CACHE = '.bobbyfilm/analysis-cache';
 /** @param {any} res @param {number} status @param {unknown} body */
@@ -38,9 +41,10 @@ async function labelsOf(root) {
 }
 
 /**
- * @param {{ detect?: (root: string, body: any) => Promise<any> }} [opts]
+ * @param {{ detect?: (root: string, body: any) => Promise<any>,
+ *          quality?: (file: string, opts: any) => Promise<any> }} [opts]
  */
-export function createAnalysisRoute({ detect = clipTool } = {}) {
+export function createAnalysisRoute({ detect = clipTool, quality = checkQuality } = {}) {
   /** @type {Map<string, ReturnType<typeof createJobStore>>} */
   const roots = new Map();
   /**
@@ -62,7 +66,7 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
   /** @param {any} req @param {any} res @param {string} root @param {string} rest */
   return async function analysisRoute(req, res, root, rest) {
     const parts = rest.split('/').filter(Boolean).map((/** @type {string} */ p) => { try { return decodeURIComponent(p); } catch { return p; } });
-    if (!['analysis', 'shots'].includes(parts[0] ?? '')) return false;
+    if (!['analysis', 'shots', 'quality', 'duplicates'].includes(parts[0] ?? '')) return false;
     const jobs = await store(root);
     const url = new URL(req.url ?? '/', 'http://localhost');
 
@@ -112,6 +116,8 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
           if (!committed || committed.status !== 'done' || committed.cancelIntent) return;
           await writeCache(root, key, index);
           await registerIndex(root, { rel: asset.rel, kind, assetId: asset.assetId, cacheKey: key });
+          /* performance: first-searchable time and indexed count (content-free, local only). */
+          await writeMetrics(root, markFirstSearchable(await readMetrics(root), { at: Date.now(), count: 1 })).catch(() => {});
           if (kind === 'shots' && itemId) {
             const startMs = Math.round(Number(body.atMs) || 0);
             const endMs = Number.isFinite(Number(body.endMs)) ? Math.round(Number(body.endMs)) : startMs + 1000;
@@ -122,6 +128,9 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
       return json(res, 200, { job: { ...job, status: 'running', cacheKey: key }, cached: false });
     }
 
+    if (parts[0] === 'analysis' && parts.length === 2 && parts[1] === 'metrics' && req.method === 'GET') {
+      return json(res, 200, summarize(await readMetrics(root)));
+    }
     if (parts[0] === 'analysis' && parts.length === 2 && req.method === 'GET') {
       const job = jobs.get(parts[1]);
       if (!job) throw new HttpError(404, 'no such job');
@@ -135,6 +144,7 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
     if (parts[0] === 'analysis' && parts.length === 1 && req.method === 'GET') return json(res, 200, { jobs: jobs.list() });
 
     if (parts[0] === 'shots' && parts.length === 2 && parts[1] === 'search' && req.method === 'GET') {
+      const t0 = Date.now();
       const q = {
         query: url.searchParams.get('query') ?? '',
         ...(url.searchParams.get('itemId') ? { itemId: url.searchParams.get('itemId') ?? undefined } : {}),
@@ -145,7 +155,10 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
         limit: Number(url.searchParams.get('limit')) || 50,
         includeSampled: url.searchParams.get('sampled') === '1',
       };
-      return json(res, 200, await projectSearch(root, q));
+      const answer = await projectSearch(root, q);
+      /* performance: record this search's latency; failures never break the search itself. */
+      await writeMetrics(root, pushLatency(await readMetrics(root), Date.now() - t0)).catch(() => {});
+      return json(res, 200, answer);
     }
 
     if (parts[0] === 'shots' && parts.length === 2 && parts[1] !== 'search' && req.method === 'PATCH') {
@@ -181,6 +194,59 @@ export function createAnalysisRoute({ detect = clipTool } = {}) {
       if (!isRecord(body) || typeof body.assetId !== 'string' || !Array.isArray(body.sourceMs) || typeof body.itemId !== 'string') throw new HttpError(400, 'assetId, sourceMs and itemId');
       const bound = await bindItem(root, { assetId: body.assetId, sourceMs: body.sourceMs.map((/** @type {unknown} */ n) => Number(n) || 0), itemId: body.itemId });
       return json(res, 200, bound);
+    }
+
+    /* P05 质量判断（任务书 3.2）：本地抽代表帧算模糊/过曝/抖动，纯提示，不进搜索索引、不置位人工结论。 */
+    if (parts[0] === 'quality' && parts.length === 1 && req.method === 'POST') {
+      let body;
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      } catch { throw new HttpError(400, 'a JSON body'); }
+      if (!isRecord(body)) throw new HttpError(400, 'quality: { path? , times? }');
+      const times = Array.isArray(body.times) && body.times.length ? body.times.map((/** @type {unknown} */ t) => Number(t) || 0) : [0, 1, 2];
+      /* With no path, scan the assets already registered in this project's catalog. */
+      let paths = typeof body.path === 'string' ? [body.path] : null;
+      if (!paths) {
+        const cat = await catalogOf(root);
+        paths = [...new Set(cat.entries.map((/** @type {any} */ e) => e.rel).filter((/** @type {unknown} */ r) => typeof r === 'string'))].slice(0, 20);
+      }
+      const results = [];
+      for (const p of paths) {
+        try {
+          const asset = await assetIdentity(root, p);
+          const result = await quality(join(root, asset.rel), { hash: asset.hash, times });
+          results.push({ assetId: asset.assetId, rel: asset.rel, ...result });
+        } catch { /* a missing or unreadable file is skipped, not guessed */ }
+      }
+      const findings = results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : []));
+      return json(res, 200, { checked: results.length > 0, assets: results.length, findings, results, qualityRule: results[0]?.findings?.[0]?.ruleVersion ?? null });
+    }
+
+    /* P05 重复素材与重录（任务书 3.2）：对工程内一组素材归组，只推荐不自动删。 */
+    if (parts[0] === 'duplicates' && parts.length === 1 && req.method === 'POST') {
+      let body;
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      } catch { throw new HttpError(400, 'a JSON body'); }
+      if (!isRecord(body)) throw new HttpError(400, 'duplicates: { assets?, lines? }');
+      /* With no explicit list, scan every asset registered in this project's catalog (the analyse step did that). */
+      let entries = Array.isArray(body.assets) ? body.assets : null;
+      if (!entries) {
+        const cat = await catalogOf(root);
+        entries = [...new Set(cat.entries.map((/** @type {any} */ e) => e.rel).filter((/** @type {unknown} */ r) => typeof r === 'string'))].map((rel) => ({ path: rel }));
+      }
+      const assets = [];
+      for (const entry of entries) {
+        if (!isRecord(entry) || typeof entry.path !== 'string') continue;
+        try { assets.push(await assetIdentity(root, entry.path)); } catch { /* a missing file is skipped, not guessed */ }
+      }
+      const withHashes = attachHashes(assets.map((a) => ({ assetId: a.assetId, hash: a.hash, rel: a.rel })));
+      const groups = groupDuplicates({ assets: withHashes, lines: Array.isArray(body.lines) ? body.lines : [], threshold: Number(body.threshold) || 8 });
+      return json(res, 200, { groups, findings: duplicateFindings(groups, { hash: 'project' }) });
     }
     return false;
   };

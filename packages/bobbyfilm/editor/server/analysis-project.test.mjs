@@ -119,6 +119,58 @@ test('B04: a human label never turns a sampled still into a cut; item bindings s
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
 
+test('B06: quality route returns local findings without polluting the search index', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-quality-route-'));
+  try {
+    const quality = async (file, opts) => ({ checked: true, frames: 3, findings: [{ findingId: 'q1', kind: 'quality-blur', space: 'film', status: 'pending', outputHash: opts.hash }] });
+    const route = createAnalysisRoute({ detect, quality });
+    await writeFile(join(root, 'clip.mp4'), Buffer.from('clip'));
+    const res = await call(route, root, 'POST', 'quality', { path: 'clip.mp4', times: [0, 1] });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.checked, true);
+    assert.equal(res.body.findings[0].kind, 'quality-blur');
+    assert.equal(res.body.findings[0].status, 'pending');
+    /* a quality report must not become a searchable picture hit */
+    const search = await call(route, root, 'GET', 'shots/search?query=' + encodeURIComponent('模糊'));
+    assert.equal(search.body.picture.length, 0);
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('B08: metrics route reports search latency and indexed count without any content', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-metrics-route-'));
+  try {
+    const route = createAnalysisRoute({ detect });
+    await seed(root, route);
+    await call(route, root, 'GET', 'shots/search?query=' + encodeURIComponent('包扣'));
+    const m = await call(route, root, 'GET', 'analysis/metrics');
+    assert.equal(m.status, 200);
+    assert.equal(m.body.searchCount, 1, 'one search was counted');
+    assert.ok(m.body.indexedCount >= 2, 'both indexes counted as first-searchable');
+    assert.ok(typeof m.body.avgLatencyMs === 'number');
+    assert.ok(!('latencyMs' in m.body), 'raw samples are not exposed');
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('B07: duplicates route groups an identical file and a re-record without deleting anything', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-dup-route-'));
+  try {
+    const route = createAnalysisRoute({ detect });
+    await writeFile(join(root, 'a.mp4'), Buffer.from('same bytes'));
+    await writeFile(join(root, 'b.mp4'), Buffer.from('same bytes'));
+    const res = await call(route, root, 'POST', 'duplicates', {
+      assets: [{ path: 'a.mp4' }, { path: 'b.mp4' }],
+      lines: [{ assetId: 'x', text: 'Open the clasp' }, { assetId: 'y', text: 'open the clasp' }],
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.groups.exact.length, 1, 'the two identical files are grouped');
+    assert.equal(res.body.groups.rerecord.length, 1, 'the same line on two assets is a re-record');
+    assert.ok(res.body.findings.every((/** @type {any} */ f) => f.status === 'pending'), 'all are recommendations');
+    /* nothing was deleted */
+    assert.ok((await readFile(join(root, 'a.mp4'))).length > 0);
+    assert.ok((await readFile(join(root, 'b.mp4'))).length > 0);
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
 test('B05: word-only and picture-only queries work independently; paging is bounded', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bf-project-parts-'));
   try {

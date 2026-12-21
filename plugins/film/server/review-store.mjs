@@ -72,6 +72,29 @@ export async function reviewFor(root, outputId, hash, rule) {
 }
 
 /**
+ * Append extra findings (e.g. P05×P06 link hints) to the live report of an output. Only on the report that still
+ * describes the given hash+rule; duplicates by findingId are dropped so a reload does not pile up. Human checks are
+ * untouched. @param {string} root @param {string} outputId @param {string} hash @param {string} rule
+ * @param {Record<string, unknown>[]} extra
+ */
+export async function appendFindings(root, outputId, hash, rule, extra) {
+  const all = await readReviews(root);
+  const list = all[outputId] ?? [];
+  const index = list.findIndex((r) => appliesTo(r, hash, rule));
+  if (index < 0) throw Object.assign(new Error('no report for this file yet'), { code: 'NO_REPORT' });
+  const report = list[index];
+  const existing = new Set((Array.isArray(report.findings) ? report.findings : []).map((f) => f?.findingId));
+  const add = (Array.isArray(extra) ? extra : []).filter(isRecord).filter((f) => !existing.has(f.findingId));
+  const updated = { ...report, findings: [...(Array.isArray(report.findings) ? report.findings : []), ...add] };
+  const next = [...list];
+  next[index] = updated;
+  all[outputId] = next;
+  await mkdir(join(root, TOOL_DIR), { recursive: true });
+  await writeAtomic(join(root, FILE), `${JSON.stringify({ reports: all }, null, 2)}\n`);
+  return { report: updated, added: add.length };
+}
+
+/**
  * Mark one finding on the live report of an output. Refuses to mark a stale report: re-export first and watch the new
  * file. @param {string} root @param {string} outputId @param {string} hash @param {string} rule
  */

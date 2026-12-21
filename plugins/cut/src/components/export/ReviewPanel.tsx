@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ChevronLeft, ChevronRight, Eye, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, GitBranch, Loader2, RefreshCw, Volume2, X } from 'lucide-react';
 
 import { useT } from 'bobbyfilm/editor/react';
 import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui';
@@ -32,6 +32,51 @@ export function EvidencePlayer({ projectId, jobId, atMs, width = 360 }: { projec
   );
 }
 
+/** Continuous playback of the real exported film around a finding, with loop / frame-step / sound. */
+export function ClipPlayer({ projectId, jobId, fromMs, toMs, fps = 30 }: { projectId: string; jobId: string; fromMs: number; toMs: number; fps?: number }) {
+  const ref = React.useRef<HTMLVideoElement>(null);
+  const [loop, setLoop] = React.useState(true);
+  const [muted, setMuted] = React.useState(false);
+  const start = Math.max(0, fromMs - 1000) / 1000;
+  const end = Math.max(start + 0.1, (toMs + 1000) / 1000);
+  const src = `/api/plugins/film/projects/${encodeURIComponent(projectId)}/reviews/${encodeURIComponent(jobId)}/media`;
+  const seek = React.useCallback((sec: number) => {
+    const v = ref.current;
+    if (!v) return;
+    try { v.currentTime = Math.max(0, Math.min(v.duration || Infinity, sec)); } catch { /* not seekable yet */ }
+  }, []);
+  const playRange = () => { seek(start); void ref.current?.play().catch(() => {}); };
+  const step = (dir: number) => { const v = ref.current; if (!v) return; v.pause(); seek((v.currentTime || start) + dir / (fps || 30)); };
+  /* keep playback inside the problem's window; a loop restarts at the start, otherwise pause at the end */
+  React.useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const onTime = () => {
+      if ((v.currentTime || 0) >= end) { if (loop) seek(start); else v.pause(); }
+    };
+    v.addEventListener('timeupdate', onTime);
+    return () => v.removeEventListener('timeupdate', onTime);
+  }, [end, start, loop, seek]);
+  return (
+    <div data-review-clip="" className="flex w-full flex-col gap-2">
+      <video ref={ref} src={src} muted={muted} playsInline preload="metadata"
+        className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-subtle)]"
+        onLoadedMetadata={() => seek(start)} />
+      <div className="flex flex-wrap items-center justify-center gap-2 text-[12px] text-[var(--text-muted)]">
+        <button type="button" data-review-clip-play="" onClick={playRange} className="rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)]">▶</button>
+        <button type="button" data-review-clip-pause="" onClick={() => ref.current?.pause()} className="rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)]">❚❚</button>
+        <button type="button" data-review-clip-prev-frame="" onClick={() => step(-1)} className="rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)]">◀|</button>
+        <button type="button" data-review-clip-next-frame="" onClick={() => step(1)} className="rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)]">|▶</button>
+        <button type="button" data-review-clip-loop="" onClick={() => setLoop((x) => !x)} aria-pressed={loop}
+          className={`rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)] ${loop ? 'text-[var(--text)]' : 'opacity-50'}`}>↻ {loop ? 'ON' : 'OFF'}</button>
+        <button type="button" data-review-clip-sound="" onClick={() => setMuted((x) => !x)} aria-pressed={!muted}
+          className={`rounded-md border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)] ${muted ? 'opacity-50' : 'text-[var(--text)]'}`}>{muted ? '🔇' : '🔊'}</button>
+        <span data-review-clip-range="">{fmtTime(start * 1000)} → {fmtTime(end * 1000)}</span>
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   projectId: string;
   jobId: string;
@@ -50,6 +95,9 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
   const [space, setSpace] = React.useState<'all' | 'film' | 'sound' | 'caption' | 'content'>('all');
   const [index, setIndex] = React.useState(0);
   const [reviewer, setReviewer] = React.useState('');
+  const [mode, setMode] = React.useState<'frame' | 'clip'>('frame');
+  const [mapping, setMapping] = React.useState<{ canJump: boolean; reason: string } | null>(null);
+  const [linkMsg, setLinkMsg] = React.useState('');
 
   const load = React.useCallback(async () => {
     setBusy(true);
@@ -59,6 +107,8 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
       setReview(result.report);
       const more = await filmApi.reviews(projectId, { outputId: jobId, file });
       setHistory(more.history ?? []);
+      const mp = await filmApi.reviewMapping(projectId, jobId, file).catch(() => null);
+      setMapping(mp ? { canJump: mp.canJump, reason: mp.reason } : null);
       setIndex(0);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -70,6 +120,17 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
   const all = review?.findings ?? [];
   const findings = all.filter((f) => space === 'all' || f.space === space);
   const current = findings[Math.min(index, Math.max(0, findings.length - 1))] ?? null;
+  const runLink = async () => {
+    if (!review) return;
+    /* Feed the link check with the report's own confirmed-line and caption evidence; no model, no invention. */
+    const wordHits = all.filter((f) => f.kind === 'content-missing').map((f) => ({ text: f.evidence.detail, sourceMs: f.rangeMs }));
+    const captionCues = all.filter((f) => f.space === 'caption').map((f) => ({ startMs: f.rangeMs[0], endMs: f.rangeMs[1], text: f.evidence.detail }));
+    try {
+      const res = await filmApi.linkReview(projectId, jobId, { hash: review.outputHash, wordHits, captionCues });
+      setReview(res.report);
+      setLinkMsg(x('linkDone').replace('{n}', String(res.added)));
+    } catch (e) { setLinkMsg(x('linkFailed').replace('{e}', e instanceof Error ? e.message : String(e))); }
+  };
   const mark = async (f: FilmFinding, status: string) => {
     if (!review) return;
     try {
@@ -99,6 +160,10 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <button type="button" data-review-link="" onClick={() => void runLink()} title={x('linkCheck')} aria-label={x('linkCheck')}
+              className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
+              <GitBranch size={15} />
+            </button>
             <button type="button" data-review-recheck="" onClick={() => void load()} title={x('recheck')} aria-label={x('recheck')}
               className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
               <RefreshCw size={15} />
@@ -110,6 +175,7 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
           </div>
         </header>
 
+        {linkMsg ? <div className="shrink-0 border-b border-[var(--border)] px-4 py-1 text-[11px] text-[var(--text-muted)]" data-review-link-msg="">{linkMsg}</div> : null}
         {busy ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-[13px] text-[var(--text-muted)]">
             <Loader2 size={16} className="animate-spin" /> {x('watching')}
@@ -138,7 +204,12 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
             <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-3 p-5">
               {current ? (
                 <>
-                  <EvidencePlayer projectId={projectId} jobId={jobId} atMs={current.rangeMs[0]} />
+                  {mode === 'clip' ? (
+                    <ClipPlayer key={`${current.findingId}`} projectId={projectId} jobId={jobId}
+                      fromMs={current.rangeMs[0]} toMs={current.rangeMs[1]} fps={current.evidence.fps} />
+                  ) : (
+                    <EvidencePlayer projectId={projectId} jobId={jobId} atMs={current.rangeMs[0]} />
+                  )}
                   <div className="flex items-center gap-2 text-[12px] text-[var(--text-muted)]">
                     <button type="button" data-review-prev="" onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index === 0}
                       title={x('prev')} aria-label={x('prev')} className="rounded-md p-1 hover:bg-[var(--bg-hover)] disabled:opacity-30"><ChevronLeft size={15} /></button>
@@ -146,6 +217,12 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
                     <button type="button" data-review-next="" onClick={() => setIndex((i) => Math.min(findings.length - 1, i + 1))} disabled={index >= findings.length - 1}
                       title={x('next')} aria-label={x('next')} className="rounded-md p-1 hover:bg-[var(--bg-hover)] disabled:opacity-30"><ChevronRight size={15} /></button>
                     <span className="ml-2">{fmtTime(current.rangeMs[0])} – {fmtTime(current.rangeMs[1])}</span>
+                  </div>
+                  <div className="flex items-center gap-1" data-review-mode="">
+                    <button type="button" data-review-mode-frame="" onClick={() => setMode('frame')} aria-pressed={mode === 'frame'}
+                      className={`rounded-md border border-[var(--border)] px-2 py-1 text-[11.5px] ${mode === 'frame' ? 'bg-[var(--bg-hover)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}>{x('frameMode')}</button>
+                    <button type="button" data-review-mode-clip="" onClick={() => setMode('clip')} aria-pressed={mode === 'clip'}
+                      className={`rounded-md border border-[var(--border)] px-2 py-1 text-[11.5px] ${mode === 'clip' ? 'bg-[var(--bg-hover)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}>{x('clipMode')}</button>
                   </div>
                 </>
               ) : (
@@ -178,6 +255,17 @@ export function ReviewPanel({ projectId, jobId, file, name, onClose }: Props) {
                     <input data-review-reviewer="" value={reviewer} onChange={(e) => setReviewer(e.target.value)}
                       className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[12px] text-[var(--text)] outline-none" />
                   </label>
+                  <div className="mt-3 border-t border-[var(--border)] pt-2" data-review-back-to-timeline="">
+                    <button type="button" data-review-goto="" disabled={!mapping?.canJump}
+                      title={mapping ? x(`map.${mapping.reason}`) : ''}
+                      onClick={() => { setMode('clip'); }}
+                      className="rounded-md border border-[var(--border)] px-2 py-1 text-[11.5px] text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-40">
+                      {x('backToTimeline')}
+                    </button>
+                    <p className="mt-1 text-[11px] text-[var(--text-faint)]">
+                      {mapping ? x(`map.${mapping.reason}`) : x('map.checking')}
+                    </p>
+                  </div>
                 </div>
               ) : null}
 
