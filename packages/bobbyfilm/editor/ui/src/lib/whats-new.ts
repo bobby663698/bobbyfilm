@@ -18,117 +18,117 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.7.0",
-  "date": "2026-12-21",
+  "version": "1.8.0",
+  "date": "2026-12-22",
   "notes": {
     "en": [
       {
         "kind": "new",
-        "text": "Project-wide material search: find shots across every analysed clip by words, captions or manual labels, including Chinese searches that match English dialogue; a small local word list works with no model or network."
+        "text": "A built-in capability panel exposes dozens of local, deterministic editing decisions - trims, keyframes, colour, audio, captions, multicam, masks and tracking - usable from the film plugin without a model or a network."
       },
       {
         "kind": "new",
-        "text": "Quality checks and duplicate scan run locally and deterministically: low light, blur and near-black frames, plus repeated shots, with results registered into the project index as you go."
+        "text": "Assist work now keeps a handoff: task id, base revision, gaps and next steps travel with a draft so an interrupted run can be picked up without losing confirmed decisions."
       },
       {
         "kind": "improved",
-        "text": "Review playback shows evidence frames and continuous clips, links related findings and jumps back to the exact timeline position; the report keeps five columns for program checks, watching, listening, your rating and publish approval."
+        "text": "Multiple edit candidates can be drafted, partially reworked and delivered together, with locked tracks skipped and confirmed items batched into one handoff."
       },
       {
         "kind": "improved",
-        "text": "Caption and content findings are checked locally against the transcript, and cancelled analyses never leave stale results in the cache or the search index."
+        "text": "Version snapshots, saved views and per-task isolation keep projects, clients and preferences separate; switching projects no longer mixes edits."
       },
       {
         "kind": "fixed",
-        "text": "Packaging now ships the AI memory preference module in unpacked form, so the app starts cleanly after installation."
+        "text": "Caption timing is labelled as estimated when it is not measured, and J/L cut and retime decisions no longer claim precision they did not verify."
       }
     ],
     "zh-CN": [
       {
         "kind": "new",
-        "text": "全项目找素材：分析过的片段可以按台词、字幕或人工标签跨项目搜，中文也能搜到英文台词；没有模型、不联网时用本地小词表照样能找。"
+        "text": "内置能力面板开放数十项本地确定性剪辑判定——精剪、关键帧、调色、音频、字幕、多机位、遮罩与跟踪——在影片插件里即可调用，不用模型、不联网。"
       },
       {
         "kind": "new",
-        "text": "画质检查和重复扫描都在本地确定性地跑：过暗、模糊、近黑帧和重复镜头逐项列出，结果边跑边登记进项目索引。"
+        "text": "辅助创作现在会保留交接信息：任务号、基线版本、缺口和下一步随草稿一起走，中断后能接着做，已确认的决定不会丢。"
       },
       {
         "kind": "improved",
-        "text": "审片支持证据帧和连续回放，能把相关发现互相关联，并一键回到时间线的准确位置；报告保留五栏：程序检查、实际观看、实际听音、用户评价、发布授权。"
+        "text": "可以一次生成多个剪辑候选、只返修不满意的部分、把确认项一起交付；锁定的轨道自动跳过。"
       },
       {
         "kind": "improved",
-        "text": "字幕和内容维度在本地与转录文本对照检查；取消的分析不会再往缓存和检索索引里留过期结果。"
+        "text": "版本快照、保存的视图和任务隔离把项目、客户与偏好分开；切换项目不再串改。"
       },
       {
         "kind": "fixed",
-        "text": "安装包现在把 AI 记忆偏好模块按 unpacked 形式一并带上，装完能正常启动。"
+        "text": "字幕估时在没有实测时明确标为估算；J/L 剪辑和变速判定不再冒充实测精度。"
       }
     ],
     "ja": [
       {
         "kind": "new",
-        "text": "プロジェクト全体の素材検索：解析済みクリップをセリフ・字幕・手動ラベルで横断検索でき、日本語や中国語の入力で英語のセリフも見つかります。モデルやネットワークがなくてもローカルの小さな語彙で検索できます。"
+        "text": "内蔵の機能パネルで、数十種類のローカルで決定的な編集判定（トリム、キーフレーム、色彩、音声、字幕、マルチカム、マスク、トラッキング）をモデルやネットワークなしで film プラグインから呼び出せます。"
       },
       {
         "kind": "new",
-        "text": "画質チェックと重複スキャンはローカルで決定的に動作し、暗すぎ・ぼけ・ほぼ黒のフレームや似たショットを列挙して、結果を解析と同時にプロジェクト索引へ登録します。"
+        "text": "アシスト作業に引き継ぎ情報が残るようになりました。タスクID、基準リビジョン、未解決点、次の手順がドラフトに同行し、中断後も確認済みの決定を失わずに再開できます。"
       },
       {
         "kind": "improved",
-        "text": "レビュー再生では証拠フレームと連続再生、関連する指摘の連携、タイムラインの該当位置への復帰ができます。レポートはプログラム検査・実際の視聴・実際の音・評価・公開許可の5列を保ちます。"
+        "text": "複数の編集案を作成し、気になる部分だけ作り直し、確定した項目をまとめて納品できます。ロック済みトラックは自動的にスキップされます。"
       },
       {
         "kind": "improved",
-        "text": "字幕と内容の指摘はローカルで文字起こしと照合し、キャンセルした解析の古い結果がキャッシュや検索索引に残りません。"
+        "text": "バージョンスナップショット、保存済みビュー、タスク単位の分離により、プロジェクト・顧客・設定が分けて管理され、切り替えても編集が混ざりません。"
       },
       {
         "kind": "fixed",
-        "text": "AIメモリ設定モジュールをアンパック形式で同梱するようになり、インストール後に正常に起動します。"
+        "text": "字幕のタイミングは実測でない場合に推定と明記され、J/Lカットやリタイムの判定が検証していない精度を主張しなくなりました。"
       }
     ],
     "ko": [
       {
         "kind": "new",
-        "text": "프로젝트 전체素材 검색: 분석한 클립을 대사·자막·수동 라벨로 가로지르며 찾고, 한국어·중국어 입력으로 영어 대사도 찾을 수 있습니다. 모델이나 네트워크가 없어도 로컬 소규모 단어 목록으로 검색됩니다."
+        "text": "내장 기능 패널에서 수십 가지 로컬 결정적 편집 판단(트림, 키프레임, 색상, 오디오, 자막, 멀티캠, 마스크, 트래킹)을 모델이나 네트워크 없이 film 플러그인에서 호출할 수 있습니다."
       },
       {
         "kind": "new",
-        "text": "화질 검사와 중복 스캔은 로컬에서 결정적으로 실행되어 너무 어두움·흐림·거의 검은 프레임과 비슷한 샷을 나열하고, 결과를 분석 즉시 프로젝트 색인에 등록합니다."
+        "text": "어시스트 작업에 인계 정보가 남도록 개선했습니다. 작업 ID, 기준 리비전, 미해결 항목, 다음 단계가 초안과 함께 이동해 중단 후에도 확정된 결정을 잃지 않고 이어갈 수 있습니다."
       },
       {
         "kind": "improved",
-        "text": "검토 재생에서 증거 프레임과 연속 재생, 관련 지적의 연결, 타임라인의 정확한 위치로 복귀가 가능합니다. 보고서는 프로그램 검사·실제 시청·실제 청취·평가·게시 승인의 다섯 칸을 유지합니다."
+        "text": "여러 편집 안을 한 번에 초안으로 만들고, 원하는 부분만 재작업하며, 확정 항목을 한꺼번에 인계할 수 있습니다. 잠긴 트랙은 자동으로 건너뜁니다."
       },
       {
         "kind": "improved",
-        "text": "자막과 내용 지적은 로컬에서 전사 결과와 대조하며, 취소한 분석의 낡은 결과가 캐시나 검색 색인에 남지 않습니다."
+        "text": "버전 스냅샷, 저장된 보기, 작업 단위 격리로 프로젝트·고객·설정이 분리되어 프로젝트를 바꿔도 편집이 섞이지 않습니다."
       },
       {
         "kind": "fixed",
-        "text": "AI 기억 설정 모듈을 압축 해제 형태로 함께 포함하여 설치 후 정상적으로 시작됩니다."
+        "text": "자막 타이밍은 실측이 아닐 때 추정으로 명시되며, J/L 컷과 리타임 판단이 검증하지 않은 정확도를 주장하지 않습니다."
       }
     ],
     "es": [
       {
         "kind": "new",
-        "text": "Búsqueda de material en todo el proyecto: encuentra planos en todos los clips analizados por diálogo, subtítulos o etiquetas manuales; las búsquedas en chino o español también encuentran diálogos en inglés. Sin modelo ni red, una lista local de palabras sigue funcionando."
+        "text": "Un panel de capacidades integrado expone decenas de decisiones de edición locales y deterministas: recortes, fotogramas clave, color, audio, subtítulos, multicámara, máscaras y seguimiento, utilizables desde el complemento de película sin modelo ni red."
       },
       {
         "kind": "new",
-        "text": "Los controles de calidad y la búsqueda de duplicados se ejecutan en local de forma determinista: poca luz, desenfoque, fotogramas casi negros y planos repetidos, registrando los resultados en el índice del proyecto."
+        "text": "El trabajo asistido conserva ahora un traspaso: el id de tarea, la revisión base, las lagunas y los siguientes pasos viajan con el borrador, para reanudar una tarea interrumpida sin perder decisiones confirmadas."
       },
       {
         "kind": "improved",
-        "text": "La reproducción de revisión muestra fotogramas de evidencia y clips continuos, vincula hallazgos relacionados y vuelve al punto exacto de la línea de tiempo; el informe mantiene cinco columnas: comprobación automática, visionado, escucha, valoración y autorización de publicación."
+        "text": "Se pueden redactar varias propuestas de edición, rehacer solo la parte que no convence y entregar juntas las opciones confirmadas; las pistas bloqueadas se omiten automáticamente."
       },
       {
         "kind": "improved",
-        "text": "Los hallazgos de subtítulos y contenido se comprueban en local contra la transcripción, y un análisis cancelado nunca deja resultados obsoletos en la caché ni en el índice de búsqueda."
+        "text": "Las instantáneas de versión, las vistas guardadas y el aislamiento por tarea mantienen separados proyectos, clientes y preferencias; cambiar de proyecto ya no mezcla las ediciones."
       },
       {
         "kind": "fixed",
-        "text": "El paquete incluye ahora el módulo de preferencias de memoria de IA sin empaquetar, para que la aplicación arranque limpia tras la instalación."
+        "text": "El tiempo de los subtítulos se marca como estimado cuando no es medido, y las decisiones de corte J/L y de reajuste ya no afirman una precisión que no verificaron."
       }
     ]
   }
