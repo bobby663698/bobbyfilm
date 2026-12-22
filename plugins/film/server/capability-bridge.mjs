@@ -32,6 +32,20 @@ import * as versionSnapshots from './version-snapshots.mjs';
 import * as editMoves from './edit-moves.mjs';
 import * as captionSources from './caption-sources.mjs';
 
+/**
+ * Five delivered functions take positional arguments; the unified route passes one object. These adapters unwrap
+ * named fields and validate them before calling, so a missing field is an explicit INVALID_INPUT instead of a
+ * TypeError deep inside the function. Business refusals from the function pass through unchanged.
+ * @param {any} input @param {string[]} keys
+ */
+function requireFields(input, keys) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw Object.assign(new Error('input must be an object'), { code: 'INVALID_INPUT' });
+  }
+  const missing = keys.filter((k) => input[k] === undefined);
+  if (missing.length) throw Object.assign(new Error(`missing: ${missing.join(', ')}`), { code: 'INVALID_INPUT' });
+}
+
 /** @type {Record<string, (input: any) => any>} */
 const TABLE = {
   // batch 3
@@ -91,16 +105,16 @@ const TABLE = {
   'regression.complex': regression.complexRegression,
   // batch 2 (previously unintegrated)
   'assist.draft': assistCandidates.buildDraft,
-  'assist.applyShots': assistCandidates.applyShots,
+  'assist.applyShots': (i) => { requireFields(i, ['draft', 'shotIds']); return assistCandidates.applyShots(i.draft, i.shotIds); },
   'assist.rework': assistCandidates.rework,
-  'assist.reviewBatch': assistCandidates.reviewBatch,
+  'assist.reviewBatch': (i) => { requireFields(i, ['candidates', 'approvedIds', 'context']); return assistCandidates.reviewBatch(i.candidates, i.approvedIds, i.context); },
   'assist.frontMatter': assistScope.frontMatter,
   'assist.installedSkills': assistScope.installedSkills,
   'assist.scope': assistScope.scopeFor,
   'ui.workspaceCreate': uiIsolation.createWorkspace,
-  'ui.workspaceSwitch': uiIsolation.switchProject,
-  'ui.workspaceSave': uiIsolation.saveView,
-  'ui.workspaceClose': uiIsolation.closeProject,
+  'ui.workspaceSwitch': (i) => { requireFields(i, ['ws', 'project']); return uiIsolation.switchProject(i.ws, i.project); },
+  'ui.workspaceSave': (i) => { requireFields(i, ['ws', 'project', 'view']); return uiIsolation.saveView(i.ws, i.project, i.view); },
+  'ui.workspaceClose': (i) => { requireFields(i, ['ws', 'project']); return uiIsolation.closeProject(i.ws, i.project); },
   'ui.batchEdit': uiIsolation.batchEdit,
   'ui.taskList': uiIsolation.taskList,
   'version.named': versionSnapshots.namedSnapshot,

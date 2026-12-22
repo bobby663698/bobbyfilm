@@ -8,6 +8,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { applyOps } from './ops.mjs';
+import { levelAt } from '../lib/film-doc.mjs';
 
 const id = (prefix) => `${prefix}-${randomBytes(5).toString('hex')}`;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
@@ -86,14 +87,118 @@ const shotIdOf = (s, overlayId) => ({ shotId: s.shotId, overlayId });
 /**
  * A09: a rework binds one review issue to a film version and a span, and may change only the named properties.
  * Changes outside the span or to a property not allowed are refused; only the affected checks are refreshed.
- * @param {{ version: string, filmMs: [number, number], allow: string[], change: { clip: string, field: string, value: any } }} issue
+ *
+ * A volume rework MUST touch only the requested span. A whole-clip `set volume` would make "lower this one line"
+ * silence the entire 10-second clip, so volume becomes a reversible volumeKeys envelope: the original level is held
+ * before and after the span, the new level only inside it. A field that cannot be applied locally (it has no envelope
+ * form) is refused with NEEDS_SPLIT rather than silently changing the whole clip. A stale base version, a missing
+ * clip or a locked target is refused.
+ *
+ * @param {{ version: string, baseRev?: string, filmMs: [number, number], allow: string[], change: { clip: string, field: string, value: any }, doc?: any, clipInfo?: { at:number, time:[number,number], srcIn:number, srcOut:number, locked?:boolean, volumeKeys?:any[], volume?:number, speed?:number } }} issue
  */
 export function rework(issue) {
-  if (!isRecord(issue) || !Array.isArray(issue.filmMs) || issue.filmMs.length !== 2 || !(issue.filmMs[1] > issue.filmMs[0])) return { ok: false, reason: 'BAD_RANGE' };
-  const allow = Array.isArray(issue.allow) ? issue.allow : [];
+  if (!isRecord(issue) || !Array.isArray(issue.filmMs) || issue.filmMs.length !== 2
+      || !(num(issue.filmMs[0]) >= 0) || !(num(issue.filmMs[1]) > num(issue.filmMs[0]))) return { ok: false, reason: 'BAD_RANGE' };
+  const allow = Array.isArray(issue.allow) ? issue.allow.map(String) : [];
   const change = isRecord(issue.change) ? issue.change : {};
-  if (!allow.includes(String(change.field))) return { ok: false, reason: 'FIELD_NOT_ALLOWED', field: change.field };
-  return { ok: true, version: String(issue.version ?? ''), filmMs: issue.filmMs, ops: [{ op: 'set', clip: String(change.clip ?? ''), field: String(change.field), value: change.value }], refresh: [String(change.field)] };
+  const field = String(change.field ?? '');
+  if (!allow.includes(field)) return { ok: false, reason: 'FIELD_NOT_ALLOWED', field };
+  const clip = String(change.clip ?? '');
+  if (!clip) return { ok: false, reason: 'NO_CLIP' };
+
+  // version binding: a rework applied to a stale base is refused, never silently merged
+  if (isRecord(issue.expectedRev) && issue.baseRev !== undefined && String(issue.baseRev) !== String(issue.expectedRev)) {
+    return { ok: false, reason: 'STALE_VERSION', baseRev: String(issue.baseRev), expectedRev: String(issue.expectedRev) };
+  }
+
+  // Find the target clip's real geometry so the film span can be mapped to the clip's own file time.
+  const info = locateClip(issue, clip);
+  if (info?.locked) return { ok: false, reason: 'LOCKED_TRACK', clip };
+  const [loMs, hiMs] = issue.filmMs.map(num);
+  const at = info ? num(info.at) : 0;
+  const time = info && Array.isArray(info.time) && info.time.length === 2 ? info.time.map(num) : [0, Infinity];
+  const speed = info ? (num(info.speed) || 1) : 1;
+  // film time -> this clip's file time: file = time[0] + (film - at) * speed
+  const from = num(time[0]) + (loMs / 1000 - at) * speed;
+  const to = num(time[0]) + (hiMs / 1000 - at) * speed;
+  const clipEnd = Number.isFinite(num(time[1])) ? num(time[1]) : Math.max(to, from);
+  if (from >= clipEnd || to <= num(time[0])) return { ok: false, reason: 'SPAN_OUTSIDE_CLIP', clip, span: [from, to] };
+
+  if (field === 'volume') {
+    const level = num(change.value);
+    if (!(level >= 0)) return { ok: false, reason: 'BAD_VALUE', field };
+    const base = Array.isArray(info?.volumeKeys) && info.volumeKeys.length
+      ? info.volumeKeys.map((p) => [num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])])
+      : [[num(time[0]), num(info?.volume ?? 1)], [clipEnd, num(info?.volume ?? 1)]];
+    const a = Math.max(num(time[0]), Math.min(from, clipEnd));
+    const b = Math.max(num(time[0]), Math.min(to, clipEnd));
+    const env = buildVolumeEnvelope(base, a, b, level);
+    return { ok: true, version: String(issue.version ?? ''), filmMs: issue.filmMs, clip, field,
+      ops: [{ op: 'props', edits: [{ clip, prop: 'volumeKeys', value: env }] }], refresh: ['volume'],
+      local: true, span: [a, b],
+      note: 'volume is changed only inside the requested span; the envelope is reversible and keeps outside points' };
+  }
+
+  // Caption text is addressed by its own cue time, so a scoped set does not leak across the film like a clip-wide
+  // audio property would. Keep it local and reversible.
+  if (field === 'text' || field === 'caption') {
+    return { ok: true, version: String(issue.version ?? ''), filmMs: issue.filmMs, clip, field,
+      ops: [{ op: 'set', clip, field, value: change.value }], refresh: [field], local: true,
+      note: 'a caption change is bound to its own cue time, not the whole clip' };
+  }
+
+  // Any other field has no reversible per-span envelope here: splitting the clip would be required. Refuse rather
+  // than write a whole-clip set that would leak outside the requested range.
+  return { ok: false, reason: 'NEEDS_SPLIT', field, clip,
+    note: `${field} cannot be applied to a sub-span without splitting; the whole clip was left unchanged` };
+}
+
+/** Find a clip in the supplied doc (or an explicit clipInfo), returning its real geometry. */
+function locateClip(issue, id) {
+  if (isRecord(issue.clipInfo) && issue.clipInfo.id === undefined) {
+    return { ...issue.clipInfo };
+  }
+  const doc = issue.doc;
+  if (!isRecord(doc) || !Array.isArray(doc.tracks)) return null;
+  for (const track of doc.tracks) {
+    const c = (track.clips ?? []).find((x) => isRecord(x) && x.id === id);
+    if (c) {
+      const keys = Array.isArray(c.overrides) ? c.overrides.find((o) => isRecord(o) && o.at === undefined)?.volume : null;
+      return { at: c.at ?? 0, time: c.time, speed: c.speed, locked: track.locked === true || c.locked === true,
+        volume: c.volume, volumeKeys: Array.isArray(keys) ? keys : null };
+    }
+  }
+  return null;
+}
+
+/**
+ * Insert two boundary points at `a` and `b` into an existing volume key list, set the new level inside [a,b], and
+ * keep every outside point at its original level. Points already inside the span are re-levelled; those outside keep
+ * their time, level and easing, so the change is exactly reversible and never bleeds past the span.
+ * @param {number[][]} keys @param {number} a @param {number} b @param {number} level
+ */
+function buildVolumeEnvelope(keys, a, b, level) {
+  const sorted = keys.map((p) => [num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])]).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const p of sorted) {
+    const t = p[0];
+    if (t < a) out.push(p);
+    else if (t > b) out.push(p);
+    // points inside the span are dropped; the boundary pair below defines the plateau
+  }
+  // A 1 ms step at each edge keeps the level outside the span exactly as it was while avoiding two points at the same
+  // millisecond (the film format keeps only one point per ms). Before `a` and after `b` hold the incoming level; inside
+  // the span they hold the new level. levelAt() then reads 1 / 0.5 / 1 at 2 / 5 / 8s with no bleed.
+  const eps = 0.001;
+  const levelBefore = levelAt(sorted, a);
+  const levelAfter = levelAt(sorted, b);
+  out.push([a - eps, levelBefore], [a, level], [b, level], [b + eps, levelAfter]);
+  const uniq = new Map();
+  for (const p of out.sort((x, y) => x[0] - y[0])) {
+    const k = Math.round(p[0] * 1000) / 1000;
+    if (!uniq.has(k)) uniq.set(k, p); // first at a given ms wins; the step is on distinct ms
+  }
+  return [...uniq.values()].sort((x, y) => x[0] - y[0]);
 }
 
 /**

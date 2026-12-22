@@ -56,11 +56,36 @@ export function dynamics(input) {
  */
 export function ducking(input) {
   if (!isRecord(input) || !Array.isArray(input.speechSpans)) return { ok: false, reason: 'INPUT' };
-  if (input.enabled === false) return { ok: true, level: num(input.musicLevel), restored: true, note: 'disabled restores original envelope' };
+  const base = num(input.musicLevel);
+  if (input.enabled === false) return { ok: true, level: base, restored: true, spans: 0, envelope: [], note: 'disabled restores original envelope' };
   const reduce = num(input.reduceDb) || 0;
+  const lead = Math.max(0, num(input.leadMs)), release = Math.max(0, num(input.releaseMs));
+  // keep only real speech spans (from < to); ignore empty/degenerate ones
+  const all = input.speechSpans.filter((s) => isRecord(s) && num(s.from) >= 0 && num(s.to) > num(s.from));
   const changed = isRecord(input.changedSpan) ? input.changedSpan : null;
-  const spans = changed ? input.speechSpans.filter((s) => s.from >= changed.from - 1 && s.to <= changed.to + 1) : input.speechSpans;
-  const level = num(input.musicLevel) - reduce;
-  return { ok: true, level, spans: spans.length, leadMs: num(input.leadMs) || 0, releaseMs: num(input.releaseMs) || 0,
-    voiceUnchanged: true, note: 'only the changed speech span is re-enveloped; voice track stays untouched' };
+  const spans = changed ? all.filter((s) => s.from >= num(changed.from) - 1 && s.to <= num(changed.to) + 1) : all;
+
+  // No one is speaking: the music must stay at its original level. Never apply a reduction to silence.
+  if (spans.length === 0) {
+    return { ok: true, level: base, spans: 0, envelope: [{ t: 0, level: base }], ducked: false,
+      voiceUnchanged: true, note: 'no speech spans: music keeps its original level' };
+  }
+
+  // Build a real envelope: hold the base, dip by reduceDb during each span with lead-in and release-out, overlap-safe.
+  const ducked = base - reduce;
+  const events = [];
+  for (const s of spans) {
+    events.push({ t: Math.max(0, num(s.from) - lead), level: base });
+    events.push({ t: num(s.from), level: ducked });
+    events.push({ t: num(s.to), level: ducked });
+    events.push({ t: num(s.to) + release, level: base });
+  }
+  events.sort((a, b) => a.t - b.t);
+  const envelope = [];
+  for (const e of events) {
+    if (envelope.length && Math.abs(envelope[envelope.length - 1].t - e.t) < 1e-6) continue;
+    envelope.push({ t: Math.round(e.t * 1000) / 1000, level: Math.round(e.level * 1e4) / 1e4 });
+  }
+  return { ok: true, level: ducked, spans: spans.length, envelope, ducked: true, leadMs: lead, releaseMs: release,
+    voiceUnchanged: true, note: 'music dips only inside speech spans with lead/release; voice track stays untouched' };
 }

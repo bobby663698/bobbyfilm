@@ -20,31 +20,55 @@ export function trimMove(input) {
   if (!c) return { ok: false, reason: 'NO_CLIP' };
   if (c.locked) return { ok: false, reason: 'LOCKED_TRACK' };
   const mode = ['roll', 'slip', 'slide'].includes(input.mode) ? input.mode : 'roll';
-  const before = clips.reduce((s, x) => s + (num(x.at) || 0), 0);
+  const baselineEnd = filmEnd(input.clips);
   let note = '';
   if (mode === 'slip') {
-    const lo = num(c.mediaIn) || 0, hi = num(c.mediaOut) || Infinity;
-    const nextIn = Math.max(lo, Math.min(hi, num(c.srcIn) + d));
-    const applied = nextIn - num(c.srcIn);
-    c.srcIn = nextIn; c.srcOut = num(c.srcOut) + applied;
-    note = 'slip moves the source in/out, the clip stays put';
+    // a source shift must keep BOTH ends inside the real media. An 8-second source cannot yield a 5-10s selection.
+    const lo = num(c.mediaIn), hi = num(c.mediaOut);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || !(hi > lo)) return { ok: false, reason: 'NO_MEDIA_BOUNDS' };
+    const dur = num(c.srcOut) - num(c.srcIn);
+    if (!(dur > 0)) return { ok: false, reason: 'BAD_CLIP' };
+    // clamp the shift so BOTH ends stay inside [lo,hi]: applied >= lo-srcIn and applied <= hi-srcOut
+    const applied = Math.max(lo - num(c.srcIn), Math.min(hi - num(c.srcOut), d));
+    c.srcIn = num(c.srcIn) + applied; c.srcOut = num(c.srcOut) + applied;
+    note = Math.abs(applied - d) > 1e-9 ? 'slip clamped to real media bounds' : 'slip moves the source in/out, the clip stays put';
   } else if (mode === 'roll') {
     const prev = clips[i - 1], next = clips[i + 1];
-    const leftRoom = prev ? num(c.srcIn) - num(prev.mediaIn || 0) : Infinity;
-    const rightRoom = next ? num(next.mediaOut || Infinity) - num(c.srcOut) : Infinity;
+    // rolling rewrites the neighbour's out point: a locked neighbour must never be changed.
+    if (prev?.locked) return { ok: false, reason: 'LOCKED_NEIGHBOUR', clip: prev.id };
+    if (next?.locked) return { ok: false, reason: 'LOCKED_NEIGHBOUR', clip: next.id };
+    const leftRoom = prev ? Math.min(num(c.srcIn) - num(prev.mediaIn || 0), num(prev.mediaOut || Infinity) - num(prev.srcOut)) : Infinity;
+    const rightRoom = next ? Math.min(num(next.mediaOut || Infinity) - num(c.srcOut), num(next.srcOut) - num(next.srcIn)) : Infinity;
     const applied = Math.max(-leftRoom, Math.min(rightRoom, d));
     if (prev) prev.srcOut = num(prev.srcOut) + applied;
     c.srcIn = num(c.srcIn) + applied; c.at = num(c.at) - applied;
-    note = 'roll changes both sides of the cut by the same amount';
+    note = 'roll changes both sides of the cut by the same amount, within locked/media bounds';
   } else {
     const prev = clips[i - 1], next = clips[i + 1];
     if (!prev || !next) return { ok: false, reason: 'NEED_NEIGHBOURS' };
+    if (prev.locked || next.locked) return { ok: false, reason: 'LOCKED_NEIGHBOUR', clip: (prev.locked ? prev : next).id };
     const applied = Math.max(num(prev.at) - num(c.at), Math.min(num(next.at) - num(c.at), d));
     c.at = num(c.at) + applied; prev.srcOut = num(prev.srcOut) + applied; next.srcIn = num(next.srcIn) + applied;
     note = 'slide moves the middle clip; neighbours absorb the change';
   }
-  const after = clips.reduce((s, x) => s + (num(x.at) || 0), 0);
-  return { ok: true, mode, clips, totalDrift: Math.abs(after - before) > 1 ? 'CHECK_ENDPOINTS' : 'none', note };
+  // real end = max(at + media duration), not the sum of start points. Slip/slide keep the film length; roll keeps the
+  // two sides of one cut together, so the last clip's end is the film end.
+  const last = clips.reduce((best, x) => {
+    const end = (num(x.at) || 0) + (num(x.mediaOut) || num(x.srcOut) || 0);
+    return end > best ? end : best;
+  }, 0);
+  const drift = Math.abs(last - baselineEnd) > 1 ? 'CHECK_ENDPOINTS' : 'none';
+  return { ok: true, mode, clips, totalDrift: drift, note };
+}
+
+/** The film's real end in source seconds: furthest clip end, never the sum of start points. */
+function filmEnd(clips) {
+  let end = 0;
+  for (const x of clips) {
+    const e = (num(x.at) || 0) + ((num(x.mediaOut) || num(x.srcOut) || 0) - (num(x.mediaIn) || 0));
+    if (e > end) end = e;
+  }
+  return end;
 }
 
 /**
