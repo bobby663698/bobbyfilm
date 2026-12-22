@@ -554,6 +554,13 @@ export const zhCN: Words = {
     missingProject: '项目已不在',
     noFilm: '工程里还没有影片',
     otherBlocked: '已暂停：{reason}',
+    batch: {
+      selected: '已选 {n} 项',
+      clear: '取消选择',
+      addTag: '加标签',
+      tagPrompt: '给选中的 {n} 个项目加一个标签',
+      disk: '已选择 {n} 个项目 · 磁盘占用 {size}',
+    },
   },
   phoneShare: {
     title: '在手机上查看',

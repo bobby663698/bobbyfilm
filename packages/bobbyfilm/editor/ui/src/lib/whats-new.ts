@@ -18,10 +18,14 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "date": "2026-12-22",
   "notes": {
     "en": [
+      {
+        "kind": "new",
+        "text": "Selecting projects now shows one batch command bar: select all, open, move, add tag, export, duplicate, remove from list, delete, disk usage and clear selection."
+      },
       {
         "kind": "new",
         "text": "A toolbox button in the player bar opens all 78 local editing decisions: pick one, fill in its parameters, see the result. No model and no network needed."
@@ -66,6 +70,10 @@ export const RELEASE: ReleaseNotes = {
     "zh-CN": [
       {
         "kind": "new",
+        "text": "项目页勾选后出现批量命令栏：全选、打开、移动至、加标签、导出、复制、移出列表、删除、磁盘占用和取消选择。"
+      },
+      {
+        "kind": "new",
         "text": "播放器栏新增工具箱按钮，打开即可看到全部 78 项本地剪辑判定：选一项、填参数、看结果，不用模型、不联网。"
       },
       {
@@ -106,6 +114,10 @@ export const RELEASE: ReleaseNotes = {
       }
     ],
     "ja": [
+      {
+        "kind": "new",
+        "text": "プロジェクトを選択すると一括コマンドバーが表示されます。全選択、開く、移動、タグ追加、書き出し、複製、リストから削除、削除、ディスク使用量、選択解除。"
+      },
       {
         "kind": "new",
         "text": "プレーヤーバーにツールボックスボタンを追加。78件のローカル編集判定を一覧から選び、パラメータを入れて結果を確認できます。モデルやネットワークは不要です。"
@@ -150,6 +162,10 @@ export const RELEASE: ReleaseNotes = {
     "ko": [
       {
         "kind": "new",
+        "text": "프로젝트를 선택하면 일괄 명령 모음이 나타납니다. 전체 선택, 열기, 이동, 태그 추가, 내보내기, 복제, 목록에서 제거, 삭제, 디스크 사용량, 선택 해제."
+      },
+      {
+        "kind": "new",
         "text": "플레이어 바에 도구 상자 버튼을 추가했습니다. 78개의 로컬 편집 판단을 골라 매개변수를 채우고 결과를 확인할 수 있습니다. 모델이나 네트워크가 필요 없습니다."
       },
       {
@@ -190,6 +206,10 @@ export const RELEASE: ReleaseNotes = {
       }
     ],
     "es": [
+      {
+        "kind": "new",
+        "text": "Al seleccionar proyectos aparece una barra de comandos por lotes: seleccionar todo, abrir, mover, añadir etiqueta, exportar, duplicar, quitar de la lista, eliminar, uso en disco y deseleccionar."
+      },
       {
         "kind": "new",
         "text": "Un botón de caja de herramientas en la barra del reproductor abre las 78 decisiones de edición locales: elige una, rellena sus parámetros y mira el resultado. Sin modelo ni red."

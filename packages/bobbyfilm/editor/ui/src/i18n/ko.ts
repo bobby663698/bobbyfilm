@@ -548,6 +548,13 @@ export const ko: Words = {
     missingProject: '프로젝트가 없습니다',
     noFilm: '프로젝트에 아직 영상이 없습니다',
     otherBlocked: '일시 중지됨: {reason}',
+    batch: {
+      selected: '{n}개 선택',
+      clear: '선택 해제',
+      addTag: '태그 추가',
+      tagPrompt: '선택한 {n}개 프로젝트에 태그 추가',
+      disk: '{n}개 프로젝트 선택 · 디스크 사용량 {size}',
+    },
   },
   phoneShare: {
     title: '휴대폰에서 보기',

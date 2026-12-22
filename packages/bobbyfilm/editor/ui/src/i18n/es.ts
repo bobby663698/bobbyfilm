@@ -553,6 +553,13 @@ export const es: Words = {
     missingProject: 'El proyecto ya no está',
     noFilm: 'El proyecto aún no tiene película',
     otherBlocked: 'En pausa: {reason}',
+    batch: {
+      selected: '{n} seleccionados',
+      clear: 'Deseleccionar',
+      addTag: 'Añadir etiqueta',
+      tagPrompt: 'Añadir una etiqueta a los {n} proyectos seleccionados',
+      disk: '{n} proyectos seleccionados · {size} en disco',
+    },
   },
   phoneShare: {
     title: 'Ver en el móvil',

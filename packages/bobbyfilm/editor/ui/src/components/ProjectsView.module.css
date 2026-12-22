@@ -658,6 +658,18 @@
 .listBar ~ .list .listHeader { top: 56px; background: var(--dialog-main); }
 .listTools [data-resource-view] > span { display: none; }
 .listTools [data-resource-view] { height: 32px; padding-inline: 8px; gap: 2px; border-radius: 8px; }
+/* one visible batch command bar replaces the sort/view/bin tools while projects are selected */
+.batchBar { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.batchCount { flex: none; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.batchButton { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border-radius: 8px; color: var(--text); background: var(--bg-hover); font-size: 12px; white-space: nowrap; }
+.batchButton:hover:not(:disabled) { background: var(--bg-raised); color: var(--text); }
+.batchButton:disabled { opacity: 0.42; cursor: default; }
+.batchButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.batchDanger:hover:not(:disabled) { color: var(--menu-danger); }
+.batchDisk { flex: none; padding-inline: 8px; font-size: 11.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.tagChip { display: inline-flex; align-items: center; max-width: 96px; height: 16px; margin-right: 4px; padding: 0 5px; overflow: hidden; border-radius: 8px; background: var(--bg-hover); color: var(--text-muted); font-size: 10px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+@container (max-width: 980px) { .batchDisk { display: none; } }
+@container (max-width: 720px) { .batchButton span { display: none; } }
 
 /* In the desktop sidebar's projects page (components/SidePage): its head and toolbar, then the list in the page's
    column under them. Each project is its cover, with its name and when it was last opened under it, as a design

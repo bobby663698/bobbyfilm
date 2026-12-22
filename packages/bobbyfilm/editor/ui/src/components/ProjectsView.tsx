@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Film,
   Folder,
   FolderInput,
@@ -23,11 +24,13 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Tag,
   Trash2,
   X,
   List,
 } from 'lucide-react';
 import type { Example } from '@/lib/project-sources';
+import { formatBytes } from '@/lib/project-sources';
 import { ExamplesSection } from './ProjectSources';
 import { useLanguage, useT, type Language } from '@/i18n';
 import { limitTitleWidth, TITLE_MAX_WIDTH } from '@/lib/title';
@@ -164,6 +167,8 @@ export function ProjectsView({
   });
   const folderId = location.entries[location.index] ?? null;
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [projectTags, setProjectTags] = React.useState<Record<string, string[]>>(readProjectTags);
+  const [usage, setUsage] = React.useState<Record<string, number>>({});
   const anchor = React.useRef<string | null>(null);
   const [renaming, setRenaming] = React.useState<string | null>(null);
   const [moving, setMoving] = React.useState<string[] | null>(null);
@@ -272,6 +277,24 @@ export function ProjectsView({
     if (anchor.current && !alive.has(anchor.current)) anchor.current = null;
   }, [order]); // selection follows the visible location, not a hidden search result
 
+  React.useEffect(() => {
+    let alive = true;
+    const ids = [...selected].filter((key) => key.startsWith('project:')).map((key) => key.slice(8));
+    if (!ids.length) {
+      setUsage({});
+      return;
+    }
+    api.storage()
+      .then((storage) => {
+        if (!alive) return;
+        const next: Record<string, number> = {};
+        for (const item of storage.projects) if (ids.includes(item.id)) next[item.id] = item.total;
+        setUsage(next);
+      })
+      .catch(() => { if (alive) setUsage({}); });
+    return () => { alive = false; };
+  }, [selected]);
+
   const roots = (picked: string[]) => browserSelectionRoots(picked, folders, projects);
   const excluded = (picked: string[]) =>
     new Set(
@@ -326,6 +349,44 @@ export function ProjectsView({
     setSelected((was) => selectBrowserItems(keys, was, entry.key, anchor.current, event));
     if (!event.shiftKey) anchor.current = entry.key;
     event.currentTarget.focus({ preventScroll: true });
+  };
+  const selectedKeys = [...selected];
+  const selectedEntries = selectedKeys
+    .map((key) => entries.find((entry) => entry.key === key))
+    .filter((entry): entry is BrowserEntry => !!entry);
+  const selectedProjects = selectedEntries
+    .filter((entry): entry is BrowserEntry & { project: LibraryProject } => 'project' in entry)
+    .map((entry) => entry.project);
+  const batchTargets = selectedProjects.filter((project) => !project.missing);
+  const batchBytes = selectedKeys.reduce((sum, key) => sum + (key.startsWith('project:') ? usage[key.slice(8)] ?? 0 : 0), 0);
+  const batchOpen = () => {
+    const first = selectedEntries[0];
+    if (first) openEntry(first);
+  };
+  const batchAddTag = () => {
+    if (!selectedProjects.length) return;
+    const tag = window.prompt(t('projects.batch.tagPrompt').replace('{n}', String(selectedProjects.length)), '');
+    const clean = tag?.trim();
+    if (!clean) return;
+    const next = { ...projectTags };
+    for (const project of selectedProjects) {
+      const had = next[project.id] ?? [];
+      next[project.id] = had.includes(clean) ? had : [...had, clean];
+    }
+    setProjectTags(next);
+    writeProjectTags(next);
+  };
+  const batchCopy = () => {
+    for (const project of selectedProjects) onDuplicate(project);
+    setSelected(new Set());
+  };
+  const batchDelete = () => {
+    remove(selectedKeys);
+    setSelected(new Set());
+  };
+  const batchRemove = () => {
+    if (selectedProjects.length) onRemoveFromList(selectedProjects.map((project) => project.id));
+    setSelected(new Set());
   };
   const dropProps = (destination: string | null) => ({
     onDragOver: (event: React.DragEvent) => {
@@ -653,6 +714,7 @@ export function ProjectsView({
               <div className={styles.itemMenu}>{itemMenu(entry)}</div>
             </div>
             <div className={`${styles.meta} ${project?.missing ? styles.error : ''}`}>
+              {tagChips(project)}
               {status ||
                 (folder
                   ? t(counts[folder.id] === 1 ? 'projects.folderCountOne' : 'projects.folderCount').replace(
@@ -682,6 +744,47 @@ export function ProjectsView({
     );
   };
 
+  const tagChips = (project?: LibraryProject) =>
+    project
+      ? (projectTags[project.id] ?? []).map((tag) => <span key={tag} className={styles.tagChip}>{tag}</span>)
+      : null;
+  const batchToolbar = selected.size ? (
+    <span className={styles.batchBar} data-project-batch-bar="">
+      <span className={styles.batchCount}>{t('projects.batch.selected').replace('{n}', String(selected.size))}</span>
+      <button type="button" className={styles.batchButton} data-project-batch="all" onClick={() => setSelected(new Set(keys))}>
+        <Check size={14} />{t('library.selectAll')}
+      </button>
+      <button type="button" className={styles.batchButton} data-project-batch="open" onClick={batchOpen}>
+        <FolderOpen size={14} />{t('projectMenu.open')}
+      </button>
+      <button type="button" className={styles.batchButton} data-project-batch="move" onClick={() => setMoving(selectedKeys)}>
+        <FolderInput size={14} />{t('projects.moveTo')}
+      </button>
+      <button type="button" className={styles.batchButton} data-project-batch="tag" disabled={!selectedProjects.length} onClick={batchAddTag}>
+        <Tag size={14} />{t('projects.batch.addTag')}
+      </button>
+      <button type="button" className={styles.batchButton} data-project-batch="export" disabled={!batchTargets.length || !onBatchExport} onClick={() => onBatchExport?.(batchTargets)}>
+        <Film size={14} />{t('batchExport.menuLabel')}
+      </button>
+      <button type="button" className={styles.batchButton} data-project-batch="copy" disabled={!selectedProjects.length} onClick={batchCopy}>
+        <Copy size={14} />{t('projectMenu.duplicate')}
+      </button>
+      {selectedProjects.length ? (
+        <button type="button" className={styles.batchButton} data-project-batch="remove" onClick={batchRemove}>
+          <ListX size={14} />{t('projects.removeFromList')}
+        </button>
+      ) : null}
+      <button type="button" className={`${styles.batchButton} ${styles.batchDanger}`} data-project-batch="delete" onClick={batchDelete}>
+        <Trash2 size={14} />{t('library.deleteSelected')}
+      </button>
+      <span className="side-page-fill" />
+      <span className={styles.batchDisk}>{t('projects.batch.disk').replace('{n}', String(selectedProjects.length)).replace('{size}', formatBytes(batchBytes))}</span>
+      <button type="button" className={styles.batchButton} data-project-batch="clear" onClick={() => setSelected(new Set())}>
+        <X size={14} />{t('projects.batch.clear')}
+      </button>
+    </span>
+  ) : null;
+
   return (
     <div className={styles.browser} onKeyDown={onKeyDown} data-project-browser="" data-icon-size={display} style={{ '--resource-tile': `${RESOURCE_TILE_SIZE[display === 'list' ? 'medium' : display]}px`, ...(shown ? {} : { display: 'none' }) } as React.CSSProperties}>
       {inPage ? <>
@@ -710,22 +813,24 @@ export function ProjectsView({
         <SidePageToolbar className={styles.pageTools}>
           <SidePageSearch inputRef={search} value={query} placeholder={t('desktopNavigation.searchProjects')}
             onChange={(value) => { setQuery(value); setSelected(new Set()); }} />
-          <span className="side-page-fill" {...dropProps(folderId)} />
-          <SidePageMenuButton iconOnly icon={<ArrowUpDown size={16} strokeWidth={1.8} aria-hidden />}
-            label={`${t('desktopNavigation.libSortLabel')} · ${t(SORT_OPTIONS.find(option => option.id === sort)?.labelKey ?? 'library.sortRecent')}`}
-            data={{ 'data-projects-sort': sort }}
-            items={SORT_OPTIONS.map((option) => ({ id: option.id, label: t(option.labelKey), checked: option.id === sort, onSelect: () => { setSort(option.id); setReversed(false); } }))} />
-          <SidePageMenuButton iconOnly icon={display === 'list' ? <List size={16} strokeWidth={1.8} aria-hidden /> : <LayoutGrid size={16} strokeWidth={1.8} aria-hidden />}
-            label={`${t('desktopNavigation.libView')} · ${t('desktopNavigation.zoomHint').replace('{key}', ZOOM_KEY)}`}
-            items={[...TILE_SIZES.slice().reverse().map((size) => ({ id: size, label: t(`resourceCenter.view_${size}`), checked: display === size, onSelect: () => onDisplay(size) })),
-              { id: 'list', label: t('resourceCenter.view_list'), checked: display === 'list', onSelect: () => onDisplay('list') }]} />
-          <span className="side-page-tool-sep" aria-hidden />
-          <Tooltip label={t('projects.newFolder')} side="bottom">
-            <button type="button" className="side-page-icon" aria-label={t('projects.newFolder')} data-projects-new-folder="" onClick={() => void newFolder()}><FolderPlus size={17} strokeWidth={1.7} /></button>
-          </Tooltip>
-          {onBin ? <Tooltip label={t('recycleBin.title')} side="bottom">
-            <button type="button" className="side-page-icon side-page-icon-danger" aria-label={t('recycleBin.title')} data-open-recycle-bin="" onClick={onBin}><Trash2 size={17} strokeWidth={1.7} /></button>
-          </Tooltip> : null}
+          {batchToolbar ?? <>
+            <span className="side-page-fill" {...dropProps(folderId)} />
+            <SidePageMenuButton iconOnly icon={<ArrowUpDown size={16} strokeWidth={1.8} aria-hidden />}
+              label={`${t('desktopNavigation.libSortLabel')} · ${t(SORT_OPTIONS.find(option => option.id === sort)?.labelKey ?? 'library.sortRecent')}`}
+              data={{ 'data-projects-sort': sort }}
+              items={SORT_OPTIONS.map((option) => ({ id: option.id, label: t(option.labelKey), checked: option.id === sort, onSelect: () => { setSort(option.id); setReversed(false); } }))} />
+            <SidePageMenuButton iconOnly icon={display === 'list' ? <List size={16} strokeWidth={1.8} aria-hidden /> : <LayoutGrid size={16} strokeWidth={1.8} aria-hidden />}
+              label={`${t('desktopNavigation.libView')} · ${t('desktopNavigation.zoomHint').replace('{key}', ZOOM_KEY)}`}
+              items={[...TILE_SIZES.slice().reverse().map((size) => ({ id: size, label: t(`resourceCenter.view_${size}`), checked: display === size, onSelect: () => onDisplay(size) })),
+                { id: 'list', label: t('resourceCenter.view_list'), checked: display === 'list', onSelect: () => onDisplay('list') }]} />
+            <span className="side-page-tool-sep" aria-hidden />
+            <Tooltip label={t('projects.newFolder')} side="bottom">
+              <button type="button" className="side-page-icon" aria-label={t('projects.newFolder')} data-projects-new-folder="" onClick={() => void newFolder()}><FolderPlus size={17} strokeWidth={1.7} /></button>
+            </Tooltip>
+            {onBin ? <Tooltip label={t('recycleBin.title')} side="bottom">
+              <button type="button" className="side-page-icon side-page-icon-danger" aria-label={t('recycleBin.title')} data-open-recycle-bin="" onClick={onBin}><Trash2 size={17} strokeWidth={1.7} /></button>
+            </Tooltip> : null}
+          </>}
         </SidePageToolbar>
       </> : null}
       <div className={styles.body}>
@@ -853,13 +958,15 @@ export function ProjectsView({
                     }}
                   />
                 </label>
-                {folderId ? <button type="button" className={`${styles.action} ${styles.primary}`} disabled={creating} onClick={() => onNewProject(folderId)}><Plus size={14} /><span>{t('projects.newProject')}</span></button> : null}
-                <Tooltip label={t('projects.newFolder')}><button type="button" className={styles.iconButton} data-explorer-command="" aria-label={t('projects.newFolder')} onClick={() => void newFolder()}><FolderPlus size={16} strokeWidth={1.7} /></button></Tooltip>
-                <SortButton sort={sort} onSort={next => { setSort(next); setReversed(false); }} />
-                <FileViewControl value={display} onChange={onDisplay} />
-                <Tooltip label={t('projectMenu.more')}><button type="button" className={styles.iconButton} aria-label={t('projectMenu.more')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setContext({ x: rect.left, y: rect.bottom, keys: [...selected] }); }}><MoreHorizontal size={16} /></button></Tooltip>
-                {/* bobbyfilm's recycle bin: what was deleted in bobbyfilm, projects and everything else, to put back */}
-                {onBin ? <Tooltip label={t('recycleBin.title')}><button type="button" className={styles.iconButton} aria-label={t('recycleBin.title')} data-open-recycle-bin="" onClick={onBin}><Trash2 size={16} strokeWidth={1.7} /></button></Tooltip> : null}
+                {batchToolbar ?? <>
+                  {folderId ? <button type="button" className={`${styles.action} ${styles.primary}`} disabled={creating} onClick={() => onNewProject(folderId)}><Plus size={14} /><span>{t('projects.newProject')}</span></button> : null}
+                  <Tooltip label={t('projects.newFolder')}><button type="button" className={styles.iconButton} data-explorer-command="" aria-label={t('projects.newFolder')} onClick={() => void newFolder()}><FolderPlus size={16} strokeWidth={1.7} /></button></Tooltip>
+                  <SortButton sort={sort} onSort={next => { setSort(next); setReversed(false); }} />
+                  <FileViewControl value={display} onChange={onDisplay} />
+                  <Tooltip label={t('projectMenu.more')}><button type="button" className={styles.iconButton} aria-label={t('projectMenu.more')} onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setContext({ x: rect.left, y: rect.bottom, keys: [...selected] }); }}><MoreHorizontal size={16} /></button></Tooltip>
+                  {/* bobbyfilm's recycle bin: what was deleted in bobbyfilm, projects and everything else, to put back */}
+                  {onBin ? <Tooltip label={t('recycleBin.title')}><button type="button" className={styles.iconButton} aria-label={t('recycleBin.title')} data-open-recycle-bin="" onClick={onBin}><Trash2 size={16} strokeWidth={1.7} /></button></Tooltip> : null}
+                </>}
               </span>
             </div>}
             {view === 'list' ? (
@@ -975,6 +1082,21 @@ function readPreference<T extends string>(key: string, fallback: T, allowed: rea
     return allowed.includes(value) ? value : fallback;
   } catch {
     return fallback;
+  }
+}
+function readProjectTags(): Record<string, string[]> {
+  try {
+    const value = JSON.parse(localStorage.getItem('bobbyfilm.project.tags') ?? '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+function writeProjectTags(tags: Record<string, string[]>) {
+  try {
+    localStorage.setItem('bobbyfilm.project.tags', JSON.stringify(tags));
+  } catch {
+    /* private browser */
   }
 }
 

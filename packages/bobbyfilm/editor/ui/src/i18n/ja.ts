@@ -553,6 +553,13 @@ export const ja: Words = {
     missingProject: 'プロジェクトが見つかりません',
     noFilm: 'プロジェクトにまだフィルムがありません',
     otherBlocked: '一時停止：{reason}',
+    batch: {
+      selected: '{n} 件選択',
+      clear: '選択解除',
+      addTag: 'タグを追加',
+      tagPrompt: '選択した {n} 件にタグを追加',
+      disk: '{n} 件選択 · ディスク使用量 {size}',
+    },
   },
   phoneShare: {
     title: 'スマホで表示',

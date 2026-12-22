@@ -555,6 +555,13 @@ export const en = {
     missingProject: 'The project is gone',
     noFilm: 'The project has no film yet',
     otherBlocked: 'Paused: {reason}',
+    batch: {
+      selected: '{n} selected',
+      clear: 'Clear selection',
+      addTag: 'Add tag',
+      tagPrompt: 'Add one tag to the {n} selected projects',
+      disk: '{n} projects selected · {size} on disk',
+    },
   },
   phoneShare: {
     title: 'View on phone',
