@@ -70,6 +70,8 @@ import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
 import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
+/* Batches 2-6: one production entry for the pure decision modules; names are allow-listed inside the bridge. */
+import { names as capabilityNames, invoke as invokeCapability } from './server/capability-bridge.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
@@ -1121,5 +1123,15 @@ export default (editor) => {
       if (files[0] && ask.reveal !== false) reveal(files[0]);
       return { files };
     }),
+    /* Batches 2-6 capability decisions: an explicit allow-list of pure helpers (cut/take/color/audio/caption/mask/
+       multicam/anim/perf/version/assist/...). They never write a film; a caller that needs an edit passes returned
+       ops to the ordinary edit route. The name is validated inside the bridge; unknown names are refused. */
+    'GET /projects/:project/capabilities': async () => ({ names: capabilityNames() }),
+    'POST /projects/:project/capability/:name': async ({ req, params }) => {
+      const body = /** @type {any} */ (await editor.readJson(req));
+      const result = await invokeCapability(params.name, body);
+      if (!result.ok) throw new editor.HttpError(400, result.message ?? result.reason ?? 'capability failed', { reason: result.reason });
+      return result.value;
+    },
   };
 };
