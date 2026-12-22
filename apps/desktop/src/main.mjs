@@ -138,7 +138,7 @@ const timedLog = (line) => log(`${new Date().toISOString()} ${line}`);
  *   cold start        — Electron's app-ready, before any window or Editor work
  *   window visible    — BaseWindow.show(), the first visible frame
  *   main interactive  — the projects page drew its titlebar and can take input
- *   project playable  — a project's page reports its navigation ready with a film to play
+ *   project playable  — the player reports its first frame actually drawn (a navigation-only fallback is labelled)
  * The older step names stay for continuity with earlier logs.
  */
 const launchSteps = new Set();
@@ -552,14 +552,24 @@ function noteProjectPlayable(id, v) {
   if (!/^[\w-]{6,40}$/.test(projectId)) return;
   const contents = v.webContents;
   if (!contents || contents.isDestroyed()) return;
-  const selector = `[data-project-navigation-ready="${projectId}"]`;
+  /* prefer the real first-frame marker the player sets once a picture is drawn; the navigation marker is only a
+     fallback for a project whose player cannot draw (so a broken film does not hang the launch metric forever). */
+  const frameSelector = `[data-project-first-frame="${projectId}"]`;
+  const navSelector = `[data-project-navigation-ready="${projectId}"]`;
   const probe = `new Promise((resolve) => {
-    const selector = ${JSON.stringify(selector)};
-    const done = (ok) => { clearInterval(timer); clearTimeout(stop); resolve(ok); };
-    const timer = setInterval(() => { if (document.querySelector(selector)) done(true); }, 50);
-    const stop = setTimeout(() => done(false), 15000);
+    const frame = ${JSON.stringify(frameSelector)};
+    const nav = ${JSON.stringify(navSelector)};
+    const done = (ok, real) => { clearInterval(timer); clearTimeout(stop); resolve({ ok, real }); };
+    const timer = setInterval(() => {
+      if (document.body?.getAttribute('data-project-first-frame') === ${JSON.stringify(projectId)}) return done(true, true);
+      if (document.querySelector(nav)) return done(true, false);
+    }, 50);
+    const stop = setTimeout(() => done(false, false), 15000);
   })`;
-  void contents.executeJavaScript(probe).then((ready) => { if (ready) launched('project playable'); }).catch(() => {});
+  void contents.executeJavaScript(probe).then((r) => {
+    if (r?.ok && r.real) launched('project playable');
+    else if (r?.ok) launched('project playable (navigation only)');
+  }).catch(() => {});
 }
 
 function presentation() {

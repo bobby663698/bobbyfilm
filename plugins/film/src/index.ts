@@ -20,6 +20,7 @@ import { VersionPreview } from './history/VersionPreview.tsx';
 import { CaptionsPane, type CaptionsActions, type CaptionsSource } from './library/CaptionsPane.tsx';
 import { CoversPane, type CoversActions, type CoversLine } from './library/CoversPane.tsx';
 import { TextStyleSample } from './library/TextStyleSample.tsx';
+import { CapabilityToolbox } from './library/CapabilityToolbox.tsx';
 import { TransitionOnPicture } from './library/OnPicture.tsx';
 import { FilmDeveloperSettings, FilmSettings } from './player/settings-rows.tsx';
 import { gradeFilter, type Grade } from './lib/grade.ts';
@@ -180,6 +181,8 @@ export { CaptionPresets, SavedLookTiles, captionLookVars, useSavedLooks } from '
 export { CoversPane, type CoversActions } from './library/CoversPane.tsx';
 export { TransitionOnPicture } from './library/OnPicture.tsx';
 export { TextStyleSample } from './library/TextStyleSample.tsx';
+export { CapabilityToolbox, type CapabilityToolboxProps } from './library/CapabilityToolbox.tsx';
+export { capabilityApi, describe as describeCapability, groupNames as groupCapabilities, type CapabilityInfo, type CapabilityResult } from './lib/capability-api';
 export { VersionPreview } from './history/VersionPreview.tsx';
 
 /** bobbyfilm.html as read: its text, its revision, its value (null: it does not read; `problems` say why). */
@@ -255,6 +258,7 @@ export function activate({ plugin }: { plugin: string }): void {
     'library.textSample': TextStyleSample as never,
     'library.lookFilter': (item) => (item.grade ? gradeFilter(item.id, item.grade as Grade) : undefined),
     'library.onPicture': TransitionOnPicture as never,
+    'capability.toolbox': CapabilityToolbox as never,
     'project.create': () => { const subtitleStyle = readLastSubtitleStyle(); return subtitleStyle ? { subtitleStyle } : {}; },
     'community.film': communityFilm,
   });

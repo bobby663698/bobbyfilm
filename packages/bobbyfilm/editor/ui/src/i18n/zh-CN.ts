@@ -2622,4 +2622,5 @@ export const zhCN: Words = {
   timeline: { split: "分割" },
   bobbyfilm: { hideReplies: "收起回复", replies: "{n} 条回复", title: "bobbyfilm", yourProfile: "你的主页", seeProfile: "查看主页", sentOn: "{date} 提交", waitingDays: "审核中 · {n} 天", waitingToday: "审核中 · 今日提交", summary: "概览", statWorks: "已发布作品", inReviewToo: "另有 {n} 个在审核中", statFollowers: "关注者", statLikes: "点赞", statComments: "评论", latestWork: "最新作品", todo: "需要你处理", todoMore: "还有 {n} 个：{names}", latestComments: "最近评论", noCommentsTitle: "还没有评论", noCommentsNote: "作品发布后，大家的评论会出现在这里，你可以直接回复。", newFollowers: "新关注者", noFollowersTitle: "还没有关注者", noFollowersNote: "分享你的主页，关注你的人会出现在这里。", profileLinkCopied: "主页链接已复制", guides: "创作者指南", copyProfileLink: "复制主页链接", comments: "评论", allComments: "全部", unanswered: "未回复", repliedByMe: "已回复", searchComments: "搜索评论", allWorks: "全部作品", allAnswered: "所有评论你都回复过了。", noMatch: "没有匹配的评论。", followers: "关注者" },
   windowError: { title: "出了点问题", note: "窗口没能画出来。重新加载通常能恢复；如果反复出现，告诉我你当时在做什么会有帮助。", reload: "重新加载" },
+  capability: { title: '工具箱', list: '能力列表', input: '输入 (JSON)', result: '结果', call: '调用', running: '运行中…', pick: '从左侧选一个能力，填入参数后调用。', badJson: 'JSON 格式错误', unavailable: '工具箱不可用' },
 };

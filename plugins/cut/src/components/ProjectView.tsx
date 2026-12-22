@@ -9,7 +9,7 @@
 import { retakeGroupRisk, retakeGroups, speechRanges, wordsFromCues, type CueLike, type GestureMark, type RetakeGroup, type SpeechRange, type TakeSentence } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload } from 'lucide-react';
+import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload, Wrench } from 'lucide-react';
 import { copiedKeys, curveAt, curvedMotion, keyedBox, keyId, movedKeys, pastedKeys, poseAt, withoutKeys, type CopiedKeys } from '../lib/motion-keys';
 import { CoverDesigner, type CoverLivePlace, type CoverPlayer } from './cover/CoverDesigner';
 import { BrollPanel, type AssistPreview } from './BrollPanel';
@@ -144,7 +144,7 @@ import type { MaskShape } from '../lib/clip-mask';
 import { nextOverrides, overrideOf, type OverrideGeometry, type OverrideTarget } from '../lib/film-overrides';
 /* Editor's public interface for what it offers (the app's chat, its commands, the edit's `add`, Settings), and the
    shell's frame and wiring, BobbyFilm-internal, for the rest */
-import { blocks, chat, fileRef, frameUrl, onCommand, openSettings, provide, showProjectHere, stillUrl } from 'bobbyfilm/editor';
+import { blocks, chat, fileRef, frameUrl, onCommand, openSettings, provide, showProjectHere, stillUrl, usePart } from 'bobbyfilm/editor';
 
 /** How far a caption track's translation sits above it (% of the frame): about a line. */
 const TRANSLATION_LIFT_PCT = 7;
@@ -944,7 +944,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const [pickedFrom, setPickedFrom] = React.useState<{ project: string; sources: MediaSources } | null>(null);
   /* what the inspector shows: the selection, the cues picked ('captions'), captions being made ('make-captions', the
      timeline's 字幕), or a file of the media */
-  const [inspectorContent, setInspectorContent] = React.useState<'selection' | 'captions' | 'make-captions' | WorkspaceResource>('selection');
+  const [inspectorContent, setInspectorContent] = React.useState<'selection' | 'captions' | 'make-captions' | 'capabilities' | WorkspaceResource>('selection');
+  /* the film plugin's toolbox of pure capabilities: listed, called with a JSON input, result shown. It writes nothing. */
+  const CapabilityToolboxPart = usePart('capability.toolbox');
   const subs = useFilmSubtitles(projectId);
   /** Cues of a caption track picked (on its row, or on the picture): their look and words in the inspector. */
   const showCaptionLook = React.useCallback(() => {
@@ -5834,6 +5836,13 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     setInspectorContent('make-captions');
     setInspectorOpen(true);
   };
+  /* the capability toolbox: the film plugin's pure decisions, reachable from the player bar. It writes nothing. */
+  const toolboxOpen = inspectorOpen && inspectorContent === 'capabilities';
+  const toggleCapabilities = () => {
+    if (toolboxOpen) { setInspectorContent('selection'); return; }
+    setInspectorContent('capabilities');
+    setInspectorOpen(true);
+  };
   const libraryCaptions = useSteady<CaptionsActions>({
               heard: heardClips, making: captionsMaking || subs.transcribing, problem: subtitleProblem,
               picked: captionPicked, pick: pickCaptionClip, choosing: setCaptionChoosing,
@@ -6138,7 +6147,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                             onInfo={onInfo} onKey={previewKey} onError={setPreviewError} onPlayed={onPlayed} onUndecoded={onUndecoded} waiting={agentWorking}
                             filmUnavailable={filmProblem !== null} managed revision={previewRevision} onRevisionNeeded={film.refresh}
                             onSpans={onSpans} alsoAt={coverServe}
-                            onShown={() => setPageShown((n) => n + 1)}>
+                            onShown={() => {
+                              /* real first frame drawn, not just the page's navigation: the desktop launch metric
+                                 measures this marker so "project playable" means a picture is actually on screen. */
+                              if (typeof document !== 'undefined') document.body.setAttribute('data-project-first-frame', projectId);
+                              setPageShown((n) => n + 1);
+                            }}>
                             {/* grading, the picture is looked at, not arranged: no picking or moving layers on it */}
                             {!fullscreen ? (
                               <FilmStageSelect
@@ -6253,6 +6267,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     onFullscreen={toggleFullscreen}
                     extra={<>
                       <ViewerZoomButton store={viewerZoom} />
+                      <button type="button" data-capability-toolbox-button="" aria-pressed={toolboxOpen}
+                        title={t('capability.title') ?? '工具箱'}
+                        onClick={toggleCapabilities}
+                        className={`flex h-[22px] w-[22px] items-center justify-center rounded ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
+                        <Wrench size={14} />
+                      </button>
                     </>}
                   />
                 </div>
@@ -6266,6 +6286,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     <ResourceInspector file={inspectorContent} url={(pickedFrom && inspectorContent === pickedMedia ? pickedFrom.sources : pickedSaved && inspectorContent === pickedMedia ? savedSources : mediaSources).file(inspectorContent)} made={madeFor(inspectorContent)} width={inspectorShownWidth} onClose={closeInspector} />
                   ) : inspectorContent === 'make-captions' ? (
                     <CaptionsMaker actions={libraryCaptions} width={inspectorShownWidth} onClose={closeInspector} />
+                  ) : inspectorContent === 'capabilities' ? (
+                    CapabilityToolboxPart ? <CapabilityToolboxPart projectId={projectId} /> : (
+                      <div className="p-3 text-sm text-[var(--text-faint)]">{t('capability.unavailable') ?? '工具箱不可用'}</div>
+                    )
                   ) : inspectorContent === 'captions' ? (
                     <CaptionInspector projectId={projectId} width={inspectorShownWidth} onClose={closeInspector} timeMs={timeMs} onSeek={seek} onTranslated={addTranslation}
                       infoOf={captionInfoOf} onCut={cutRanges} onAdd={addCaption} />

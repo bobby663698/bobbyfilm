@@ -40,6 +40,8 @@ export interface Parts {
   'library.textSample': React.ComponentType<{ vars?: Record<string, string>; lang: string; words?: string; /** a text motion's variables, played on the words while `playing` */ moving?: Record<string, string>; playing?: boolean }>;
   'library.lookFilter': (item: { id: string; grade?: unknown }) => string | undefined;
   'library.onPicture': React.ComponentType<{ item: unknown; picture?: string; playing: boolean; live?: boolean; blur?: number; onEnded?: () => void }>;
+  /** The plugin's toolbox of pure capabilities: list, call with a JSON input, show the result. */
+  'capability.toolbox': React.ComponentType<{ projectId: string; onResult?: (name: string, value: unknown) => void }>;
   'project.create': () => Record<string, unknown>;
   'community.film': {
     read: (projectId: string) => Promise<import('@/lib/community-share').FilmShareable>;
