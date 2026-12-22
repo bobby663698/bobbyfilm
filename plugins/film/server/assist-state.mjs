@@ -11,12 +11,16 @@ const FILE = `${TOOL_DIR}/assist-state.json`;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Handoff exit points (A06): before preview, after a write with no receipt yet, waiting for the person. */
+const HANDOFF_EXITS = ['before-preview', 'awaiting-receipt', 'awaiting-user'];
+const strList = (v, cap = 200) => Array.isArray(v) ? v.slice(0, 50).map((x) => String(x).slice(0, cap)) : [];
+
 /** @param {unknown} raw @returns {Record<string, unknown> | null} */
 export function parseState(raw) {
   if (!isRecord(raw)) return null;
   const status = raw.status;
   if (status !== 'preview' && status !== 'applied' && status !== 'cancelled') return null;
-  return {
+  const out = {
     planId: typeof raw.planId === 'string' ? raw.planId.slice(0, 80) : '',
     project: typeof raw.project === 'string' ? raw.project.slice(0, 200) : '',
     status,
@@ -26,6 +30,24 @@ export function parseState(raw) {
     ...(typeof raw.at === 'number' && Number.isFinite(raw.at) ? { at: raw.at } : {}),
     ...(Array.isArray(raw.filmMs) && raw.filmMs.length === 2 && raw.filmMs.every((x) => typeof x === 'number' && Number.isFinite(x)) ? { filmMs: raw.filmMs } : {}),
   };
+  /* A06: a resumable handoff carries the task id, baseline version, what was done and what is still open.
+     It never replays an unconfirmed write and never needs the assistant online to be read back. */
+  if (isRecord(raw.handoff)) {
+    const h = raw.handoff;
+    out.handoff = {
+      taskId: typeof h.taskId === 'string' ? h.taskId.slice(0, 120) : '',
+      baseRev: typeof h.baseRev === 'string' ? h.baseRev.slice(0, 80) : '',
+      ...(HANDOFF_EXITS.includes(h.exitAt) ? { exitAt: h.exitAt } : {}),
+      completed: strList(h.completed),
+      request: typeof h.request === 'string' ? h.request.slice(0, 1000) : '',
+      gaps: strList(h.gaps),
+      nextSteps: strList(h.nextSteps),
+      inputs: strList(h.inputs, 500),
+      pending: strList(h.pending),
+      ...(typeof h.confirmed === 'boolean' ? { confirmed: h.confirmed } : {}),
+    };
+  }
+  return out;
 }
 
 /** @param {string} root @returns {Promise<Record<string, unknown> | null>} */
