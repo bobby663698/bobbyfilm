@@ -400,7 +400,7 @@ function CropBody({ picture, name, onDone }: { picture: HTMLImageElement; name: 
           className="flex h-8 items-center rounded-[8px] px-2.5 text-[12.5px] text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)] disabled:pointer-events-none disabled:opacity-35">
           {t('plugin.canvas.canvas.crop.reset')}
         </button>
-        <button type="button" title="Enter" aria-busy={busy} disabled={busy} onClick={() => { void done(); }}
+        <button type="button" title={t('confirm.ok')} aria-busy={busy} disabled={busy} onClick={() => { void done(); }}
           className="ml-1 flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--cv-invert)] px-4 text-[13px] font-medium text-[var(--cv-on-invert)] transition hover:opacity-90 disabled:opacity-60">
           {busy ? <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" /> : <Check size={13} />}{t('plugin.canvas.canvas.crop.apply')}
         </button>

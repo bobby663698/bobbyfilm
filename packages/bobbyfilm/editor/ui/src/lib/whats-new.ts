@@ -18,243 +18,122 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.1",
+  "version": "1.9.2",
   "date": "2026-12-22",
   "notes": {
     "en": [
       {
         "kind": "new",
-        "text": "Selecting projects now shows one batch command bar: select all, open, move, add tag, export, duplicate, remove from list, delete, disk usage and clear selection."
+        "text": "The toolbox is now a plain-language Feature Panel: 78 local actions have Chinese-readable names, a one-line description and a ready-to-run sample. No function names or JSON needed."
       },
       {
         "kind": "new",
-        "text": "A toolbox button in the player bar opens all 78 local editing decisions: pick one, fill in its parameters, see the result. No model and no network needed."
+        "text": "Added search to the Feature Panel: find an action by what it does (e.g. duck, caption, trim), not by a code name."
       },
       {
         "kind": "improved",
-        "text": "A partial volume rework now changes only the requested seconds. Asking to lower 4-6s leaves the rest of a 10s clip at its original level."
+        "text": "Feature results are explained in plain language, with long lists folded so they do not flood the panel."
       },
       {
         "kind": "fixed",
-        "text": "A rolling trim refuses to touch a locked neighbouring clip, and a source shift can no longer select 5-10s from an 8-second file."
+        "text": "Unknown export blockers no longer show raw error codes; they now give a sentence you can act on."
       },
       {
         "kind": "fixed",
-        "text": "Music ducking keeps the original level when nobody is speaking; a real dip is now drawn only inside speech spans, with lead-in and release."
-      },
-      {
-        "kind": "fixed",
-        "text": "Five capability calls that used to fail with invalid input now work, so batch review, applying shots and workspace switching respond correctly."
-      },
-      {
-        "kind": "fixed",
-        "text": "Acceptance checks no longer call a missing file real or call mismatched results consistent. Unexplained differences now fail instead of passing silently."
-      },
-      {
-        "kind": "improved",
-        "text": "Version previews can be placed on a work drive instead of the system disk, refuse to start when space is low, and fall back safely if that drive fails."
-      },
-      {
-        "kind": "improved",
-        "text": "The launch 'project playable' time now measures a real drawn first frame, not just the page toolbar appearing."
-      },
-      {
-        "kind": "fixed",
-        "text": "The standalone command-line component now matches the app version; previously the desktop showed 1.8 while the CLI beside it was still 1.7."
-      },
-      {
-        "kind": "improved",
-        "text": "A product-level review relabels the 90 delivered items by what a person can actually do with each, instead of treating underlying code as a finished feature."
+        "text": "Localized stray English button hints in the crop and trim tools and the asset finder."
       }
     ],
     "zh-CN": [
       {
         "kind": "new",
-        "text": "项目页勾选后出现批量命令栏：全选、打开、移动至、加标签、导出、复制、移出列表、删除、磁盘占用和取消选择。"
+        "text": "「工具箱」改成了看得懂的「功能面板」：78 项本地能力都有中文名字、一句话说明和可直接运行的示例，不用再记函数名、填 JSON。"
       },
       {
         "kind": "new",
-        "text": "播放器栏新增工具箱按钮，打开即可看到全部 78 项本地剪辑判定：选一项、填参数、看结果，不用模型、不联网。"
+        "text": "功能面板加了搜索：按功能作用找（如闪避、字幕、修剪），不用再一项项翻。"
       },
       {
         "kind": "improved",
-        "text": "局部音量返修现在只改指定的几秒：把 4–6 秒调轻，10 秒片段的其余部分保持原音量。"
+        "text": "结果改用中文解读，长列表自动折叠，不再刷屏。"
       },
       {
         "kind": "fixed",
-        "text": "滚动修剪不再改动相邻锁定片段；8 秒素材也不会再算出 5–10 秒的选段。"
+        "text": "导出被暂停时不再显示英文错误码，改成人话提示。"
       },
       {
         "kind": "fixed",
-        "text": "没人说话时音乐闪避保持原音量；只有讲话区间才会真正压低音乐，并带渐入渐出。"
-      },
-      {
-        "kind": "fixed",
-        "text": "修复五个传参错误的能力调用，批量审片、应用补画面和工作区切换现在都能正常返回。"
-      },
-      {
-        "kind": "fixed",
-        "text": "验收不再把不存在的文件当成真实文件，也不再把不一致的结果判为一致；未说明的差异现在直接失败。"
-      },
-      {
-        "kind": "improved",
-        "text": "历史版本预览可改放到工作盘、空间不足时提前拒绝、盘出问题时安全回退，不再挤占系统盘。"
-      },
-      {
-        "kind": "improved",
-        "text": "启动的“工程可播放”时间改为测量真实画出的首帧，不再用页面标题栏出现冒充。"
-      },
-      {
-        "kind": "fixed",
-        "text": "独立命令行组件与桌面版本统一：此前桌面显示 1.8，旁边的命令行仍是 1.7。"
-      },
-      {
-        "kind": "improved",
-        "text": "产品级复核把已交付的 90 项按用户实际能用做什么重新分档，不再把底层代码当成做完的功能。"
+        "text": "裁剪、修剪和素材查找里几处写死的英文按钮提示已本地化。"
       }
     ],
     "ja": [
       {
         "kind": "new",
-        "text": "プロジェクトを選択すると一括コマンドバーが表示されます。全選択、開く、移動、タグ追加、書き出し、複製、リストから削除、削除、ディスク使用量、選択解除。"
+        "text": "「ツールボックス」を分かりやすい「機能パネル」に変更。78件のローカル機能に日本語の名前、説明、そのまま実行できるサンプルを付けました。関数名や JSON は不要です。"
       },
       {
         "kind": "new",
-        "text": "プレーヤーバーにツールボックスボタンを追加。78件のローカル編集判定を一覧から選び、パラメータを入れて結果を確認できます。モデルやネットワークは不要です。"
+        "text": "機能パネルに検索を追加。コード名ではなく動作（ダッキング、字幕、トリムなど）で探せます。"
       },
       {
         "kind": "improved",
-        "text": "音量の部分修正が指定した秒数だけを変更するようになりました。4〜6秒を下げても10秒クリップの他の部分は元の音量のままです。"
+        "text": "結果を分かりやすい表現で表示し、長い一覧は折りたたんで画面を埋めません。"
       },
       {
         "kind": "fixed",
-        "text": "ロールトリムが隣のロック済みクリップを変更しなくなり、8秒の素材から5〜10秒を選ぶこともできなくなりました。"
+        "text": "書き出し停止時に英語のエラーコードを出さず、対処できる文に変えました。"
       },
       {
         "kind": "fixed",
-        "text": "誰も話していない時は音楽のダッキングが元の音量を保ち、発話区間だけをフェード付きで実際に下げるようになりました。"
-      },
-      {
-        "kind": "fixed",
-        "text": "引数が正しく渡らなかった5つの機能呼び出しを修正し、一括レビュー・補足適用・ワークスペース切替が正しく応答します。"
-      },
-      {
-        "kind": "fixed",
-        "text": "受入検査が存在しないファイルを実在としたり、不一致な結果を一致と見なしたりしなくなりました。説明のない差分は失敗となる。"
-      },
-      {
-        "kind": "improved",
-        "text": "バージョンプレビューを作業ドライブに置けるようになり、空き不足なら事前拒否、ドライブ障害時は安全にフォールバックします。"
-      },
-      {
-        "kind": "improved",
-        "text": "起動時の「プロジェクト再生可能」時間を、ツールバーの表示ではなく実際に描画された最初のフレームで計測するようになりました。"
-      },
-      {
-        "kind": "fixed",
-        "text": "独立コマンドライン部品のバージョンをアプリと統一しました。以前はデスクトップが1.8なのにCLIは1.7でした。"
-      },
-      {
-        "kind": "improved",
-        "text": "製品レベルの再評価で、納品済み90項目を利用者が実際に何できるかで再分類し、下地コードを完成機能と見なさなくなりました。"
+        "text": "トリミング、クロップ、素材検索に残っていた英語のボタン文言をローカライズしました。"
       }
     ],
     "ko": [
       {
         "kind": "new",
-        "text": "프로젝트를 선택하면 일괄 명령 모음이 나타납니다. 전체 선택, 열기, 이동, 태그 추가, 내보내기, 복제, 목록에서 제거, 삭제, 디스크 사용량, 선택 해제."
+        "text": "「도구 상자」를 알기 쉬운 「기능 패널」로 바꿨습니다. 78개 로컬 기능에 한국어 이름, 설명, 바로 실행되는 예제를 넣었습니다. 함수 이름이나 JSON이 필요 없습니다."
       },
       {
         "kind": "new",
-        "text": "플레이어 바에 도구 상자 버튼을 추가했습니다. 78개의 로컬 편집 판단을 골라 매개변수를 채우고 결과를 확인할 수 있습니다. 모델이나 네트워크가 필요 없습니다."
+        "text": "기능 패널에 검색을 추가했습니다. 코드 이름이 아니라 동작(더킹, 자막, 트리밍)으로 찾을 수 있습니다."
       },
       {
         "kind": "improved",
-        "text": "볼륨 부분 재작업이 요청한 초만 바꾸도록 개선했습니다. 4~6초를 낮춰도 10초 클립의 나머지는 원래 볼륨을 유지합니다."
+        "text": "결과를 알기 쉬운 문구로 보여주고, 긴 목록은 접어서 화면을 채우지 않습니다."
       },
       {
         "kind": "fixed",
-        "text": "롤 트림이 인접한 잠긴 클립을 바꾸지 않으며, 8초 소스에서 5~10초를 선택할 수 없습니다."
+        "text": "내보내기가 일시 중지될 때 영어 오류 코드 대신 조치할 수 있는 문장을 보여줍니다."
       },
       {
         "kind": "fixed",
-        "text": "아무도 말하지 않을 때 음악 더킹이 원래 볼륨을 유지하고, 발화 구간에서만 페이드 인·아웃으로 실제로 낮춥니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "인자가 잘못 전달되던 다섯 기능 호출을 수정해 일괄 검토, 보완 적용, 작업 공간 전환이 정상 응답합니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "인수 테스트가 없는 파일을 실제 파일로, 불일치 결과를 일치로 판정하지 않습니다. 설명 없는 차이는 이제 실패합니다."
-      },
-      {
-        "kind": "improved",
-        "text": "버전 미리보기를 작업 드라이브에 둘 수 있고, 공간이 부족하면 미리 거부하며, 드라이브 문제 시 안전하게 대체합니다."
-      },
-      {
-        "kind": "improved",
-        "text": "시작 시 '프로젝트 재생 가능' 시간을 툴바 표시가 아닌 실제 그려진 첫 프레임으로 측정합니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "독립 명령줄 구성 요소의 버전을 앱과 맞췄습니다. 이전에는 데스크톱이 1.8인데 CLI는 1.7이었습니다."
-      },
-      {
-        "kind": "improved",
-        "text": "제품 수준 재검토로 인도된 90개 항목을 사용자가 실제로 할 수 있는 일로 다시 분류했습니다."
+        "text": "자르기, 트리밍, 자산 찾기에 남아 있던 영어 버튼 문구를 현지화했습니다."
       }
     ],
     "es": [
       {
         "kind": "new",
-        "text": "Al seleccionar proyectos aparece una barra de comandos por lotes: seleccionar todo, abrir, mover, añadir etiqueta, exportar, duplicar, quitar de la lista, eliminar, uso en disco y deseleccionar."
+        "text": "El \"cuadro de herramientas\" ahora es un \"Panel de funciones\" fácil de entender: 78 acciones locales tienen nombre en español, una descripción y un ejemplo listo para ejecutar. Sin nombres de función ni JSON."
       },
       {
         "kind": "new",
-        "text": "Un botón de caja de herramientas en la barra del reproductor abre las 78 decisiones de edición locales: elige una, rellena sus parámetros y mira el resultado. Sin modelo ni red."
+        "text": "Añadida búsqueda al panel: encuentra una función por lo que hace (duck, subtítulos, recorte), no por un código."
       },
       {
         "kind": "improved",
-        "text": "Una reelaboración parcial de volumen ahora cambia solo los segundos pedidos: bajar 4-6s deja el resto de un clip de 10s en su nivel original."
+        "text": "Los resultados se explican en lenguaje claro y las listas largas se pliegan para no llenar el panel."
       },
       {
         "kind": "fixed",
-        "text": "Un recorte rodante ya no toca un clip vecino bloqueado, y un archivo de 8s ya no puede producir una selección de 5-10s."
+        "text": "Los bloqueos desconocidos de exportación ya no muestran códigos de error en inglés, sino una frase accionable."
       },
       {
         "kind": "fixed",
-        "text": "El ducking musical mantiene el nivel original cuando nadie habla; la bajada real solo se dibuja dentro de los tramos de voz, con entrada y salida suaves."
-      },
-      {
-        "kind": "fixed",
-        "text": "Cinco llamadas que fallaban por argumentos incorrectos ahora funcionan: la revisión por lotes, aplicar planos y cambiar de espacio de trabajo responden bien."
-      },
-      {
-        "kind": "fixed",
-        "text": "La verificación ya no considera real un archivo inexistente ni coherentes resultados distintos. Las diferencias sin explicar ahora fallan."
-      },
-      {
-        "kind": "improved",
-        "text": "Las vistas previas de versión pueden ir a una unidad de trabajo, se rechazan con poco espacio y vuelven de forma segura si la unidad falla."
-      },
-      {
-        "kind": "improved",
-        "text": "El tiempo de inicio 'proyecto reproducible' mide ahora un primer fotograma dibujado de verdad, no solo la aparición de la barra."
-      },
-      {
-        "kind": "fixed",
-        "text": "El componente de línea de comandos independiente coincide con la versión de la app; antes el escritorio mostraba 1.8 y la CLI seguía en 1.7."
-      },
-      {
-        "kind": "improved",
-        "text": "Una revisión a nivel de producto reclasifica las 90 entregas por lo que una persona puede hacer realmente, en vez de tratar el código interno como una función terminada."
+        "text": "Localizadas las indicaciones en inglés de los botones de recorte, trim y búsqueda de recursos."
       }
     ]
   }
 };
 
-/** -1, 0 or 1 as `a` is older than, the same as or newer than `b` (x.y.z; a pre-release is older than its release). */
 export function compareVersions(a: string, b: string): number {
   const parse = (v: string) => {
     const at = v.indexOf('-');

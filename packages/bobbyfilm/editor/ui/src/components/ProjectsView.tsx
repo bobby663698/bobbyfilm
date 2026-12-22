@@ -744,7 +744,7 @@ export function ProjectsView({
     );
   };
 
-  const tagChips = (project?: LibraryProject) =>
+  const tagChips = (project?: LibraryProject | null) =>
     project
       ? (projectTags[project.id] ?? []).map((tag) => <span key={tag} className={styles.tagChip}>{tag}</span>)
       : null;

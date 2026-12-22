@@ -553,6 +553,7 @@ export const es: Words = {
     missingProject: 'El proyecto ya no está',
     noFilm: 'El proyecto aún no tiene película',
     otherBlocked: 'En pausa: {reason}',
+    unknownReason: 'En pausa: esta acción necesita tu confirmación',
     batch: {
       selected: '{n} seleccionados',
       clear: 'Deseleccionar',
@@ -2662,5 +2663,5 @@ export const es: Words = {
   timeline: { split: "Dividir" },
   bobbyfilm: { hideReplies: "Ocultar respuestas", replies: "{n} respuestas", title: "BobbyFilm", yourProfile: "Tu perfil", seeProfile: "Ver el perfil", sentOn: "enviado el {date}", waitingDays: "Con un revisor · {n} días", waitingToday: "Con un revisor · enviada hoy", summary: "Resumen", statWorks: "Obras publicadas", inReviewToo: "{n} más en revisión", statFollowers: "Seguidores", statLikes: "Me gusta", statComments: "Comentarios", latestWork: "Última obra", todo: "Requiere tu atención", todoMore: "{n} más: {names}", latestComments: "Comentarios recientes", noCommentsTitle: "Aún no hay comentarios", noCommentsNote: "Cuando tus obras estén publicadas, lo que diga la gente aparecerá aquí y podrás responder desde aquí.", newFollowers: "Nuevos seguidores", noFollowersTitle: "Aún no tienes seguidores", noFollowersNote: "Comparte tu perfil; quien te siga aparecerá aquí.", profileLinkCopied: "Enlace del perfil copiado", guides: "Guías para creadores", copyProfileLink: "Copiar enlace del perfil", comments: "Comentarios", allComments: "Todos", unanswered: "Sin responder", repliedByMe: "Respondidos", searchComments: "Buscar comentarios", allWorks: "Todas las obras", allAnswered: "Has respondido a todos los comentarios.", noMatch: "Ningún comentario coincide.", followers: "Seguidores" },
   windowError: { title: "Algo ha salido mal", note: "La ventana no se pudo dibujar. Recargarla suele arreglarla; si vuelve a pasar, saber qué hacías ayuda.", reload: "Recargar" },
-  capability: { title: 'Caja de herramientas', list: 'Capacidades', input: 'Entrada (JSON)', result: 'Resultado', call: 'Llamar', running: 'Ejecutando…', pick: 'Elige una capacidad a la izquierda, rellena la entrada y llámala.', badJson: 'JSON no válido', unavailable: 'Caja de herramientas no disponible' },
+  capability: { title: 'Panel de funciones', list: 'Funciones', input: 'Entrada (JSON)', result: 'Resultado', call: 'Llamar', running: 'Ejecutando…', pick: 'Elige una función a la izquierda y pulsa "Iniciar" para ver qué hace.', badJson: 'El ejemplo no es un JSON válido. Pulsa "Restaurar ejemplo".', unavailable: 'Panel de funciones no disponible', intro: 'Elige una función a la izquierda, pulsa "Probar" para rellenar un ejemplo y luego "Iniciar". No necesitas conocer los parámetros.', run: 'Iniciar', reset: 'Restaurar ejemplo', showAdvanced: 'Avanzado: editar parámetros', hideAdvanced: 'Ocultar parámetros', search: 'Buscar funciones', searchHint: 'Busca una función, p. ej. duck, subtítulos', noMatch: 'Ninguna función coincide. Prueba otra palabra.' },
 };

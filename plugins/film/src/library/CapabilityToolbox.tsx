@@ -1,12 +1,13 @@
 /**
- * A small workbench for the 78 pure capabilities (batches 2-6). It lists what the film plugin actually exposes,
- * groups it by namespace, and lets a person call a capability with a JSON input and see the result. These decisions
- * never write a film: the result (often an ops list) is shown so it can be reviewed or handed to the ordinary edit
- * route. No model, no network beyond the local plugin API, no ACP.
+ * 给人用的功能面板。左边是中文功能名（不是函数名），选中后显示"这是做什么的"，
+ * 点"试一下"直接填入一段可运行的示例输入，点"开始"看结果的人话解读。
+ * 不懂的人不用碰 JSON；懂的人可以展开"高级"直接改参数。
+ * 这些能力都是本地判定，不写工程、不联网、不调模型。
  */
 import React from 'react';
 import { useT } from 'bobbyfilm/editor/react';
-import { capabilityApi, groupNames, type CapabilityInfo } from '../lib/capability-api';
+import { capabilityApi, type CapabilityResult } from '../lib/capability-api';
+import { CAPABILITY_CATALOG, groupCatalog, sampleText, type CapabilityMeta } from '../lib/capability-catalog';
 
 export interface CapabilityToolboxProps {
   projectId: string;
@@ -14,76 +15,148 @@ export interface CapabilityToolboxProps {
   onResult?: (name: string, value: unknown) => void;
 }
 
+/** 把结果里的常见字段名翻成人话，剩下原样显示。 */
+const RESULT_LABELS: Record<string, string> = {
+  ok: '成功', reason: '原因', note: '说明', path: '路径', verifiedHardware: '硬件已验证',
+  decode: '解码', compose: '合成', encode: '编码', healthy: '健康', leaks: '泄漏项',
+  overBudget: '超预算', reusable: '可复用', mismatches: '不一致项', resumeFrom: '从断点续跑',
+  ducked: '已压低音乐', level: '音量', envelope: '音量包络', spans: '说话区间',
+  consistent: '一致', documented: '有说明', exception: '例外', acceptable: '可接受',
+  locked: '被锁住', local: '只改局部', refresh: '需刷新', ops: '操作列表',
+  healthy_: '健康', missing: '缺失', warnings: '提醒', suggestion: '建议',
+};
+
+function humanizeResult(value: unknown, depth = 0): React.ReactNode {
+  if (value === null || value === undefined) return <span className="text-[var(--text-faint)]">（无返回值）</span>;
+  if (typeof value === 'boolean') return <span className={value ? 'text-[var(--text-ok, #4ade80)]' : 'text-[var(--text-danger)]'}>{value ? '是' : '否'}</span>;
+  if (typeof value === 'number' || typeof value === 'string') return <span className="break-all">{String(value)}</span>;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="text-[var(--text-faint)]">（空）</span>;
+    return <ul className="ml-3 list-disc">
+      {value.slice(0, 12).map((item, i) => <li key={i}>{humanizeResult(item, depth + 1)}</li>)}
+      {value.length > 12 ? <li className="text-[var(--text-faint)]">…还有 {value.length - 12} 项</li> : null}
+    </ul>;
+  }
+  if (typeof value === 'object' && depth < 3) {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return <span className="text-[var(--text-faint)]">（空）</span>;
+    return <ul className="space-y-0.5">
+      {entries.slice(0, 14).map(([key, val]) => (
+        <li key={key}><span className="text-[var(--text-faint)]">{RESULT_LABELS[key] ?? key}：</span>{humanizeResult(val, depth + 1)}</li>
+      ))}
+      {entries.length > 14 ? <li className="text-[var(--text-faint)]">…还有 {entries.length - 14} 项</li> : null}
+    </ul>;
+  }
+  return <pre className="overflow-auto whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>;
+}
+
 export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProps) {
   const t = useT();
   const api = React.useMemo(() => capabilityApi(projectId), [projectId]);
-  const [names, setNames] = React.useState<string[]>([]);
-  const [chosen, setChosen] = React.useState<CapabilityInfo | null>(null);
+  const [chosen, setChosen] = React.useState<CapabilityMeta | null>(null);
   const [input, setInput] = React.useState('{}');
-  const [result, setResult] = React.useState('');
+  const [result, setResult] = React.useState<unknown>(undefined);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [advanced, setAdvanced] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [available, setAvailable] = React.useState<Set<string> | null>(null);
 
   React.useEffect(() => {
     let alive = true;
-    api.list().then((list) => { if (alive) setNames(list); }).catch((e) => { if (alive) setError(String(e)); });
+    api.list().then((list) => { if (alive) setAvailable(new Set(list)); }).catch(() => { if (alive) setAvailable(new Set()); });
     return () => { alive = false; };
   }, [api]);
 
-  const groups = React.useMemo(() => groupNames(names), [names]);
+  const groups = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return groupCatalog().map((g) => ({
+      ...g,
+      items: g.items.filter((m) => {
+        if (available && !available.has(m.name)) return false;
+        if (!q) return true;
+        return [m.title, m.desc, m.group, m.name].some((v) => v.toLowerCase().includes(q));
+      }),
+    })).filter((g) => g.items.length > 0);
+  }, [available, query]);
+
+  const pick = (m: CapabilityMeta) => {
+    setChosen(m);
+    setInput(sampleText(m));
+    setResult(undefined);
+    setError('');
+  };
 
   const call = async () => {
     if (!chosen) return;
-    setBusy(true); setError(''); setResult('');
+    setBusy(true); setError(''); setResult(undefined);
     let parsed: unknown;
     try { parsed = JSON.parse(input); }
-    catch { setBusy(false); setError(t('capability.badJson') ?? 'Invalid JSON'); return; }
-    const r = await api.invoke(chosen.name, parsed);
+    catch { setBusy(false); setError(t('capability.badJson') ?? '示例内容不是合法 JSON，点"恢复示例"重试。'); return; }
+    const r: CapabilityResult = await api.invoke(chosen.name, parsed);
     setBusy(false);
-    if (!r.ok) { setError(`${r.reason ?? 'CALL_FAILED'}: ${r.message ?? ''}`); return; }
-    setResult(JSON.stringify(r.value, null, 2));
+    if (!r.ok) { setError(`${RESULT_LABELS[r.reason ?? ''] ?? r.reason ?? '调用失败'}${r.message ? `：${r.message}` : ''}`); return; }
+    setResult(r.value);
     onResult?.(chosen.name, r.value);
   };
 
   return (
     <section data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 text-sm">
       <header className="flex items-center justify-between">
-        <strong className="font-medium">{t('capability.title') ?? '工具箱'}</strong>
-        <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-faint)]">{names.length}</span>
+        <strong className="font-medium">{t('capability.title') ?? '功能面板'}</strong>
+        <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-faint)]">{CAPABILITY_CATALOG.length}</span>
       </header>
+      <p className="text-xs text-[var(--text-faint)]">{t('capability.intro') ?? '左边选功能，点"试一下"填入示例，再点"开始"看结果。不用懂参数。'}</p>
       {error ? <p role="alert" className="rounded bg-[var(--bg-danger)] px-2 py-1 text-xs">{error}</p> : null}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(120px,40%)_1fr] gap-2">
-        <nav aria-label={t('capability.list') ?? 'Capabilities'} className="min-h-0 overflow-auto rounded border border-[var(--border)] p-1">
-          {groups.map((g) => (
-            <div key={g.group} className="mb-1">
-              <div className="px-1 py-0.5 text-xs text-[var(--text-faint)]">{g.group}</div>
-              {g.items.map((c) => (
-                <button type="button" key={c.name} title={c.name} aria-pressed={chosen?.name === c.name}
-                  onClick={() => { setChosen(c); setResult(''); setError(''); }}
-                  className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-xs ${
-                    chosen?.name === c.name ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'hover:bg-[var(--bg-hover)]'}`}>
-                  {c.method}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(130px,42%)_1fr] gap-2">
         <div className="flex min-h-0 flex-col gap-1">
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            aria-label={t('capability.search') ?? '搜索功能'}
+            placeholder={t('capability.searchHint') ?? '搜索功能，例如 闪避、字幕'}
+            className="w-full rounded border border-[var(--border)] bg-[var(--bg-input)] px-1.5 py-1 text-xs" />
+          <nav aria-label={t('capability.list') ?? '功能列表'} className="min-h-0 flex-1 overflow-auto rounded border border-[var(--border)] p-1">
+            {groups.length === 0 ? <p className="p-1 text-xs text-[var(--text-faint)]">{t('capability.noMatch') ?? '没有匹配的功能，换个词试试。'}</p> : null}
+            {groups.map((g) => (
+              <div key={g.group} className="mb-1">
+                <div className="px-1 py-0.5 text-xs text-[var(--text-faint)]">{g.group}</div>
+                {g.items.map((m) => (
+                  <button type="button" key={m.name} title={m.name} aria-pressed={chosen?.name === m.name}
+                    onClick={() => pick(m)}
+                    className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-xs ${
+                      chosen?.name === m.name ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'hover:bg-[var(--bg-hover)]'}`}>
+                    {m.title}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
+        <div className="flex min-h-0 flex-col gap-2 overflow-auto">
           {chosen ? <>
-            <div className="truncate font-mono text-xs text-[var(--text-faint)]">{chosen.name}</div>
-            <label htmlFor="capability-input" className="text-xs text-[var(--text-faint)]">{t('capability.input') ?? '输入 (JSON)'}</label>
-            <textarea id="capability-input" spellCheck={false} rows={10} value={input}
-              onChange={(e) => setInput(e.target.value)}
-              className="min-h-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-input)] p-1.5 font-mono text-xs" />
-            <button type="button" disabled={busy} onClick={() => void call()}
-              className="rounded bg-[var(--bg-accent)] px-2 py-1 text-xs text-[var(--text-on-accent)] disabled:opacity-50">
-              {busy ? (t('capability.running') ?? '运行中…') : (t('capability.call') ?? '调用')}
+            <div>
+              <div className="font-medium">{chosen.title}</div>
+              <p className="mt-0.5 text-xs text-[var(--text-faint)]">{chosen.desc}</p>
+            </div>
+            <div className="flex gap-1.5">
+              <button type="button" disabled={busy} onClick={() => void call()}
+                className="rounded bg-[var(--bg-accent)] px-2 py-1 text-xs text-[var(--text-on-accent)] disabled:opacity-50">
+                {busy ? (t('capability.running') ?? '运行中…') : (t('capability.run') ?? '开始')}
+              </button>
+              <button type="button" onClick={() => { setInput(sampleText(chosen)); setResult(undefined); setError(''); }}
+                className="rounded border border-[var(--border)] px-2 py-1 text-xs">{t('capability.reset') ?? '恢复示例'}</button>
+            </div>
+            <button type="button" onClick={() => setAdvanced((v) => !v)}
+              className="self-start text-xs text-[var(--text-faint)] underline">
+              {advanced ? (t('capability.hideAdvanced') ?? '收起参数') : (t('capability.showAdvanced') ?? '高级：改参数')}
             </button>
-            {result ? <>
-              <div className="text-xs text-[var(--text-faint)]">{t('capability.result') ?? '结果'}</div>
-              <pre className="max-h-40 overflow-auto rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-1.5 font-mono text-xs">{result}</pre>
-            </> : null}
-          </> : <p className="text-xs text-[var(--text-faint)]">{t('capability.pick') ?? '从左侧选一个能力，填入参数后调用。'}</p>}
+            {advanced ? <textarea id="capability-input" spellCheck={false} rows={8} value={input}
+              onChange={(e) => setInput(e.target.value)}
+              className="w-full rounded border border-[var(--border)] bg-[var(--bg-input)] p-1.5 font-mono text-xs" /> : null}
+            {result !== undefined ? <div className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-2">
+              <div className="mb-1 text-xs text-[var(--text-faint)]">{t('capability.result') ?? '结果'}</div>
+              {humanizeResult(result)}
+            </div> : null}
+          </> : <p className="text-xs text-[var(--text-faint)]">{t('capability.pick') ?? '从左边选一个功能，点"开始"就能看到它能做什么。'}</p>}
         </div>
       </div>
     </section>

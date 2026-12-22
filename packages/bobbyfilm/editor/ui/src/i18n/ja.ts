@@ -553,6 +553,7 @@ export const ja: Words = {
     missingProject: 'プロジェクトが見つかりません',
     noFilm: 'プロジェクトにまだフィルムがありません',
     otherBlocked: '一時停止：{reason}',
+    unknownReason: '一時停止：この項目の確認が必要です',
     batch: {
       selected: '{n} 件選択',
       clear: '選択解除',
@@ -2662,5 +2663,5 @@ export const ja: Words = {
   timeline: { split: "分割" },
   bobbyfilm: { hideReplies: "返信を閉じる", replies: "返信 {n} 件", title: "bobbyfilm", yourProfile: "あなたのプロフィール", seeProfile: "プロフィールを見る", sentOn: "{date} 提出", waitingDays: "審査待ち · {n} 日", waitingToday: "審査待ち · 今日提出", summary: "概要", statWorks: "公開中の作品", inReviewToo: "ほか {n} 件が審査中", statFollowers: "フォロワー", statLikes: "いいね", statComments: "コメント", latestWork: "最新の作品", todo: "対応が必要", todoMore: "ほか {n} 件：{names}", latestComments: "最近のコメント", noCommentsTitle: "まだコメントはありません", noCommentsNote: "作品が公開されると、ここにコメントが表示され、ここから返信できます。", newFollowers: "新しいフォロワー", noFollowersTitle: "まだフォロワーはいません", noFollowersNote: "プロフィールを共有しましょう。フォローした人がここに表示されます。", profileLinkCopied: "プロフィールのリンクをコピーしました", guides: "クリエイター向けガイド", copyProfileLink: "プロフィールのリンクをコピー", comments: "コメント", allComments: "すべて", unanswered: "未返信", repliedByMe: "返信済み", searchComments: "コメントを検索", allWorks: "すべての作品", allAnswered: "すべてのコメントに返信しました。", noMatch: "該当するコメントはありません。", followers: "フォロワー" },
   windowError: { title: "何かがおかしいです", note: "ウィンドウを描画できませんでした。再読み込みすると大抵戻ります。繰り返す場合は、何をしていたか教えていただけると助かります。", reload: "読み込み直す" },
-  capability: { title: 'ツールボックス', list: '能力', input: '入力 (JSON)', result: '結果', call: '呼び出す', running: '実行中…', pick: '左から能力を選び、入力を埋めて呼び出してください。', badJson: 'JSON が正しくありません', unavailable: 'ツールボックスは利用できません' },
+  capability: { title: 'ツールボックス', list: '機能', input: '入力 (JSON)', result: '結果', call: '呼び出す', running: '実行中…', pick: '左から機能を選び、「開始」を押すと動作が確認できます。', badJson: 'サンプルが有効な JSON ではありません。「サンプルを戻す」を押してください。', unavailable: 'ツールボックスは利用できません', intro: '左で機能を選び「試す」でサンプルを入れ、「開始」で結果を見ます。パラメータの知識は不要です。', run: '開始', reset: 'サンプルを戻す', showAdvanced: '詳細：パラメータを編集', hideAdvanced: 'パラメータを閉じる', search: '機能を検索', searchHint: '機能を検索（例：ダッキング、字幕）', noMatch: '一致する機能がありません。別の語を試してください。' },
 };

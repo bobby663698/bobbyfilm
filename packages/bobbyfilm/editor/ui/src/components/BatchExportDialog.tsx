@@ -186,7 +186,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
       case 'unknown': return x('spaceUnknown').replace('{volume}', r.volume ?? '?');
       case 'changed': return r.code === 'media-changed' ? x('mediaChanged') : x('sourceChanged');
       case 'missing': return r.code === 'no-film' ? x('noFilm') : x('missingProject');
-      default: return x('otherBlocked').replace('{reason}', r.message ?? r.code ?? '');
+      default: return r.message ? x('otherBlocked').replace('{reason}', r.message) : x('unknownReason');
     }
   };
   const downloadFailures = () => {
