@@ -1,86 +1,164 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { batchRequest, mergeJobs, summarize, type BatchJob } from './batch-export.ts';
+import {
+  BATCH_PRESETS,
+  blockKind,
+  failuresCsv,
+  isTerminal,
+  newBatchId,
+  summarizeBatch,
+  taskProgress,
+  type Batch,
+  type BatchTask,
+  type BatchTaskStatus,
+} from './batch-export.ts';
 
-describe('batchRequest', () => {
-  it('uses a safe H.264 delivery at the project rate', () => {
-    const r = batchRequest('default', 25, 'H.264');
-    assert.equal(r.kind, 'video');
-    assert.equal(r.codec, 'h264');
-    assert.equal(r.frame, 'native');
-    assert.equal(r.fps, 25);
-    assert.equal(r.shortEdge, 1080);
-    assert.equal(r.quality, 'high');
-    assert.equal(r.audio, true);
-  });
+const task = (id: string, status: BatchTaskStatus, extra: Partial<BatchTask> = {}): BatchTask => ({
+  taskId: id,
+  project: { id, name: id },
+  status,
+  ...extra,
+});
 
-  it('SD uses 720p standard quality', () => {
-    const r = batchRequest('sd', 30, 'SD');
-    assert.equal(r.shortEdge, 720);
-    assert.equal(r.quality, 'standard');
-  });
-
-  it('falls back to 30 fps for a missing or invalid rate', () => {
-    assert.equal(batchRequest('hd', 0, 'x').fps, 30);
-    assert.equal(batchRequest('hd', Number.NaN, 'x').fps, 30);
-    assert.equal(batchRequest('hd', 200, 'x').fps, 30);
-    assert.equal(batchRequest('hd', 29.97, 'x').fps, 29.97);
-  });
-
-  it('names the file when a name is given', () => {
-    assert.equal(batchRequest('hd', 30, 'x', '成片').name, '成片');
-    assert.equal('name' in batchRequest('hd', 30, 'x'), false);
+describe('BATCH_PRESETS', () => {
+  it('offers the three preset choices the dialog shows', () => {
+    assert.deepEqual([...BATCH_PRESETS], ['default', 'sd', 'hd']);
   });
 });
 
-const job = (id: string, status: BatchJob['status'], progress = 0): BatchJob => ({
-  id, project: id, name: id, status, progress, outputs: [],
+describe('isTerminal', () => {
+  it('done, exists, failed and cancelled end; waiting, running and blocked do not', () => {
+    for (const s of ['done', 'exists', 'failed', 'cancelled'] as const) assert.equal(isTerminal(task('t', s)), true, s);
+    for (const s of ['waiting', 'running', 'blocked'] as const) assert.equal(isTerminal(task('t', s)), false, s);
+  });
 });
 
-describe('summarize', () => {
-  it('is empty with no jobs', () => {
-    const s = summarize([]);
+describe('taskProgress', () => {
+  it('counts done, exists and cancelled as fully done', () => {
+    for (const s of ['done', 'exists', 'cancelled'] as const) assert.equal(taskProgress(task('t', s)), 1, s);
+  });
+
+  it('weighs a running task by the engine progress, clamped to 0..1', () => {
+    assert.equal(taskProgress(task('t', 'running', { live: { status: 'running', progress: 0.5 } })), 0.5);
+    assert.equal(taskProgress(task('t', 'running', { live: { status: 'running', progress: 2 } })), 1);
+    assert.equal(taskProgress(task('t', 'running', { live: { status: 'running', progress: -1 } })), 0);
+    assert.equal(taskProgress(task('t', 'running', { live: { status: 'running', progress: Number.NaN } })), 0);
+    assert.equal(taskProgress(task('t', 'running')), 0);
+  });
+
+  it('waiting, blocked and failed have no progress of their own', () => {
+    for (const s of ['waiting', 'blocked', 'failed'] as const) assert.equal(taskProgress(task('t', s)), 0, s);
+  });
+});
+
+describe('summarizeBatch', () => {
+  it('is empty and not finished with no tasks', () => {
+    const s = summarizeBatch([]);
     assert.equal(s.total, 0);
     assert.equal(s.progress, 0);
     assert.equal(s.finished, false);
+    assert.equal(s.elapsedMs, 0);
   });
 
-  it('counts each state and finishes when nothing is active', () => {
-    const s = summarize([job('a', 'done'), job('b', 'failed'), job('c', 'cancelled')]);
-    assert.equal(s.total, 3);
+  it('counts every state, including skipped and blocked', () => {
+    const s = summarizeBatch([
+      task('w', 'waiting'),
+      task('r', 'running', { live: { status: 'running', progress: 0.5 } }),
+      task('b', 'blocked'),
+      task('d', 'done'),
+      task('e', 'exists'),
+      task('f', 'failed'),
+      task('c', 'cancelled'),
+    ]);
+    assert.equal(s.total, 7);
+    assert.equal(s.waiting, 1);
+    assert.equal(s.running, 1);
+    assert.equal(s.blocked, 1);
     assert.equal(s.done, 1);
+    assert.equal(s.exists, 1);
     assert.equal(s.failed, 1);
     assert.equal(s.cancelled, 1);
-    assert.equal(s.finished, true);
-    assert.equal(s.progress, 1);
+    assert.equal(s.finished, false);
   });
 
-  it('weighs a running job by its progress', () => {
-    const s = summarize([job('a', 'done'), job('b', 'running', 0.5)]);
-    assert.equal(s.finished, false);
+  it('finishes when nothing is waiting, running or blocked, even with failures and skips', () => {
+    const s = summarizeBatch([task('d', 'done'), task('e', 'exists'), task('f', 'failed'), task('c', 'cancelled')]);
+    assert.equal(s.finished, true);
+    // done, exists and cancelled count as delivered; a failed task stays undelivered, so 3 of 4.
     assert.equal(s.progress, 0.75);
   });
 
-  it('a failed job still lets the batch finish', () => {
-    const s = summarize([job('a', 'waiting'), job('b', 'failed')]);
-    assert.equal(s.finished, false);
-    assert.equal(summarize([job('a', 'done'), job('b', 'failed')]).finished, true);
+  it('a failed task still lets the batch finish, a waiting one does not', () => {
+    assert.equal(summarizeBatch([task('d', 'done'), task('f', 'failed')]).finished, true);
+    assert.equal(summarizeBatch([task('w', 'waiting'), task('f', 'failed')]).finished, false);
+  });
+
+  it('sums elapsed time from every task', () => {
+    const s = summarizeBatch([task('a', 'done', { elapsedMs: 1200 }), task('b', 'failed', { elapsedMs: 300 })]);
+    assert.equal(s.elapsedMs, 1500);
   });
 });
 
-describe('mergeJobs', () => {
-  it('updates known jobs and keeps unseen ones', () => {
-    const prev = [job('a', 'waiting'), job('b', 'waiting')];
-    const next = mergeJobs(prev, [job('a', 'running', 0.3)]);
-    assert.equal(next.length, 2);
-    assert.equal(next.find((j) => j.id === 'a')!.status, 'running');
-    assert.equal(next.find((j) => j.id === 'b')!.status, 'waiting');
+describe('blockKind', () => {
+  it('is null unless the task is blocked', () => {
+    for (const s of ['waiting', 'running', 'done', 'exists', 'failed', 'cancelled'] as const) {
+      assert.equal(blockKind(task('t', s, { reason: { code: 'low-space' } })), null, s);
+    }
   });
 
-  it('adds a brand new job', () => {
-    const next = mergeJobs([], [job('x', 'running')]);
-    assert.equal(next.length, 1);
-    assert.equal(next[0].id, 'x');
+  it('maps each pause reason to the caller-facing kind', () => {
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'low-space' } })), 'space');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'space-unknown' } })), 'unknown');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'source-changed' } })), 'changed');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'media-changed' } })), 'changed');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'project-missing' } })), 'missing');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'no-film' } })), 'missing');
+    assert.equal(blockKind(task('t', 'blocked', { reason: { code: 'something-else' } })), 'other');
+    assert.equal(blockKind(task('t', 'blocked')), 'other');
+  });
+});
+
+describe('failuresCsv', () => {
+  const batch = (tasks: BatchTask[]): Batch => ({ id: 'b-1', createdAt: 1, folder: '/out', preset: 'hd', tasks });
+
+  it('writes a header and nothing else when no task failed, paused or cancelled', () => {
+    const csv = failuresCsv(batch([task('d', 'done'), task('e', 'exists')]));
+    assert.equal(csv, '\uFEFFproject,status,reason,error,output\r\n');
+  });
+
+  it('lists failed, blocked and cancelled tasks with their reason, error and output', () => {
+    const csv = failuresCsv(batch([
+      task('d', 'done'),
+      task('f', 'failed', { error: 'boom', target: { path: '/out/a.mp4', bytes: 1, sha256: 'x' } }),
+      task('b', 'blocked', { reason: { code: 'low-space', volume: 'D:' }, error: null }),
+      task('c', 'cancelled'),
+    ]));
+    const lines = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
+    assert.equal(lines.length, 4);
+    assert.equal(lines[0], 'project,status,reason,error,output');
+    assert.ok(lines[1].includes('"failed"'));
+    assert.ok(lines[1].includes('"boom"'));
+    assert.ok(lines[1].includes('"/out/a.mp4"'));
+    assert.ok(lines[2].includes('"blocked"'));
+    assert.ok(lines[2].includes('"low-space D:"'));
+    assert.ok(lines[3].includes('"cancelled"'));
+  });
+
+  it('escapes quotes and falls back to the pause message when there is no error', () => {
+    const csv = failuresCsv(batch([
+      task('a"b', 'blocked', { reason: { code: 'space-unknown', message: 'drive "gone"' } }),
+    ]));
+    assert.ok(csv.includes('"a""b"'));
+    assert.ok(csv.includes('"drive ""gone"""'));
+  });
+});
+
+describe('newBatchId', () => {
+  it('makes distinct, well-formed ids', () => {
+    const a = newBatchId();
+    const b = newBatchId();
+    assert.match(a, /^b-[0-9a-f]{16}$/);
+    assert.notEqual(a, b);
   });
 });

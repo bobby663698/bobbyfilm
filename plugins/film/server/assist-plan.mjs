@@ -90,10 +90,14 @@ export function validateCandidate(plan, before, candidate) {
   const base = tracksOf(before);
   const after = tracksOf(candidate);
   if (!after.length) return { verdict: 'reject', reason: { code: 'EMPTY_FILM' } };
-  /* the source clip is chosen from the film and must still be there, byte for byte */
-  const source = clipOf(before, plan.sourceClipId);
-  if (!source) return { verdict: 'reject', reason: { code: 'SOURCE_MISSING' } };
-  if (!same(clipOf(candidate, plan.sourceClipId)?.clip ?? null, source.clip)) return { verdict: 'reject', reason: { code: 'SOURCE_CHANGED' } };
+  /* A library asset need not be on the film yet (BF17 E01/A04); its identity was resolved by the project's
+     own media record before the plan was made. A chosen on-film clip, by contrast, must still be there byte for
+     byte. Both paths keep every other protection below. */
+  if (plan.sourceKind !== 'asset') {
+    const source = clipOf(before, plan.sourceClipId);
+    if (!source) return { verdict: 'reject', reason: { code: 'SOURCE_MISSING' } };
+    if (!same(clipOf(candidate, plan.sourceClipId)?.clip ?? null, source.clip)) return { verdict: 'reject', reason: { code: 'SOURCE_CHANGED' } };
+  }
   /* the overlay is a new identity; an id already in the film is never reused */
   if (clipOf(before, plan.overlayId)) return { verdict: 'reject', reason: { code: 'CLIP_ID_REUSED' } };
   const added = clipOf(candidate, plan.overlayId);

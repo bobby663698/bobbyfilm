@@ -5,9 +5,23 @@
  * look or render as its command does (`bobbyfilm/plugin-command` runFilmCommand): the project shown in Editor first,
  * ffmpeg needed, the browser fetched once.
  */
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { runFilmCommand } from './lib/film-command.mjs';
+import { readProjectFilm } from './lib/film-core.mjs';
 
-/** @typedef {{ run: string, say: (line: string) => void, cwd: string }} Context */
+/** The editor's registered projects. `recent` entries carry the project's own path; only ids found here are readable. */
+async function projectPathOf(id) {
+  const home = process.env.BOBBYFILM_HOME || join(homedir(), '.bobbyfilm');
+  let raw;
+  try { raw = JSON.parse(await readFile(join(home, 'editor.json'), 'utf8')); }
+  catch { return null; }
+  const entry = (raw?.recent ?? []).find((/** @type {any} */ r) => r?.id === id);
+  return entry && typeof entry.path === 'string' ? entry.path : null;
+}
+
+/** @typedef {{ run: string, say: (line: string) => void, cwd: string, project?: string | null }} Context */
 
 /** The options of an input that are these. @param {Record<string, unknown>} input @param {string[]} names */
 const optionsOf = (input, names) => Object.fromEntries(names.filter((n) => input[n] !== undefined).map((n) => [n, input[n]]));
@@ -20,3 +34,52 @@ export const look = (input, { run, say, cwd }) => runFilmCommand('look', wordsOf
 /** @param {Record<string, unknown>} input @param {Context} context */
 export const render = (input, { run, say, cwd }) => runFilmCommand('render', wordsOf(input),
   optionsOf(input, ['out', 'fps', '4k', 'scale', 'blur', 'samples', 'shutter', 'alpha', 'workers', 'subtitles', 'loudness']), { run, say, cwd });
+
+/**
+ * A01 (BF17): read the current project's film with its revision, track locks, clip time/identity and captions.
+ * Only the project named by the caller is read; a project switch never leaks another project's private record.
+ * Large films are paged (`offset`, `limit`). `read` effect: nothing is written.
+ * @param {Record<string, unknown>} input @param {Context} context
+ */
+export async function assistRead(input, { project }) {
+  const filter = input.projectId != null ? String(input.projectId) : project;
+  if (!filter) return { ok: false, lines: ['assist/read: no project is open; name projectId'] };
+  const path = await projectPathOf(filter);
+  if (!path) return { ok: false, lines: [`assist/read: project ${filter} is not registered in this editor`] };
+  const film = await readProjectFilm(path);
+  if (!film.doc) return { ok: false, lines: [`assist/read: ${path} has no readable film`, ...(film.problems ?? [])] };
+  const tracks = (film.doc.tracks ?? []).map((/** @type {any} */ t, /** @type {number} */ i) => ({
+    index: i,
+    ...(t.id ? { id: String(t.id) } : {}),
+    locked: t.locked === true,
+    role: t.role ?? (t.captions ? 'captions' : undefined),
+    clips: (t.clips ?? []).map((/** @type {any} */ c) => ({
+      id: String(c.id ?? ''),
+      src: String(c.src ?? ''),
+      atMs: Math.round(Number(c.at ?? 0) * 1000),
+      time: Array.isArray(c.time) ? c.time.map((/** @type {unknown} */ n) => Number(n)) : [],
+      ...(typeof c.speed === 'number' ? { speed: c.speed } : {}),
+      ...(typeof c.volume === 'number' ? { volume: c.volume } : {}),
+    })),
+    ...(t.captions ? { captions: t.captions } : {}),
+  }));
+  const all = tracks.flatMap((t) => t.clips);
+  const offset = Math.max(0, Math.floor(Number(input.offset) || 0));
+  const limit = Math.min(500, Math.max(1, Math.floor(Number(input.limit) || 500)));
+  return {
+    ok: true,
+    lines: [`assist/read: ${filter} at ${film.rev}, ${all.length} clips`],
+    data: {
+      projectId: filter,
+      rev: film.rev,
+      stage: film.doc.stage ?? null,
+      fps: input.fps != null ? Number(input.fps) : undefined,
+      tracks,
+      clips: all.slice(offset, offset + limit),
+      total: all.length,
+      offset,
+      limit,
+      capabilities: ['read', 'preview', 'commit'],
+    },
+  };
+}

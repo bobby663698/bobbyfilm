@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { test } from 'node:test';
-import { createBatches } from './batches.mjs';
+import { createBatches, estimateDelivery } from './batches.mjs';
 
 /** A project on disk: its film (a 10 second clip of a file that is there) and its settings. */
 async function project(root, id, { fps, film = '<section><video src="a.mp4" at="0" time="0,10"></video></section>' } = {}) {
@@ -376,4 +376,62 @@ test('space that cannot be read pauses the task as unknown, never as room enough
     assert.equal(eng.submitted.length, 0);
     await batches.settleShutdown();
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+/* Formerly in the front-end batch-export.test.ts as `batchRequest`: the preset/frame-rate assertions now live where
+   the ask is actually built (createBatch) and where its size is estimated (estimateDelivery). */
+test('batch asks carry the preset resolution, quality and the project frame rate', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-batches-preset-'));
+  try {
+    const projects = [
+      await project(root, 'p25', { fps: 25 }),
+      await project(root, 'p2997', { fps: 29.97 }),
+      await project(root, 'pbad', { fps: 200 }),
+      await project(root, 'pnone'),
+    ];
+    const out = join(root, 'out');
+    await mkdir(out);
+    const ref = { current: /** @type {any} */ (null) };
+    const eng = engine(ref);
+    const batches = createBatches({
+      exports: eng.api,
+      projectOf: async (id) => projects.find((p) => p.id === id) ?? null,
+      queuePath: join(root, 'userdata', 'exports-queue.json'),
+      space: spaceOk,
+    });
+    ref.current = batches;
+
+    await batches.createBatch({ batchId: 'p-sd', folder: out, preset: 'sd', targets: [{ id: 'p25' }] });
+    await batches.createBatch({ batchId: 'p-hd', folder: out, preset: 'hd', targets: [{ id: 'p25' }] });
+    await batches.createBatch({ batchId: 'p-def', folder: out, preset: 'default', targets: [{ id: 'p2997' }] });
+    await batches.createBatch({ batchId: 'p-bad', folder: out, preset: 'hd', targets: [{ id: 'pbad' }] });
+    await batches.createBatch({ batchId: 'p-none', folder: out, preset: 'hd', targets: [{ id: 'pnone' }] });
+
+    const ask = (id) => batches.getBatch(id).tasks[0].ask;
+    assert.equal(ask('p-sd').shortEdge, 720, 'SD uses 720p');
+    assert.equal(ask('p-sd').quality, 'standard', 'SD uses standard quality');
+    assert.equal(ask('p-hd').shortEdge, 1080, 'HD uses 1080p');
+    assert.equal(ask('p-hd').quality, 'high', 'HD uses high quality');
+    assert.equal(ask('p-def').shortEdge, 1080, 'default uses 1080p');
+    assert.equal(ask('p-def').quality, 'high', 'default uses high quality');
+    assert.equal(ask('p-def').fps, 29.97, 'a valid project rate is kept');
+    assert.equal(ask('p-bad').fps, 30, 'an out-of-range rate falls back to 30');
+    assert.equal(ask('p-none').fps, 30, 'a missing rate falls back to 30');
+    for (const id of ['p-sd', 'p-hd', 'p-def', 'p-bad', 'p-none']) {
+      assert.equal(ask(id).kind, 'video');
+      assert.equal(ask(id).codec, 'h264');
+      assert.equal(ask(id).frame, 'native');
+      assert.equal(ask(id).audio, true);
+    }
+    await batches.settleShutdown();
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('estimateDelivery scales with short edge, frame rate and quality', () => {
+  const size = (shortEdge, fps, quality) => estimateDelivery({ ask: { shortEdge, fps, quality }, durationSec: 10 });
+  assert.ok(size(720, 30, 'standard') < size(1080, 30, 'standard'), 'a larger picture needs more room');
+  assert.ok(size(1080, 30, 'high') > size(1080, 30, 'standard'), 'high quality needs more room');
+  assert.ok(size(1080, 60, 'high') > size(1080, 30, 'high'), 'more frames need more room');
+  assert.equal(size(1080, 200, 'high'), size(1080, 30, 'high'), 'an out-of-range rate uses the 30 fps default');
+  assert.equal(size(1080, Number.NaN, 'high'), size(1080, 30, 'high'), 'an invalid rate uses the 30 fps default');
 });

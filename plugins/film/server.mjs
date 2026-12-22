@@ -67,7 +67,7 @@ import {
 } from 'bobbyfilm/plugin-server';
 import { recentExports, rememberExport } from './server/export-history.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
-import { previewAssist } from './server/assist-preview.mjs';
+import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
 import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
@@ -843,9 +843,10 @@ export default (editor) => {
     /* one controlled, silent overlay: prepared and checked against the film as it is now, never written here. The page
        shows the candidate, then asks the ordinary edit route to write it as one undo step. */
     'POST /projects/:project/assist/preview': async ({ req, params }) => {
-      const before = await readProjectFilm(await root(params.project));
+      const at = await root(params.project);
+      const before = await readProjectFilm(at);
       const body = await editor.readJson(req);
-      try { return previewAssist({ projectId: params.project, before, body }); }
+      try { return previewAssist({ projectId: params.project, before, body, resolveAsset: assetResolverFor(at) }); }
       catch (e) { throw new editor.HttpError(400, e instanceof Error ? e.message : String(e)); }
     },
     /* Confirmation re-checks the plan against the film as it is on disk *now* (not the revision the preview was

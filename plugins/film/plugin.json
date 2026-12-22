@@ -176,6 +176,49 @@
             "additionalProperties": false
           },
           "run": "actions.mjs#render"
+        },
+        "assist-read": {
+          "title": {
+            "en": "Read the film state",
+            "zh-CN": "读取工程状态",
+            "ja": "映画の状態を読む",
+            "ko": "프로젝트 상태 읽기",
+            "es": "Leer el estado del vídeo"
+          },
+          "description": "Read the open project film: revision, track locks, clip ids, source times, speed, volume and captions. Paged with offset/limit. Reads only the named project; writes nothing.",
+          "effects": "read",
+          "command": "assist-read",
+          "args": [],
+          "input": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "description": "The project to read; defaults to the open one.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "offset": {
+                "description": "First clip index.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "limit": {
+                "description": "Clips per page, up to 500.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              },
+              "fps": {
+                "description": "Project frame rate, if known.",
+                "type": "number",
+                "minimum": 1,
+                "maximum": 120
+              }
+            },
+            "additionalProperties": false
+          },
+          "run": "actions.mjs#assistRead"
         }
       }
     }

@@ -185,3 +185,24 @@ test('B05: word-only and picture-only queries work independently; paging is boun
     assert.equal(page2.body.total.speech, 1, 'the total is reported before paging');
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
+
+/* A03 (BF17 round 1): the quick PATCH label binds the shot's real sampled interval, not "index + 1 s". */
+test('A03: a quick item label binds the sampled source interval, not a fixed second after the index', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-a03-quick-'));
+  try {
+    const route = createAnalysisRoute({ detect: async () => ({ times: [0, 2, 4, 6], duration: 8, detected: true }) });
+    await writeFile(join(root, 'detail.mp4'), Buffer.from('detail bytes'));
+    const started = await call(route, root, 'POST', 'analysis', { path: 'detail.mp4', kind: 'shots', most: 24 });
+    await settle();
+    const assetId = started.body.job.cacheKey ? (await readFile(join(root, '.bobbyfilm', 'analysis-cache', started.body.job.cacheKey.replace(/[^a-f0-9]/gi, '').slice(0, 64) + '.json'), 'utf8').then(JSON.parse)).assetId : null;
+    assert.ok(assetId);
+    /* shot #2 is [4000, 6000) from the detector's times [0,2,4,6]. */
+    const shot2 = `${assetId}:2`;
+    const patched = await call(route, root, 'PATCH', `shots/${encodeURIComponent(shot2)}`, { itemId: 'bag-01' });
+    assert.equal(patched.status, 200);
+    const items = JSON.parse(await readFile(join(root, '.bobbyfilm', 'analysis-items.json'), 'utf8'));
+    assert.ok(items[assetId]['4000:6000'], 'bound to the real sampled interval');
+    assert.equal(items[assetId]['4000:6000'].itemId, 'bag-01');
+    assert.equal(items[assetId]['2:1002'], undefined, 'never the old index-based 1 s span');
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});

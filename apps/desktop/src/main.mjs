@@ -133,6 +133,13 @@ const timedLog = (line) => log(`${new Date().toISOString()} ${line}`);
  * How far opening had come, and when (ms since the app's process started), one line a step in editor.log, once each:
  * `launch: window shown +1840 ms`. A person's "it takes a minute to open" then says from their log which step held it
  * (2026-12-11: a partner's 0.5.5 took about a minute after a double-click, and no log said where).
+ *
+ * BF17 P01 names the four points a person actually feels, so they can be compared run to run:
+ *   cold start        — Electron's app-ready, before any window or Editor work
+ *   window visible    — BaseWindow.show(), the first visible frame
+ *   main interactive  — the projects page drew its titlebar and can take input
+ *   project playable  — a project's page reports its navigation ready with a film to play
+ * The older step names stay for continuity with earlier logs.
  */
 const launchSteps = new Set();
 const launched = (step) => {
@@ -532,6 +539,29 @@ function tellTabs() {
   saveState();
 }
 
+/**
+ * BF17 P01: a project is playable only when its *own* page says the navigation is ready. The projects list being
+ * drawn is not that: a double-click can still be waiting on the film. Poll the page's own marker with a timer (not
+ * requestAnimationFrame, which a hidden/benchmark view may never run), log once, and leave the page untouched.
+ * @param {string} id @param {WebContentsView} v
+ */
+function noteProjectPlayable(id, v) {
+  if (id === HOME || !tabs?.get(id)) return;
+  const projectId = String(tabs.get(id).projectId ?? '');
+  /* ids are generated as [\w-]{6,40}; refuse anything else rather than build a selector from it blindly */
+  if (!/^[\w-]{6,40}$/.test(projectId)) return;
+  const contents = v.webContents;
+  if (!contents || contents.isDestroyed()) return;
+  const selector = `[data-project-navigation-ready="${projectId}"]`;
+  const probe = `new Promise((resolve) => {
+    const selector = ${JSON.stringify(selector)};
+    const done = (ok) => { clearInterval(timer); clearTimeout(stop); resolve(ok); };
+    const timer = setInterval(() => { if (document.querySelector(selector)) done(true); }, 50);
+    const stop = setTimeout(() => done(false), 15000);
+  })`;
+  void contents.executeJavaScript(probe).then((ready) => { if (ready) launched('project playable'); }).catch(() => {});
+}
+
 function presentation() {
   if (pagePresentation) return pagePresentation;
   /* a project's page is raised as soon as its top bar is there: what has not come yet holds its place and says it is
@@ -566,6 +596,7 @@ function presentation() {
       const ready = mac
         ? stage(id, v, () => preparePage(v.webContents, url, frameOptions(id)))
         : preparePage(v.webContents, url, { waitForPaint: false });
+      void Promise.resolve(ready).then(() => noteProjectPlayable(id, v), () => {});
       return { view: v, ready };
     },
     resume: mac ? (id, v) => stage(id, v, () => paintPage(v.webContents, frameOptions(id))) : undefined,
@@ -924,7 +955,10 @@ async function openTabs() {
   for (const t of tabs.list()) if (t.id !== front) tabs.close(t.id, { keepOnSidebar: true });
   if (front) tabs.close(front, { keepOnSidebar: true });
   /* the first page drawn: the window is of use, on the projects page */
-  void showPage(HOME).then((shown) => launched(shown ? 'first page drawn' : 'first page not drawn'));
+  void showPage(HOME).then((shown) => {
+    launched(shown ? 'first page drawn' : 'first page not drawn');
+    if (shown) launched('main interactive');
+  });
   tellTabs();
 }
 
@@ -1276,6 +1310,7 @@ async function editorBusy() {
 }
 
 async function start() {
+  launched('cold start');
   launched('app ready');
   /* updates (updates.mjs): Restart waits while an agent's turn runs or Editor exports, either would be lost */
   updates = startUpdates({
@@ -2131,6 +2166,7 @@ async function start() {
   showMenu();
 
   win.show();
+  launched('window visible');
   launched('window shown');
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;

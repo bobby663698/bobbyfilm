@@ -174,10 +174,17 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality 
       /* content labels, item confirmation and boundary source are three separate facts */
       if (typeof body.manual === 'string' && body.manual.trim()) labels[id] = { ...(isRecord(labels[id]) ? labels[id] : {}), manual: body.manual.trim().slice(0, 300) };
       if (body.itemId && typeof body.itemId === 'string') {
+        /* A03: the shot id is "assetId:index", not "assetId:startMs". Bind the shot's real sampled interval
+           from the index; a shortcut must never invent a fixed 1 s span from the index number. */
         const assetId = id.split(':').slice(0, -1).join(':');
-        const sourceMs = String(id).split(':').slice(-1)[0];
-        const startMs = Number(sourceMs) || 0;
-        await bindItem(root, { assetId, sourceMs: [startMs, startMs + 1000], itemId: body.itemId });
+        const entry = (await catalogOf(root)).entries.find((/** @type {any} */ e) => e.kind === 'shots' && e.assetId === assetId);
+        const index = entry ? await readCache(root, /** @type {string} */ (entry.cacheKey)) : null;
+        const shot = (index?.shots ?? []).find((/** @type {any} */ s) => s.id === id);
+        const span = Array.isArray(shot?.sourceMs) && shot.sourceMs.length >= 2
+          ? [Math.round(Number(shot.sourceMs[0]) || 0), Math.round(Number(shot.sourceMs[1]) || 0)]
+          : null;
+        if (!span || span[1] <= span[0]) throw new HttpError(400, 'the labelled shot has no usable source interval; confirm an explicit range instead', { code: 'no-interval' });
+        await bindItem(root, { assetId, sourceMs: /** @type {[number, number]} */ (span), itemId: /** @type {string} */ (body.itemId) });
       }
       if (!Object.keys(labels).length) return json(res, 200, { id, manual: '' });
       await writeAtomic(join(root, LABELS), `${JSON.stringify(labels, null, 2)}\n`);
