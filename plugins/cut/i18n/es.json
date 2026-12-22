@@ -2192,6 +2192,21 @@
     "pickFootage": "Selecciona un primer plano en la línea de tiempo (no el clip de voz).",
     "resumeApplied": "Última vez: imagen rellenada. Deshacer solo quita este paso.",
     "resumeCancelled": "Última vez: candidato descartado.",
-    "changed": "El proyecto cambió; vuelve a elegir la frase."
+    "changed": "El proyecto cambió; vuelve a elegir la frase.",
+    "fromLibrary": "Rellenar desde la biblioteca",
+    "fromLibraryHint": "Busca un plano por lo dicho o por una etiqueta y úsalo como primer plano sin sonido.",
+    "search": "Escribe una frase o etiqueta",
+    "searching": "Buscando…",
+    "find": "Buscar",
+    "noHits": "Sin resultados. Analiza o etiqueta un clip primero.",
+    "pickHit": "Elige un plano arriba y pulsa Rellenar.",
+    "useThis": "Usar este plano",
+    "chosen": "Elegido: {src} · {from}–{to}",
+    "clear": "Limpiar",
+    "sourceAsset": "Nuevo primer plano: {src} ({from}–{to}), sin sonido.",
+    "needBoth": "Elige una frase y un plano de la biblioteca primero.",
+    "searchFailed": "Error al buscar: {e}",
+    "toastApplied": "Rellenado desde la biblioteca. Deshacer solo revierte este paso.",
+    "emptyQuery": "Escribe primero una frase o etiqueta."
   }
 }

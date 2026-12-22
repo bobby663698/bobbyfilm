@@ -3386,6 +3386,27 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const [assistState, setAssistState] = React.useState<Record<string, unknown> | null>(null);
   const [assistCandidate, setAssistCandidate] = React.useState(false);
   const [assistBusy, setAssistBusy] = React.useState(false);
+  /* Filling a picture from the project's own library: a shot found by what was said or by a human label. The hit
+     carries assetId + sourceMs, which the film server resolves against this project's own media record only. */
+  const [libraryFillOpen, setLibraryFillOpen] = React.useState(false);
+  const [libraryFillQuery, setLibraryFillQuery] = React.useState('');
+  const [libraryFillHits, setLibraryFillHits] = React.useState<Array<{ assetId: string; rel?: string; sourceMs: number[]; text?: string; manual?: string; kind: string }>>([]);
+  const [libraryFillBusy, setLibraryFillBusy] = React.useState(false);
+  const [libraryFillError, setLibraryFillError] = React.useState('');
+  const [assistAsset, setAssistAsset] = React.useState<{ assetId: string; sourceMs: [number, number]; label: string } | null>(null);
+  const searchLibraryFill = async () => {
+    if (!libraryFillQuery.trim()) { setLibraryFillError(assistText('emptyQuery')); return; }
+    setLibraryFillBusy(true); setLibraryFillError('');
+    try {
+      const q = new URLSearchParams({ query: libraryFillQuery.trim(), limit: '20' });
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/shots/search?${q}`);
+      if (!res.ok) throw new Error(`${res.status}`);
+      const body = await res.json() as { picture?: Array<{ assetId: string; rel?: string; sourceMs: number[]; text?: string; manual?: string; kind: string }> };
+      setLibraryFillHits(body.picture ?? []);
+      if ((body.picture ?? []).length === 0) setLibraryFillError(assistText('noHits'));
+    } catch (e) { setLibraryFillError(assistText('searchFailed').replace('{e}', e instanceof Error ? e.message : String(e))); }
+    finally { setLibraryFillBusy(false); }
+  };
   /* The two pictures A/B actually shows: the film as read, and the checked candidate. Both live in memory only;
      switching draws the other one in the same player at the same time, without writing bobbyfilm.html. */
   const assistFilms = React.useRef<{ original: unknown; candidate: unknown } | null>(null);
@@ -3401,17 +3422,21 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (!speechReview || speechReview.project !== projectId || speechReview.picked.size !== 1) { toast.show(assistText('pickSentence')); return; }
     const row = speechReview.rows[[...speechReview.picked][0]!];
     if (!row) { toast.show(assistText('pickSentence')); return; }
-    const footage = selectedClips.filter((b) => b.clipId && b.clipId !== row.clipId && b.src && !filmSrcIsStill(b.src));
-    if (footage.length !== 1) { toast.show(assistText('pickFootage')); return; }
-    const clip = footage[0]!;
     const snapshot = filmRef.current;
-    const sourceMs = [clip.inMs ?? 0, (clip.inMs ?? 0) + (clip.endMs - clip.startMs) * (clip.speed ?? 1)];
+    /* two ways to source the silent close-up: a shot found in this project's library, or one already on the timeline */
+    const input: Parameters<typeof filmApi.assistPreview>[1] = { baseRev: film.rev, fps: footageRate, filmMs: [row.startMs, row.endMs] };
+    if (assistAsset) {
+      input.source = { kind: 'asset', assetId: assistAsset.assetId, sourceMs: [assistAsset.sourceMs[0], assistAsset.sourceMs[1]] };
+    } else {
+      const footage = selectedClips.filter((b) => b.clipId && b.clipId !== row.clipId && b.src && !filmSrcIsStill(b.src));
+      if (footage.length !== 1) { toast.show(assistText('pickFootage')); return; }
+      const clip = footage[0]!;
+      const sourceMs = [clip.inMs ?? 0, (clip.inMs ?? 0) + (clip.endMs - clip.startMs) * (clip.speed ?? 1)];
+      input.clip = { id: clip.clipId!, src: clip.src!, sourceMs: [sourceMs[0], sourceMs[1]] };
+    }
     setAssistBusy(true);
     try {
-      const result = await filmApi.assistPreview(projectId, {
-        baseRev: film.rev, fps: footageRate, filmMs: [row.startMs, row.endMs],
-        clip: { id: clip.clipId!, src: clip.src!, sourceMs: [sourceMs[0], sourceMs[1]] },
-      });
+      const result = await filmApi.assistPreview(projectId, input);
       if (filmRef.current !== snapshot) { toast.show(speechText('stale')); return; }
       assistFilms.current = { original: snapshot, candidate: result.candidate };
       setAssistCandidate(false);
@@ -3463,6 +3488,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       setAssistState(state);
       void filmApi.putAssistState(projectId, state).catch(() => {});
       setAssistPreview(null);
+      if (assistAsset) toast.show(assistText('toastApplied'));
+      setAssistAsset(null);
     }
     assistFilms.current = null;
     setAssistBusy(false);
@@ -6396,6 +6423,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         onClick={() => speechFromTranscript()}>{speechText('find')}</button>
                       <button type="button" className="inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={assistBusy}
                         onClick={() => void openAssist()}>{assistText('title')}</button>
+                      <button type="button" aria-pressed={libraryFillOpen}
+                        className={`inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50 ${libraryFillOpen ? 'bg-[var(--bg-field)]' : ''}`} disabled={assistBusy}
+                        onClick={() => setLibraryFillOpen((was) => !was)}>{assistText('fromLibrary')}</button>
                       <label className="inline-flex cursor-pointer items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] focus-within:outline">
                         {speechText('import')}
                         <input className="sr-only" type="file" accept=".json,application/json" disabled={speechBusy}
@@ -6416,6 +6446,34 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         <button type="button" className="rounded px-2 py-1 hover:bg-[var(--bg-hover)]" disabled={speechTranscribe.busy}
                           onClick={() => setSpeechTranscribe(null)}>{speechText('cancel')}</button>
                       </div>
+                    </div>}
+                    {libraryFillOpen && <div className="mt-1 rounded border border-[var(--border)] p-2" role="region" aria-label={assistText('fromLibrary')} data-library-fill="">
+                      <p className="mb-1 text-[var(--text-muted)]">{assistText('fromLibraryHint')}</p>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <input type="search" value={libraryFillQuery} disabled={assistBusy || libraryFillBusy}
+                          aria-label={assistText('search')} placeholder={assistText('search')}
+                          onChange={(e) => setLibraryFillQuery(e.currentTarget.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchLibraryFill(); } }}
+                          className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-field)] px-2 py-1" />
+                        <button type="button" className="rounded border border-[var(--border)] px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={libraryFillBusy || !libraryFillQuery.trim()}
+                          onClick={() => void searchLibraryFill()}>{libraryFillBusy ? assistText('searching') : assistText('find')}</button>
+                      </div>
+                      {assistAsset && <p className="mt-1 text-[var(--ok)]">{assistText('chosen').replace('{src}', assistAsset.label).replace('{from}', (assistAsset.sourceMs[0] / 1000).toFixed(1)).replace('{to}', (assistAsset.sourceMs[1] / 1000).toFixed(1))}
+                        <button type="button" className="ml-2 rounded px-1.5 py-0.5 hover:bg-[var(--bg-hover)]" onClick={() => setAssistAsset(null)}>{assistText('clear')}</button></p>}
+                      {libraryFillError && <p className="mt-1 text-[var(--text-muted)]" role="status">{libraryFillError}</p>}
+                      {libraryFillHits.length > 0 && <div className="mt-1 max-h-32 overflow-auto rounded border border-[var(--border)]">
+                        {libraryFillHits.map((hit, i) => {
+                          const from = hit.sourceMs?.[0] ?? 0, to = hit.sourceMs?.[1] ?? 0;
+                          const label = hit.manual || hit.text || hit.rel?.split(/[\\/]/).pop() || hit.assetId;
+                          const chosen = assistAsset?.assetId === hit.assetId && assistAsset.sourceMs[0] === from;
+                          return <div key={`${hit.assetId}:${from}:${i}`} className="flex items-center gap-2 border-b border-[var(--border)] px-2 py-1 last:border-b-0">
+                            <span className="min-w-0 flex-1 truncate" title={label}>[{(from / 1000).toFixed(1)}–{(to / 1000).toFixed(1)}] {label}</span>
+                            <button type="button" className={`rounded px-2 py-0.5 hover:bg-[var(--bg-hover)] ${chosen ? 'text-[var(--ok)]' : ''}`}
+                              onClick={() => setAssistAsset({ assetId: hit.assetId, sourceMs: [from, to], label: hit.rel?.split(/[\\/]/).pop() || hit.assetId })}>{chosen ? '✓' : assistText('useThis')}</button>
+                          </div>;
+                        })}
+                      </div>}
+                      <p className="mt-1 text-[var(--text-muted)]">{assistText('pickHit')}</p>
                     </div>}
                     {speechReview?.project === projectId && <div className="mt-1 overflow-auto rounded border border-[var(--border)] p-2" style={{ maxHeight: 'clamp(64px, calc(100cqh - 142px), 192px)' }} aria-label={speechText('title')}>
                       <p className="mb-1 text-[var(--text-muted)]">{speechText('hint')}</p>

@@ -18,117 +18,97 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.2",
+  "version": "1.9.3",
   "date": "2026-12-22",
   "notes": {
     "en": [
       {
         "kind": "new",
-        "text": "The toolbox is now a plain-language Feature Panel: 78 local actions have Chinese-readable names, a one-line description and a ready-to-run sample. No function names or JSON needed."
+        "text": "Fill a picture from your own library: find a shot by what was said or by a label, and drop it in as a silent close-up over one sentence."
       },
       {
         "kind": "new",
-        "text": "Added search to the Feature Panel: find an action by what it does (e.g. duck, caption, trim), not by a code name."
+        "text": "The library-fill picker sits next to the Fill picture button in the speech review bar — search, pick a shot, then fill. No JSON, no function names."
       },
       {
         "kind": "improved",
-        "text": "Feature results are explained in plain language, with long lists folded so they do not flood the panel."
+        "text": "Library shots are resolved only from this project’s own media; a shot from another project or a made-up path is refused."
       },
       {
         "kind": "fixed",
-        "text": "Unknown export blockers no longer show raw error codes; they now give a sentence you can act on."
-      },
-      {
-        "kind": "fixed",
-        "text": "Localized stray English button hints in the crop and trim tools and the asset finder."
+        "text": "After a library fill is applied, the chosen shot is cleared so the next fill starts fresh."
       }
     ],
     "zh-CN": [
       {
         "kind": "new",
-        "text": "「工具箱」改成了看得懂的「功能面板」：78 项本地能力都有中文名字、一句话说明和可直接运行的示例，不用再记函数名、填 JSON。"
+        "text": "可以从自己的素材库补画面：按台词或标签找到一段画面，作为静音特写补到一句话上。"
       },
       {
         "kind": "new",
-        "text": "功能面板加了搜索：按功能作用找（如闪避、字幕、修剪），不用再一项项翻。"
+        "text": "台词审片栏的「补画面」旁新增「从素材库补画面」：搜索、选一段、补进来，不用填 JSON、不用记函数名。"
       },
       {
         "kind": "improved",
-        "text": "结果改用中文解读，长列表自动折叠，不再刷屏。"
+        "text": "素材库画面只从本项目自己的媒体里解析，别的项目或不存在的路径一律拒绝。"
       },
       {
         "kind": "fixed",
-        "text": "导出被暂停时不再显示英文错误码，改成人话提示。"
-      },
-      {
-        "kind": "fixed",
-        "text": "裁剪、修剪和素材查找里几处写死的英文按钮提示已本地化。"
+        "text": "补画面应用后清除所选素材，下一次补画面从干净状态开始。"
       }
     ],
     "ja": [
       {
         "kind": "new",
-        "text": "「ツールボックス」を分かりやすい「機能パネル」に変更。78件のローカル機能に日本語の名前、説明、そのまま実行できるサンプルを付けました。関数名や JSON は不要です。"
+        "text": "自分のライブラリから映像を補えるようになりました。台词やラベルで場面を探し、無音のカットアップとして一文に重ねます。"
       },
       {
         "kind": "new",
-        "text": "機能パネルに検索を追加。コード名ではなく動作（ダッキング、字幕、トリムなど）で探せます。"
+        "text": "台词レビューbarの「映像を補う」の隣に「ライブラリから補う」を追加。検索して選ぶだけ、JSONも関数名も不要です。"
       },
       {
         "kind": "improved",
-        "text": "結果を分かりやすい表現で表示し、長い一覧は折りたたんで画面を埋めません。"
+        "text": "ライブラリ映像はこのプロジェクト自身のメディアからのみ解決され、别プロジェクトや不正なパスは拒否されます。"
       },
       {
         "kind": "fixed",
-        "text": "書き出し停止時に英語のエラーコードを出さず、対処できる文に変えました。"
-      },
-      {
-        "kind": "fixed",
-        "text": "トリミング、クロップ、素材検索に残っていた英語のボタン文言をローカライズしました。"
+        "text": "補完適用後は選択した映像をクリアし、次回はクリーンな状態から始まります。"
       }
     ],
     "ko": [
       {
         "kind": "new",
-        "text": "「도구 상자」를 알기 쉬운 「기능 패널」로 바꿨습니다. 78개 로컬 기능에 한국어 이름, 설명, 바로 실행되는 예제를 넣었습니다. 함수 이름이나 JSON이 필요 없습니다."
+        "text": "내 라이브러리에서 화면을 채울 수 있습니다. 대사나 라벨로 장면을 찾아 무음 클로즈업으로 한 문장 위에 넣습니다."
       },
       {
         "kind": "new",
-        "text": "기능 패널에 검색을 추가했습니다. 코드 이름이 아니라 동작(더킹, 자막, 트리밍)으로 찾을 수 있습니다."
+        "text": "대사 검토 바의 “화면 채우기” 옆에 “라이브러리에서 채우기”를 추가했습니다. 검색하고 고르기만 하면 되며 JSON이나 함수 이름이 필요 없습니다."
       },
       {
         "kind": "improved",
-        "text": "결과를 알기 쉬운 문구로 보여주고, 긴 목록은 접어서 화면을 채우지 않습니다."
+        "text": "라이브러리 장면은 이 프로젝트 자체 미디어에서만 해석되며, 다른 프로젝트나 잘못된 경로는 거부됩니다."
       },
       {
         "kind": "fixed",
-        "text": "내보내기가 일시 중지될 때 영어 오류 코드 대신 조치할 수 있는 문장을 보여줍니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "자르기, 트리밍, 자산 찾기에 남아 있던 영어 버튼 문구를 현지화했습니다."
+        "text": "채우기를 적용한 뒤 선택한 장면을 지워 다음번이 깨끗한 상태에서 시작됩니다."
       }
     ],
     "es": [
       {
         "kind": "new",
-        "text": "El \"cuadro de herramientas\" ahora es un \"Panel de funciones\" fácil de entender: 78 acciones locales tienen nombre en español, una descripción y un ejemplo listo para ejecutar. Sin nombres de función ni JSON."
+        "text": "Rellena un plano desde tu propia biblioteca: busca por lo dicho o por una etiqueta y colócalo como primer plano sin sonido sobre una frase."
       },
       {
         "kind": "new",
-        "text": "Añadida búsqueda al panel: encuentra una función por lo que hace (duck, subtítulos, recorte), no por un código."
+        "text": "Añadido «Rellenar desde la biblioteca» junto a «Rellenar plano» en la barra de revisión: busca, elige y rellena, sin JSON ni nombres de función."
       },
       {
         "kind": "improved",
-        "text": "Los resultados se explican en lenguaje claro y las listas largas se pliegan para no llenar el panel."
+        "text": "Los planos se resuelven solo desde los medios de este proyecto; se rechazan los de otro proyecto o una ruta inventada."
       },
       {
         "kind": "fixed",
-        "text": "Los bloqueos desconocidos de exportación ya no muestran códigos de error en inglés, sino una frase accionable."
-      },
-      {
-        "kind": "fixed",
-        "text": "Localizadas las indicaciones en inglés de los botones de recorte, trim y búsqueda de recursos."
+        "text": "Tras aplicar, se limpia el plano elegido para que el próximo relleno empiece limpio."
       }
     ]
   }

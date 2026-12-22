@@ -2223,6 +2223,21 @@
     "pickFootage": "Select one close-up clip on the timeline (not the speech clip).",
     "resumeApplied": "Last time: picture filled. Undo takes back only this step.",
     "resumeCancelled": "Last time: candidate discarded.",
-    "changed": "The film changed since; pick the sentence again."
+    "changed": "The film changed since; pick the sentence again.",
+    "fromLibrary": "Fill from library",
+    "fromLibraryHint": "Find a shot by what was said or labelled, then use it as the silent close-up.",
+    "search": "Search words or a label",
+    "searching": "Searching…",
+    "find": "Find",
+    "noHits": "No matching shot. Analyse or label a clip first.",
+    "pickHit": "Pick one shot above, then press Fill.",
+    "useThis": "Use this shot",
+    "chosen": "Chosen: {src} · {from}–{to}",
+    "clear": "Clear",
+    "sourceAsset": "New close-up: {src} ({from}–{to}), silent.",
+    "needBoth": "Pick one sentence and one library shot first.",
+    "searchFailed": "Search failed: {e}",
+    "toastApplied": "Library picture filled. Undo takes back only this step.",
+    "emptyQuery": "Type a word or label first."
   }
 }

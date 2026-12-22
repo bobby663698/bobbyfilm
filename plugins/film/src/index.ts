@@ -119,7 +119,7 @@ export const filmApi = {
     : projectCalls.setCover(id, from)),
   /** one controlled, silent overlay: planned and checked on a copy of the film as it is now, written only by the
       ordinary edit route after the person confirms. The candidate is never applied here. */
-  assistPreview: (id: string, input: { baseRev?: string | null, fps?: number, filmMs?: [number, number], clip?: { id: string, src: string, sourceMs: [number, number] }, trackIndex?: number }) =>
+  assistPreview: (id: string, input: { baseRev?: string | null, fps?: number, filmMs?: [number, number], clip?: { id: string, src: string, sourceMs: [number, number] }, source?: { kind: 'asset' | 'clip', assetId?: string, sourceMs?: [number, number] }, trackIndex?: number }) =>
     film().post<{ plan: { planId: string; baseRev: string; filmMs: [number, number]; src: string; clipId: string; volume: number }; ops: FilmOp[]; candidate: FilmOfApi | null; verdict: { verdict: 'allow' | 'reject'; reason: { code: string; message?: string } | null }; rev: string }>(`${p(id)}/assist/preview`, input),
   /** re-check a previewed plan against the film as it is now; the returned ops are the only ones allowed to write */
   assistCommit: (id: string, input: { plan: unknown; receipt?: unknown }) =>

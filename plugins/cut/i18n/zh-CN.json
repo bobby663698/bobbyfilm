@@ -2223,6 +2223,21 @@
     "pickFootage": "请在时间线上选中一段特写（不要选那句口播）。",
     "resumeApplied": "上次：已补画面。撤销只撤回这一步。",
     "resumeCancelled": "上次：候选已放弃。",
-    "changed": "工程已变化，请重新选句子。"
+    "changed": "工程已变化，请重新选句子。",
+    "fromLibrary": "从素材库补画面",
+    "fromLibraryHint": "按台词或标签找到一段画面，作为静音特写补进来。",
+    "search": "输入台词或标签",
+    "searching": "查找中…",
+    "find": "查找",
+    "noHits": "没有找到。先分析或给素材打标签。",
+    "pickHit": "先在上面选一段画面，再点补画面。",
+    "useThis": "用这段",
+    "chosen": "已选：{src} · {from}–{to}",
+    "clear": "清除",
+    "sourceAsset": "新特写：{src}（{from}–{to}），静音。",
+    "needBoth": "请先选一句台词和一段素材库画面。",
+    "searchFailed": "查找失败：{e}",
+    "toastApplied": "已用素材库画面补好。撤销只回退这一步。",
+    "emptyQuery": "请先输入台词或标签。"
   }
 }
