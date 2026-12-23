@@ -12,7 +12,11 @@ export const DUPLICATE_RULE = '1';
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** 差值哈希：9x8 灰度图逐行比较相邻像素，输出 64 位大整数的十六进制串。 */
+/** 差值哈希：9x8 灰度图逐行比较相邻像素，输出 64 位大整数的十六进制串。
+ * @param {Uint8Array | number[]} gray
+ * @param {number} w
+ * @param {number} h
+ */
 export function dHash(gray, w, h) {
   const DW = 9, DH = 8;
   const small = new Uint8Array(DW * DH);
@@ -32,7 +36,10 @@ export function dHash(gray, w, h) {
   return BigInt(`0b${bits}`).toString(16).padStart(16, '0');
 }
 
-/** 两个 hex 哈希的汉明距离（按位）。 */
+/** 两个 hex 哈希的汉明距离（按位）。
+ * @param {string} a
+ * @param {string} b
+ */
 export function hamming(a, b) {
   let x = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
   let n = 0;
@@ -40,25 +47,30 @@ export function hamming(a, b) {
   return n;
 }
 
-/** 台词归一化：小写、去标点与空白，只留字母数字与中日韩文字。 */
+/** 台词归一化：小写、去标点与空白，只留字母数字与中日韩文字。
+ * @param {unknown} text
+ */
 export function normalizeLine(text) {
   return String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').trim();
 }
 
 /**
  * 归组：完全重复、相似画面、同一句重录。
- * @param {{ assets: { assetId: string, hash: string, rel?: string, dHash?: string }[],
+ * @param {{ assets?: { assetId: string, hash: string, rel?: string, dHash?: string }[],
  *          lines?: { assetId: string, text: string, startMs?: number, endMs?: number }[],
- *          threshold?: number }} input
+ *          threshold?: number }} [input]
  */
 export function groupDuplicates({ assets = [], lines = [], threshold = 8 } = {}) {
+  /** @type {Record<string, unknown>[]} */
   const list = (Array.isArray(assets) ? assets : []).filter(isRecord);
+  /** @type {Map<string, string[]>} */
   const exact = new Map();
   for (const a of list) {
     const key = String(a.hash ?? '');
     if (!key) continue;
-    if (!exact.has(key)) exact.set(key, []);
-    exact.get(key).push(a.assetId);
+    let ids = exact.get(key);
+    if (!ids) { ids = []; exact.set(key, ids); }
+    ids.push(String(a.assetId ?? ''));
   }
   const exactGroups = [...exact.entries()].filter(([, ids]) => ids.length > 1)
     .map(([hash, ids]) => ({ kind: 'exact', hash, assets: ids }));
@@ -70,17 +82,19 @@ export function groupDuplicates({ assets = [], lines = [], threshold = 8 } = {})
       const a = withHash[i], b = withHash[j];
       if (a.hash === b.hash) continue; // 完全相同已单列
       const dist = hamming(String(a.dHash), String(b.dHash));
-      if (dist <= threshold) similar.push({ kind: 'similar', a: a.assetId, b: b.assetId, distance: dist, threshold });
+      if (dist <= threshold) similar.push({ kind: 'similar', a: String(a.assetId), b: String(b.assetId), distance: dist, threshold });
     }
   }
 
+  /** @type {Map<string, { assetId: string, startMs: number }[]>} */
   const byText = new Map();
   for (const line of (Array.isArray(lines) ? lines : []).filter(isRecord)) {
     const key = normalizeLine(line.text);
     if (!key) continue;
-    if (!byText.has(key)) byText.set(key, []);
-    const owners = byText.get(key);
-    if (!owners.some((o) => o.assetId === line.assetId)) owners.push({ assetId: line.assetId, startMs: Number(line.startMs) || 0 });
+    let owners = byText.get(key);
+    if (!owners) { owners = []; byText.set(key, owners); }
+    const assetId = String(line.assetId ?? '');
+    if (!owners.some((o) => o.assetId === assetId)) owners.push({ assetId, startMs: Number(line.startMs) || 0 });
   }
   const rerecord = [...byText.entries()]
     .filter(([, owners]) => new Set(owners.map((o) => o.assetId)).size > 1)
@@ -95,6 +109,7 @@ export function groupDuplicates({ assets = [], lines = [], threshold = 8 } = {})
  * @param {{ hash: string, rule?: string }} ctx
  */
 export function duplicateFindings(groups, { hash, rule = DUPLICATE_RULE }) {
+  /** @type {{ findingId: string, kind: string, severity: string, space: string, rangeMs: number[], evidence: Record<string, unknown>, status: string, reviewer: null, ruleVersion: string, outputHash: string }[]} */
   const out = [];
   const add = (/** @type {string} */ kind, /** @type {string} */ detail, /** @type {string[]} */ refs) => out.push({
     findingId: createHash('sha256').update([hash, rule, kind, ...refs].join(':')).digest('hex').slice(0, 16),
@@ -110,7 +125,7 @@ export function duplicateFindings(groups, { hash, rule = DUPLICATE_RULE }) {
 
 /**
  * 对一组素材的现有代表帧算 dHash（代表帧来自 shot still 或调用方抽帧）。
- * @param {{ assetId: string, gray?: Uint8Array, w?: number, h?: number }[]} entries
+ * @param {{ assetId: string, hash?: string, rel?: string, gray?: Uint8Array, w?: number, h?: number }[]} entries
  */
 export function attachHashes(entries) {
   return (Array.isArray(entries) ? entries : []).filter(isRecord).map((e) => ({

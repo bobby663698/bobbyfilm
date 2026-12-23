@@ -419,7 +419,8 @@ export async function providersRoute(req, res, parts, { openBrowser }) {
       await startSignIn(signing, {
         openBrowser,
         add: add === true,
-        done: async ({ key, email }) => {
+        done: async (/** @type {{ key: string, email: string }} */ said) => {
+          const { key, email } = said;
           await provider.refresh?.({ force: true });
           let dropped = /** @type {string[]} */ ([]);
           await changeSettings((s) => {

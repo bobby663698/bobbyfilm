@@ -21,3 +21,5 @@ export declare function write(stream: NodeJS.WritableStream, buf: Buffer | strin
 export declare function soundSources(root: string, entry: string, clips: Array<{ src: string; stream?: number; at?: number; from?: number; to?: number; volume?: number; speed?: number; reverse?: boolean; fade?: [number, number] }> | undefined, from: number): MixClip[];
 export declare function audioChannels(file: string, stream?: number): number;
 export declare function hasAudio(file: string, stream?: number): boolean;
+export declare function renameWithRetry(part: string, out: string, signal?: AbortSignal | null, opts?: { rename?: (from: string, to: string) => void, delayMs?: number }): Promise<void>;
+export declare function ffmpegOnPathVersion(): [number, number] | null;

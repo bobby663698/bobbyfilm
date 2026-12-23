@@ -197,7 +197,7 @@ export async function probe(root, rel) {
  * What probing a file found, when it was probed before as it is now (its path, size and time, as `probe` keeps it);
  * null when it was not. Nothing is run: what lists a project's files does not wait for ffprobe.
  * @param {string} root @param {string} rel @param {number} size @param {number} mtimeMs
- * @returns {{ width?: number, height?: number, audio?: boolean, sounds?: number, duration?: number } | null}
+ * @returns {{ width?: number, height?: number, audio?: boolean, sounds?: number, duration?: number, codec?: string } | null}
  */
 export function probedBefore(root, rel, size, mtimeMs) {
   try { return JSON.parse(readFileSync(join(root, TOOL_DIR, 'cache', 'probe', probeName(rel, keyOf(rel, size, mtimeMs))), 'utf8')); } catch { return null; }
@@ -767,6 +767,7 @@ async function nextAhead() {
   void nextAhead();
 }
 
+/** @param {string} root @param {string} rel @param {number} [stream] @param {[number, number] | undefined} [reverse] @param {{ copy?: boolean }} [options] */
 export async function soundOf(root, rel, stream = 1, reverse, { copy = false } = {}) {
   const { abs, key } = await source(root, rel);
   const index = soundIndex(stream);

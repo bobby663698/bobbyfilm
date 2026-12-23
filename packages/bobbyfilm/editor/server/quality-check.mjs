@@ -17,7 +17,9 @@ const W = 64, H = 36;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** 一条质量 finding 的稳定 ID。 */
+/** 一条质量 finding 的稳定 ID。
+ * @param {string} hash @param {string} rule @param {string} kind @param {number} ms
+ */
 export function qualityId(hash, rule, kind, ms) {
   return createHash('sha256').update([hash, rule, kind, ms].join(':')).digest('hex').slice(0, 16);
 }
@@ -45,7 +47,9 @@ export function frameStats(gray, w, h) {
   return { mean, laplacian: Math.max(0, variance), overexposed: hot / n };
 }
 
-/** 把任意灰度帧降采样到 W*H，便于分辨率无关的阈值判定。 */
+/** 把任意灰度帧降采样到 W*H，便于分辨率无关的阈值判定。
+ * @param {Uint8Array} gray @param {number} w @param {number} h
+ */
 export function downsample(gray, w, h) {
   const out = new Uint8Array(W * H);
   if (!(w > 0 && h > 0) || gray.length < w * h) return out;
@@ -73,6 +77,7 @@ export function qualityFindings(frames, ctx) {
       return { ms: Math.round(Number(f.ms) || 0), ...frameStats(g, W, H) };
     })
     .sort((a, b) => a.ms - b.ms);
+  /** @type {{ findingId: string, kind: string, severity: string, space: string, rangeMs: number[], evidence: Record<string, unknown>, status: string, reviewer: null, ruleVersion: string, outputHash: string }[]} */
   const out = [];
   const add = (/** @type {string} */ kind, /** @type {number} */ ms, /** @type {'risk'|'info'} */ severity, /** @type {string} */ detail) => out.push({
     findingId: qualityId(hash, rule, kind, ms), kind, severity, space: 'film',
@@ -90,7 +95,10 @@ export function qualityFindings(frames, ctx) {
   return out;
 }
 
-/** 用 ffmpeg 从文件抽一组灰度代表帧（pipe，无临时文件）。 */
+/** 用 ffmpeg 从文件抽一组灰度代表帧（pipe，无临时文件）。
+ * @param {string} file
+ * @param {{ times?: number[], ffmpeg?: string, w?: number, h?: number }} [options]
+ */
 export async function readFrames(file, { times = [0], ffmpeg = 'ffmpeg', w = W, h = H } = {}) {
   const frames = [];
   for (const t of times) {
@@ -103,8 +111,11 @@ export async function readFrames(file, { times = [0], ffmpeg = 'ffmpeg', w = W, 
   return frames;
 }
 
-/** 编排一次质量检查：读帧 + 判定。runner 可注入以免单测依赖 ffmpeg。 */
-export async function checkQuality(file, { hash, times = [0, 1, 2], ffmpeg = 'ffmpeg', read = readFrames, rule = QUALITY_RULE, thresholds } = {}) {
+/** 编排一次质量检查：读帧 + 判定。runner 可注入以免单测依赖 ffmpeg。
+ * @param {string} file
+ * @param {{ hash?: string, times?: number[], ffmpeg?: string, read?: typeof readFrames, rule?: string, thresholds?: { blur?: number, overexposed?: number, shake?: number } }} [options]
+ */
+export async function checkQuality(file, { hash = '', times = [0, 1, 2], ffmpeg = 'ffmpeg', read = readFrames, rule = QUALITY_RULE, thresholds } = {}) {
   const frames = await read(file, { times, ffmpeg });
   return {
     checked: frames.length > 0,

@@ -47,7 +47,9 @@ const LISTED_MS = 2_000;
  *   projectOf: (root: string) => Promise<Project | null>,
  *   running: (uid: string, projectId: string) => boolean,
  * }} Host   BobbyFilm's side: its plugin host (plugin-host.mjs startPluginHost) and its projects
- * @typedef {HostedPlugin & { hooks: import('../../src/plugins.mjs').PluginHooks }} Answering
+ * @typedef {{ merge?: string[], summary?: string[], made?: string[], notes?: string[] }} PluginHooks
+ * @typedef {HostedPlugin & { hooks: PluginHooks }} Answering
+ * @typedef {{ id: string, uid: string, source: string, folder: string, on?: boolean, program?: unknown, hooks?: unknown }} PluginEntry
  */
 
 /** @type {Host | null} */
@@ -101,10 +103,13 @@ async function answeringIn(root) {
   /** @type {Answering[]} */
   const plugins = !project ? [] : [
     /* BobbyFilm's own first, as their server code's hooks come first (plugin-hooks.mjs) */
-    ...pluginStates().filter((p) => p.on && p.program && p.hooks).map((p) => ({ uid: `bobbyfilm/${p.id}`, source: 'shipped',
-      folder: join(pluginsDir(), p.id), hooks: /** @type {import('../../src/plugins.mjs').PluginHooks} */ (p.hooks) })),
-    ...listSkills({ project: root }).filter((k) => k.program && k.hooks && !keeps(off, k) && !revocationOf(k) && pluginRuns(k, project))
-      .map((k) => ({ uid: k.uid, source: k.source, folder: k.folder, hooks: /** @type {import('../../src/plugins.mjs').PluginHooks} */ (k.hooks) })),
+    .../** @type {PluginEntry[]} */ (/** @type {unknown} */ (pluginStates()))
+      .filter((p) => p.on && p.program && p.hooks)
+      .map((p) => ({ uid: `bobbyfilm/${p.id}`, source: 'shipped',
+        folder: join(pluginsDir(), p.id), hooks: /** @type {PluginHooks} */ (p.hooks) })),
+    .../** @type {PluginEntry[]} */ (/** @type {unknown} */ (listSkills({ project: root })))
+      .filter((k) => k.program && k.hooks && !keeps(off, /** @type {any} */ (k)) && !revocationOf(/** @type {any} */ (k)) && pluginRuns(/** @type {any} */ (k), project))
+      .map((k) => ({ uid: k.uid, source: k.source, folder: k.folder, hooks: /** @type {PluginHooks} */ (k.hooks) })),
   ];
   const now = { at: Date.now(), project, plugins };
   /* kept a while only once BobbyFilm runs the host: asked before, none answer yet */

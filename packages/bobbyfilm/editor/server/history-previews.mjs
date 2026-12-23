@@ -26,7 +26,9 @@ export function historyPreviewRoot() {
   return wanted && wanted.length > 0 ? wanted : tmpdir();
 }
 
-/** Free bytes on the volume holding `dir` when the platform reports it; NaN when it cannot be measured. */
+/** Free bytes on the volume holding `dir` when the platform reports it; NaN when it cannot be measured.
+ * @param {string} dir
+ */
 export async function freeBytesOf(dir) {
   try {
     const s = await statfs(dir);

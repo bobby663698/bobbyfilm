@@ -11,20 +11,27 @@ export const METRICS_FILE = '.bobbyfilm/perf-metrics.json';
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** 一次检索延迟样本：把耗时滚动保留最近 200 条，给出均值与最大值。 */
+/** 一次检索延迟样本：把耗时滚动保留最近 200 条，给出均值与最大值。
+ * @param {Record<string, unknown>} metrics @param {number} ms
+ */
 export function pushLatency(metrics, ms) {
   const next = { ...(isRecord(metrics) ? metrics : {}) };
-  const samples = Array.isArray(next.latencyMs) ? next.latencyMs : [];
+  /** @type {number[]} */
+  const samples = (Array.isArray(next.latencyMs) ? next.latencyMs : []).map((v) => Number(v) || 0);
   samples.push(Math.max(0, Math.round(Number(ms) || 0)));
-  next.latencyMs = samples.slice(-200);
-  const sum = next.latencyMs.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0);
+  const kept = samples.slice(-200);
+  next.latencyMs = kept;
+  const sum = kept.reduce((a, b) => a + b, 0);
   next.searchCount = (Number(next.searchCount) || 0) + 1;
-  next.avgLatencyMs = Math.round(sum / next.latencyMs.length);
-  next.maxLatencyMs = Math.max(...next.latencyMs);
+  next.avgLatencyMs = Math.round(sum / kept.length);
+  next.maxLatencyMs = Math.max(...kept);
   return next;
 }
 
-/** 记一次索引完成：首次可搜时间与已索引数。 */
+/** 记一次索引完成：首次可搜时间与已索引数。
+ * @param {Record<string, unknown>} metrics
+ * @param {{ at?: number, count?: number, startedAt?: number | null }} [options]
+ */
 export function markFirstSearchable(metrics, { at = Date.now(), count = 1, startedAt = null } = {}) {
   const next = { ...(isRecord(metrics) ? metrics : {}) };
   next.indexedCount = (Number(next.indexedCount) || 0) + count;

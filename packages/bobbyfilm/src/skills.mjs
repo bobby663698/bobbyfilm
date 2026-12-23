@@ -613,7 +613,7 @@ export function skillsIn(dir, source) {
  * Every skill available to a project (or none: only the person's own and the official ones), by uid, the first place
  * holding a uid winning (one of the person's added from BobbyFilm's own repository is that official one); sorted by
  * name, then the project's, the person's, the official ones. Two of the same name and other owners are both there.
- * @param {{ project?: string | null, mine?: string, official?: string }} [where]
+ * @param {{ project?: string | null, mine?: string, official?: string, bundled?: string }} [where]
  * @returns {Skill[]}
  */
 export function listSkills({ project = null, mine = mySkillsDir(), official = officialSkillsDir(), bundled = bundledSkillsDir() } = {}) {

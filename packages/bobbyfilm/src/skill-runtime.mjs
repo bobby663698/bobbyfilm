@@ -22,6 +22,7 @@ let pythonSeen;
 /** The Python 3 on this computer, as a command and its leading arguments, or null. Read once. */
 function pythonHere() {
   if (pythonSeen !== undefined) return pythonSeen;
+  /** @type {[string, string[]][]} */
   const tries = process.platform === 'win32'
     ? [['python', []], ['python3', []], ['py', ['-3']]]
     : [['python3', []], ['python', []]];

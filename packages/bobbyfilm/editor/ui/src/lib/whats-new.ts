@@ -18,28 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.9",
-  "date": "2026-12-23",
+  "version": "2.0.0",
+  "date": "2026-12-24",
   "notes": {
     "zh-CN": [
-      { "kind": "new", "text": "功能面板现在有 12 项能「应用到当前工程」：新增画面调色、蒙版路径、曲线采样、空间路径、运动模糊、音量压缩；选片段点应用即改影片，点「撤销这次应用」可退回。其余 66 项明确标为「仅判定演示」。" },
-      { "kind": "fixed", "text": "修复自动发版流水线写错仓库名的问题，GitHub 上的自动构建与发布现在能正常触发。" }
+      { "kind": "improved", "text": "结构清理版：五个 TypeScript 工程的类型检查全部清零（原 135 处报错），并删掉 22 个已无人使用的旧界面文件。用法和界面不变，底子更干净、以后加功能更稳。" },
+      { "kind": "fixed", "text": "补齐导出类型声明与事件类型，修掉 7 处过时注释类型，自动发版与本地打包校验保持一致。" }
     ],
     "en": [
-      { "kind": "new", "text": "Twelve capabilities in the feature panel can now be applied to the current film: added color adjust, mask path, curve sampling, spatial path, motion blur and volume dynamics on top of the original six. Pick a clip, press Apply, and 'Undo this apply' takes it back. The other 66 are clearly marked as decision-only demos." },
-      { "kind": "fixed", "text": "Fixed the CI workflows pointing at the wrong repository name; automatic builds and releases now trigger on this repository." }
+      { "kind": "improved", "text": "Structural cleanup release: all five TypeScript projects now pass type checking with zero errors (135 cleared), and 22 unused legacy interface files were removed. Nothing changes in how you use the app; the foundation is cleaner for future features." },
+      { "kind": "fixed", "text": "Completed missing export and event type declarations and corrected seven outdated annotation types; automatic release and local package verification stay in sync." }
     ],
     "ja": [
-      { "kind": "new", "text": "機能パネルで「現在のプロジェクトに適用」できる項目が 12 に増えました。新たに画面調色、マスクパス、カーブサンプリング、空間パス、モーションブラー、音量圧縮に対応し、「この適用を取り消す」で戻せます。他 66 項目は判定のみです。" },
-      { "kind": "fixed", "text": "自動リリース用ワークフローのリポジトリ指定ミスを修正し、自動ビルドと公開が正しく起動します。" }
+      { "kind": "improved", "text": "構造整理版：5 つの TypeScript プロジェクトすべてで型チェックがエラーゼロになり（従来 135 件）、使われなくなった古い画面ファイル 22 件を削除しました。使い方や画面は変わりません。" },
+      { "kind": "fixed", "text": "抜けていたエクスポート・イベント型定義を補い、古い型注釈 7 箇所を修正しました。" }
     ],
     "ko": [
-      { "kind": "new", "text": "기능 패널에서 \"현재 프로젝트에 적용\"할 수 있는 항목이 12개로 늘었습니다. 화면 색보정, 마스크 경로, 커브 샘플링, 공간 경로, 모션 블러, 음압 압축이 추가되었고 '이 적용 되돌리기'로 되돌릴 수 있습니다. 나머지 66개는 판정 전용입니다." },
-      { "kind": "fixed", "text": "자동 배포 워크플로우의 저장소 이름 오류를 수정해 자동 빌드와 배포가 정상 실행됩니다." }
+      { "kind": "improved", "text": "구조 정리 버전: 5개 TypeScript 프로젝트의 타입 검사 오류를 모두 없앴고(기존 135건) 더 이상 쓰이지 않는 옛 화면 파일 22개를 삭제했습니다. 사용법과 화면은 그대로입니다." },
+      { "kind": "fixed", "text": "빠져 있던 내보내기·이벤트 타입 선언을 보완하고 낡은 타입 주석 7곳을 바로잡았습니다." }
     ],
     "es": [
-      { "kind": "new", "text": "Doce funciones del panel ya se pueden aplicar al proyecto actual: se añaden ajuste de color, ruta de máscara, muestreo de curva, ruta espacial, desenfoque de movimiento y compresión de volumen. Pulsa 'Deshacer esta aplicación' para volver. Las otras 66 se marcan como demostración." },
-      { "kind": "fixed", "text": "Corregido el nombre de repositorio en los flujos de publicación automática; las compilaciones y lanzamientos ya se activan correctamente." }
+      { "kind": "improved", "text": "Versión de limpieza estructural: los cinco proyectos TypeScript pasan la comprobación de tipos sin errores (135 corregidos) y se eliminaron 22 archivos de interfaz antiguos sin uso. El uso y la apariencia no cambian." },
+      { "kind": "fixed", "text": "Se completaron declaraciones de tipos de exportación y eventos y se corrigieron siete anotaciones obsoletas." }
     ]
   }
 };

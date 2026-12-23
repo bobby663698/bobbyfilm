@@ -44,12 +44,12 @@ export function expandQuery(query) {
   return [...out];
 }
 
-/** @param {string} root */
+/** @param {string} root @param {string} file */
 export async function readJson(root, file) {
   try { return JSON.parse(await readFile(join(root, file), 'utf8')); } catch { return null; }
 }
 
-/** @param {string} root */
+/** @param {string} root @returns {Promise<{ version: number, entries: any[] }>} */
 export async function catalogOf(root) {
   const cat = await readJson(root, CATALOG);
   const entries = cat && Array.isArray(cat.entries) ? cat.entries : [];
@@ -58,6 +58,7 @@ export async function catalogOf(root) {
 
 /* Two analyses of one asset finish independently. Read-modify-write on the catalog must be serialised or the
    second writer overwrites the first with a stale snapshot; one chain per process keeps both entries. */
+/** @type {Promise<unknown>} */
 let catalogChain = Promise.resolve();
 
 /**
@@ -146,7 +147,7 @@ export function confirmInterval(byAsset, fromMs, toMs) {
 /**
  * Apply human labels and item bindings to a machine index without changing where a boundary came from.
  * A sampled still with a content label stays `sampled`; it is searchable because a person confirmed it, not
- * because a cut was detected. @param {string} root @param {any} index @param {Record<string,string>} labels @param {any} items
+ * because a cut was detected. @param {string} root @param {any} index @param {Record<string, any>} labels @param {any} items
  */
 export function decorateShots(root, index, labels, items) {
   const bindings = items?.[index.assetId] ?? {};
@@ -207,8 +208,8 @@ export async function projectSearch(root, ask) {
 
   /* Two independent read paths. In compatibility mode an explicit wordsKey selects speech and an explicit
      cacheKey selects pictures, exactly as the first batch did; otherwise both come from the project catalog. */
-  let speechEntries = cat.entries.filter((e) => e.kind === 'speech');
-  let pictureEntries = cat.entries.filter((e) => e.kind === 'shots');
+  let speechEntries = cat.entries.filter((/** @type {any} */ e) => e.kind === 'speech');
+  let pictureEntries = cat.entries.filter((/** @type {any} */ e) => e.kind === 'shots');
   if (ask.wordsKey) speechEntries = [{ rel: '', cacheKey: ask.wordsKey, kind: 'speech' }];
   if (ask.cacheKey) pictureEntries = [{ rel: '', cacheKey: ask.cacheKey, kind: 'shots' }];
   if (ask.scope) {

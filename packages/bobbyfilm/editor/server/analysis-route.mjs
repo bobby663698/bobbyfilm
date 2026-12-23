@@ -79,7 +79,7 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality 
       } catch { throw new HttpError(400, 'a JSON body'); }
       if (!isRecord(body) || typeof body.path !== 'string' || !['speech', 'shots'].includes(String(body.kind))) throw new HttpError(400, 'path and kind: speech or shots');
       const asset = await assetIdentity(root, body.path);
-      const kind = String(body.kind);
+      const kind = /** @type {'speech' | 'shots'} */ (String(body.kind));
       const wordsOpts = { language: typeof body.language === 'string' ? body.language : undefined };
       const itemId = typeof body.itemId === 'string' ? body.itemId : undefined;
       const shotOpts = { most: Number(body.most) || 24 };

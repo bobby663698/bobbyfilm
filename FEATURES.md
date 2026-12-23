@@ -24,7 +24,7 @@
 | 18 | 任意编程智能体 | npx bobbyfilm + AGENTS.md | 保留 |
 | 19 | Skill | bobbyfilm skill add <账号>/bobbyfilm | 重写 |
 | 20 | 双向实时同步 | ws://127.0.0.1:4510/bridge，200 ms | 重写 |
-| 21 | MCP 工具 | 7 个本地工具（`film_look`、`film_render`、`cut_add`、`media_get`、`canvas_read`、`canvas_apply`、`canvas_add`），每个插件的动作各一个 | 重写 |
+| 21 | MCP 工具 | 8 个本地工具（`film_look`、`film_render`、`film_assist-read`、`cut_add`、`media_get`、`canvas_read`、`canvas_apply`、`canvas_add`），每个插件的动作各一个 | 重写 |
 | 22 | 一句话成片 | bobbyfilm make | 保留 |
 | 23 | 产品片 | templates/product | 保留 |
 | 24 | 照片马赛克揭晓 | templates/mosaic-reveal | 保留 |

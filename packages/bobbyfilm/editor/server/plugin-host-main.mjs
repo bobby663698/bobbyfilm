@@ -117,10 +117,10 @@ const naming = (project) => {
 const nameOf = (who) => (who.source === 'shipped' ? basename(who.folder) : who.uid);
 
 /**
- * What a plugin's server code is given (plugin-servers.mjs PluginBobbyFilm), the same as BobbyFilm gives its libraries, and
+ * What a plugin's server code is given (plugin-servers.mjs PluginEditor), the same as BobbyFilm gives its libraries, and
  * besides: `projectOf(req)` the project's folder a request names (null: none, the person's own things), `door(url)`
  * the service's address through BobbyFilm's door. `folderOf` and `open` are answered as promises here (BobbyFilm is asked).
- * @param {Who} who @returns {import('./plugin-servers.mjs').PluginBobbyFilm & { projectOf: (req: import('node:http').IncomingMessage) => string | null, door: (url: string) => string }}
+ * @param {Who} who @returns {import('./plugin-servers.mjs').PluginEditor & { projectOf: (req: import('node:http').IncomingMessage) => string | null, door: (url: string) => string }}
  */
 function bobbyfilmFor(who) {
   const id = nameOf(who);
@@ -128,20 +128,20 @@ function bobbyfilmFor(who) {
   const ask = (/** @type {'GET' | 'POST'} */ method, /** @type {string} */ helper, /** @type {Record<string, unknown> | undefined} */ body, /** @type {string} */ query) => askBobbyFilm(who.token, method, helper, body, query);
   return {
     id, folder: who.folder,
-    async project(projectId) {
+    async project(/** @type {string} */ projectId) {
       const { id: found, name, path } = await projectById(projectId);
       if (projectMissing(path) === 'folder') throw new HttpError(410, 'This project’s folder is not there any more: it was moved, renamed or deleted.', { code: 'missing' });
       return { id: found, name, path };
     },
     inside, readable,
-    emit(root, data) {
+    emit(/** @type {string} */ root, /** @type {unknown} */ data) {
       fetch(`${FILM}/api/plugin-events${naming(root)}`, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-bobbyfilm-token': who.token }, body: JSON.stringify(data ?? null),
       }).then((answer) => { if (!answer.ok) throw new Error(`BobbyFilm answered ${answer.status}`); })
         .catch((e) => console.warn(...said([`what it told the pages did not reach them (${e.message})`])));
     },
-    projectCoverChanged: (projectId) => { ask('POST', 'cover', {}, naming(projectId)).catch(() => {}); },
-    exampleFolder: async (exampleId) => (await ask('GET', 'example', undefined, `?id=${encodeURIComponent(exampleId)}`)).folder,
+    projectCoverChanged: (/** @type {string} */ projectId) => { ask('POST', 'cover', {}, naming(projectId)).catch(() => {}); },
+    exampleFolder: async (/** @type {string} */ exampleId) => (await ask('GET', 'example', undefined, `?id=${encodeURIComponent(exampleId)}`)).folder,
     prefs: readPrefs,
     translator: /** @type {any} */ (async (/** @type {string} */ root) => async (/** @type {{ lines: string[], language: string, kind?: 'subtitles' | 'text' }} */ o) =>
       (await ask('POST', 'translate', { lines: o.lines, language: o.language, kind: o.kind ?? 'subtitles' }, naming(root))).lines),
@@ -151,20 +151,20 @@ function bobbyfilmFor(who) {
       const root = asked.getStore()?.folder;
       await ask('POST', 'open', { path: root && within(root, file) !== null ? relative(root, file) : file }, naming(root));
     }),
-    projectOf(req) {
+    projectOf(/** @type {import('node:http').IncomingMessage} */ req) {
       const named = req.headers['x-bobbyfilm-folder'];
       return typeof named === 'string' && named ? decodeURIComponent(named) : null;
     },
-    door(url) {
+    door(/** @type {string} */ url) {
       const target = new URL(url);
       /* http only for what the service declares so (an address of its own on this computer: the door says) */
       if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error('The door takes https addresses.');
       return `${FILM}/door/${who.token}/${target.protocol.slice(0, -1)}/${target.host}${target.pathname}${target.search}`;
     },
     log: {
-      info: (...words) => console.log(...said(words)),
-      warn: (...words) => console.warn(...said(words)),
-      error: (...words) => {
+      info: (.../** @type {unknown[]} */ words) => console.log(...said(words)),
+      warn: (.../** @type {unknown[]} */ words) => console.warn(...said(words)),
+      error: (.../** @type {unknown[]} */ words) => {
         console.error(...said(words));
         recordProblem({ area: 'plugin', step: id, what: words.map((w) => (w instanceof Error ? w.message : String(w))).join(' ') });
       },
