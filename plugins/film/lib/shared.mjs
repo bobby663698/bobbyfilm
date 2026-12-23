@@ -55,10 +55,9 @@ export function locate(target = '.', base = undefined) {
   return { root, entry: encodeURI(entry), dir, name, isFilm: basename(file) === FILM_FILE };
 }
 
-/** The nearest folder with bobbyfilm.html from `dir` up to the current folder, else `dir`. */
+/** The nearest folder with bobbyfilm.html from `dir` up, else `dir`. */
 function projectOf(dir) {
-  const cwd = resolve(process.cwd());
-  for (let up = dir; up === cwd || up.startsWith(cwd + sep); up = dirname(up)) if (existsSync(join(up, FILM_FILE))) return up;
+  for (let up = dir; up !== dirname(up); up = dirname(up)) if (existsSync(join(up, FILM_FILE))) return up;
   return dir;
 }
 

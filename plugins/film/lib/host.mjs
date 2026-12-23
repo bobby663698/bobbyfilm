@@ -156,7 +156,7 @@ export function folderFiles(root, { inject = PAGE_INJECT, timelineInject = injec
   // A frozen render uses the same text for the lifetime of this server.
   // Give it to the timeline on its first response, before local media can occupy the connection pool.
   const snapshot = frozenHost && timeline !== undefined
-    ? `<script>if(window.bobbyHost)window.bobbyHost.frozenTimeline=${JSON.stringify(timeline).replace(/</g, '\\u003c')}</script>`
+    ? `<script>window.filmHost.frozenTimeline=${JSON.stringify(timeline).replace(/</g, '\\u003c')}</script>`
     : '';
   const frozen = timeline === undefined ? null : timelinePage(timeline, true, snapshot);
   /* the folder's own files, served as the kernel serves a folder (folder-server.mjs), and the film's among them */
@@ -906,7 +906,7 @@ export class FilmPage {
          the editor places its clips at the right times and marks the ones that failed, instead of guessing 5 s */
       let facts = null;
       try {
-        facts = await film.page.evaluate(() => {
+        facts = await inTime(film.page.evaluate(() => {
           const a = window.film;
           if (!a) return null;
           const sized = a.width != null && a.height != null;
@@ -914,7 +914,7 @@ export class FilmPage {
             ...(Number.isFinite(a.duration) && a.duration > 0 ? { duration: a.duration } : {}),
             ...(sized ? { width: Number(a.width), height: Number(a.height) } : {}),
           };
-        });
+        }), 1000, '');
       } catch { /* the page or browser is gone */ }
       await film.context.close();
       let message;
@@ -974,9 +974,9 @@ export class FilmPage {
     };
     const drawn = this.page.evaluate(async ([t, sampling, captureNext, stillPictures, surface]) => {
       if (!window.film || typeof window.film.frame !== 'function') throw new Error('window.film.frame is gone (the page reloaded or replaced it)');
-      if (window.bobbyHost?.pictureClock) {
-        window.bobbyHost.pendingPageReveals = new Set();
-        window.bobbyHost.unobservedPageReveals = new Set();
+      if (window.filmHost?.pictureClock) {
+        window.filmHost.pendingPageReveals = new Set();
+        window.filmHost.unobservedPageReveals = new Set();
       }
       window.filmHost?.time?.(t, sampling.sample);
       // the real clock (the page's own is the film's, see FILM_CLOCK)
@@ -1102,7 +1102,7 @@ export class FilmPage {
       const lateEntries = performance.getEntriesByType('resource').filter((entry) => entry.startTime >= startedAt && entry.responseEnd > endedAt);
       const late = lateEntries.length > 0;
       const lateFile = lateEntries.some((entry) => entry.initiatorType !== 'css');
-      return { videos: window.__filmVideos?.() ?? null, pageReveals: !!window.bobbyHost?.pendingPageReveals?.size, asked, late, lateFile };
+      return { videos: window.__filmVideos?.() ?? null, pageReveals: !!window.filmHost?.pendingPageReveals?.size, asked, late, lateFile };
     }, [t, { sample, samples, preview }, captureNext && !preview && samples === 1, captureNext ? this.stillPictures?.() : null, surface]).catch((e) => {
       throw new FrameError(describe(e.message));
     });

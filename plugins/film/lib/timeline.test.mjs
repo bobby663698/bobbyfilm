@@ -830,11 +830,11 @@ test('on-demand exact frames: a video coming on is drawn visible before it is so
   const s = await open(dir);
   try {
     const seen = await s.film.page.evaluate(async () => {
-      window.bobbyHost.videoOnDemand = true;
+      window.filmHost.videoOnDemand = true;
       const v = document.getElementById('v');
-      await window.bobby.frame(0.5);
+      await window.film.frame(0.5);
       /* before the clip: its video is woken at its first frame, hidden */
-      await window.bobby.frame(1.5);
+      await window.film.frame(1.5);
       let drawn = 0;
       let on = true;
       const count = () => { drawn++; if (on) requestAnimationFrame(count); };
@@ -843,7 +843,7 @@ test('on-demand exact frames: a video coming on is drawn visible before it is so
       new MutationObserver(() => { if (shown == null && v.style.visibility === 'visible') shown = drawn; }).observe(v, { attributeFilter: ['style'] });
       const seeks = [];
       v.addEventListener('seeking', () => seeks.push({ drawn: drawn - shown, visible: v.style.visibility }));
-      await window.bobby.frame(2.75);
+      await window.film.frame(2.75);
       on = false;
       return seeks;
     });

@@ -1560,7 +1560,7 @@ function pageWeight(c) {
  * An editor's preview is no such host: it keeps its pages as it always did.
  */
 const EXACT_HOST = Boolean(/** @type {any} */ (window).__filmExact);
-const frozenMain = EXACT_HOST && window === window.top && typeof window.bobbyHost?.frozenTimeline === 'string';
+const frozenMain = EXACT_HOST && window === window.top && typeof window.filmHost?.frozenTimeline === 'string';
 const pageFacts = frozenMain && window.__filmPageFacts ? new Map(window.__filmPageFacts.map(f => [f.id, f])) : null;
 const RECOVER_PREVIEW = SKIP_MISSING && !EXACT_HOST;
 const PICTURE_ONLY = Boolean(/** @type {any} */ (window).__filmPictureOnly || window.filmHost?.pictureOnly);
@@ -1800,7 +1800,7 @@ function near(t, { only = false, playing = false, scrub = false, exact = false }
     /* A video coming on (out of sight a frame ago) is woken without seeking: it is made visible and waits two
        frames before it is sought (see drawClip), so a frame presented as it turns visible is not taken for the one
        asked for. One already in sight, or a strip sample, is woken at its time as before. */
-    for (const c of active) wake(c, window.bobbyHost?.stillFrames || c.seen ? sourceAt(c.span, t - c.at, c.row) : undefined);
+    for (const c of active) wake(c, window.filmHost?.stillFrames || c.seen ? sourceAt(c.span, t - c.at, c.row) : undefined);
   } else {
     // The export queue is already preparing future files. Speculative video requests would occupy every
     // connection while those copies are made, keeping even the first frame from reading its own bytes.
@@ -3499,7 +3499,7 @@ window.__filmEditor = {
     clips: () => clips,
     async preciseVideoSeek(c) {
       await frameOf(c);
-      return !!(window.bobbyHost?.reuseWakeFrame && !c.gradedSrc && packetClocks.get(url(c.row.src).pathname)?.windowsNtsc);
+      return !!(window.filmHost?.reuseWakeFrame && !c.gradedSrc && packetClocks.get(url(c.row.src).pathname)?.windowsNtsc);
     },
     /* `size`: a page without a size of its own laid out at another while it is shown so (a line of words pulled wider:
        it lays itself out again as it goes); none, at its clip's own again */

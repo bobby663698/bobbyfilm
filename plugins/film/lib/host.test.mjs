@@ -78,13 +78,13 @@ test('a frozen render measures page clips once per edit, checks their files and 
   const page = join(root, 'page.html');
   mkdirSync(join(root, 'part'));
   writeFileSync(join(root, 'part', 'bobbyfilm.html'), '<section><iframe id="child" src="child.html"></iframe></section>');
-  writeFileSync(join(root, 'part', 'child.html'), '<script>window.bobby={duration:1,frame(){}}</script>');
+  writeFileSync(join(root, 'part', 'child.html'), '<script>window.film={duration:1,frame(){}}</script>');
   writeFileSync(join(root, 'bobbyfilm.html'), timeline);
   writeFileSync(page, `<body><script>
     const intro = frameElement.id === 'intro', layout = [innerWidth, innerHeight];
-    window.bobby={...(intro ? {width:160,height:90,duration:2} : {duration:3}),
+    window.film={...(intro ? {width:160,height:90,duration:2} : {duration:3}),
       async ready(){await Promise.resolve(); this.loaded=true},
-      draw(t){if (!this.loaded) throw Error('not ready'); window.shown=t; window.layout=layout; document.body.style.background='teal'}};
+      frame(t){if (!this.loaded) throw Error('not ready'); window.shown=t; window.layout=layout; document.body.style.background='teal'}};
   </script>`);
   const site = await serve(root, { timeline }), other = await serve(root, { timeline }), live = await serve(root);
   const browser = await launch();
@@ -130,7 +130,7 @@ test('a frozen render measures page clips once per edit, checks their files and 
   }
 
   const pending = await openTab({ pageFacts });
-  writeFileSync(page, '<script>window.bobby={duration:4,frame(){}}</script>');
+  writeFileSync(page, '<script>window.film={duration:4,frame(){}}</script>');
   await assert.rejects(pending.seek(0), /page changed after the film was measured/);
   await pending.close();
   const changed = await openTab({ pageFacts });
@@ -562,7 +562,7 @@ test('Windows: a page whose graphics stopped answering moves every later browser
 
 test('a page that cannot say which chip draws it in time has its graphics stuck, and is not waited on for ever (#705)', { timeout: 60_000 }, async () => {
   const root = mkdtempSync(join(tmpdir(), 'bf-graphics-stuck-'));
-  writeFileSync(join(root, 'index.html'), '<script>window.bobby={duration:2,frame(){}}</script>');
+  writeFileSync(join(root, 'index.html'), '<script>window.film={duration:2,frame(){}}</script>');
   const site = await serve(root);
   let browser;
   try {

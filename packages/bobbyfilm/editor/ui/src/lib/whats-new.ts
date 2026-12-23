@@ -18,38 +18,33 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.5",
+  "version": "1.9.6",
   "date": "2026-12-23",
   "notes": {
     "en": [
-      { "kind": "fixed", "text": "Pages whose files are missing now mark their clips with the exact missing file and the right length, and clear the mark as soon as the file is put back." },
-      { "kind": "fixed", "text": "The Review Center now has a permanent button on the player bar; you no longer need to export a video first to find it." },
-      { "kind": "fixed", "text": "The layout menu now offers the Focus and Review layouts in the editing view too, not only in free-form workbenches." },
-      { "kind": "fixed", "text": "Fixed two long-standing test fixtures that used the old window.bobby API instead of window.film." }
+      { "kind": "fixed", "text": "Queued exports now freeze the timeline text correctly, so a late edit cannot change a render that already started." },
+      { "kind": "fixed", "text": "A page stuck in an infinite loop now reports the exact reason within 15 seconds instead of a vague 45-second timeout." },
+      { "kind": "fixed", "text": "Timelines kept under timelines/ are recognised as parts of their project, and a linked folder outside the project can no longer pose as one." }
     ],
     "zh-CN": [
-      { "kind": "fixed", "text": "页面缺素材时，时间线上会直接标出缺哪个文件、并按页面真实时长排布；把文件补回去后标记立即消失。" },
-      { "kind": "fixed", "text": "画面工具条上现在一直有「审片中心」按钮，不用先导出视频才能找到它。" },
-      { "kind": "fixed", "text": "布局菜单里「专注画面」「审片对照」在剪辑页也能直接选，不再只出现在自由布局工作台。" },
-      { "kind": "fixed", "text": "修复两项一直用旧 window.bobby 接口导致失败的测试样例，改用现行 window.film 接口。" }
+      { "kind": "fixed", "text": "排队导出现在能正确锁定提交时的时间线，导出过程中再改工程不会影响正在渲染的成片。" },
+      { "kind": "fixed", "text": "页面死循环卡住时，15 秒内就会报出「页面代码仍在运行」的具体原因，不再等到 45 秒才给笼统超时。" },
+      { "kind": "fixed", "text": "timelines/ 下的分时间线现在被正确认作项目的一部分，项目外的链接文件夹不能再冒充项目内时间线。" }
     ],
     "ja": [
-      { "kind": "fixed", "text": "素材が足りないページは、不足ファイル名と正しい長さでクリップに表示され、ファイルを戻すとすぐに解除されます。" },
-      { "kind": "fixed", "text": "「審査センター」が再生バーに常時表示されるようになり、先に書き出さなくても開けます。" },
-      { "kind": "fixed", "text": "編集画面のレイアウトメニューでも「映像に集中」「審査（タイムライン付き）」を選べます。" },
-      { "kind": "fixed", "text": "古い window.bobby を使っていた2件のテストを現行の window.film に修正しました。" }
+      { "kind": "fixed", "text": "書き出し待ちのジョブが提出時のタイムラインを正しく固定し、あとから編集しても進行中の映像に影響しません。" },
+      { "kind": "fixed", "text": "無限ループで止まったページは45秒の曖昧なタイムアウトではなく、15秒以内に「ページのコードが実行中」と具体的に知らせます。" },
+      { "kind": "fixed", "text": "timelines/ 以下のタイムラインがプロジェクトの一部として認識され、外部のリンクフォルダーがプロジェクト内になりすませなくなりました。" }
     ],
     "ko": [
-      { "kind": "fixed", "text": "파일이 없는 페이지는 누락된 파일명과 실제 길이로 클립에 표시되며, 파일을 복원하면 표시가 즉시 사라집니다." },
-      { "kind": "fixed", "text": "검수 센터가 재생 막대에 항상 표시되어 먼저 내보내지 않아도 열 수 있습니다." },
-      { "kind": "fixed", "text": "편집 화면의 레이아웃 메뉴에서도 '화면 집중'과 '타임라인 검수'를 바로 고를 수 있습니다." },
-      { "kind": "fixed", "text": "오래된 window.bobby API를 쓰던 테스트 2건을 현재의 window.film API로 수정했습니다." }
+      { "kind": "fixed", "text": "내보내기 대기 작업이 제출 시점의 타임라인을 올바르게 고정하여, 이후 편집이 진행 중인 렌더에 영향을 주지 않습니다." },
+      { "kind": "fixed", "text": "무한 루프로 멈춘 페이지는 45초의 모호한 시간 초과 대신 15초 안에 \"페이지 코드가 계속 실행 중\"이라는 구체적인 이유를 알려줍니다." },
+      { "kind": "fixed", "text": "timelines/ 아래의 타임라인이 프로젝트의 일부로 올바르게 인식되며, 프로젝트 외부의 링크 폴더가 프로젝트 내부로 위장할 수 없습니다." }
     ],
     "es": [
-      { "kind": "fixed", "text": "Las páginas con archivos faltantes marcan ahora sus clips con el archivo exacto y su duración real; la marca desaparece al restaurarlo." },
-      { "kind": "fixed", "text": "El Centro de revisión tiene ahora un botón permanente en la barra del reproductor; ya no hace falta exportar primero para encontrarlo." },
-      { "kind": "fixed", "text": "Los diseños «Centrarse en la imagen» y «Revisar con línea de tiempo» también aparecen en la vista de edición." },
-      { "kind": "fixed", "text": "Se corrigieron dos pruebas que aún usaban la antigua API window.bobby en lugar de window.film." }
+      { "kind": "fixed", "text": "Las exportaciones en cola congelan ahora correctamente la línea de tiempo enviada: editar después no altera el vídeo en curso." },
+      { "kind": "fixed", "text": "Una página atascada en un bucle infinito informa en 15 segundos de la causa exacta, en lugar de un tiempo de espera genérico de 45." },
+      { "kind": "fixed", "text": "Las líneas de tiempo bajo timelines/ se reconocen como parte del proyecto y una carpeta enlazada externa ya no puede hacerse pasar por una propia." }
     ]
   }
 };

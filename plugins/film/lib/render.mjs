@@ -1262,7 +1262,7 @@ async function renderPass(args, opts, requestSurface) {
     const pages = stagger ? [] : await unlessCancelled(Promise.all(opening));
     if (stagger) for (const ready of opening) ready.catch(() => {});
     const readyTab = async (/** @type {FilmPage} */ tab) => {
-      if (ahead) await tab.page.evaluate(() => { if (window.bobbyHost) window.bobbyHost.preparingVideo = true; });
+      if (ahead) await tab.page.evaluate(() => { if (window.filmHost) window.filmHost.preparingVideo = true; });
       /* a film paints its stage behind its clips (black, or its own background): with alpha, only what the clips draw is kept */
       if (alpha && isFilm) await tab.page.addStyleTag({ content: 'html, body { background: transparent !important; }' });
     };
