@@ -906,6 +906,36 @@
     "linkDone": "联动检查完成，新增 {n} 条待核对线索。",
     "linkFailed": "联动检查失败：{e}"
   },
+  "reviewCenter": {
+    "title": "批量审片中心",
+    "intro": "一屏看完所有成片版本的问题、待改和确认进度。点一行进入连续看听。",
+    "reload": "重新读取",
+    "close": "关闭",
+    "loading": "正在读取审片报告…",
+    "empty": "还没有审片报告。先在导出栏对一个成片点「审片」。",
+    "noMatch": "这个筛选下没有条目。",
+    "all": "全部",
+    "tofix": "待改",
+    "unconfirmed": "未确认",
+    "failed": "导出失败",
+    "history": "旧版对照",
+    "versions": "当前版本",
+    "confirmed": "已确认",
+    "queued": "排队中",
+    "done": "正常",
+    "historyBadge": "旧版",
+    "col": {
+      "version": "版本",
+      "time": "最早问题",
+      "problems": "问题数",
+      "tofix": "待改",
+      "confirmed": "已确认",
+      "status": "状态",
+      "open": "操作"
+    },
+    "open": "看片",
+    "noFile": "成片文件不在了"
+  },
   "exportTray": {
     "showFailureDetails": "导出失败。点按查看错误详情，可复制详情用于反馈。",
     "almostDone": "马上就好…",
@@ -2239,5 +2269,382 @@
     "searchFailed": "查找失败：{e}",
     "toastApplied": "已用素材库画面补好。撤销只回退这一步。",
     "emptyQuery": "请先输入台词或标签。"
+  },
+  "captionBatch": {
+    "title": "批量改词与数字检查",
+    "find": "查找",
+    "replace": "改为",
+    "findHint": "例如：苹果手机",
+    "replaceHint": "例如：华为手机",
+    "skipNumbers": "跳过含金额/数字/百分比的行（保护 $1,299、30%）",
+    "replaceAll": "替换全部",
+    "replaced": "改了 {n} 条字幕",
+    "skipped": "跳过 {n} 条含数字的行",
+    "check": "检查数字完整性",
+    "checkFound": "发现 {n} 处可疑，请核对",
+    "checkClean": "没发现数字问题",
+    "stepReplace": "批量改字幕",
+    "issue.currency": "货币符号缺金额",
+    "issue.percent": "百分号缺数字",
+    "issue.split": "数字中间有空格",
+    "issue.range": "金额/数量的四位数疑似漏千位分隔符",
+    "preview": "预览要改的行",
+    "previewTitle": "将改 {n} 行，跳过 {skip} 行受保护内容",
+    "apply": "确认替换 {n} 行",
+    "cancel": "取消",
+    "noChange": "没有要改的行。换个词试试，或取消勾选「跳过含数字的行」。",
+    "previewMore": "…另有 {n} 行"
+  },
+  "capability": {
+    "title": "功能面板",
+    "intro": "左边选功能，点\"试一下\"填入示例，再点\"开始\"看结果。不用懂参数。",
+    "search": "搜索功能",
+    "searchHint": "搜索功能，例如 闪避、字幕",
+    "list": "功能列表",
+    "noMatch": "没有匹配的功能，换个词试试。",
+    "run": "开始",
+    "running": "运行中…",
+    "reset": "恢复示例",
+    "showAdvanced": "高级：改参数",
+    "hideAdvanced": "收起参数",
+    "result": "结果",
+    "pick": "从左边选一个功能，点\"开始\"就能看到它能做什么。",
+    "badJson": "示例内容不是合法 JSON，点\"恢复示例\"重试。",
+    "unavailable": "工具箱不可用",
+    "label": "功能面板",
+    "group": {
+      "edit": "剪辑",
+      "anim": "动画",
+      "color": "调色",
+      "effect": "效果",
+      "mask": "蒙版",
+      "track": "跟踪",
+      "audio": "音频",
+      "caption": "字幕",
+      "template": "模板",
+      "multicam": "多机位",
+      "ui": "界面",
+      "library": "素材",
+      "perf": "性能",
+      "tool": "工具",
+      "version": "版本",
+      "regression": "验收",
+      "assist": "辅助",
+      "community": "社区"
+    },
+    "item": {
+      "edit_trimMove": {
+        "title": "修剪片段",
+        "desc": "把片段的两头或两个片段一起挪动；锁住的片段不会被误改。"
+      },
+      "edit_jlCut": {
+        "title": "J/L 分离剪切",
+        "desc": "让画面和声音在不同点断开，做 J 切、L 切。"
+      },
+      "edit_transition": {
+        "title": "转场边界",
+        "desc": "算转场能放多大，不会挤出左右片段的空间。"
+      },
+      "edit_speedCurve": {
+        "title": "变速曲线",
+        "desc": "在指定时间点读出变速曲线的值，可带定格与变调。"
+      },
+      "edit_nested": {
+        "title": "嵌套片段",
+        "desc": "检查子片段改动后，父片段是否要跟着更新。"
+      },
+      "edit_planTrim": {
+        "title": "修剪计划",
+        "desc": "在指定位置插入、覆盖或波纹修剪，先看计划再动手。"
+      },
+      "edit_takeGroups": {
+        "title": "镜头组",
+        "desc": "把同一段拍的几条素材归成一组，按规则选一条。"
+      },
+      "edit_cutByTranscript": {
+        "title": "按文稿剪",
+        "desc": "按文稿里保留的词，算出哪些片段要留下。"
+      },
+      "edit_proxyGate": {
+        "title": "代理门槛",
+        "desc": "判断该用原片还是代理文件预览/导出，避免卡住。"
+      },
+      "edit_visibleFrames": {
+        "title": "可见帧",
+        "desc": "算出播放头这一刻真正显示的画面帧。"
+      },
+      "edit_cacheKey": {
+        "title": "缓存键",
+        "desc": "给一段画面生成缓存指纹，避免重复渲染。"
+      },
+      "anim_keyframes": {
+        "title": "关键帧批处理",
+        "desc": "批量复制、移动、缩放、吸附关键帧。"
+      },
+      "anim_curve": {
+        "title": "曲线采样",
+        "desc": "读一条缓动曲线在任意时间的值。"
+      },
+      "anim_spatialPath": {
+        "title": "空间路径",
+        "desc": "让物体沿直线或曲线移动，可锁定轴向。"
+      },
+      "anim_easingPreset": {
+        "title": "缓动预设",
+        "desc": "套用淡入、循环、淡出等预设，不必手调曲线。"
+      },
+      "anim_parenting": {
+        "title": "父子绑定",
+        "desc": "把子物体绑到父物体，父动子跟着动。"
+      },
+      "anim_motionBlur": {
+        "title": "运动模糊",
+        "desc": "按快门角度算运动模糊是否够干净。"
+      },
+      "color_adjust": {
+        "title": "画面调色",
+        "desc": "对某一帧的亮度、对比等参数做调整判定。"
+      },
+      "color_scopes": {
+        "title": "示波器",
+        "desc": "读画面的波形/矢量数据，支持节流。"
+      },
+      "color_local": {
+        "title": "局部调色",
+        "desc": "只改画面里某个颜色范围，保护肤色。"
+      },
+      "color_match": {
+        "title": "镜头匹配",
+        "desc": "把多个镜头的亮度对齐到目标值。"
+      },
+      "color_consistency": {
+        "title": "色彩一致",
+        "desc": "检查多条轨道颜色是否一致，找出偏色的那条。"
+      },
+      "effect_frameInterp": {
+        "title": "补帧",
+        "desc": "帧不够时判断该复制、混合还是插值补齐。"
+      },
+      "effect_adjustLayer": {
+        "title": "调整图层",
+        "desc": "在一段范围上叠加调整层，不破坏原素材。"
+      },
+      "mask_path": {
+        "title": "蒙版路径",
+        "desc": "画一条蒙版路径，可加羽化、扩张、反向。"
+      },
+      "mask_animation": {
+        "title": "蒙版动画",
+        "desc": "按帧给蒙版加/减形状或移动控制点。"
+      },
+      "mask_chromaKey": {
+        "title": "绿幕抠像",
+        "desc": "判色度键与编码是否支持透明通道。"
+      },
+      "mask_perspective": {
+        "title": "透视校正",
+        "desc": "用四个角点把画面拉正。"
+      },
+      "track_correction": {
+        "title": "跟踪修正",
+        "desc": "修正丢失的跟踪点，可自动补全。"
+      },
+      "track_composite": {
+        "title": "合成顺序",
+        "desc": "判断透明、多轨、嵌套下的合成顺序。"
+      },
+      "audio_chain": {
+        "title": "音频链",
+        "desc": "串接多个音频处理，可整体旁路。"
+      },
+      "audio_eq": {
+        "title": "均衡器",
+        "desc": "切高低频、调某一段频率和增益。"
+      },
+      "audio_dynamics": {
+        "title": "动态处理",
+        "desc": "压缩/限幅，带阈值、比率和真实峰值检查。"
+      },
+      "audio_ducking": {
+        "title": "音乐闪避",
+        "desc": "有人说话时自动压低背景音乐，没人说话时恢复原音量。"
+      },
+      "audio_bus": {
+        "title": "音频总线",
+        "desc": "把多条音轨并到总线，算干湿比和尾音处理。"
+      },
+      "audio_rework": {
+        "title": "音频返修",
+        "desc": "只改音频时，判断是否需要重渲染画面。"
+      },
+      "caption_highlight": {
+        "title": "逐字高亮",
+        "desc": "把当前读到的那个词高亮。"
+      },
+      "caption_safeArea": {
+        "title": "字幕安全区",
+        "desc": "检查字幕有没有超出画面安全区。"
+      },
+      "caption_sources": {
+        "title": "字幕来源",
+        "desc": "读取 VTT 字幕并应用纠正与复制规则。"
+      },
+      "caption_estimatedTiming": {
+        "title": "估算时间",
+        "desc": "按文字估算一句话的起止时间。"
+      },
+      "caption_wordsSurviveRetiming": {
+        "title": "变速后字幕",
+        "desc": "检查变速后哪些词还在画面上。"
+      },
+      "template_product": {
+        "title": "商品模板",
+        "desc": "把商品信息填进模板，检查字数和画幅。"
+      },
+      "template_brand": {
+        "title": "品牌模板",
+        "desc": "按品牌规范检查每条素材的必填项。"
+      },
+      "multicam_sync": {
+        "title": "多机位同步",
+        "desc": "按时间码、标记或波形对齐多台相机。"
+      },
+      "multicam_export": {
+        "title": "多机位导出",
+        "desc": "判断嵌套、变速、效果下的多机位能否直接导出。"
+      },
+      "ui_workspace": {
+        "title": "界面布局",
+        "desc": "算单屏/双屏、主副屏的布局与缩放。"
+      },
+      "ui_plugins": {
+        "title": "插件管理",
+        "desc": "安装、启用、停用、回滚插件。"
+      },
+      "ui_polish": {
+        "title": "界面细节",
+        "desc": "检查多语文案、Esc 关闭、焦点、任务进度与取消重试。"
+      },
+      "ui_workspaceCreate": {
+        "title": "创建工作区",
+        "desc": "按项目列表建一个工作区。"
+      },
+      "ui_workspaceSwitch": {
+        "title": "切换项目",
+        "desc": "在工作区里切到另一个项目。"
+      },
+      "ui_workspaceSave": {
+        "title": "保存视图",
+        "desc": "保存某个项目当前的界面状态。"
+      },
+      "ui_workspaceClose": {
+        "title": "关闭项目",
+        "desc": "关闭工作区里的一个项目，不影响其他项目。"
+      },
+      "ui_batchEdit": {
+        "title": "批量编辑",
+        "desc": "对多个片段批量改同一个参数，跳过锁住的。"
+      },
+      "ui_taskList": {
+        "title": "任务列表",
+        "desc": "汇总后台任务的状态。"
+      },
+      "library_collections": {
+        "title": "素材合集",
+        "desc": "按标签、类型筛选素材，可移出一项。"
+      },
+      "library_migrate": {
+        "title": "项目迁移",
+        "desc": "迁移项目依赖，检查重名与磁盘空间。"
+      },
+      "perf_hwPath": {
+        "title": "硬件解码路径",
+        "desc": "分别看解码、合成、编码走硬件还是软件，坏文件不算驱动问题。"
+      },
+      "perf_resources": {
+        "title": "资源预算",
+        "desc": "检查长时间运行是否泄漏解码器、缓存、监听器。"
+      },
+      "perf_exportResume": {
+        "title": "导出续跑",
+        "desc": "判断导出能否复用缓存，低空间时从断点续跑。"
+      },
+      "preview_cache": {
+        "title": "预览缓存",
+        "desc": "判断改动后哪些预览还能复用。"
+      },
+      "preview_contention": {
+        "title": "预览争用",
+        "desc": "检查预览、导出、后台任务争用时手动操作是否还跟手。"
+      },
+      "tool_action": {
+        "title": "工具动作",
+        "desc": "执行一个带参数的工具动作，锁住时拒绝。"
+      },
+      "tool_capabilities": {
+        "title": "能力核查",
+        "desc": "核对功能是否有动作、输入是否合法。"
+      },
+      "version_named": {
+        "title": "命名快照",
+        "desc": "给当前版本起个名字，方便以后找回来。"
+      },
+      "version_restoreAsNew": {
+        "title": "另存为新版本",
+        "desc": "把旧版本另存成新版本，不覆盖当前。"
+      },
+      "version_previewCopy": {
+        "title": "版本预览副本",
+        "desc": "检查空间够不够存预览副本，何时该清理。"
+      },
+      "version_lastComplete": {
+        "title": "最后完整版本",
+        "desc": "从版本列表里找出最后一个完整版本。"
+      },
+      "regression_daily": {
+        "title": "每日验收",
+        "desc": "跑一遍日常流程，确认输出是真实文件而非截图。"
+      },
+      "regression_mixed": {
+        "title": "混合效果验收",
+        "desc": "核对预览与导出是否一致，已知差异要有说明。"
+      },
+      "regression_complex": {
+        "title": "复杂功能验收",
+        "desc": "核对复杂功能展开、磁盘恢复、单次返修等。"
+      },
+      "assist_draft": {
+        "title": "生成草稿",
+        "desc": "根据镜头生成剪辑草稿。"
+      },
+      "assist_applyShots": {
+        "title": "应用镜头",
+        "desc": "把选中的镜头应用到草稿。"
+      },
+      "assist_rework": {
+        "title": "局部返修",
+        "desc": "只改指定区间和字段，其他画面保持不动。"
+      },
+      "assist_reviewBatch": {
+        "title": "批量审片",
+        "desc": "批量审核候选镜头，按批准列表给出结论。"
+      },
+      "assist_frontMatter": {
+        "title": "技能说明",
+        "desc": "解析技能说明的头部信息。"
+      },
+      "assist_installedSkills": {
+        "title": "已装技能",
+        "desc": "列出本机已安装的技能。"
+      },
+      "assist_scope": {
+        "title": "能力范围",
+        "desc": "判断某个项目能用哪些技能与动作。"
+      },
+      "community_status": {
+        "title": "社区状态",
+        "desc": "判断社区功能在线、离线或有界面时的状态。"
+      }
+    }
   }
 }

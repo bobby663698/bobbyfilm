@@ -491,6 +491,13 @@ export const ja: Words = {
       hide: 'サンプルを隠す',
       open: '開く',
     },
+    batch: {
+      selected: '{n} 件選択',
+      clear: '選択解除',
+      addTag: 'タグを追加',
+      tagPrompt: '選択した {n} 件にタグを追加',
+      disk: '{n} 件選択 · ディスク使用量 {size}',
+    },
   },
   library: {
     noMatches: '検索に一致するプロジェクトはありません',
@@ -554,13 +561,6 @@ export const ja: Words = {
     noFilm: 'プロジェクトにまだフィルムがありません',
     otherBlocked: '一時停止：{reason}',
     unknownReason: '一時停止：この項目の確認が必要です',
-    batch: {
-      selected: '{n} 件選択',
-      clear: '選択解除',
-      addTag: 'タグを追加',
-      tagPrompt: '選択した {n} 件にタグを追加',
-      disk: '{n} 件選択 · ディスク使用量 {size}',
-    },
   },
   phoneShare: {
     title: 'スマホで表示',
@@ -1694,6 +1694,10 @@ export const ja: Words = {
     shape_portraitLeft: '縦型編集（左）',
     shape_reset: '現在のレイアウトをリセット',
     preset_standard: "デフォルト",
+
+    preset_focus: "映像に集中",
+
+    preset_review: "審査（タイムライン付き）",
     editLayout: "レイアウトを編集",
     title: 'レイアウト',
     assets: "ライブラリ",

@@ -120,15 +120,15 @@ test('project cards open on click and rename in place; desktop tabs keep switchi
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'detached' });
 
-    const editor = await context.newPage();
-    await editor.goto(`${editor.origin}/projects/${project.id}?key=${editor.key}`);
-    const tile = editor.locator('[data-cover-tile]');
-    const design = editor.locator('[data-cover-design]');
+    const coverPage = await context.newPage();
+    await coverPage.goto(`${editor.origin}/projects/${project.id}?key=${editor.key}`);
+    const tile = coverPage.locator('[data-cover-tile]');
+    const design = coverPage.locator('[data-cover-design]');
     await tile.locator(`img[src*="path=${encodeURIComponent(portrait.folder)}"]`).waitFor();
     await tile.click();
     const shape = design.locator(`[data-cover-tab="${landscape.folder}"]`);
     await shape.click();
-    await shape.and(editor.locator('[aria-selected="true"]')).waitFor();
+    await shape.and(coverPage.locator('[aria-pressed="true"]')).waitFor();
     await design.locator('[data-cover-done]').click();
     await design.waitFor({ state: 'detached' });
     await tile.locator(`img[src*="path=${encodeURIComponent(landscape.folder)}"]`).waitFor();
@@ -138,10 +138,10 @@ test('project cards open on click and rename in place; desktop tabs keep switchi
 
     /* the covers are taken away from the tile's own menu (the design has only Cancel and Set as cover) */
     await tile.click({ button: 'right' });
-    await editor.getByRole('menuitem', { name: /^Remove cover/ }).click();
+    await coverPage.getByRole('menuitem', { name: /^Remove cover/ }).click();
     await tile.locator('img').waitFor({ state: 'detached' });
     await listedProject.locator('img').waitFor({ state: 'detached' });
-    await editor.close();
+    await coverPage.close();
 
     await projects.getByRole('button', { name: 'Close', exact: true }).click();
     await projects.waitFor({ state: 'detached' });

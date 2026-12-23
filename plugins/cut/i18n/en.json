@@ -906,6 +906,36 @@
     "linkDone": "Link check done, {n} hints to verify.",
     "linkFailed": "Link check failed: {e}"
   },
+  "reviewCenter": {
+    "title": "Review center",
+    "intro": "See every exported version’s problems, fixes and review progress in one screen. Open a row to watch and listen.",
+    "reload": "Reload",
+    "close": "Close",
+    "loading": "Loading review reports…",
+    "empty": "No review reports yet. Open “Review” on an export in the tray first.",
+    "noMatch": "Nothing under this filter.",
+    "all": "All",
+    "tofix": "To fix",
+    "unconfirmed": "Unconfirmed",
+    "failed": "Export failed",
+    "history": "Old versions",
+    "versions": "Versions",
+    "confirmed": "Confirmed",
+    "queued": "Queued",
+    "done": "Fine",
+    "historyBadge": "Old",
+    "col": {
+      "version": "Version",
+      "time": "First issue",
+      "problems": "Issues",
+      "tofix": "To fix",
+      "confirmed": "Confirmed",
+      "status": "Status",
+      "open": "Action"
+    },
+    "open": "Watch",
+    "noFile": "Film file is gone"
+  },
   "exportTray": {
     "showFailureDetails": "Export failed. Open the error details to read or copy them.",
     "almostDone": "Almost done…",
@@ -1727,7 +1757,7 @@
     "addFontFailed": "That font could not be added: {why}",
     "addMotions": "Add text animations",
     "align": "Align",
-    "apart": "Some characters have a style of their own",
+    "apart": "{n} characters have a style of their own",
     "box": "Box",
     "center": "Center",
     "clearApart": "Clear their styles",
@@ -2239,5 +2269,382 @@
     "searchFailed": "Search failed: {e}",
     "toastApplied": "Library picture filled. Undo takes back only this step.",
     "emptyQuery": "Type a word or label first."
+  },
+  "captionBatch": {
+    "title": "Batch rename & number check",
+    "find": "Find",
+    "replace": "Replace",
+    "findHint": "e.g. iPhone",
+    "replaceHint": "e.g. Huawei",
+    "skipNumbers": "Skip lines with money/numbers/percent (protect $1,299, 30%)",
+    "replaceAll": "Replace all",
+    "replaced": "Changed {n} captions",
+    "skipped": "Skipped {n} lines with numbers",
+    "check": "Check number integrity",
+    "checkFound": "{n} suspicious spots, please check",
+    "checkClean": "No number problems found",
+    "stepReplace": "Batch rename captions",
+    "issue.currency": "Currency sign without amount",
+    "issue.percent": "Percent without number",
+    "issue.split": "Digit split by space",
+    "issue.range": "Money/quantity four-digit number may miss a separator",
+    "preview": "Preview changes",
+    "previewTitle": "Will change {n} line(s), skip {skip} protected line(s)",
+    "apply": "Apply {n} change(s)",
+    "cancel": "Cancel",
+    "noChange": "No line would change. Try another word, or turn off number protection.",
+    "previewMore": "…and {n} more"
+  },
+  "capability": {
+    "title": "Capabilities",
+    "intro": "Pick a feature on the left, load its example, then press Run to see what it does. No parameters needed.",
+    "search": "Search features",
+    "searchHint": "Search, e.g. ducking, captions",
+    "list": "Feature list",
+    "noMatch": "No feature matches. Try another word.",
+    "run": "Run",
+    "running": "Running…",
+    "reset": "Restore example",
+    "showAdvanced": "Advanced: edit input",
+    "hideAdvanced": "Hide input",
+    "result": "Result",
+    "pick": "Pick a feature on the left and press Run to see what it does.",
+    "badJson": "The example is not valid JSON. Press Restore example and try again.",
+    "unavailable": "Toolbox unavailable",
+    "label": "Capabilities",
+    "group": {
+      "edit": "Editing",
+      "anim": "Animation",
+      "color": "Color",
+      "effect": "Effects",
+      "mask": "Masks",
+      "track": "Tracking",
+      "audio": "Audio",
+      "caption": "Captions",
+      "template": "Templates",
+      "multicam": "Multicam",
+      "ui": "Interface",
+      "library": "Library",
+      "perf": "Performance",
+      "tool": "Tools",
+      "version": "Versions",
+      "regression": "QA",
+      "assist": "Assist",
+      "community": "Community"
+    },
+    "item": {
+      "edit_trimMove": {
+        "title": "Trim clip",
+        "desc": "Move either end of a clip or two clips together; locked clips are never changed."
+      },
+      "edit_jlCut": {
+        "title": "J/L split cut",
+        "desc": "Cut picture and sound at different points for a J-cut or L-cut."
+      },
+      "edit_transition": {
+        "title": "Transition bounds",
+        "desc": "Work out the largest transition that fits without squeezing neighbouring clips."
+      },
+      "edit_speedCurve": {
+        "title": "Speed curve",
+        "desc": "Read a speed curve at a given moment, including freeze and pitch options."
+      },
+      "edit_nested": {
+        "title": "Nested clip",
+        "desc": "Check whether a change inside a nested clip requires updating its parent."
+      },
+      "edit_planTrim": {
+        "title": "Trim plan",
+        "desc": "Insert, overwrite or ripple-trim at a position; see the plan before applying."
+      },
+      "edit_takeGroups": {
+        "title": "Take groups",
+        "desc": "Group several takes of the same shot and pick one by rule."
+      },
+      "edit_cutByTranscript": {
+        "title": "Cut by transcript",
+        "desc": "From the words you keep in a transcript, work out which segments remain."
+      },
+      "edit_proxyGate": {
+        "title": "Proxy gate",
+        "desc": "Decide whether to use the original or a proxy for preview and export so playback stays smooth."
+      },
+      "edit_visibleFrames": {
+        "title": "Visible frames",
+        "desc": "Work out which picture frame is actually shown at the playhead."
+      },
+      "edit_cacheKey": {
+        "title": "Cache key",
+        "desc": "Fingerprint a picture range to avoid rendering the same thing twice."
+      },
+      "anim_keyframes": {
+        "title": "Keyframe batch",
+        "desc": "Copy, move, scale or snap keyframes in bulk."
+      },
+      "anim_curve": {
+        "title": "Curve sampling",
+        "desc": "Read the value of an easing curve at any moment."
+      },
+      "anim_spatialPath": {
+        "title": "Spatial path",
+        "desc": "Move an object along a straight or curved path, with optional axis lock."
+      },
+      "anim_easingPreset": {
+        "title": "Easing preset",
+        "desc": "Apply fade-in, loop or fade-out presets without tuning a curve by hand."
+      },
+      "anim_parenting": {
+        "title": "Parent binding",
+        "desc": "Bind a child to a parent so the child follows when the parent moves."
+      },
+      "anim_motionBlur": {
+        "title": "Motion blur",
+        "desc": "Check whether motion blur is clean enough for the shutter angle."
+      },
+      "color_adjust": {
+        "title": "Color adjust",
+        "desc": "Evaluate brightness, contrast and other adjustments on a frame."
+      },
+      "color_scopes": {
+        "title": "Scopes",
+        "desc": "Read waveform or vectorscope data, with optional throttling."
+      },
+      "color_local": {
+        "title": "Local color",
+        "desc": "Change only one color range in the frame while protecting skin tones."
+      },
+      "color_match": {
+        "title": "Match shots",
+        "desc": "Align the brightness of several shots to a target value."
+      },
+      "color_consistency": {
+        "title": "Color consistency",
+        "desc": "Check that colour across tracks is consistent and find the odd one out."
+      },
+      "effect_frameInterp": {
+        "title": "Frame interpolation",
+        "desc": "Decide whether to duplicate, blend or interpolate when frames are missing."
+      },
+      "effect_adjustLayer": {
+        "title": "Adjustment layer",
+        "desc": "Stack an adjustment layer over a range without altering the source."
+      },
+      "mask_path": {
+        "title": "Mask path",
+        "desc": "Draw a mask path with feather, expand and invert options."
+      },
+      "mask_animation": {
+        "title": "Mask animation",
+        "desc": "Add or subtract mask shapes or move control points frame by frame."
+      },
+      "mask_chromaKey": {
+        "title": "Chroma key",
+        "desc": "Check keying and whether the target codec supports an alpha channel."
+      },
+      "mask_perspective": {
+        "title": "Perspective correction",
+        "desc": "Straighten a frame from four corner points."
+      },
+      "track_correction": {
+        "title": "Tracking correction",
+        "desc": "Fix lost tracking points, with optional auto-fill."
+      },
+      "track_composite": {
+        "title": "Composite order",
+        "desc": "Work out layer order with transparency, multiple tracks and nesting."
+      },
+      "audio_chain": {
+        "title": "Audio chain",
+        "desc": "Chain several audio processors with a master bypass."
+      },
+      "audio_eq": {
+        "title": "Equalizer",
+        "desc": "Cut low or high frequencies, or boost a chosen band and gain."
+      },
+      "audio_dynamics": {
+        "title": "Dynamics",
+        "desc": "Compress or limit with threshold, ratio and true-peak checks."
+      },
+      "audio_ducking": {
+        "title": "Music ducking",
+        "desc": "Lower background music while someone speaks and restore it when they stop."
+      },
+      "audio_bus": {
+        "title": "Audio bus",
+        "desc": "Route tracks to a bus and compute dry/wet mix and tail handling."
+      },
+      "audio_rework": {
+        "title": "Audio rework",
+        "desc": "Decide whether an audio-only change needs the picture rendered again."
+      },
+      "caption_highlight": {
+        "title": "Word highlight",
+        "desc": "Highlight the word currently being spoken."
+      },
+      "caption_safeArea": {
+        "title": "Caption safe area",
+        "desc": "Check whether captions stay inside the frame safe area."
+      },
+      "caption_sources": {
+        "title": "Caption sources",
+        "desc": "Read WebVTT captions and apply corrections and copy rules."
+      },
+      "caption_estimatedTiming": {
+        "title": "Estimated timing",
+        "desc": "Estimate a line's start and end from its text."
+      },
+      "caption_wordsSurviveRetiming": {
+        "title": "Words after retiming",
+        "desc": "Check which words remain on screen after a speed change."
+      },
+      "template_product": {
+        "title": "Product template",
+        "desc": "Fill product details into a template and check length and aspect ratio."
+      },
+      "template_brand": {
+        "title": "Brand template",
+        "desc": "Check every row against the brand's required fields."
+      },
+      "multicam_sync": {
+        "title": "Multicam sync",
+        "desc": "Align cameras by timecode, markers or waveform."
+      },
+      "multicam_export": {
+        "title": "Multicam export",
+        "desc": "Check whether a multicam edit with nesting, speed or effects can export directly."
+      },
+      "ui_workspace": {
+        "title": "Workspace layout",
+        "desc": "Compute single-screen or dual-screen layout and scaling."
+      },
+      "ui_plugins": {
+        "title": "Plugin management",
+        "desc": "Install, enable, disable or roll back plugins."
+      },
+      "ui_polish": {
+        "title": "UI polish",
+        "desc": "Check wording, Esc to close, focus, task progress and cancel/retry."
+      },
+      "ui_workspaceCreate": {
+        "title": "Create workspace",
+        "desc": "Create a workspace from a project list."
+      },
+      "ui_workspaceSwitch": {
+        "title": "Switch project",
+        "desc": "Switch to another project inside the workspace."
+      },
+      "ui_workspaceSave": {
+        "title": "Save view",
+        "desc": "Save the current interface state for a project."
+      },
+      "ui_workspaceClose": {
+        "title": "Close project",
+        "desc": "Close one project in the workspace without affecting the others."
+      },
+      "ui_batchEdit": {
+        "title": "Batch edit",
+        "desc": "Change one parameter on several clips at once, skipping locked ones."
+      },
+      "ui_taskList": {
+        "title": "Task list",
+        "desc": "Summarize the state of background tasks."
+      },
+      "library_collections": {
+        "title": "Collections",
+        "desc": "Filter assets by tag or type, or remove one from a collection."
+      },
+      "library_migrate": {
+        "title": "Project migration",
+        "desc": "Migrate project dependencies and check duplicates and free disk space."
+      },
+      "perf_hwPath": {
+        "title": "Hardware decode path",
+        "desc": "See whether decode, compose and encode use hardware or software; bad files are not driver faults."
+      },
+      "perf_resources": {
+        "title": "Resource budget",
+        "desc": "Check long sessions for decoder, cache or listener leaks."
+      },
+      "perf_exportResume": {
+        "title": "Export resume",
+        "desc": "Decide whether an export can reuse cache and resume from its last unit when space is tight."
+      },
+      "preview_cache": {
+        "title": "Preview cache",
+        "desc": "Decide which previews can be reused after a change."
+      },
+      "preview_contention": {
+        "title": "Preview contention",
+        "desc": "Check that manual controls stay responsive while preview, export and background jobs compete."
+      },
+      "tool_action": {
+        "title": "Tool action",
+        "desc": "Run a parameterised tool action, refusing while locked."
+      },
+      "tool_capabilities": {
+        "title": "Capability check",
+        "desc": "Verify that an action exists and its input is valid."
+      },
+      "version_named": {
+        "title": "Named snapshot",
+        "desc": "Give the current version a name so it is easy to find later."
+      },
+      "version_restoreAsNew": {
+        "title": "Restore as new",
+        "desc": "Save an older version as a new one without overwriting the current."
+      },
+      "version_previewCopy": {
+        "title": "Preview copy",
+        "desc": "Check free space for a version preview copy and when to clean up."
+      },
+      "version_lastComplete": {
+        "title": "Last complete version",
+        "desc": "Find the last complete version in the version list."
+      },
+      "regression_daily": {
+        "title": "Daily QA",
+        "desc": "Run the daily flow and confirm the output is a real file, not a screenshot."
+      },
+      "regression_mixed": {
+        "title": "Mixed-effects QA",
+        "desc": "Compare preview and export for consistency, with known differences documented."
+      },
+      "regression_complex": {
+        "title": "Complex QA",
+        "desc": "Check expanded features, disk recovery and single-pass rework."
+      },
+      "assist_draft": {
+        "title": "Build draft",
+        "desc": "Generate an editing draft from shots."
+      },
+      "assist_applyShots": {
+        "title": "Apply shots",
+        "desc": "Apply the selected shots to a draft."
+      },
+      "assist_rework": {
+        "title": "Local rework",
+        "desc": "Change only the specified range and fields, leaving other frames untouched."
+      },
+      "assist_reviewBatch": {
+        "title": "Batch review",
+        "desc": "Review candidate shots against an approved list and give a verdict."
+      },
+      "assist_frontMatter": {
+        "title": "Skill front matter",
+        "desc": "Parse the header of a skill description."
+      },
+      "assist_installedSkills": {
+        "title": "Installed skills",
+        "desc": "List the skills installed on this computer."
+      },
+      "assist_scope": {
+        "title": "Capability scope",
+        "desc": "Decide which skills and actions a project can use."
+      },
+      "community_status": {
+        "title": "Community status",
+        "desc": "Tell whether the community is online, offline or represented by an interface."
+      }
+    }
   }
 }

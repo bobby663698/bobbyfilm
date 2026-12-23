@@ -12,6 +12,7 @@ import {
 import { capCutDraftHints } from '../../lib/nle-settings';
 import { destinationAccessKey } from '../../lib/destination-access';
 import { ReviewPanel } from './ReviewPanel';
+import { ReviewCenter } from './ReviewCenter';
 
 /* A card stays until the person closes it: a finished export is found where it was left, its file one click away.
    Closed, the tray is gone until the next export, under whose card the earlier ones are listed (kept by the film
@@ -50,6 +51,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   const [open, setOpen] = React.useState(false);
   const [phoneJob, setPhoneJob] = React.useState<{ id: string; name: string; project?: string } | null>(null);
   const [reviewJob, setReviewJob] = React.useState<{ id: string; name: string; file: string; project?: string } | null>(null);
+  const [reviewCenter, setReviewCenter] = React.useState(false);
   const id = React.useId();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const panel = React.useCallback((node: HTMLElement | null) => { node?.focus({ preventScroll: true }); }, []);
@@ -172,7 +174,10 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   }, [projectId, t]);
 
   const visible = jobs.filter((job) => !job.previousSession && !dismissed.has(job.id));
-  if (!visible.length) return null;
+  /* 批量审片中心一旦打开就保持渲染：它读的是全部历史报告，不依赖当前是否有可见的导出卡片。 */
+  if (!visible.length) {
+    return reviewCenter ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenter(false)} /> : null;
+  }
   const historical = jobs.filter((job) => job.previousSession || dismissed.has(job.id));
   const active = visible.filter(jobIsActive);
   const stopping = active.filter(cancelling).length;
@@ -214,6 +219,17 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
           {icon}
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[var(--text)]">{headline}</span>
+          <button
+            type="button"
+            data-export-review-center=""
+            onClick={() => { setReviewCenter(true); setOpen(false); }}
+            title={t('plugin.cut.reviewCenter.title')}
+            aria-label={t('plugin.cut.reviewCenter.title')}
+            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+          >
+            <ScanEye size={13} />
+            {t('plugin.cut.reviewCenter.open')}
+          </button>
           {!active.length && (
             <button
               type="button"
@@ -315,6 +331,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         onClose={() => setReviewJob(null)}
       />
     ) : null}
+    {reviewCenter ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenter(false)} /> : null}
     </>
   );
 });

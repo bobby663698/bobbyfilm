@@ -492,6 +492,13 @@ export const zhCN: Words = {
       hide: '隐藏示例',
       open: '打开',
     },
+    batch: {
+      selected: '已选 {n} 项',
+      clear: '取消选择',
+      addTag: '加标签',
+      tagPrompt: '给选中的 {n} 个项目加一个标签',
+      disk: '已选择 {n} 个项目 · 磁盘占用 {size}',
+    },
   },
   library: {
     noMatches: '没有符合搜索条件的项目',
@@ -555,13 +562,6 @@ export const zhCN: Words = {
     noFilm: '工程里还没有影片',
     otherBlocked: '已暂停：{reason}',
     unknownReason: '已暂停：这一项需要你确认后再继续',
-    batch: {
-      selected: '已选 {n} 项',
-      clear: '取消选择',
-      addTag: '加标签',
-      tagPrompt: '给选中的 {n} 个项目加一个标签',
-      disk: '已选择 {n} 个项目 · 磁盘占用 {size}',
-    },
   },
   phoneShare: {
     title: '在手机上查看',
@@ -1695,6 +1695,10 @@ export const zhCN: Words = {
     shape_portraitLeft: '竖屏创作（左）',
     shape_reset: '重置当前布局',
     preset_standard: "默认",
+
+    preset_focus: "专注画面",
+
+    preset_review: "审片对照",
     editLayout: "编辑布局",
     title: '布局',
     assets: "资源库",

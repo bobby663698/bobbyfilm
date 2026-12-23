@@ -414,6 +414,33 @@ test('named layouts keep split trees through updates, rename, undo deletion, imp
     await shot(page,'workspace-menu-redesign.png');
     await closeLayout(page);
     assert.ok((await profile(page, 'cut', { hasTree: true })).tree);
+
+    /* 岗位预设：专注画面 / 审片对照 出现，点选后写回块的开合（不靠翻译名，靠稳定的 data-preset） */
+    const layout2 = await openLayout(page);
+    const presetIds = await layout2.locator('[data-preset]').evaluateAll(els => els.map(el => el.getAttribute('data-preset')));
+    assert.ok(presetIds.includes('standard') && presetIds.includes('focus') && presetIds.includes('review'),
+      `default, focus and review presets are offered: ${presetIds}`);
+    const cutBlocks = async () => (await profile(page, 'cut')).blocks;
+    const base = await cutBlocks();
+    const sideKeys = Object.keys(base).filter(k => ['left','right'].includes(base[k].edge));
+    const bottomKeys = Object.keys(base).filter(k => base[k].edge === 'bottom');
+    const centerKeys = Object.keys(base).filter(k => base[k].edge === 'center');
+    assert.ok(centerKeys.length && sideKeys.length && bottomKeys.length, `cut has center, side and bottom blocks: ${JSON.stringify(base)}`);
+    await layout2.locator('[data-preset="focus"]').click();
+    await page.waitForFunction(() => {
+      const v = JSON.parse(localStorage.getItem('bobbyfilm.workspace.current.v3'))?.arrangements?.cut;
+      return v && Object.entries(v.blocks).every(([,b]) => b.open === (b.edge === 'center'));
+    });
+    const focused = await cutBlocks();
+    assert.ok(centerKeys.every(k => focused[k].open) && [...sideKeys,...bottomKeys].every(k => !focused[k].open), 'focus keeps only the picture');
+    await layout2.locator('[data-preset="review"]').click();
+    await page.waitForFunction(() => {
+      const v = JSON.parse(localStorage.getItem('bobbyfilm.workspace.current.v3'))?.arrangements?.cut;
+      return v && Object.entries(v.blocks).every(([,b]) => b.open === (b.edge === 'center' || b.edge === 'bottom'));
+    });
+    const reviewing = await cutBlocks();
+    assert.ok(centerKeys.every(k => reviewing[k].open) && bottomKeys.every(k => reviewing[k].open) && sideKeys.every(k => !reviewing[k].open), 'review restores the timeline only');
+    await closeLayout(page);
   });
 });
 

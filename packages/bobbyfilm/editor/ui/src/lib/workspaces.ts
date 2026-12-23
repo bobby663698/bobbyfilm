@@ -225,7 +225,21 @@ export function workspacePresets(spec: ArrangementSpec): Array<{ id: string; lay
   const places = Object.entries(standard.blocks);
   const detail = places.some(([, place]) => !place.open)
     ? [{ id: 'detail', layout: { ...standard, blocks: Object.fromEntries(places.map(([key, place]) => [key, place.open ? place : { ...place, open: true }])) } }] : [];
-  return [{ id: 'standard', layout: standard }, ...detail];
+  /* 岗位预设：由块的 edge 通用推导，对任何工作台都成立，不写死某个插件的块 id。
+     focus 专注画面：只留主视图（center），收起两侧与底部，适合看画面、审证据、给客户看片；
+     review 审片对照：留主视图和时间线（center + bottom），收起两侧检查器，适合边看边对时间。
+     两者都基于标准布局改块的开合，尺寸、位置、树都不变——可随时拖回自己习惯的样子。 */
+  const withBlocks = (show: (edge: BlockEdge) => boolean): WorkspaceLayout => ({
+    ...standard,
+    blocks: Object.fromEntries(places.map(([key, place]) => [key, show(place.edge) ? place : { ...place, open: false }])),
+  });
+  const hasSide = places.some(([, place]) => place.edge === 'left' || place.edge === 'right');
+  const hasBottom = places.some(([, place]) => place.edge === 'bottom');
+  const focus = places.some(([, place]) => place.edge !== 'center')
+    ? [{ id: 'focus', layout: withBlocks((edge) => edge === 'center') }] : [];
+  const review = hasSide && hasBottom
+    ? [{ id: 'review', layout: withBlocks((edge) => edge === 'center' || edge === 'bottom') }] : [];
+  return [{ id: 'standard', layout: standard }, ...focus, ...review, ...detail];
 }
 /** The arrangements in use, by name, as kept (one not kept yet is its default, made once its blocks are known). */
 export type WorkspaceProfiles = Readonly<Record<string, WorkspaceLayout>>;

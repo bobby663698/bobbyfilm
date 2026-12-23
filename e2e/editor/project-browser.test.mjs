@@ -331,6 +331,8 @@ test(
       await newFolder.fill('Deliverables');
       await page.keyboard.press('Enter');
       await item('Deliverables').waitFor();
+      /* the new folder stays selected, so the batch toolbar hides the View button: clear it first */
+      await dialog.getByRole('button', { name: 'Clear selection', exact: true }).click();
 
       await chooseView('Medium icons', 'medium');
       if (screenshotDir) {

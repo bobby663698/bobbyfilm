@@ -8,18 +8,29 @@
 export interface CapabilityMeta {
   /** 技术名，仅高级区显示 */
   name: string;
-  /** 人话分类 */
+  /** 人话分类（中文，作为兜底） */
   group: string;
-  /** 中文标题（人话） */
+  /** 分类的 i18n 键 */
+  groupKey: string;
+  /** 条目的 i18n 键（把技术名里的点换成下划线，避免点分路径冲突） */
+  key: string;
+  /** 中文标题（人话，作为兜底） */
   title: string;
-  /** 一句话说明（人话） */
+  /** 一句话说明（人话，作为兜底） */
   desc: string;
   /** 一键运行的示例输入 */
   sample: unknown;
 }
 
+const GROUP_KEYS: Record<string, string> = {
+  '剪辑': 'edit', '动画': 'anim', '调色': 'color', '效果': 'effect', '蒙版': 'mask',
+  '跟踪': 'track', '音频': 'audio', '字幕': 'caption', '模板': 'template', '多机位': 'multicam',
+  '界面': 'ui', '素材': 'library', '性能': 'perf', '工具': 'tool', '版本': 'version',
+  '验收': 'regression', '辅助': 'assist', '社区': 'community',
+};
+
 const M = (name: string, group: string, title: string, desc: string, sample: unknown): CapabilityMeta =>
-  ({ name, group, title, desc, sample });
+  ({ name, group, groupKey: GROUP_KEYS[group] ?? group, key: name.replace('.', '_'), title, desc, sample });
 
 /** 78 项，与 capability-bridge 的 TABLE 一一对应。顺序按人话分组排。 */
 export const CAPABILITY_CATALOG: CapabilityMeta[] = [
@@ -128,13 +139,13 @@ export function metaOf(name: string): CapabilityMeta | undefined {
 }
 
 /** 按人话分组，保持目录顺序。 */
-export function groupCatalog(): Array<{ group: string; items: CapabilityMeta[] }> {
+export function groupCatalog(): Array<{ group: string; groupKey: string; items: CapabilityMeta[] }> {
   const map = new Map<string, CapabilityMeta[]>();
   for (const m of CAPABILITY_CATALOG) {
     if (!map.has(m.group)) map.set(m.group, []);
     map.get(m.group)!.push(m);
   }
-  return [...map].map(([group, items]) => ({ group, items }));
+  return [...map].map(([group, items]) => ({ group, groupKey: items[0]?.groupKey ?? group, items }));
 }
 
 /** 把示例输入变成可编辑的 JSON 文本。 */

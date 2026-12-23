@@ -48,7 +48,37 @@
   "canvas": {
     "added": "타임라인에 추가했습니다",
     "cut": {
-      "sent": "클립 {n}개를 타임라인 끝에 놓았습니다"
+      "sent": "클립 {n}개를 타임라인 끝에 놓았습니다",
+      "speechReview": {
+        "import": "시간 표시 단어 원고 가져오기(JSON)",
+        "title": "음성 컷 제안",
+        "single": "단일 클립 러프 컷에서 원본 음성 클립을 선택하세요.",
+        "stale": "타임라인이 변경되었습니다. 전사 원고를 다시 가져오세요.",
+        "recomputed": "타임라인이 변경되었습니다. 현재 타임라인에서 다시 계산했습니다. 확인한 뒤 다시 적용하세요.",
+        "none": "클립에서 긴 멈춤이나 연속 반복 단어를 찾지 못했습니다.",
+        "invalid": "words 배열 JSON(각 단어의 text 또는 token과 start/end 초)을 가져오거나 먼저 클립의 전사를 생성하세요.",
+        "failed": "컷을 적용할 수 없습니다.",
+        "hint": "이 원고가 선택한 원본 클립의 것인지 확인하세요. 각 제안을 미리 들어 본 뒤 자를 구간을 선택하세요.",
+        "preview": "미리 듣기",
+        "apply": "선택한 구간 자르기",
+        "close": "닫기",
+        "pause": "멈춤",
+        "repeat": "반복 단어",
+        "fromTranscript": "프로젝트 전사 사용",
+        "noTranscript": "선택한 클립에 아직 전사가 없습니다. 먼저 음성에서 자막을 만든 뒤 여기서 단어를 가져오세요.",
+        "find": "멈춤과 재촬영 찾기",
+        "selectHint": "타임라인에서 음성 클립을 하나 이상 선택하세요(정방향, 잠금 해제).",
+        "pauses": "멈춤과 반복 단어",
+        "retakes": "재촬영(같은 문장을 여러 번 녹음, 기본적으로 마지막 테이크 유지)",
+        "keepAll": "모두 유지",
+        "take": "제 {n} 회",
+        "selectClip": "먼저 타임라인에서 정밀 편집할 음성 클립을 선택하세요.",
+        "selectOne": "단어 원고 가져오기는 한 번에 한 클립만 지원합니다. 하나만 선택하세요.",
+        "sentenceOnly": "선택한 클립에는 문장 단위 타이밍만 있습니다(단어 타이밍 없음). 원고는 읽을 수 있지만 단어 단위 정밀 편집은 할 수 없습니다.",
+        "reverseOff": "역재생이나 속도 곡선이 있는 클립은 현재 버전에서 음성 정밀 편집에 참여하지 않습니다.",
+        "linkedLocked": "연결 트랙이 잠겨 있습니다. 자르면 동기화가 어긋납니다. 먼저 잠금을 해제하세요.",
+        "tracksConflict": "선택한 클립이 연결 트랙을 공유합니다. 현재 버전에서는 한 번에 여러 메인 트랙을 정밀 편집할 수 없습니다. 하나씩 처리하세요."
+      }
     }
   },
   "captionTrack": {
@@ -801,7 +831,8 @@
     "rangeSetEnd": "여기를 끝으로",
     "rangeSetStart": "여기를 시작으로",
     "rangeStripHint": "썸네일은 미리보기 위치만 이동하며 선택 구간을 바꾸지 않습니다. 현재 구간 양끝을 드래그해 조정하세요. ⌘/Ctrl + 휠로 확대하고 가로로 스와이프해 이동합니다.",
-    "subtitles": "자막"
+    "subtitles": "자막",
+    "previewRefreshing": "미리보기를 업데이트하는 중입니다. 표시된 버전을 확인한 뒤 내보내세요."
   },
   "exportDialog": {
     "close": "닫기"
@@ -874,6 +905,36 @@
     "linkCheck": "연동 검사(대사·자막을 소스와 대조)",
     "linkDone": "연동 검사 완료, 확인 대기 {n}건.",
     "linkFailed": "실패: {e}"
+  },
+  "reviewCenter": {
+    "title": "일괄 검수 센터",
+    "intro": "모든 내보내기 버전의 문제·수정 대기·확인 상태를 한 화면에서. 행을 열어 연속 재생으로 확인하세요.",
+    "reload": "다시 읽기",
+    "close": "닫기",
+    "loading": "검수 보고서를 읽는 중…",
+    "empty": "아직 검수 보고서가 없습니다. 먼저 내보내기에서 「검수」를 열어 주세요.",
+    "noMatch": "이 필터에는 항목이 없습니다.",
+    "all": "전체",
+    "tofix": "수정 대기",
+    "unconfirmed": "미확인",
+    "failed": "내보내기 실패",
+    "history": "이전 버전",
+    "versions": "현재 버전",
+    "confirmed": "확인됨",
+    "queued": "대기 중",
+    "done": "정상",
+    "historyBadge": "이전",
+    "col": {
+      "version": "버전",
+      "time": "첫 문제",
+      "problems": "문제 수",
+      "tofix": "수정 대기",
+      "confirmed": "확인됨",
+      "status": "상태",
+      "open": "동작"
+    },
+    "open": "보기",
+    "noFile": "영상 파일이 없습니다"
   },
   "exportTray": {
     "showFailureDetails": "내보내지 못했습니다. 오류 세부 정보를 열어 내용을 확인하거나 복사할 수 있습니다.",
@@ -2208,5 +2269,382 @@
     "searchFailed": "검색 실패: {e}",
     "toastApplied": "라이브러리 장면으로 채웠습니다. 실행 취소는 이 단계만 되돌립니다.",
     "emptyQuery": "먼저 단어나 라벨을 입력하세요."
+  },
+  "captionBatch": {
+    "title": "일괄 변경 및 숫자 검사",
+    "find": "찾기",
+    "replace": "바꾸기",
+    "findHint": "예: 사과",
+    "replaceHint": "예: 바나나",
+    "skipNumbers": "금액·숫자·퍼센트 포함 줄 제외 ($1,299, 30% 보호)",
+    "replaceAll": "모두 바꾸기",
+    "replaced": "자막 {n}개 변경",
+    "skipped": "숫자 포함 {n}줄 제외",
+    "check": "숫자 완전성 검사",
+    "checkFound": "의심 {n}곳, 확인하세요",
+    "checkClean": "숫자 문제 없음",
+    "stepReplace": "자막 일괄 변경",
+    "issue.currency": "통화 기호에 금액 없음",
+    "issue.percent": "퍼센트에 숫자 없음",
+    "issue.split": "숫자 사이 공백",
+    "issue.range": "금액·수량의 네 자리 숫자 구분자 누락 의심",
+    "preview": "변경 미리보기",
+    "previewTitle": "{n}줄 변경, {skip}줄 보호하여 제외",
+    "apply": "{n}줄 확정 바꾸기",
+    "cancel": "취소",
+    "noChange": "바뀔 줄이 없습니다. 다른 단어를 시도하거나 숫자 포함 줄 제외를 해제하세요.",
+    "previewMore": "…외 {n}줄"
+  },
+  "capability": {
+    "title": "기능 패널",
+    "intro": "왼쪽에서 기능을 고르고 예시를 불러온 뒤 \"실행\"을 누르면 결과를 볼 수 있습니다. 매개변수는 필요 없습니다.",
+    "search": "기능 검색",
+    "searchHint": "예: 더킹, 자막",
+    "list": "기능 목록",
+    "noMatch": "맞는 기능이 없습니다. 다른 단어로 해 보세요.",
+    "run": "실행",
+    "running": "실행 중…",
+    "reset": "예시 복원",
+    "showAdvanced": "고급: 입력 편집",
+    "hideAdvanced": "입력 숨기기",
+    "result": "결과",
+    "pick": "왼쪽에서 기능을 고르고 \"실행\"을 누르면 무엇을 하는지 볼 수 있습니다.",
+    "badJson": "예시가 올바른 JSON이 아닙니다. \"예시 복원\"을 누르고 다시 시도하세요.",
+    "unavailable": "도구 상자를 사용할 수 없습니다",
+    "label": "기능 패널",
+    "group": {
+      "edit": "편집",
+      "anim": "애니메이션",
+      "color": "색보정",
+      "effect": "효과",
+      "mask": "마스크",
+      "track": "트래킹",
+      "audio": "오디오",
+      "caption": "자막",
+      "template": "템플릿",
+      "multicam": "멀티캠",
+      "ui": "화면",
+      "library": "라이브러리",
+      "perf": "성능",
+      "tool": "도구",
+      "version": "버전",
+      "regression": "검수",
+      "assist": "보조",
+      "community": "커뮤니티"
+    },
+    "item": {
+      "edit_trimMove": {
+        "title": "클립 트림",
+        "desc": "클립 양 끝 또는 두 클립을 함께 움직입니다. 잠긴 클립은 바뀌지 않습니다."
+      },
+      "edit_jlCut": {
+        "title": "J/L 분할 컷",
+        "desc": "화면과 소리를 다른 지점에서 잘라 J컷·L컷을 만듭니다."
+      },
+      "edit_transition": {
+        "title": "전환 범위",
+        "desc": "양옆 클립을 밀지 않고 넣을 수 있는 최대 전환 길이를 계산합니다."
+      },
+      "edit_speedCurve": {
+        "title": "속도 곡선",
+        "desc": "정지·피치 옵션을 포함해 원하는 시점의 속도를 읽습니다."
+      },
+      "edit_nested": {
+        "title": "중첩 클립",
+        "desc": "하위 클립 변경으로 상위 클립을 갱신해야 하는지 확인합니다."
+      },
+      "edit_planTrim": {
+        "title": "트림 계획",
+        "desc": "삽입·덮어쓰기·리플 편집의 계획을 실행 전에 보여줍니다."
+      },
+      "edit_takeGroups": {
+        "title": "테이크 그룹",
+        "desc": "같은 촬영의 여러 테이크를 묶고 규칙에 따라 하나를 고릅니다."
+      },
+      "edit_cutByTranscript": {
+        "title": "대본으로 자르기",
+        "desc": "남길 단어를 기준으로 유지할 구간을 계산합니다."
+      },
+      "edit_proxyGate": {
+        "title": "프록시 판단",
+        "desc": "미리보기·내보내기에 원본과 프록시 중 무엇을 쓸지 판단해 끊김을 막습니다."
+      },
+      "edit_visibleFrames": {
+        "title": "보이는 프레임",
+        "desc": "재생 위치에서 실제로 표시되는 영상 프레임을 계산합니다."
+      },
+      "edit_cacheKey": {
+        "title": "캐시 키",
+        "desc": "구간의 지문을 만들어 같은 렌더링을 반복하지 않습니다."
+      },
+      "anim_keyframes": {
+        "title": "키프레임 일괄",
+        "desc": "키프레임을 한 번에 복사·이동·확대·스냅합니다."
+      },
+      "anim_curve": {
+        "title": "곡선 샘플",
+        "desc": "이징 곡선의 임의 시점 값을 읽습니다."
+      },
+      "anim_spatialPath": {
+        "title": "공간 경로",
+        "desc": "직선이나 곡선을 따라 움직이고 축을 고정할 수도 있습니다."
+      },
+      "anim_easingPreset": {
+        "title": "이징 프리셋",
+        "desc": "페이드인·반복·페이드아웃을 손으로 조정하지 않고 적용합니다."
+      },
+      "anim_parenting": {
+        "title": "부모 바인딩",
+        "desc": "자식을 부모에 묶어 부모가 움직이면 따라가게 합니다."
+      },
+      "anim_motionBlur": {
+        "title": "모션 블러",
+        "desc": "셔터 각도에 대해 블러가 충분히 깨끗한지 판단합니다."
+      },
+      "color_adjust": {
+        "title": "색보정",
+        "desc": "한 프레임의 밝기·대비 등 조정값을 판단합니다."
+      },
+      "color_scopes": {
+        "title": "스코프",
+        "desc": "파형·벡터스코프 데이터를 필요에 따라 줄여 읽습니다."
+      },
+      "color_local": {
+        "title": "부분 색보정",
+        "desc": "지정한 색 범위만 바꾸고 피부색은 보호합니다."
+      },
+      "color_match": {
+        "title": "샷 맞춤",
+        "desc": "여러 샷의 밝기를 목표값으로 맞춥니다."
+      },
+      "color_consistency": {
+        "title": "색 일관성",
+        "desc": "트랙 간 색이 맞는지 확인하고 다른 하나를 찾아냅니다."
+      },
+      "effect_frameInterp": {
+        "title": "프레임 보간",
+        "desc": "프레임이 부족할 때 복제·블렌드·보간 중 무엇을 쓸지 판단합니다."
+      },
+      "effect_adjustLayer": {
+        "title": "조정 레이어",
+        "desc": "원본을 건드리지 않고 구간에 조정 레이어를 겹칩니다."
+      },
+      "mask_path": {
+        "title": "마스크 경로",
+        "desc": "깃털·확장·반전이 가능한 마스크 경로를 그립니다."
+      },
+      "mask_animation": {
+        "title": "마스크 애니메이션",
+        "desc": "프레임별로 마스크 형태를 더하거나 빼고 조절점을 움직입니다."
+      },
+      "mask_chromaKey": {
+        "title": "크로마키",
+        "desc": "키잉과 알파 채널 지원 코덱을 판단합니다."
+      },
+      "mask_perspective": {
+        "title": "원근 보정",
+        "desc": "네 모서리 점으로 화면을 바로잡습니다."
+      },
+      "track_correction": {
+        "title": "트래킹 보정",
+        "desc": "놓친 추적점을 고치고 자동 보완도 할 수 있습니다."
+      },
+      "track_composite": {
+        "title": "합성 순서",
+        "desc": "투명·다중 트랙·중첩에서 겹침 순서를 판단합니다."
+      },
+      "audio_chain": {
+        "title": "오디오 체인",
+        "desc": "여러 오디오 처리를 이어 붙이고 전체 바이패스할 수 있습니다."
+      },
+      "audio_eq": {
+        "title": "이퀄라이저",
+        "desc": "저음·고음을 자르고 원하는 대역과 게인을 조절합니다."
+      },
+      "audio_dynamics": {
+        "title": "다이내믹스",
+        "desc": "임계값·비율·진정한 피크 확인이 있는 압축/리미터입니다."
+      },
+      "audio_ducking": {
+        "title": "음악 더킹",
+        "desc": "말하는 동안 배경음악을 낮추고 말이 멈추면 원래 볼륨으로 되돌립니다."
+      },
+      "audio_bus": {
+        "title": "오디오 버스",
+        "desc": "여러 트랙을 버스로 모으고 드라이/웻 비율과 잔향을 계산합니다."
+      },
+      "audio_rework": {
+        "title": "오디오만 재작업",
+        "desc": "오디오만 바뀐 경우 화면을 다시 렌더링해야 하는지 판단합니다."
+      },
+      "caption_highlight": {
+        "title": "단어 하이라이트",
+        "desc": "지금 읽히는 단어를 강조합니다."
+      },
+      "caption_safeArea": {
+        "title": "자막 안전 영역",
+        "desc": "자막이 화면 안전 범위를 벗어나는지 확인합니다."
+      },
+      "caption_sources": {
+        "title": "자막 소스",
+        "desc": "WebVTT를 읽고 교정·복제 규칙을 적용합니다."
+      },
+      "caption_estimatedTiming": {
+        "title": "시간 추정",
+        "desc": "글자 수로 한 줄의 시작·끝 시간을 추정합니다."
+      },
+      "caption_wordsSurviveRetiming": {
+        "title": "변속 후 자막",
+        "desc": "속도 변경 후 어떤 단어가 화면에 남는지 확인합니다."
+      },
+      "template_product": {
+        "title": "상품 템플릿",
+        "desc": "상품 정보를 템플릿에 넣고 글자 수와 화면 비율을 확인합니다."
+      },
+      "template_brand": {
+        "title": "브랜드 템플릿",
+        "desc": "브랜드 규칙의 필수 항목을 각 행마다 확인합니다."
+      },
+      "multicam_sync": {
+        "title": "멀티캠 동기화",
+        "desc": "타임코드·마커·파형으로 여러 카메라를 맞춥니다."
+      },
+      "multicam_export": {
+        "title": "멀티캠 내보내기",
+        "desc": "중첩·변속·효과가 있을 때 바로 내보낼 수 있는지 판단합니다."
+      },
+      "ui_workspace": {
+        "title": "화면 배치",
+        "desc": "단일/듀얼 화면 배치와 확대율을 계산합니다."
+      },
+      "ui_plugins": {
+        "title": "플러그인 관리",
+        "desc": "플러그인 설치·활성화·비활성화·롤백을 합니다."
+      },
+      "ui_polish": {
+        "title": "화면 다듬기",
+        "desc": "다국어 문구·Esc 닫기·포커스·진행과 취소/재시도를 확인합니다."
+      },
+      "ui_workspaceCreate": {
+        "title": "워크스페이스 만들기",
+        "desc": "프로젝트 목록으로 워크스페이스를 만듭니다."
+      },
+      "ui_workspaceSwitch": {
+        "title": "프로젝트 전환",
+        "desc": "워크스페이스 안에서 다른 프로젝트로 바꿉니다."
+      },
+      "ui_workspaceSave": {
+        "title": "뷰 저장",
+        "desc": "어떤 프로젝트의 현재 화면 상태를 저장합니다."
+      },
+      "ui_workspaceClose": {
+        "title": "프로젝트 닫기",
+        "desc": "다른 프로젝트에 영향 없이 하나만 닫습니다."
+      },
+      "ui_batchEdit": {
+        "title": "일괄 편집",
+        "desc": "여러 클립의 같은 값을 한 번에 바꾸고 잠긴 것은 건너뜁니다."
+      },
+      "ui_taskList": {
+        "title": "작업 목록",
+        "desc": "백그라운드 작업 상태를 한눈에 모읍니다."
+      },
+      "library_collections": {
+        "title": "소재 컬렉션",
+        "desc": "태그·유형으로 소재를 걸러내고 하나를 빼냅니다."
+      },
+      "library_migrate": {
+        "title": "프로젝트 이전",
+        "desc": "의존 파일을 옮기고 중복 이름과 남은 디스크 공간을 확인합니다."
+      },
+      "perf_hwPath": {
+        "title": "하드웨어 경로",
+        "desc": "디코드·합성·인코드가 하드웨어인지 소프트웨어인지 각각 확인합니다. 깨진 파일은 드라이버 문제가 아닙니다."
+      },
+      "perf_resources": {
+        "title": "자원 예산",
+        "desc": "장시간 사용 시 디코더·캐시·리스너 누수를 확인합니다."
+      },
+      "perf_exportResume": {
+        "title": "내보내기 재개",
+        "desc": "캐시를 재사용할 수 있는지, 공간이 부족할 때 이어서 할 수 있는지 판단합니다."
+      },
+      "preview_cache": {
+        "title": "미리보기 캐시",
+        "desc": "변경 후 어떤 미리보기를 다시 쓸 수 있는지 판단합니다."
+      },
+      "preview_contention": {
+        "title": "미리보기 경합",
+        "desc": "미리보기·내보내기·배경 작업이 겹쳐도 수동 조작이 따라오는지 확인합니다."
+      },
+      "tool_action": {
+        "title": "도구 동작",
+        "desc": "매개변수가 있는 도구 동작을 실행하고 잠긴 동안에는 거부합니다."
+      },
+      "tool_capabilities": {
+        "title": "기능 확인",
+        "desc": "동작이 있는지와 입력이 올바른지 확인합니다."
+      },
+      "version_named": {
+        "title": "이름 붙인 스냅샷",
+        "desc": "현재 버전에 이름을 붙여 나중에 쉽게 찾게 합니다."
+      },
+      "version_restoreAsNew": {
+        "title": "새 버전으로 저장",
+        "desc": "옛 버전을 현재를 덮어쓰지 않고 새 버전으로 저장합니다."
+      },
+      "version_previewCopy": {
+        "title": "미리보기 사본",
+        "desc": "버전 미리보기 사본에 필요한 공간과 정리 시점을 확인합니다."
+      },
+      "version_lastComplete": {
+        "title": "마지막 완전한 버전",
+        "desc": "버전 목록에서 마지막으로 완성된 버전을 찾습니다."
+      },
+      "regression_daily": {
+        "title": "일일 검수",
+        "desc": "매일 쓰는 흐름을 돌려 출력이 캡처가 아닌 실제 파일인지 확인합니다."
+      },
+      "regression_mixed": {
+        "title": "복합 효과 검수",
+        "desc": "미리보기와 내보내기가 일치하는지 확인하고 알려진 차이에는 설명을 붙입니다."
+      },
+      "regression_complex": {
+        "title": "복잡 기능 검수",
+        "desc": "확장된 기능·디스크 복구·단일 재작업을 확인합니다."
+      },
+      "assist_draft": {
+        "title": "초안 만들기",
+        "desc": "샷으로부터 편집 초안을 만듭니다."
+      },
+      "assist_applyShots": {
+        "title": "샷 적용",
+        "desc": "선택한 샷을 초안에 반영합니다."
+      },
+      "assist_rework": {
+        "title": "부분 재작업",
+        "desc": "지정한 구간과 항목만 바꾸고 나머지 화면은 그대로 둡니다."
+      },
+      "assist_reviewBatch": {
+        "title": "일괄 검수",
+        "desc": "승인 목록을 기준으로 후보 샷을 검수하고 결론을 냅니다."
+      },
+      "assist_frontMatter": {
+        "title": "스킬 설명",
+        "desc": "스킬 설명의 머리 정보를 읽습니다."
+      },
+      "assist_installedSkills": {
+        "title": "설치된 스킬",
+        "desc": "이 컴퓨터에 설치된 스킬을 나열합니다."
+      },
+      "assist_scope": {
+        "title": "사용 범위",
+        "desc": "그 프로젝트에서 쓸 수 있는 스킬과 동작을 판단합니다."
+      },
+      "community_status": {
+        "title": "커뮤니티 상태",
+        "desc": "커뮤니티가 온라인·오프라인·화면 있음 중 어느 상태인지 판단합니다."
+      }
+    }
   }
 }

@@ -486,6 +486,13 @@ export const ko: Words = {
       hide: '예제 숨기기',
       open: '열기',
     },
+    batch: {
+      selected: '{n}개 선택',
+      clear: '선택 해제',
+      addTag: '태그 추가',
+      tagPrompt: '선택한 {n}개 프로젝트에 태그 추가',
+      disk: '{n}개 프로젝트 선택 · 디스크 사용량 {size}',
+    },
   },
   library: {
     noMatches: '검색과 일치하는 프로젝트가 없습니다',
@@ -549,13 +556,6 @@ export const ko: Words = {
     noFilm: '프로젝트에 아직 영상이 없습니다',
     otherBlocked: '일시 중지됨: {reason}',
     unknownReason: '일시 중지됨: 이 항목을 확인해 주세요',
-    batch: {
-      selected: '{n}개 선택',
-      clear: '선택 해제',
-      addTag: '태그 추가',
-      tagPrompt: '선택한 {n}개 프로젝트에 태그 추가',
-      disk: '{n}개 프로젝트 선택 · 디스크 사용량 {size}',
-    },
   },
   phoneShare: {
     title: '휴대폰에서 보기',
@@ -1689,6 +1689,10 @@ export const ko: Words = {
     shape_portraitLeft: '세로 편집 (왼쪽)',
     shape_reset: '현재 레이아웃 초기화',
     preset_standard: "기본값",
+
+    preset_focus: "화면 집중",
+
+    preset_review: "타임라인 검수",
     editLayout: "레이아웃 편집",
     title: '레이아웃',
     assets: "라이브러리",

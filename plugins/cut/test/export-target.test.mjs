@@ -32,9 +32,26 @@ test('a video export asks a bitrate or a file size in place of the quality, in e
       page.setDefaultTimeout(8000);
       await page.addInitScript(() => { localStorage.setItem('bobbyfilm.exportCenter.v1', JSON.stringify({ dest: 'video' })); });
       const queued = [];
-      await page.route(`**/api/plugins/film/projects/${project.id}/exports`, async (route) => {
-        if (route.request().method() !== 'POST') return route.fallback();
-        queued.push(route.request().postDataJSON().jobs[0]);
+      await page.route(new RegExp(`api/plugins/film/projects/${project.id}/exports`), async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        /* This test is what the dialog asks for, not whether this machine's ffmpeg has an encoder.
+           Capability detection is exports.test.mjs's job; pretending ProRes is available here keeps the
+           codec menu and its bitrate/size rules checkable on any machine. */
+        if (request.method() === 'GET' && url.searchParams.get('view') === 'settings') {
+          return route.fulfill({ json: {
+            folder: join(scratch, 'exports'),
+            can: {
+              h264: true, h264VideoToolbox: false, h264EncoderChoice: true, hevcEncoderChoice: true,
+              proresEncoderChoice: true, hevc: true, hevcBitrate: true, hevcAlpha: true,
+              vp9: true, prores: true, proresChip: false, mp3: true,
+            },
+            render: { auto: 2, max: 4 },
+            drafts: { jianying: false, capcut: false },
+          } });
+        }
+        if (request.method() !== 'POST') return route.fallback();
+        queued.push(request.postDataJSON().jobs[0]);
         /* what is asked only: the encoding is exports.test.mjs's */
         await route.fulfill({ json: { exports: [] } });
       });

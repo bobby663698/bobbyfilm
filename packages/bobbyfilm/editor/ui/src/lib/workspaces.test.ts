@@ -146,11 +146,22 @@ test('an arrangement compares its own blocks and tree, not the page\'s panels, a
   assert.equal(sameWorkspace(DEFAULT_CANVAS_WORKSPACE, { ...DEFAULT_CANVAS_WORKSPACE, blocks: { ...DEFAULT_CANVAS_WORKSPACE.blocks, layers: { open: true, edge: 'left', size: 800 } } }, CANVAS), true);
   assert.equal(sameWorkspace(DEFAULT_WORKSPACE, { ...DEFAULT_WORKSPACE, blocks: { ...DEFAULT_WORKSPACE.blocks, layers: { ...DEFAULT_WORKSPACE.blocks.layers!, open: true } } }, EDIT), false);
   assert.equal(sameWorkspace(DEFAULT_WORKSPACE, DEFAULT_CANVAS_WORKSPACE), false);
-  assert.deepEqual(workspacePresets(EDIT).map((p) => p.id), ['standard', 'detail']);
-  assert.deepEqual(workspacePresets(CANVAS).map((p) => p.id), ['standard']);
-  const [standard, detail] = workspacePresets(EDIT);
-  assert.equal(detail!.layout.blocks.layers?.open, true, 'Detail opens the layers');
-  for (const key of PAGE_FIELDS) assert.equal(detail!.layout[key], standard!.layout[key], `${key} is not a preset's`);
+  assert.deepEqual(workspacePresets(EDIT).map((p) => p.id), ['standard', 'focus', 'review', 'detail']);
+  assert.deepEqual(workspacePresets(CANVAS).map((p) => p.id), ['standard'], 'a one-block workbench has no role presets');
+  const presets = workspacePresets(EDIT);
+  const standard = presets[0]!.layout, focus = presets[1]!.layout, review = presets[2]!.layout, detail = presets[3]!.layout;
+  assert.equal(detail.blocks.layers?.open, true, 'Detail opens the layers');
+  for (const key of PAGE_FIELDS) assert.equal(detail[key], standard[key], `${key} is not a preset's`);
+  /* 岗位预设：专注画面只留主视图，审片对照留主视图与时间线；尺寸/位置不变，只改开合 */
+  assert.equal(focus.blocks.viewer?.open, true, 'Focus keeps the main view');
+  assert.equal(focus.blocks.layers?.open, false, 'Focus folds the side layers');
+  assert.equal(focus.blocks.inspector?.open, false, 'Focus folds the inspector');
+  assert.equal(focus.blocks.timeline?.open, false, 'Focus folds the timeline');
+  assert.equal(review.blocks.viewer?.open, true, 'Review keeps the main view');
+  assert.equal(review.blocks.timeline?.open, true, 'Review keeps the timeline');
+  assert.equal(review.blocks.inspector?.open, false, 'Review folds the inspector');
+  assert.deepEqual(review.blocks.timeline, standard.blocks.timeline, 'Review does not resize the timeline');
+  for (const key of PAGE_FIELDS) assert.equal(focus[key], standard[key], `${key} is not a role preset's`);
 });
 
 test('a fixed arrangement laid out for vertical films: the viewer a full-height column on its side, the timeline under the rest, kept as resized, gone when back to standard', () => {

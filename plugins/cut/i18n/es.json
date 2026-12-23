@@ -48,7 +48,37 @@
   "canvas": {
     "added": "Añadido a la línea de tiempo",
     "cut": {
-      "sent": "{n} clips al final de la línea de tiempo"
+      "sent": "{n} clips al final de la línea de tiempo",
+      "speechReview": {
+        "import": "Importar guion de palabras cronometrado (JSON)",
+        "title": "Sugerencias de corte de voz",
+        "single": "Selecciona el clip de voz original en un montaje preliminar de un solo clip.",
+        "stale": "La línea de tiempo cambió. Vuelve a importar la transcripción.",
+        "recomputed": "La línea de tiempo cambió. Se recalculó el plan con la línea de tiempo actual; revísalo y vuelve a aplicarlo.",
+        "none": "No se encontraron pausas largas ni palabras repetidas seguidas en el clip.",
+        "invalid": "Importa un JSON con un array words (cada palabra con text o token y start/end en segundos) o genera primero la transcripción del clip.",
+        "failed": "No se pudieron aplicar los cortes.",
+        "hint": "Confirma que este guion pertenezca al clip original seleccionado. Escucha cada sugerencia antes de elegir qué cortar.",
+        "preview": "Escuchar",
+        "apply": "Cortar rangos seleccionados",
+        "close": "Cerrar",
+        "pause": "Pausa",
+        "repeat": "Palabra repetida",
+        "fromTranscript": "Usar transcripción del proyecto",
+        "noTranscript": "El clip seleccionado aún no tiene transcripción. Primero crea subtítulos desde la voz y luego toma las palabras aquí.",
+        "find": "Buscar pausas y repeticiones",
+        "selectHint": "Selecciona uno o más clips de voz en la línea de tiempo (hacia adelante, sin bloquear).",
+        "pauses": "Pausas y palabras repetidas",
+        "retakes": "Grupos de repeticiones (la misma frase grabada varias veces; por defecto se conserva la última toma)",
+        "keepAll": "Conservar todo",
+        "take": "Toma {n}",
+        "selectClip": "Primero selecciona en la línea de tiempo los clips de voz que quieres ajustar.",
+        "selectOne": "Importar un guion de palabras corresponde a un solo clip; selecciona únicamente uno.",
+        "sentenceOnly": "Los clips seleccionados solo tienen tiempos a nivel de frase (sin tiempos por palabra): puedes leer el guion pero no recortar palabras con precisión.",
+        "reverseOff": "Los clips invertidos o con curvas de velocidad no participan en el ajuste de voz en esta versión.",
+        "linkedLocked": "Una pista vinculada está bloqueada; cortar la desincronizaría. Desbloquéala primero.",
+        "tracksConflict": "Los clips seleccionados comparten una pista vinculada; esta versión no puede ajustar varias pistas principales a la vez. Tratémoslas por separado."
+      }
     }
   },
   "captionTrack": {
@@ -801,7 +831,8 @@
     "rangeSetEnd": "Fijar final aquí",
     "rangeSetStart": "Fijar inicio aquí",
     "rangeStripHint": "La tira mueve la vista previa sin cambiar el intervalo seleccionado. Arrastra los extremos del intervalo actual para recortar; ⌘/Ctrl + rueda amplía, desliza lateralmente para desplazar.",
-    "subtitles": "Subtítulos"
+    "subtitles": "Subtítulos",
+    "previewRefreshing": "Actualizando la vista previa. Comprueba la versión mostrada y luego exporta."
   },
   "exportDialog": {
     "close": "Cerrar"
@@ -874,6 +905,36 @@
     "linkCheck": "Comprobación de vínculo",
     "linkDone": "Comprobación lista, {n} pistas por verificar.",
     "linkFailed": "Falló: {e}"
+  },
+  "reviewCenter": {
+    "title": "Centro de revisión",
+    "intro": "Vea los problemas, correcciones y avance de cada versión exportada en una pantalla. Abra una fila para ver y escuchar.",
+    "reload": "Recargar",
+    "close": "Cerrar",
+    "loading": "Cargando informes…",
+    "empty": "Aún no hay informes. Abra «Revisar» en una exportación de la bandeja.",
+    "noMatch": "Nada con este filtro.",
+    "all": "Todo",
+    "tofix": "Por corregir",
+    "unconfirmed": "Sin confirmar",
+    "failed": "Exportación fallida",
+    "history": "Versiones anteriores",
+    "versions": "Versiones",
+    "confirmed": "Confirmado",
+    "queued": "En cola",
+    "done": "Correcto",
+    "historyBadge": "Antigua",
+    "col": {
+      "version": "Versión",
+      "time": "Primer problema",
+      "problems": "Problemas",
+      "tofix": "Por corregir",
+      "confirmed": "Confirmado",
+      "status": "Estado",
+      "open": "Acción"
+    },
+    "open": "Ver",
+    "noFile": "El archivo ya no está"
   },
   "exportTray": {
     "showFailureDetails": "La exportación ha fallado. Abre los detalles del error para leerlos o copiarlos.",
@@ -1696,7 +1757,7 @@
     "addFontFailed": "No se pudo añadir la fuente: {why}",
     "addMotions": "Añadir animaciones de texto",
     "align": "Alinear",
-    "apart": "Algunos caracteres tienen su propio estilo",
+    "apart": "{n} caracteres tienen su propio estilo",
     "box": "Fondo",
     "center": "Centro",
     "clearApart": "Quitar sus estilos",
@@ -2208,5 +2269,382 @@
     "searchFailed": "Error al buscar: {e}",
     "toastApplied": "Rellenado desde la biblioteca. Deshacer solo revierte este paso.",
     "emptyQuery": "Escribe primero una frase o etiqueta."
+  },
+  "captionBatch": {
+    "title": "Renombrar en lote y revisar números",
+    "find": "Buscar",
+    "replace": "Reemplazar",
+    "findHint": "p. ej. iPhone",
+    "replaceHint": "p. ej. Huawei",
+    "skipNumbers": "Omitir líneas con dinero/números/porcentaje (proteger $1,299, 30%)",
+    "replaceAll": "Reemplazar todo",
+    "replaced": "Se cambiaron {n} subtítulos",
+    "skipped": "Se omitieron {n} líneas con números",
+    "check": "Revisar integridad de números",
+    "checkFound": "{n} puntos dudosos, revise",
+    "checkClean": "Sin problemas de números",
+    "stepReplace": "Renombrar subtítulos en lote",
+    "issue.currency": "Símbolo de moneda sin importe",
+    "issue.percent": "Porcentaje sin número",
+    "issue.split": "Dígitos separados por espacio",
+    "issue.range": "Importe o cantidad de cuatro cifras sin separador",
+    "preview": "Previsualizar cambios",
+    "previewTitle": "Cambiará {n} línea(s), omitirá {skip} línea(s) protegida(s)",
+    "apply": "Aplicar {n} cambio(s)",
+    "cancel": "Cancelar",
+    "noChange": "Ninguna línea cambiaría. Pruebe otra palabra o desactive la protección de números.",
+    "previewMore": "…y {n} más"
+  },
+  "capability": {
+    "title": "Panel de funciones",
+    "intro": "Elija una función a la izquierda, cargue el ejemplo y pulse Ejecutar para ver el resultado. Sin parámetros.",
+    "search": "Buscar funciones",
+    "searchHint": "p. ej. atenuación, subtítulos",
+    "list": "Lista de funciones",
+    "noMatch": "Ninguna función coincide. Pruebe otra palabra.",
+    "run": "Ejecutar",
+    "running": "Ejecutando…",
+    "reset": "Restaurar ejemplo",
+    "showAdvanced": "Avanzado: editar entrada",
+    "hideAdvanced": "Ocultar entrada",
+    "result": "Resultado",
+    "pick": "Elija una función a la izquierda y pulse Ejecutar para ver qué hace.",
+    "badJson": "El ejemplo no es JSON válido. Pulse Restaurar ejemplo e inténtelo de nuevo.",
+    "unavailable": "Cuadro de herramientas no disponible",
+    "label": "Funciones",
+    "group": {
+      "edit": "Edición",
+      "anim": "Animación",
+      "color": "Color",
+      "effect": "Efectos",
+      "mask": "Máscaras",
+      "track": "Seguimiento",
+      "audio": "Audio",
+      "caption": "Subtítulos",
+      "template": "Plantillas",
+      "multicam": "Multicámara",
+      "ui": "Interfaz",
+      "library": "Biblioteca",
+      "perf": "Rendimiento",
+      "tool": "Herramientas",
+      "version": "Versiones",
+      "regression": "Verificación",
+      "assist": "Asistencia",
+      "community": "Comunidad"
+    },
+    "item": {
+      "edit_trimMove": {
+        "title": "Recortar clip",
+        "desc": "Mueve los extremos de un clip o dos clips a la vez; los bloqueados no se tocan."
+      },
+      "edit_jlCut": {
+        "title": "Corte J/L",
+        "desc": "Corta imagen y sonido en puntos distintos para hacer un corte J o L."
+      },
+      "edit_transition": {
+        "title": "Límites de transición",
+        "desc": "Calcula la transición más grande que cabe sin apretar los clips vecinos."
+      },
+      "edit_speedCurve": {
+        "title": "Curva de velocidad",
+        "desc": "Lee una curva de velocidad en un momento dado, con congelación y tono opcionales."
+      },
+      "edit_nested": {
+        "title": "Clip anidado",
+        "desc": "Comprueba si un cambio interno obliga a actualizar el clip padre."
+      },
+      "edit_planTrim": {
+        "title": "Plan de recorte",
+        "desc": "Inserta, sobrescribe o recorta con ripple; mira el plan antes de aplicar."
+      },
+      "edit_takeGroups": {
+        "title": "Grupos de tomas",
+        "desc": "Agrupa varias tomas del mismo plano y elige una por regla."
+      },
+      "edit_cutByTranscript": {
+        "title": "Cortar por transcripción",
+        "desc": "A partir de las palabras que conservas, calcula qué segmentos quedan."
+      },
+      "edit_proxyGate": {
+        "title": "Puerta de proxy",
+        "desc": "Decide si conviene usar el original o un proxy para evitar tirones."
+      },
+      "edit_visibleFrames": {
+        "title": "Fotogramas visibles",
+        "desc": "Calcula qué fotograma se muestra realmente en el cabezal."
+      },
+      "edit_cacheKey": {
+        "title": "Clave de caché",
+        "desc": "Huella de un tramo de imagen para no renderizarlo dos veces."
+      },
+      "anim_keyframes": {
+        "title": "Fotogramas clave en lote",
+        "desc": "Copia, mueve, escala o ajusta fotogramas clave en bloque."
+      },
+      "anim_curve": {
+        "title": "Muestreo de curva",
+        "desc": "Lee el valor de una curva de suavizado en cualquier instante."
+      },
+      "anim_spatialPath": {
+        "title": "Trayectoria espacial",
+        "desc": "Mueve un objeto en línea recta o curva, con bloqueo de eje opcional."
+      },
+      "anim_easingPreset": {
+        "title": "Preajuste de suavizado",
+        "desc": "Aplica fundido de entrada, bucle o salida sin ajustar la curva a mano."
+      },
+      "anim_parenting": {
+        "title": "Vínculo padre-hijo",
+        "desc": "Vincula un hijo a un padre para que lo siga al moverse."
+      },
+      "anim_motionBlur": {
+        "title": "Desenfoque de movimiento",
+        "desc": "Comprueba si el desenfoque es suficiente para el ángulo de obturación."
+      },
+      "color_adjust": {
+        "title": "Ajuste de color",
+        "desc": "Evalúa brillo, contraste y otros ajustes sobre un fotograma."
+      },
+      "color_scopes": {
+        "title": "Osciloscopios",
+        "desc": "Lee datos de forma de onda o vectorscopio, con limitación opcional."
+      },
+      "color_local": {
+        "title": "Color local",
+        "desc": "Cambia solo un rango de color protegiendo los tonos de piel."
+      },
+      "color_match": {
+        "title": "Igualar planos",
+        "desc": "Alinea el brillo de varios planos a un valor objetivo."
+      },
+      "color_consistency": {
+        "title": "Consistencia de color",
+        "desc": "Comprueba que las pistas coincidan y detecta la que se sale."
+      },
+      "effect_frameInterp": {
+        "title": "Interpolación de fotogramas",
+        "desc": "Decide entre duplicar, mezclar o interpolar cuando faltan fotogramas."
+      },
+      "effect_adjustLayer": {
+        "title": "Capa de ajuste",
+        "desc": "Superpone una capa de ajuste sobre un tramo sin tocar el original."
+      },
+      "mask_path": {
+        "title": "Trayectoria de máscara",
+        "desc": "Dibuja una máscara con pluma, expansión e inversión."
+      },
+      "mask_animation": {
+        "title": "Animación de máscara",
+        "desc": "Añade o quita formas o mueve puntos de control fotograma a fotograma."
+      },
+      "mask_chromaKey": {
+        "title": "Croma",
+        "desc": "Evalúa la clave de color y si el códec admite canal alfa."
+      },
+      "mask_perspective": {
+        "title": "Corrección de perspectiva",
+        "desc": "Endereza la imagen a partir de cuatro esquinas."
+      },
+      "track_correction": {
+        "title": "Corrección de seguimiento",
+        "desc": "Corrige puntos de seguimiento perdidos, con relleno automático opcional."
+      },
+      "track_composite": {
+        "title": "Orden de composición",
+        "desc": "Determina el orden de capas con transparencia, varias pistas y anidamiento."
+      },
+      "audio_chain": {
+        "title": "Cadena de audio",
+        "desc": "Encadena varios procesadores con derivación general."
+      },
+      "audio_eq": {
+        "title": "Ecualizador",
+        "desc": "Corta graves o agudos y ajusta una banda y su ganancia."
+      },
+      "audio_dynamics": {
+        "title": "Dinámica",
+        "desc": "Compresión o limitación con umbral, ratio y comprobación de pico real."
+      },
+      "audio_ducking": {
+        "title": "Atenuación de música",
+        "desc": "Baja la música de fondo mientras alguien habla y la restaura al callar."
+      },
+      "audio_bus": {
+        "title": "Bus de audio",
+        "desc": "Agrupa pistas en un bus y calcula mezcla seca/húmeda y cola."
+      },
+      "audio_rework": {
+        "title": "Rehacer solo audio",
+        "desc": "Decide si un cambio solo de audio obliga a renderizar la imagen de nuevo."
+      },
+      "caption_highlight": {
+        "title": "Resaltado palabra a palabra",
+        "desc": "Resalta la palabra que se está leyendo ahora."
+      },
+      "caption_safeArea": {
+        "title": "Área segura de subtítulos",
+        "desc": "Comprueba que los subtítulos queden dentro del área segura."
+      },
+      "caption_sources": {
+        "title": "Fuentes de subtítulos",
+        "desc": "Lee WebVTT y aplica correcciones y reglas de copia."
+      },
+      "caption_estimatedTiming": {
+        "title": "Tiempo estimado",
+        "desc": "Estima inicio y fin de una línea a partir de su texto."
+      },
+      "caption_wordsSurviveRetiming": {
+        "title": "Palabras tras cambiar velocidad",
+        "desc": "Comprueba qué palabras siguen en pantalla tras un cambio de velocidad."
+      },
+      "template_product": {
+        "title": "Plantilla de producto",
+        "desc": "Rellena los datos del producto y revisa longitud y proporción."
+      },
+      "template_brand": {
+        "title": "Plantilla de marca",
+        "desc": "Comprueba los campos obligatorios de la marca en cada fila."
+      },
+      "multicam_sync": {
+        "title": "Sincronización multicámara",
+        "desc": "Alinea cámaras por código de tiempo, marcas o forma de onda."
+      },
+      "multicam_export": {
+        "title": "Exportación multicámara",
+        "desc": "Comprueba si se puede exportar directamente con anidamiento, velocidad o efectos."
+      },
+      "ui_workspace": {
+        "title": "Distribución de pantalla",
+        "desc": "Calcula la disposición y escala de una o dos pantallas."
+      },
+      "ui_plugins": {
+        "title": "Gestión de complementos",
+        "desc": "Instala, activa, desactiva o revierte complementos."
+      },
+      "ui_polish": {
+        "title": "Detalles de interfaz",
+        "desc": "Revisa textos, Esc para cerrar, foco, progreso y cancelar/reintentar."
+      },
+      "ui_workspaceCreate": {
+        "title": "Crear espacio de trabajo",
+        "desc": "Crea un espacio a partir de una lista de proyectos."
+      },
+      "ui_workspaceSwitch": {
+        "title": "Cambiar de proyecto",
+        "desc": "Cambia a otro proyecto dentro del espacio de trabajo."
+      },
+      "ui_workspaceSave": {
+        "title": "Guardar vista",
+        "desc": "Guarda el estado actual de la interfaz para un proyecto."
+      },
+      "ui_workspaceClose": {
+        "title": "Cerrar proyecto",
+        "desc": "Cierra un proyecto sin afectar a los demás."
+      },
+      "ui_batchEdit": {
+        "title": "Edición en lote",
+        "desc": "Cambia un parámetro en varios clips a la vez, omitiendo los bloqueados."
+      },
+      "ui_taskList": {
+        "title": "Lista de tareas",
+        "desc": "Resume el estado de las tareas en segundo plano."
+      },
+      "library_collections": {
+        "title": "Colecciones",
+        "desc": "Filtra recursos por etiqueta o tipo, o quita uno."
+      },
+      "library_migrate": {
+        "title": "Migrar proyecto",
+        "desc": "Migra dependencias y comprueba nombres repetidos y espacio libre."
+      },
+      "perf_hwPath": {
+        "title": "Ruta de hardware",
+        "desc": "Muestra si decodificación, composición y codificación usan hardware o software; un archivo dañado no es culpa del controlador."
+      },
+      "perf_resources": {
+        "title": "Presupuesto de recursos",
+        "desc": "Detecta fugas de decodificadores, caché u oyentes en sesiones largas."
+      },
+      "perf_exportResume": {
+        "title": "Reanudar exportación",
+        "desc": "Decide si se puede reutilizar caché y reanudar en el último bloque cuando hay poco espacio."
+      },
+      "preview_cache": {
+        "title": "Caché de vista previa",
+        "desc": "Decide qué vistas previas se pueden reutilizar tras un cambio."
+      },
+      "preview_contention": {
+        "title": "Contención de vista previa",
+        "desc": "Comprueba que los controles manuales sigan respondiendo durante exportaciones y tareas en segundo plano."
+      },
+      "tool_action": {
+        "title": "Acción de herramienta",
+        "desc": "Ejecuta una acción con parámetros y la rechaza si está bloqueada."
+      },
+      "tool_capabilities": {
+        "title": "Comprobación de capacidades",
+        "desc": "Verifica que exista la acción y que la entrada sea válida."
+      },
+      "version_named": {
+        "title": "Instantánea con nombre",
+        "desc": "Ponle nombre a la versión actual para encontrarla luego."
+      },
+      "version_restoreAsNew": {
+        "title": "Restaurar como nueva",
+        "desc": "Guarda una versión antigua como nueva sin sobrescribir la actual."
+      },
+      "version_previewCopy": {
+        "title": "Copia de vista previa",
+        "desc": "Comprueba el espacio libre y cuándo limpiar las copias de vista previa."
+      },
+      "version_lastComplete": {
+        "title": "Última versión completa",
+        "desc": "Encuentra la última versión completa de la lista."
+      },
+      "regression_daily": {
+        "title": "Verificación diaria",
+        "desc": "Recorre el flujo diario y confirma que la salida es un archivo real, no una captura."
+      },
+      "regression_mixed": {
+        "title": "Verificación de efectos mixtos",
+        "desc": "Compara vista previa y exportación; documenta las diferencias conocidas."
+      },
+      "regression_complex": {
+        "title": "Verificación de funciones complejas",
+        "desc": "Comprueba funciones desplegadas, recuperación de disco y retrabajo único."
+      },
+      "assist_draft": {
+        "title": "Crear borrador",
+        "desc": "Genera un borrador de edición a partir de los planos."
+      },
+      "assist_applyShots": {
+        "title": "Aplicar planos",
+        "desc": "Aplica los planos seleccionados al borrador."
+      },
+      "assist_rework": {
+        "title": "Rehacer parte",
+        "desc": "Cambia solo el rango y los campos indicados, sin tocar los demás fotogramas."
+      },
+      "assist_reviewBatch": {
+        "title": "Revisión en lote",
+        "desc": "Revisa los planos candidatos frente a la lista aprobada y da un veredicto."
+      },
+      "assist_frontMatter": {
+        "title": "Encabezado de habilidad",
+        "desc": "Lee el encabezado de la descripción de una habilidad."
+      },
+      "assist_installedSkills": {
+        "title": "Habilidades instaladas",
+        "desc": "Enumera las habilidades instaladas en este equipo."
+      },
+      "assist_scope": {
+        "title": "Alcance de capacidades",
+        "desc": "Determina qué habilidades y acciones puede usar un proyecto."
+      },
+      "community_status": {
+        "title": "Estado de la comunidad",
+        "desc": "Indica si la comunidad está en línea, sin conexión o con interfaz."
+      }
+    }
   }
 }

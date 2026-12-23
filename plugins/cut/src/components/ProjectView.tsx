@@ -6295,10 +6295,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     extra={<>
                       <ViewerZoomButton store={viewerZoom} />
                       <button type="button" data-capability-toolbox-button="" aria-pressed={toolboxOpen}
-                        title={t('capability.title') ?? '工具箱'}
+                        title={t('plugin.cut.capability.label')}
+                        aria-label={t('plugin.cut.capability.label')}
                         onClick={toggleCapabilities}
-                        className={`flex h-[22px] w-[22px] items-center justify-center rounded ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
-                        <Wrench size={14} />
+                        className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
+                        <Wrench size={13} />
+                        <span>{t('plugin.cut.capability.label')}</span>
                       </button>
                     </>}
                   />
@@ -6315,7 +6317,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     <CaptionsMaker actions={libraryCaptions} width={inspectorShownWidth} onClose={closeInspector} />
                   ) : inspectorContent === 'capabilities' ? (
                     CapabilityToolboxPart ? <CapabilityToolboxPart projectId={projectId} /> : (
-                      <div className="p-3 text-sm text-[var(--text-faint)]">{t('capability.unavailable') ?? '工具箱不可用'}</div>
+                      <div className="p-3 text-sm text-[var(--text-faint)]">{t('plugin.cut.capability.unavailable')}</div>
                     )
                   ) : inspectorContent === 'captions' ? (
                     <CaptionInspector projectId={projectId} width={inspectorShownWidth} onClose={closeInspector} timeMs={timeMs} onSeek={seek} onTranslated={addTranslation}

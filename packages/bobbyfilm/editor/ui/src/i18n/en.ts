@@ -493,6 +493,13 @@ export const en = {
       hide: 'Hide examples',
       open: 'Open',
     },
+    batch: {
+      selected: '{n} selected',
+      clear: 'Clear selection',
+      addTag: 'Add tag',
+      tagPrompt: 'Add one tag to the {n} selected projects',
+      disk: '{n} projects selected · {size} on disk',
+    },
   },
   library: {
     noMatches: 'No projects match your search',
@@ -556,13 +563,6 @@ export const en = {
     noFilm: 'The project has no film yet',
     otherBlocked: 'Paused: {reason}',
     unknownReason: 'Paused: this item needs your attention',
-    batch: {
-      selected: '{n} selected',
-      clear: 'Clear selection',
-      addTag: 'Add tag',
-      tagPrompt: 'Add one tag to the {n} selected projects',
-      disk: '{n} projects selected · {size} on disk',
-    },
   },
   phoneShare: {
     title: 'View on phone',
@@ -1696,6 +1696,10 @@ export const en = {
     shape_portraitLeft: 'Vertical (viewer left)',
     shape_reset: 'Reset this layout',
     preset_standard: "Default",
+
+    preset_focus: "Focus on picture",
+
+    preset_review: "Review with timeline",
     editLayout: "Edit layout",
     title: 'Layout',
     assets: "Library",

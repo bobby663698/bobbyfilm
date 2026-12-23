@@ -27,6 +27,7 @@ import { FontFamilyPicker } from './FontFamilyPicker';
 import { Popover, Tooltip } from 'bobbyfilm/editor/ui';
 import { TextInspector } from './TextInspector';
 import { Transcript, WordEffects } from './CaptionWords';
+import { CaptionBatchTools } from './CaptionBatchTools';
 
 type Tab = 'lines' | 'text' | 'motion';
 /** The tab shown last (and Text's part): the next caption picked opens on it. */
@@ -289,6 +290,7 @@ export function CaptionInspector({ projectId, width, onClose, timeMs, onSeek, on
           onSplit={splitAt}
           onJoin={joinTo}
           onRemove={(gone) => { setCaptionSelection(null); void write(removeCues(vtt, gone), 'plugin.cut.captionTrack.stepRemove'); }}
+          onBatchWrite={(next, step) => void write(next, step)}
           onAdd={onAdd} onCut={onCut} onTranslated={onTranslated} />
       ) : (
         <div className="mt-3 flex flex-col gap-3">
@@ -385,9 +387,11 @@ function Words({ text, many, onEdit, onSplit, onJoin, typeAgain, onTyping }: {
  * The Captions tab: the track at a glance; its lines numbered, found by a search, each corrected in place, a caption
  * added after it or deleted; with Cut by captions on, lines ticked are cut out of the film; the track translated.
  */
-function Lines({ projectId, vtt, src, ids, timeMs, info, onSeek, onEdit, onSplit, onJoin, onRemove, onAdd, onCut, onTranslated }: {
+function Lines({ projectId, vtt, src, ids, timeMs, info, onSeek, onEdit, onSplit, onJoin, onRemove, onAdd, onCut, onTranslated, onBatchWrite }: {
   projectId: string; vtt: Vtt; src: string; ids: readonly string[]; timeMs: number; info: CaptionTrackInfo;
   onSeek: (ms: number) => void; onEdit: (id: string, words: string) => void; onRemove: (ids: ReadonlySet<string>) => void;
+  /** 批量替换后的整轨写回，作为一个撤销步骤。 */
+  onBatchWrite: (next: Vtt, step: string) => void;
   /** Enter in a line's words: it cut in two there, the new one's id and where to type in it (null: it could not be) */
   onSplit: (id: string, words: string, at: number) => TypeAgain & { id: string } | null;
   /** Backspace at the start of a line's words (Delete at their end): it and the line before (after) it as one, its id
@@ -432,6 +436,7 @@ function Lines({ projectId, vtt, src, ids, timeMs, info, onSeek, onEdit, onSplit
         <Translate projectId={projectId} src={src} onTranslated={onTranslated} className={iconBtn} />
       </div>
       <p data-caption-facts="" title={src} className="truncate text-[10.5px] text-[var(--text-faint)]">{facts}</p>
+      {cutting ? null : <CaptionBatchTools vtt={vtt} onBatchWrite={onBatchWrite} />}
       {cutting ? <Transcript vtt={vtt} timeMs={timeMs} onSeek={onSeek} onCut={onCut} onDone={() => setCutting(false)} /> : (
       <div className="-mx-1 flex flex-col">
         {rows.map(({ c, n, text }) => (

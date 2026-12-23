@@ -18,98 +18,48 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.3",
+  "version": "1.9.4",
   "date": "2026-12-22",
   "notes": {
     "en": [
-      {
-        "kind": "new",
-        "text": "Fill a picture from your own library: find a shot by what was said or by a label, and drop it in as a silent close-up over one sentence."
-      },
-      {
-        "kind": "new",
-        "text": "The library-fill picker sits next to the Fill picture button in the speech review bar — search, pick a shot, then fill. No JSON, no function names."
-      },
-      {
-        "kind": "improved",
-        "text": "Library shots are resolved only from this project’s own media; a shot from another project or a made-up path is refused."
-      },
-      {
-        "kind": "fixed",
-        "text": "After a library fill is applied, the chosen shot is cleared so the next fill starts fresh."
-      }
+      { "kind": "new", "text": "A batch review center: every exported version, its issues, what needs fixing and what is confirmed, in one table." },
+      { "kind": "new", "text": "Open a row in the review center to watch and listen continuously, jump back to the timeline, and keep old reports only for comparison." },
+      { "kind": "new", "text": "In captions, batch-rename a word across every line — timestamps and word styling stay intact, and numbers can be protected." },
+      { "kind": "new", "text": "Check captions for money, percent and number problems, and pick ready-made Focus on picture / Review with timeline layouts." },
+      { "kind": "improved", "text": "Batch rename now previews every line before writing, and number checks no longer flag normal spaces, years or model numbers." },
+      { "kind": "improved", "text": "The capabilities panel now has a labelled button in the player bar and all 78 features are named and explained in all five languages." }
     ],
     "zh-CN": [
-      {
-        "kind": "new",
-        "text": "可以从自己的素材库补画面：按台词或标签找到一段画面，作为静音特写补到一句话上。"
-      },
-      {
-        "kind": "new",
-        "text": "台词审片栏的「补画面」旁新增「从素材库补画面」：搜索、选一段、补进来，不用填 JSON、不用记函数名。"
-      },
-      {
-        "kind": "improved",
-        "text": "素材库画面只从本项目自己的媒体里解析，别的项目或不存在的路径一律拒绝。"
-      },
-      {
-        "kind": "fixed",
-        "text": "补画面应用后清除所选素材，下一次补画面从干净状态开始。"
-      }
+      { "kind": "new", "text": "新增批量审片中心：一张表看全所有导出版本的问题、待改和确认进度，不用逐个打开。" },
+      { "kind": "new", "text": "审片中心点一行就能连续看听、回到时间线；重导出后的旧报告只作对照，不继承人工结论。" },
+      { "kind": "new", "text": "字幕新增批量改词：一次改掉所有行里的错商品名，时间戳和单词样式不动，可保护金额/数字行。" },
+      { "kind": "new", "text": "字幕新增数字完整性检查；布局菜单新增「专注画面」「审片对照」两个现成岗位布局，可随时拖回自己的样子。" },
+      { "kind": "improved", "text": "字幕批量改词改为先看逐行前后对照、确认后再写入；数字检查不再误报「¥ 1,299」「30 %」和「2026年/2026款」。" },
+      { "kind": "improved", "text": "功能面板在播放器条有了带文字的入口，78 项功能的名称和说明全部支持五种语言。" }
     ],
     "ja": [
-      {
-        "kind": "new",
-        "text": "自分のライブラリから映像を補えるようになりました。台词やラベルで場面を探し、無音のカットアップとして一文に重ねます。"
-      },
-      {
-        "kind": "new",
-        "text": "台词レビューbarの「映像を補う」の隣に「ライブラリから補う」を追加。検索して選ぶだけ、JSONも関数名も不要です。"
-      },
-      {
-        "kind": "improved",
-        "text": "ライブラリ映像はこのプロジェクト自身のメディアからのみ解決され、别プロジェクトや不正なパスは拒否されます。"
-      },
-      {
-        "kind": "fixed",
-        "text": "補完適用後は選択した映像をクリアし、次回はクリーンな状態から始まります。"
-      }
+      { "kind": "new", "text": "一括審査センター：すべての書き出し版の問題・修正待ち・確認状況を一枚の表で。" },
+      { "kind": "new", "text": "行を開くと連続再生・タイムライン復帰ができ、再書き出し後の旧レポートは対照専用になります。" },
+      { "kind": "new", "text": "字幕の一括置換：全行の誤った商品名を一度に修正。タイムスタンプと単語スタイルは保持され、数字行は保護できます。" },
+      { "kind": "new", "text": "字幕の数字チェックと、「映像に集中」「審査（タイムライン付き）」のレイアウトプリセットを追加。" },
+      { "kind": "improved", "text": "一括置換は書き込む前に変更前後の行を確認でき、数字チェックは「¥ 1,299」「30 %」「2026年」などを誤検知しなくなりました。" },
+      { "kind": "improved", "text": "機能パネルに文字付きの入口を追加し、78 件の機能名と説明を 5 言語すべてで表示します。" }
     ],
     "ko": [
-      {
-        "kind": "new",
-        "text": "내 라이브러리에서 화면을 채울 수 있습니다. 대사나 라벨로 장면을 찾아 무음 클로즈업으로 한 문장 위에 넣습니다."
-      },
-      {
-        "kind": "new",
-        "text": "대사 검토 바의 “화면 채우기” 옆에 “라이브러리에서 채우기”를 추가했습니다. 검색하고 고르기만 하면 되며 JSON이나 함수 이름이 필요 없습니다."
-      },
-      {
-        "kind": "improved",
-        "text": "라이브러리 장면은 이 프로젝트 자체 미디어에서만 해석되며, 다른 프로젝트나 잘못된 경로는 거부됩니다."
-      },
-      {
-        "kind": "fixed",
-        "text": "채우기를 적용한 뒤 선택한 장면을 지워 다음번이 깨끗한 상태에서 시작됩니다."
-      }
+      { "kind": "new", "text": "일괄 검수 센터: 모든 내보내기 버전의 문제·수정 대기·확인 상태를 한 표에서 확인하세요." },
+      { "kind": "new", "text": "행을 열어 연속 재생과 타임라인 복귀를 할 수 있고, 다시 내보낸 뒤의 옛 보고서는 비교용으로만 남습니다." },
+      { "kind": "new", "text": "자막 일괄 변경: 모든 줄의 잘못된 상품명을 한 번에 수정합니다. 타임스탬프와 단어 스타일은 유지되고 숫자 줄은 보호할 수 있습니다." },
+      { "kind": "new", "text": "자막 숫자 검사와 「화면 집중」「타임라인 검수」 레이아웃 프리셋을 추가했습니다." },
+      { "kind": "improved", "text": "일괄 변경은 저장 전에 줄별 변경 전후를 미리 보여주며, 숫자 검사가 「¥ 1,299」「30 %」「2026년」을 오탐하지 않습니다." },
+      { "kind": "improved", "text": "기능 패널에 글자가 있는 입구를 추가하고 78개 기능의 이름과 설명을 5개 언어 모두로 제공합니다." }
     ],
     "es": [
-      {
-        "kind": "new",
-        "text": "Rellena un plano desde tu propia biblioteca: busca por lo dicho o por una etiqueta y colócalo como primer plano sin sonido sobre una frase."
-      },
-      {
-        "kind": "new",
-        "text": "Añadido «Rellenar desde la biblioteca» junto a «Rellenar plano» en la barra de revisión: busca, elige y rellena, sin JSON ni nombres de función."
-      },
-      {
-        "kind": "improved",
-        "text": "Los planos se resuelven solo desde los medios de este proyecto; se rechazan los de otro proyecto o una ruta inventada."
-      },
-      {
-        "kind": "fixed",
-        "text": "Tras aplicar, se limpia el plano elegido para que el próximo relleno empiece limpio."
-      }
+      { "kind": "new", "text": "Centro de revisión: todas las versiones exportadas, sus problemas, pendientes y confirmaciones en una tabla." },
+      { "kind": "new", "text": "Abra una fila para ver y escuchar en continuo, volver a la línea de tiempo; los informes antiguos sirven solo de comparación." },
+      { "kind": "new", "text": "Renombrar en lote: corrija un nombre de producto en todos los subtítulos a la vez, sin tocar marcas de tiempo ni estilos, protegiendo los números." },
+      { "kind": "new", "text": "Revisión de números en subtítulos y diseños listos «Centrarse en la imagen» y «Revisar con línea de tiempo»." },
+      { "kind": "improved", "text": "El reemplazo en lote muestra ahora cada línea antes y después de escribir, y la revisión numérica ya no marca «¥ 1,299», «30 %» ni «2026» como errores." },
+      { "kind": "improved", "text": "El panel de funciones tiene ahora un botón con texto y las 78 funciones están nombradas y explicadas en los cinco idiomas." }
     ]
   }
 };

@@ -491,6 +491,13 @@ export const es: Words = {
       hide: 'Ocultar ejemplos',
       open: 'Abrir',
     },
+    batch: {
+      selected: '{n} seleccionados',
+      clear: 'Deseleccionar',
+      addTag: 'Añadir etiqueta',
+      tagPrompt: 'Añadir una etiqueta a los {n} proyectos seleccionados',
+      disk: '{n} proyectos seleccionados · {size} en disco',
+    },
   },
   library: {
     noMatches: 'Ningún proyecto coincide con la búsqueda',
@@ -554,13 +561,6 @@ export const es: Words = {
     noFilm: 'El proyecto aún no tiene película',
     otherBlocked: 'En pausa: {reason}',
     unknownReason: 'En pausa: esta acción necesita tu confirmación',
-    batch: {
-      selected: '{n} seleccionados',
-      clear: 'Deseleccionar',
-      addTag: 'Añadir etiqueta',
-      tagPrompt: 'Añadir una etiqueta a los {n} proyectos seleccionados',
-      disk: '{n} proyectos seleccionados · {size} en disco',
-    },
   },
   phoneShare: {
     title: 'Ver en el móvil',
@@ -1694,6 +1694,10 @@ export const es: Words = {
     shape_portraitLeft: 'Vertical (visor a la izquierda)',
     shape_reset: 'Restablecer este diseño',
     preset_standard: "Predeterminado",
+
+    preset_focus: "Centrarse en la imagen",
+
+    preset_review: "Revisar con línea de tiempo",
     editLayout: "Editar diseño",
     title: 'Diseño',
     assets: "Biblioteca",
