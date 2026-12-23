@@ -180,7 +180,7 @@ const drawRefused = (e) => {
  * (`missing`), which the editor names on the page's clips. @param {unknown} e @returns {never}
  */
 const factsRefused = (e) => {
-  if (e instanceof PageFactsError) throw new HttpError(422, e.message, { missing: e.missing });
+  if (e instanceof PageFactsError) throw new HttpError(422, e.message, { missing: e.missing, ...(e.facts ? { facts: e.facts } : {}) });
   drawRefused(e);
 };
 

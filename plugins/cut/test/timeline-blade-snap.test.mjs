@@ -17,7 +17,7 @@ test('blade previews and cuts follow live snapping, including across unlocked tr
   try {
     const root = join(process.env.BOBBYFILM_LIBRARY, 'Blade snap');
     await mkdir(root, { recursive: true });
-    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.bobby={duration:12,width:320,height:180,frame(){}}</script>');
+    await writeFile(join(root, 'card.html'), '<!doctype html><body style="margin:0;background:#123"><script>window.film={duration:12,width:320,height:180,frame(){}}</script>');
     const path = join(root, 'bobbyfilm.html');
     await writeFile(path, filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'a', src: 'card.html', time: [0, 12] }] },
@@ -74,9 +74,21 @@ test('blade previews and cuts follow live snapping, including across unlocked tr
           && b.getAttribute('data-ms') === expected && g.getAttribute('data-ms') === expected
           && g.getAttribute('data-snap-kind') === snapKind;
       }, { expected: String(ms), snapKind: kind });
-      for (const line of [blade, guide]) {
-        assert.ok(Math.abs((await line.boundingBox()).x - xAt(ms)) < 1, `line aligns with ${ms} ms`);
+      for (let i = 0; i < 20; i++) {
+        const boxes = [];
+        for (const line of [blade, guide]) {
+          const box = await line.boundingBox().catch(() => null);
+          if (!box) break;
+          boxes.push(box);
+        }
+        if (boxes.length === 2) {
+          assert.ok(Math.abs(boxes[0].x - xAt(ms)) < 1, `line aligns with ${ms} ms`);
+          assert.ok(Math.abs(boxes[1].x - xAt(ms)) < 1, `line aligns with ${ms} ms`);
+          return;
+        }
+        await page.waitForTimeout(25);
       }
+      assert.fail(`lines did not settle at ${ms} ms`);
     };
     const written = async count => {
       for (let i = 0; i < 200; i++) {

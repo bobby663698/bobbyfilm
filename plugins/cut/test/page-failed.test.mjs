@@ -14,7 +14,7 @@ const scene = (name) => `<!doctype html><body style="margin:0;background:#123">
 const img = new Image();
 img.src = 'assets/art/' + '${name}' + '.png';
 document.body.append(img);
-window.bobby = { duration: 3, ready: img.decode(), frame() {} };
+window.film = { duration: 3, ready: img.decode(), frame() {} };
 </script></body>`;
 const FILM = `<!doctype html>
 <html>

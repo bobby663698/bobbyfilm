@@ -109,8 +109,9 @@ export function ProjectLayoutMenu({ className, value, spec, title, onChange, onR
  * them: as declared, the viewer a full-height column on the right or the left for vertical films (lib/workspaces
  * LAYOUT_SHAPES), and the one shown put back as it first was. Nothing is rearranged by hand.
  */
-export function LayoutShapeMenu({ className, shape, onPick, onReset }: {
+export function LayoutShapeMenu({ className, shape, onPick, onReset, presets }: {
   className?: string; shape: LayoutShape; onPick: (shape: LayoutShape) => void; onReset: () => void;
+  presets?: readonly { id: string; label: string; active?: boolean; onSelect: () => void }[];
 }) {
   const t = useT();
   const [at, setAt] = React.useState<{ x: number; y: number; flip: number } | null>(null);
@@ -118,6 +119,10 @@ export function LayoutShapeMenu({ className, shape, onPick, onReset }: {
   const label = t('layout.title');
   const NAMES: Record<LayoutShape, string> = { standard: 'layout.shape_standard', 'portrait-right': 'layout.shape_portraitRight', 'portrait-left': 'layout.shape_portraitLeft' };
   const items: ContextMenuEntry[] = [
+    ...(presets?.length ? [
+      ...presets.map((p) => ({ id: `preset-${p.id}`, label: p.label, checked: p.active, onSelect: p.onSelect })),
+      { id: 'rule-presets', separator: true as const },
+    ] : []),
     ...LAYOUT_SHAPES.map((id) => ({ id, label: t(NAMES[id]), checked: id === shape, onSelect: () => onPick(id) })),
     { id: 'rule', separator: true as const },
     { id: 'reset', label: t('layout.shape_reset'), onSelect: onReset },

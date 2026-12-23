@@ -105,8 +105,8 @@ let idle = null;
 export class PageFrameError extends Error {}
 /** A page whose facts were asked for and could not be given: a page that is not a film or a file it asks for is not there (`missing`: the files). */
 export class PageFactsError extends PageFrameError {
-  /** @param {string} message @param {string[]} [missing] */
-  constructor(message, missing = []) { super(message); this.name = 'PageFactsError'; this.missing = missing; }
+  /** @param {string} message @param {string[]} [missing] @param {object | null} [facts] */
+  constructor(message, missing = [], facts = null) { super(message); this.name = 'PageFactsError'; this.missing = missing; this.facts = facts; }
 }
 
 /** What a kept file of JSON says; null when it is not there or cannot be read as one (cut short, written by hand). */
@@ -493,7 +493,10 @@ export async function pageFacts(root, base, rel) {
   /* kept, as its frames are: good while every file the page loaded is as it was. The editor asks every page of the
      project for its facts each time the project opens, and each answer opened the page in the browser again */
   const kept = await readFacts(root, rel);
-  if (kept) { if ('failed' in kept) throw new Error(kept.failed); return kept.facts; }
+  if (kept) {
+    if ('failed' in kept) throw new PageFactsError(kept.failed, kept.missing ?? [], kept.facts ?? null);
+    return kept.facts;
+  }
   const stamp = await factsStamp(root, rel);
   const id = `${root}\0${rel}\0${stamp}`;
   const pending = factsAsked.get(id);
@@ -519,7 +522,12 @@ export async function pageFacts(root, base, rel) {
   })().catch(async (e) => {
     /* the page's own doing (FrameError: no film in it, a file it asks for not there), not the browser's (it could not
        start, it ran out of memory, it was closed under it): those are tried again */
-    if (e instanceof FrameError) await keepFacts(root, rel, { failed: String(e.message ?? e), at: Date.now() }, []).catch(() => {});
+    if (e instanceof FrameError) {
+      const missing = Array.isArray(e.missingFiles) ? e.missingFiles : [];
+      const facts = e.facts ?? null;
+      await keepFacts(root, rel, { failed: String(e.message ?? e), missing, ...(facts ? { facts } : {}), at: Date.now() }, missing).catch(() => {});
+      throw new PageFactsError(e.message, missing, facts);
+    }
     throw e;
   });
   factsAsked.set(id, asked);
@@ -543,13 +551,17 @@ async function factsStamp(/** @type {string} */ root, /** @type {string} */ rel)
 async function readFacts(root, rel) {
   const kept = await readJson(factsFile(root, rel));
   if (!kept || !Array.isArray(kept.files) || !kept.files.includes(rel) || kept.stamp !== await stampOf(root, kept.files)) return null;
-  if (kept.facts) return { facts: kept.facts };
-  return typeof kept.failed === 'string' && Date.now() - Number(kept.at) < FACTS_FAILED_MS ? { failed: kept.failed } : null;
+  if (typeof kept.failed === 'string') {
+    return Date.now() - Number(kept.at) < FACTS_FAILED_MS
+      ? { failed: kept.failed, missing: kept.missing ?? [], facts: kept.facts ?? null } : null;
+  }
+  return kept.facts ? { facts: kept.facts } : null;
 }
 /** Keep what a page said of itself (or that it could not), with the project's files it loaded. */
 async function keepFacts(/** @type {string} */ root, /** @type {string} */ rel, /** @type {object} */ what, /** @type {string[]} */ files) {
   if (!existsSync(root)) return;
-  const deps = [...new Set([rel, ...files])].filter((f) => existsSync(join(root, f)));
+  /* keep missing files in the stamp too: when one is put back, its change must invalidate the kept failure */
+  const deps = [...new Set([rel, ...files])];
   const name = factsFile(root, rel);
   await mkdir(join(name, '..'), { recursive: true });
   await writeAtomic(name, JSON.stringify({ ...what, files: deps, stamp: await stampOf(root, deps) }));

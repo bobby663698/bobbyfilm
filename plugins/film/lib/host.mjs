@@ -842,6 +842,8 @@ export class FilmPage {
         }
       });
     }
+    /* the served folder's path prefix (`/p/<hash>/`): turn a 404's URL path back into a project-relative file */
+    const entryPrefix = new URL(entry, origin + '/').pathname.replace(/[^/]*$/, '');
     /* what else the page said, once (not what `said` already says), and failed files by their path in the folder */
     const failed = (said = '') => {
       const req = [...new Set(problems.filter((p) => p.kind === 'request').map((p) => p.message.replace(`${origin}/`, '')))]
@@ -900,6 +902,20 @@ export class FilmPage {
       throw error;
     }).catch(async (e) => {
       const late = e instanceof FrameError ? await stuck(film.page) : '';
+      /* even when ready failed, the page may already know its length and size (window.film.duration): keep them so
+         the editor places its clips at the right times and marks the ones that failed, instead of guessing 5 s */
+      let facts = null;
+      try {
+        facts = await film.page.evaluate(() => {
+          const a = window.film;
+          if (!a) return null;
+          const sized = a.width != null && a.height != null;
+          return {
+            ...(Number.isFinite(a.duration) && a.duration > 0 ? { duration: a.duration } : {}),
+            ...(sized ? { width: Number(a.width), height: Number(a.height) } : {}),
+          };
+        });
+      } catch { /* the page or browser is gone */ }
       await film.context.close();
       let message;
       if (e instanceof FrameError) {
@@ -912,7 +928,13 @@ export class FilmPage {
       const error = new FrameError(message);
       if (e.pageReadyClip !== undefined) error.pageReadyClip = e.pageReadyClip;
       if (e.trimPastEndClip !== undefined) error.trimPastEndClip = e.trimPastEndClip;
-      error.missingFiles = problems.flatMap((p) => p.missingPath ? [p.missingPath] : []);
+      error.missingFiles = problems.flatMap((p) => {
+        if (!p.missingPath) return [];
+        const prefix = entryPrefix.replace(/^\//, '');
+        const path = p.missingPath.startsWith(prefix) ? p.missingPath.slice(prefix.length) : p.missingPath;
+        return path ? [path] : [];
+      });
+      if (facts && (facts.duration != null || facts.width != null)) error.facts = facts;
       throw error;
     });
     if (film.meta.width > 0 && film.meta.height > 0) await film.page.setViewportSize({ width: film.meta.width, height: film.meta.height });

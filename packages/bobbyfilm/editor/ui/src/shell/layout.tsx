@@ -326,18 +326,47 @@ export function useLayout(of: { dockSidebar: boolean; keptOpen: string | null; k
  * Workspace presets and the layout editor, opened from the top bar.
  */
 export function LayoutMenu({ frame, className }: { frame: ReturnType<typeof useProjectFrame>; className?: string }) {
-  const { workspaceLayout, shownSpec, applyWorkspace, resetWorkspace, applyShape, resetShape, beginLayoutEdit, chatThere, workspaceViewport, layoutEditing, workspaceStorageFailed, previewSizes, benchPlugins } = frame;
+  const t = useT();
+  const { workspaceLayout, shownSpec, updateWorkspace, applyWorkspace, resetWorkspace, applyShape, resetShape, beginLayoutEdit, chatThere, workspaceViewport, layoutEditing, workspaceStorageFailed, previewSizes, benchPlugins } = frame;
   /* the words of the workbench whose arrangement it is (one someone made is not among bobbyfilm's own plugins) */
   const title = benchPlugins.find((p) => p.workbench === workspaceLayout.mode)?.title;
+  /* job presets on a fixed arrangement too (Cut's): only a block's open/closed state changes, its tree is left alone,
+     so 专注画面 / 审片对照 are reachable from the very same layout button as the shapes. */
+  const fixedPresets = React.useMemo(() => {
+    if (!shownSpec.fixedLayout || shownSpec.blocks.length < 2) return [];
+    const isOpen = (b: BlockSpec) => workspaceLayout.blocks[b.key]?.open ?? b.open;
+    const withOpen = (show: (b: BlockSpec) => boolean) => ({
+      tree: workspaceLayout.tree,
+      shape: workspaceLayout.shape,
+      blocks: Object.fromEntries(shownSpec.blocks.map((b) => [b.key, {
+        ...(workspaceLayout.blocks[b.key] ?? { edge: b.edge, size: b.size }), open: show(b),
+      }])),
+    });
+    const hasSide = shownSpec.blocks.some((b) => b.edge === 'left' || b.edge === 'right');
+    const hasBottom = shownSpec.blocks.some((b) => b.edge === 'bottom');
+    const onFocus = (b: BlockSpec) => b.edge === 'center';
+    const onReview = (b: BlockSpec) => b.edge === 'center' || b.edge === 'bottom';
+    return [
+      { id: 'standard', label: t('layout.preset_standard'), active: shownSpec.blocks.every(isOpen), onSelect: () => updateWorkspace(withOpen(() => true)) },
+      ...(shownSpec.blocks.some((b) => b.edge !== 'center') ? [{
+        id: 'focus', label: t('layout.preset_focus'), active: shownSpec.blocks.every((b) => onFocus(b) === isOpen(b)),
+        onSelect: () => updateWorkspace(withOpen(onFocus)),
+      }] : []),
+      ...(hasSide && hasBottom ? [{
+        id: 'review', label: t('layout.preset_review'), active: shownSpec.blocks.every((b) => onReview(b) === isOpen(b)),
+        onSelect: () => updateWorkspace(withOpen(onReview)),
+      }] : []),
+    ];
+  }, [shownSpec, workspaceLayout, t]);
   return React.useMemo(() => !shownSpec.blocks.length ? null : shownSpec.fixedLayout ? (
     /* panels that keep their places: a few ways to lay them out (vertical films), nothing rearranged by hand; none for
        one block alone (the canvas), which has nothing to lay out */
-    shownSpec.blocks.length < 2 ? null : <LayoutShapeMenu className={className} shape={workspaceLayout.shape ?? 'standard'} onPick={applyShape} onReset={resetShape} />
+    shownSpec.blocks.length < 2 ? null : <LayoutShapeMenu className={className} shape={workspaceLayout.shape ?? 'standard'} onPick={applyShape} onReset={resetShape} presets={fixedPresets} />
   ) : (
     <ProjectLayoutMenu className={className}
       value={workspaceLayout} spec={shownSpec} title={title} onChange={applyWorkspace} onReset={resetWorkspace}
       hasChat={chatThere} viewport={workspaceViewport} sizes={previewSizes} onEdit={beginLayoutEdit} layoutEditing={layoutEditing} storageFailed={workspaceStorageFailed} />
-  ), [className, workspaceLayout, shownSpec, title, applyWorkspace, resetWorkspace, applyShape, resetShape, chatThere, workspaceViewport, previewSizes, beginLayoutEdit, layoutEditing, workspaceStorageFailed]);
+  ), [className, workspaceLayout, shownSpec, title, applyWorkspace, resetWorkspace, applyShape, resetShape, chatThere, workspaceViewport, previewSizes, beginLayoutEdit, layoutEditing, workspaceStorageFailed, fixedPresets]);
 }
 
 /**

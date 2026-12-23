@@ -23,7 +23,7 @@ import { linkOfCommand, parseLink, routeLink } from '@/lib/links';
 import { commandOfOwn, exampleFolder, referenceOf, editorRefOf } from '@/lib/own-references';
 import type { Reference } from '@/lib/references';
 import { mediaFetch } from '@/lib/media-queue';
-import { mediaProbeTargets } from '@/lib/media-probes';
+import { mediaProbeTargets, pageFailureOf, withPageFailure, type PageFailure } from '@/lib/media-probes';
 import { useHoverOpen } from '@/lib/hover-open';
 import { leaveProject } from '@/lib/navigate';
 import { useSidePageShown } from '@/lib/side-page';
@@ -63,24 +63,31 @@ export function useProjectFrame(projectId: string) {
     setFacts((m) => { const next = new Map(m); for (const [path, f] of batch) next.set(path, f); return next; });
   }, 250), []);
   React.useEffect(() => () => factsIn.cancel(), [factsIn]);
+  /* pages whose probe failed (422 `{ error, missing }`), so the editor can mark their clips and say why */
+  const [pageFailures, setPageFailures] = React.useState<ReadonlyMap<string, PageFailure>>(new Map());
   const probeMedia = React.useCallback((sources: readonly string[]) => {
     for (const { path, page, version } of mediaProbeTargets(rawListing, sources, filesTick)) {
-      const key = `${path}@${version}`;
+      /* a failed page may start working when a file it needed is put back, without its own file changing */
+      const at = page && pageFailures.has(path) ? filesTick : version;
+      const key = `${path}@${at}`;
       if (probed.current.has(key)) continue;
       probed.current.add(key);
-      void mediaFetch(`/api/projects/${encodeURIComponent(projectId)}/media?what=probe&path=${encodeURIComponent(path)}&v=${version}`, undefined, 'background')
-        .then((r) => (r.ok ? r.json() : null))
+      void mediaFetch(`/api/projects/${encodeURIComponent(projectId)}/media?what=probe&path=${encodeURIComponent(path)}&v=${at}`, undefined, 'background')
+        .then(async (r) => (r.ok || r.status === 422 ? await r.json().catch(() => null) : null))
         .then((probe) => {
+          const failed = page ? pageFailureOf(probe) : null;
+          if (page) setPageFailures((m) => withPageFailure(m, path, failed));
           if (!probe) return;
+          const measured = probe.facts && typeof probe.facts === 'object' ? probe.facts : probe;
           const facts = {
-            ...factsOfProbe(probe), audio: Boolean(probe.audio),
-            ...(page && !(probe.duration > 0) ? { endless: true } : {}),
+            ...factsOfProbe(measured), audio: Boolean(probe.audio),
+            ...(page && !(measured.duration > 0) ? { endless: true } : {}),
             ...(page && probe.reflows ? { reflows: true } : {}),
           };
           factsIn.set(path, facts);
-        }, () => {});
+        }, () => { if (page) setPageFailures((m) => withPageFailure(m, path, null)); });
     }
-  }, [rawListing, filesTick, projectId, factsIn]);
+  }, [rawListing, filesTick, projectId, factsIn, pageFailures]);
   React.useEffect(() => { probeMedia([]); }, [probeMedia]);
 
   /*
@@ -455,7 +462,7 @@ export function useProjectFrame(projectId: string) {
   return {
     projectId, toast, showToast, slots, slotRefs,
     loaded, setLoaded, failure: read.failure, firstRead: read.firstRead, adoptFilm: read.adoptFilm, readFilm: read.readFilm, listFiles: read.listFiles,
-    filesTick, rawListing, facts, probeMedia, proxies, onUndecoded, prefsTick, folder, mediaSources, listing,
+    filesTick, rawListing, facts, pageFailures, probeMedia, proxies, onUndecoded, prefsTick, folder, mediaSources, listing,
     mediaMade, madeWords, madeVersions, missingMedia, setMissingMedia, findMissing,
     projectApi, onPick, onBring, onRelink, onCollect, onImport, onMove, onMoveCheck, onDelete, onExtractAudio, onNewFolder, reveal,
     projectSidebar,

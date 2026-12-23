@@ -9,7 +9,7 @@
 import { retakeGroupRisk, retakeGroups, speechRanges, wordsFromCues, type CueLike, type GestureMark, type RetakeGroup, type SpeechRange, type TakeSentence } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload, Wrench } from 'lucide-react';
+import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, ScanEye, Search, Settings2, Sparkles, TriangleAlert, Upload, Wrench } from 'lucide-react';
 import { copiedKeys, curveAt, curvedMotion, keyedBox, keyId, movedKeys, pastedKeys, poseAt, withoutKeys, type CopiedKeys } from '../lib/motion-keys';
 import { CoverDesigner, type CoverLivePlace, type CoverPlayer } from './cover/CoverDesigner';
 import { BrollPanel, type AssistPreview } from './BrollPanel';
@@ -116,6 +116,7 @@ import { mediaExportClip } from '../lib/export-media';
 import { PasteAttrsDialog } from './PasteAttrsDialog';
 import { RetimeFilmDialog } from './RetimeFilmDialog';
 import { ExportTray, type ExportTrayHandle } from './export/ExportTray';
+import { ReviewCenter } from './export/ReviewCenter';
 import { FilmStageSelect, type FilmStageControl, type FilmStageSelectRequest, type LayerGeometry, type StageClipEdit, type StagePick } from './FilmStageSelect';
 import { openSection } from './inspector-fields';
 import { FontScopeContext, type FontScope } from '../lib/use-fonts';
@@ -241,7 +242,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
      made, the media pane's operations on them, the toast. What is read of the project here is put there with its
      operations (adoptFilm, readFilm, listFiles) */
   const {
-    toast, showToast, loaded: loadedRead, failure, firstRead: firstReadRaw, adoptFilm, readFilm, listFiles, rawListing, facts, probeMedia, proxies, onUndecoded, prefsTick,
+    toast, showToast, loaded: loadedRead, failure, firstRead: firstReadRaw, adoptFilm, readFilm, listFiles, rawListing, facts, pageFailures, probeMedia, proxies, onUndecoded, prefsTick,
     folder, mediaSources, listing, mediaMade, setMissingMedia, findMissing,
     projectApi, onPick, onBring, onImport,
     slots,
@@ -251,7 +252,6 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     arrangement, openBlock, openLibrary, libraryPane,
   } = useFrame(projectId);
   const prioritizePlayback = undefined;
-  const pageFailures = new Map<string, import('../lib/page-failures').PageFailure>();
   /* the project as the shell read it, with what the film library adds as it opens it (its `opened` hook: the film) */
   const loaded = loadedRead as ProjectFilm | null;
   const firstRead = firstReadRaw as ProjectFilm | null;
@@ -5749,6 +5749,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   };
   /* the picture's menu is built before this: it reaches export through a ref */
   const exportTrayRef = React.useRef<ExportTrayHandle>(null);
+  /* 批量审片中心：从画面工具条直接打开，不依赖当前有没有导出任务 */
+  const [reviewCenterOpen, setReviewCenterOpen] = React.useState(false);
   /* the project's other timelines, whose exports Export may queue from here: the tray follows them too */
   const exportFollows = React.useMemo(() => timelinesHere.all.map((x) => x.id).filter((id) => id !== projectId), [timelinesHere.all, projectId]);
   const openClipExport = React.useCallback((clipId: string) => {
@@ -5991,6 +5993,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const viewerReady = Boolean(info);
   return (
     <BlockProject.Provider value={blockPlaces}>
+      {reviewCenterOpen ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenterOpen(false)} /> : null}
           {/* the panes, each drawn into its block's place, which the shell lays out among the page's panels
               (shell/arrangement) with the seams between them */}
           <>
@@ -6301,6 +6304,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
                         <Wrench size={13} />
                         <span>{t('plugin.cut.capability.label')}</span>
+                      </button>
+                      <button type="button" data-review-center-button="" aria-pressed={reviewCenterOpen}
+                        title={t('plugin.cut.reviewCenter.title')}
+                        aria-label={t('plugin.cut.reviewCenter.title')}
+                        onClick={() => setReviewCenterOpen((on) => !on)}
+                        className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${reviewCenterOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
+                        <ScanEye size={13} />
+                        <span>{t('plugin.cut.reviewCenter.title')}</span>
                       </button>
                     </>}
                   />
