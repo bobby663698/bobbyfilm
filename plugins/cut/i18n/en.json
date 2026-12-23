@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Capabilities",
-    "intro": "Pick a feature on the left, load its example, then press Run to see what it does. No parameters needed.",
+    "intro": "Feature self-check: pick one on the left to load a sample, then press Start for a plain-language result. Runs locally and never changes your project.",
     "search": "Search features",
     "searchHint": "Search, e.g. ducking, captions",
     "list": "Feature list",

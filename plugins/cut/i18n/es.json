@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Panel de funciones",
-    "intro": "Elija una función a la izquierda, cargue el ejemplo y pulse Ejecutar para ver el resultado. Sin parámetros.",
+    "intro": "Comprobación de funciones: elige una a la izquierda para cargar un ejemplo y pulsa Iniciar para ver el resultado en lenguaje claro. Solo calcula en local y no modifica tu proyecto.",
     "search": "Buscar funciones",
     "searchHint": "p. ej. atenuación, subtítulos",
     "list": "Lista de funciones",
