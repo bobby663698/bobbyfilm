@@ -1,11 +1,13 @@
 // @ts-check
 /**
- * The six capabilities that can really change the current film. The pure decision modules in capability-bridge.mjs
+ * The capabilities that can really change the current film. The pure decision modules in capability-bridge.mjs
  * stay untouched (their tests and callers keep working); this module translates a person's choice into real `Op[]`
  * against the film on disk, using the same ops engine Editor uses. Every write goes through POST /projects/:project/edit
- * with `base` (409 on a stale view) and `undo: true` (Ctrl+Z puts it back).
+ * with `base` (409 on a stale view) and returns an undo snapshot the panel can take back.
+ * Only capabilities with a real film field are listed: --fx-* effects, clip-path, motion keyframes, volumeKeys,
+ * fade, speed, time and at. Pure decisions (EQ, chroma key, scopes, nested, word highlight) stay preview-only.
  */
-import { clipKind } from '../lib/film-doc.mjs';
+import { clipKind, EFFECTS } from '../lib/film-doc.mjs';
 
 export const APPLYABLE = Object.freeze([
   'edit.trimMove',
@@ -14,6 +16,12 @@ export const APPLYABLE = Object.freeze([
   'anim.easingPreset',
   'anim.keyframes',
   'audio.ducking',
+  'color.adjust',
+  'mask.path',
+  'anim.curve',
+  'anim.spatialPath',
+  'anim.motionBlur',
+  'audio.dynamics',
 ]);
 
 const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
@@ -49,11 +57,27 @@ function pick(value, input) {
   const found = clipsOf(value).find((c) => c.id === id);
   if (!found) throw new ApplyError(`片段「${id}」不在当前工程里，请重新选一次。`, 'NOT_FOUND');
   if (found.locked) throw new ApplyError('这条轨道已锁定，先解锁再改。', 'LOCKED');
-  return found;
+  const raw = value.tracks[found.track].clips.find((c) => String(c.id) === id);
+  return { ...found, raw };
 }
 
 const prop = (/** @type {string} */ clip, /** @type {string} */ name, /** @type {unknown} */ value) => ({ clip, prop: name, value });
 const edits = (/** @type {ReturnType<typeof prop>[]} */ list) => [{ op: 'props', edits: list }];
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const easeAt = (/** @type {number} */ t, /** @type {string} */ ease) => {
+  const u = clamp(t, 0, 1);
+  if (ease === 'ease-in') return u * u;
+  if (ease === 'ease-out') return 1 - (1 - u) * (1 - u);
+  if (ease === 'ease-in-out') return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+  return u;
+};
+
+/** Merge CSS declarations into a clip's style, replacing same-named properties in place. */
+function setStyle(/** @type {string | undefined} */ existing, /** @type {Record<string, string>} */ changes) {
+  const kept = String(existing ?? '').split(';').map((s) => s.trim()).filter(Boolean)
+    .filter((s) => !(Object.keys(changes)).some((k) => s.toLowerCase().startsWith(`${k.toLowerCase()}:`)));
+  return [...kept, ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`)].join('; ');
+}
 
 /**
  * Compute the real edit operations for one whitelisted capability.
@@ -184,6 +208,99 @@ export function planApply(value, name, input) {
       keys.push([round(s.to, 3), duck, 'ease-in-out']);
       keys.push([round(s.to + ramp, 3), 1]);
     }
+    return edits([prop(clip.id, 'volumeKeys', keys)]);
+  }
+
+  if (name === 'color.adjust') {
+    const clip = pick(value, body);
+    const adj = body.adjust && typeof body.adjust === 'object' ? body.adjust : body;
+    /** @type {Record<string, string>} */
+    const changes = {};
+    for (const [key, raw] of Object.entries(adj)) {
+      const effect = key === 'hueRotate' ? 'hue' : key;
+      if (!Object.prototype.hasOwnProperty.call(EFFECTS, effect) || !isNum(raw)) continue;
+      const unit = /** @type {any} */ (EFFECTS)[effect].unit;
+      let n;
+      if (effect === 'blur' || effect === 'glow') n = clamp(Math.abs(raw), 0, 100);
+      else if (effect === 'hue') n = clamp(raw, -360, 360);
+      else if (effect === 'brightness' || effect === 'contrast' || effect === 'saturate') {
+        n = clamp(Math.abs(raw) <= 1 ? 100 + raw * 100 : raw, 0, 400);
+      } else n = clamp(Math.abs(raw) <= 1 ? raw * 100 : raw, 0, 100);
+      changes[`--fx-${effect}`] = `${round(n, 2)}${unit}`;
+    }
+    if (!Object.keys(changes).length) throw new ApplyError('请给出至少一项有效的画面调整，例如亮度或对比度。');
+    return edits([prop(clip.id, 'style', setStyle(clip.raw?.style, changes))]);
+  }
+
+  if (name === 'mask.path') {
+    const clip = pick(value, body);
+    const pts = Array.isArray(body.points) ? body.points.filter((p) => isNum(p?.x) && isNum(p?.y)) : [];
+    if (pts.length < 3) throw new ApplyError('蒙版路径至少需要 3 个控制点。');
+    const pct = (/** @type {number} */ v) => `${round(Math.abs(v) <= 1 ? v * 100 : v, 2)}%`;
+    const polygon = `polygon(${pts.map((p) => `${pct(p.x)} ${pct(p.y)}`).join(', ')})`;
+    return edits([prop(clip.id, 'style', setStyle(clip.raw?.style, { 'clip-path': polygon }))]);
+  }
+
+  if (name === 'anim.curve') {
+    const clip = pick(value, body);
+    const from = isNum(body.from) ? body.from : 0;
+    const to = isNum(body.to) ? body.to : 1;
+    const t = isNum(body.t) ? body.t : 0.5;
+    const ease = typeof body.ease === 'string' ? body.ease : 'linear';
+    const key = ['opacity', 'scale', 'rotate', 'translate'].includes(body.prop) ? body.prop : 'opacity';
+    const duration = clamp(isNum(body.duration) ? body.duration : isNum(body.clipMs) ? body.clipMs / 1000 : 1, 0.1, 60);
+    const mid = from + (to - from) * easeAt(t, ease);
+    const val = (/** @type {number} */ v) => key === 'translate' ? [round(v, 4), round(v, 4)] : round(v, 4);
+    return edits([prop(clip.id, 'motion', {
+      [key]: [{ t: 0, v: val(from) }, { t: round(duration * clamp(t, 0, 1), 3), v: val(mid) }, { t: round(duration, 3), v: val(to) }],
+    })]);
+  }
+
+  if (name === 'anim.spatialPath') {
+    const clip = pick(value, body);
+    const pts = Array.isArray(body.points) ? body.points.filter((p) => isNum(p?.x) && isNum(p?.y)) : [];
+    if (pts.length < 2) throw new ApplyError('空间路径至少需要 2 个位置点。');
+    const stage = value.stage ?? { w: 1920, h: 1080 };
+    const duration = clamp(isNum(body.duration) ? body.duration : isNum(body.clipMs) ? body.clipMs / 1000 : 1, 0.1, 60);
+    const px = (/** @type {number} */ v, /** @type {number} */ size) => round(Math.abs(v) <= 1 ? v * size : v, 2);
+    const first = pts[0];
+    const keys = pts.map((p, i) => ({
+      t: round((duration * i) / (pts.length - 1), 3),
+      v: [
+        body.lockAxis === 'y' ? px(first.x, stage.w) : px(p.x, stage.w),
+        body.lockAxis === 'x' ? px(first.y, stage.h) : px(p.y, stage.h),
+      ],
+    }));
+    return edits([prop(clip.id, 'motion', { translate: keys })]);
+  }
+
+  if (name === 'anim.motionBlur') {
+    const clip = pick(value, body);
+    const shutter = clamp(isNum(body.shutter) ? body.shutter : 0.5, 0.05, 1);
+    const samples = clamp(isNum(body.samples) ? Math.round(body.samples) : 2, 1, 16);
+    const blur = isNum(body.blur) ? clamp(body.blur, 0, 100) : body.moving === false ? 0 : round(shutter * samples * 4, 2);
+    return edits([prop(clip.id, 'style', setStyle(clip.raw?.style, { '--fx-blur': `${blur}px` }))]);
+  }
+
+  if (name === 'audio.dynamics') {
+    const clip = pick(value, body);
+    if (!clipKind(clip.src)) throw new ApplyError('请选一个声音或视频片段来压低音量。');
+    const level = clamp(isNum(body.level) ? body.level : 0, -60, 12);
+    const threshold = clamp(isNum(body.threshold) ? body.threshold : -20, -60, 0);
+    const ratio = clamp(isNum(body.ratio) ? body.ratio : 3, 1, 20);
+    const limit = clamp(isNum(body.limit) ? body.limit : -1, -60, 0);
+    const out = Math.min(level <= threshold ? level : threshold + (level - threshold) / ratio, limit);
+    const gain = round(10 ** ((out - level) / 20), 4);
+    const start = clip.time[0] ?? 0;
+    const end = clip.time[1] != null && Number.isFinite(clip.time[1]) ? clip.time[1] : start + 10;
+    const span = Math.max(0.1, end - start);
+    const ramp = Math.min(0.1, span / 4);
+    const keys = [
+      [round(start, 3), 1],
+      [round(start + ramp, 3), gain, 'ease-in-out'],
+      [round(end - ramp, 3), gain, 'ease-in-out'],
+      [round(end, 3), 1],
+    ];
     return edits([prop(clip.id, 'volumeKeys', keys)]);
   }
 

@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Panel de funciones",
-    "intro": "Panel de funciones: elige una a la izquierda para cargar un ejemplo y pulsa Iniciar para ver el resultado. Seis se pueden aplicar al proyecto actual y deshacer con \"Deshacer esta aplicación\"; el resto solo comprueban y no modifican tu proyecto.",
+    "intro": "Panel de funciones: elige una a la izquierda para cargar un ejemplo y pulsa Iniciar para ver el resultado. Doce se pueden aplicar al proyecto actual y deshacer con \"Deshacer esta aplicación\"; el resto solo comprueban y no modifican tu proyecto.",
     "search": "Buscar funciones",
     "searchHint": "p. ej. atenuación, subtítulos",
     "list": "Lista de funciones",

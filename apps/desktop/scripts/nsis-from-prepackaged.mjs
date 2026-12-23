@@ -20,7 +20,7 @@ await builder.build({
   win: ['nsis'],
   x64: true,
   config: {
-    directories: { output: 'D:/bobbyfilm-accept/next/bf53-r1/release-v1.9.8' },
+    directories: { output: 'D:/bobbyfilm-accept/next/bf53-r1/release-v1.9.9' },
     win: {
       icon: join(desktop, 'build/icon.ico'),
       signAndEditExecutable: false,

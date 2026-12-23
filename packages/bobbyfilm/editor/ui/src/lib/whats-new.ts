@@ -18,33 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.8",
+  "version": "1.9.9",
   "date": "2026-12-23",
   "notes": {
     "zh-CN": [
-      { "kind": "new", "text": "功能面板里 6 项高频能力现在可以「应用到当前工程」：修剪片段、变速曲线、转场淡入淡出、缓动预设、关键帧批处理、音乐闪避；选片段点应用即改影片，点「撤销这次应用」可退回。其余 72 项明确标为「仅判定演示」。" },
-      { "kind": "fixed", "text": "修复分享影片到社区时章节读取失败，以及从社区导入影片时清单缺失的问题；社区分享与导入恢复正常。" },
-      { "kind": "fixed", "text": "修复打包后 CLI 仍停留在旧版本的问题，发版前会核对 asar、解包文件、CLI 与界面文案是否一致。" }
+      { "kind": "new", "text": "功能面板现在有 12 项能「应用到当前工程」：新增画面调色、蒙版路径、曲线采样、空间路径、运动模糊、音量压缩；选片段点应用即改影片，点「撤销这次应用」可退回。其余 66 项明确标为「仅判定演示」。" },
+      { "kind": "fixed", "text": "修复自动发版流水线写错仓库名的问题，GitHub 上的自动构建与发布现在能正常触发。" }
     ],
     "en": [
-      { "kind": "new", "text": "Six everyday capabilities in the feature panel can now be applied to the current film: trim, speed curve, transition fade, easing preset, keyframes and music ducking. Pick a clip, press Apply, and 'Undo this apply' takes it back. The other 72 are clearly marked as decision-only demos." },
-      { "kind": "fixed", "text": "Fixed sharing a film to the Community (chapter reading failed) and importing a listed film (listing was missing)." },
-      { "kind": "fixed", "text": "Fixed packed CLI staying on an old version; releases now verify asar, unpacked files, CLI and UI text all match." }
+      { "kind": "new", "text": "Twelve capabilities in the feature panel can now be applied to the current film: added color adjust, mask path, curve sampling, spatial path, motion blur and volume dynamics on top of the original six. Pick a clip, press Apply, and 'Undo this apply' takes it back. The other 66 are clearly marked as decision-only demos." },
+      { "kind": "fixed", "text": "Fixed the CI workflows pointing at the wrong repository name; automatic builds and releases now trigger on this repository." }
     ],
     "ja": [
-      { "kind": "new", "text": "機能パネルの主要 6 項目を「現在のプロジェクトに適用」できるようになりました：トリム、速度カーブ、トランジション、イージング、キーフレーム、音楽ダッキング。クリップを選んで適用し、「この適用を取り消す」で戻せます。他 72 項目は判定のみと明記しています。" },
-      { "kind": "fixed", "text": "コミュニティへの共有時のチャプター読み取り失敗と、コミュニティからの読み込み時の一覧取得失敗を修正しました。" },
-      { "kind": "fixed", "text": "パッケージ内の CLI が古いバージョンのままになる問題を修正し、発版前に asar・解包・CLI・UI の一致を検証します。" }
+      { "kind": "new", "text": "機能パネルで「現在のプロジェクトに適用」できる項目が 12 に増えました。新たに画面調色、マスクパス、カーブサンプリング、空間パス、モーションブラー、音量圧縮に対応し、「この適用を取り消す」で戻せます。他 66 項目は判定のみです。" },
+      { "kind": "fixed", "text": "自動リリース用ワークフローのリポジトリ指定ミスを修正し、自動ビルドと公開が正しく起動します。" }
     ],
     "ko": [
-      { "kind": "new", "text": "기능 패널의 주요 6개 항목을 \"현재 프로젝트에 적용\"할 수 있습니다: 트림, 속도 곡선, 전환 페이드, 이징 프리셋, 키프레임, 음악 더킹. 클립을 고르고 적용하며 '이 적용 되돌리기'로 되돌릴 수 있습니다. 나머지 72개는 판정 전용으로 표시됩니다." },
-      { "kind": "fixed", "text": "커뮤니티 공유 시 챕터 읽기 실패와 커뮤니티에서 가져올 때 목록 누락 문제를 수정했습니다." },
-      { "kind": "fixed", "text": "패키지의 CLI가 이전 버전으로 남던 문제를 수정하고 배포 전 asar·언팩·CLI·UI 일치를 검증합니다." }
+      { "kind": "new", "text": "기능 패널에서 \"현재 프로젝트에 적용\"할 수 있는 항목이 12개로 늘었습니다. 화면 색보정, 마스크 경로, 커브 샘플링, 공간 경로, 모션 블러, 음압 압축이 추가되었고 '이 적용 되돌리기'로 되돌릴 수 있습니다. 나머지 66개는 판정 전용입니다." },
+      { "kind": "fixed", "text": "자동 배포 워크플로우의 저장소 이름 오류를 수정해 자동 빌드와 배포가 정상 실행됩니다." }
     ],
     "es": [
-      { "kind": "new", "text": "Seis funciones del panel ya se pueden aplicar al proyecto actual: recorte, curva de velocidad, fundido de transición, preajuste de easing, fotogramas clave y atenuación de música. Elige un clip, pulsa Aplicar y 'Deshacer esta aplicación' lo deshace. Las otras 72 se marcan como demostración." },
-      { "kind": "fixed", "text": "Corregida la lectura de capítulos al compartir en la Comunidad y la lista al importar un film de la Comunidad." },
-      { "kind": "fixed", "text": "Corregido el CLI empaquetado que quedaba en una versión anterior; los lanzamientos comprueban que asar, archivos sin empaquetar, CLI e interfaz coincidan." }
+      { "kind": "new", "text": "Doce funciones del panel ya se pueden aplicar al proyecto actual: se añaden ajuste de color, ruta de máscara, muestreo de curva, ruta espacial, desenfoque de movimiento y compresión de volumen. Pulsa 'Deshacer esta aplicación' para volver. Las otras 66 se marcan como demostración." },
+      { "kind": "fixed", "text": "Corregido el nombre de repositorio en los flujos de publicación automática; las compilaciones y lanzamientos ya se activan correctamente." }
     ]
   }
 };

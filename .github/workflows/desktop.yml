@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'bobbyfilm/bobbyfilm'
+    if: github.repository == 'bobby663698/bobbyfilm'
     runs-on: ubuntu-latest
     environment: desktop-release
     outputs:

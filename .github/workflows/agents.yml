@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    if: github.repository == 'bobbyfilm/bobbyfilm'
+    if: github.repository == 'bobby663698/bobbyfilm'
     strategy:
       fail-fast: false
       matrix:

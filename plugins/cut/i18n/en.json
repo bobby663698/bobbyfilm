@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Capabilities",
-    "intro": "Feature panel: pick one on the left to load a sample, then press Start for a plain-language result. Six of them can be applied to the current film and taken back with \"Undo this apply\"; the rest are local checks that never change your project.",
+    "intro": "Feature panel: pick one on the left to load a sample, then press Start for a plain-language result. Twelve of them can be applied to the current film and taken back with \"Undo this apply\"; the rest are local checks that never change your project.",
     "search": "Search features",
     "searchHint": "Search, e.g. ducking, captions",
     "list": "Feature list",

@@ -8,7 +8,7 @@ import { filmHtml } from '@bobbyfilm/film';
 import { openProject } from 'bobbyfilm/kernel/server/projects';
 import { startEditor } from 'bobbyfilm/server';
 
-test('功能面板：6 项可应用到当前工程并真改影片，其余只做判定演示', { timeout: 120_000 }, async () => {
+test('功能面板：12 项可应用到当前工程并真改影片，其余只做判定演示', { timeout: 120_000 }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'bf-cap-apply-'));
   const names = ['HOME', 'SHARED_HOME', 'LIBRARY', 'SAVED', 'EXPORTS'];
   const saved = new Map(names.map((name) => [`BOBBYFILM_${name}`, process.env[`BOBBYFILM_${name}`]]));
@@ -60,6 +60,19 @@ test('功能面板：6 项可应用到当前工程并真改影片，其余只做
     assert.doesNotMatch(await readFile(join(root, 'bobbyfilm.html'), 'utf8'), /speed="1\.5"/, '撤销真的把影片退回去了');
     await apply.click();
     await panel.getByText(/已应用到当前工程/).waitFor({ state: 'visible' });
+
+    await panel.getByRole('searchbox').fill('画面调色');
+    await panel.getByRole('button', { name: '画面调色' }).click();
+    await panel.getByRole('button', { name: '开始', exact: true }).click();
+    await panel.getByRole('button', { name: '应用到当前工程' }).click();
+    let painted = '';
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      painted = await readFile(join(root, 'bobbyfilm.html'), 'utf8');
+      if (/--fx-brightness:\s*110%/.test(painted)) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.match(painted, /--fx-brightness:\s*110%/, '调色真的写进了 bobbyfilm.html');
 
     await panel.getByRole('searchbox').fill('绿幕抠像');
     await panel.getByRole('button', { name: '绿幕抠像' }).click();
