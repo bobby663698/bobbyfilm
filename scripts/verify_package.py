@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-version = json.loads((root / 'package.json').read_text(encoding='utf-8'))['version']
+version = json.loads((root / 'apps/desktop/package.json').read_text(encoding='utf-8'))['version']
 zip_path = Path(sys.argv[1]) if len(sys.argv) > 1 else (root / 'release' / f'bobbyfilm-win-x64-v{version}.zip')
 
 z = zipfile.ZipFile(zip_path)
