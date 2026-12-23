@@ -122,6 +122,48 @@ async function playsFile(folder, paths, name) {
   return false;
 }
 
+/**
+ * Ask BobbyFilm's service what a listed film holds. The listing's own digest must match the one the Community's index
+ * carries (`film.manifest`) when there is one, and every path must stay inside the project before anything is fetched.
+ * @param {{ owner: string, name: string, manifest: string | null }} film
+ * @param {{ signal?: AbortSignal, fetch?: typeof fetch }} options
+ */
+async function listHosted(film, { signal, fetch: get = serviceFetch } = {}) {
+  const res = await get(hostedAddress(film.owner, film.name), { signal: signal ?? null }).catch(() => {
+    if (signal?.aborted) throw new FetchError('Cancelled.', 499, 'cancelled');
+    throw new FetchError('The film could not be reached. Check your connection and try again.', 502, 'network');
+  });
+  if (res.status === 404) throw new FetchError('This film is no longer in the Community.', 404, 'access');
+  if (!res.ok) throw new FetchError(`The film could not be listed (${res.status}).`, 502, 'network');
+  const answer = await res.json().catch(() => null);
+  const body = answer && typeof answer === 'object' ? /** @type {any} */ (answer).film : null;
+  if (!body || typeof body !== 'object' || !Array.isArray(body.files) || body.files.length > MAX_FILES) {
+    throw new FetchError('What BobbyFilm\'s service answered is not a film.', 502, 'failed');
+  }
+  /** @type {{ path: string, bytes: number, sha256: string, url: string }[]} */
+  const files = [];
+  for (const file of body.files) {
+    if (!file || typeof file !== 'object' || !filmPath(file.path) || typeof file.url !== 'string'
+      || !/^https?:\/\//i.test(file.url) || !Number.isInteger(file.bytes) || file.bytes < 0
+      || typeof file.sha256 !== 'string' || !SHA256.test(file.sha256)) {
+      throw new FetchError('What BobbyFilm\'s service answered is not a film.', 502, 'failed');
+    }
+    files.push({ path: file.path, bytes: file.bytes, sha256: file.sha256, url: file.url });
+  }
+  const marks = projectMarks().filter((mark) => !mark.startsWith('.'));
+  if (!marks.some((mark) => files.some((f) => f.path === mark))) {
+    throw new FetchError('There is no file BobbyFilm opens in what the service listed: it is not an BobbyFilm project.', 422, 'not-a-project');
+  }
+  if (film.manifest && manifestOf(files) !== film.manifest) {
+    throw new FetchError('The film is not the one the Community lists.', 502, 'failed');
+  }
+  const renderPath = typeof body.render === 'string' ? body.render : null;
+  const render = renderPath ? files.find((f) => f.path === renderPath) ?? null : null;
+  /* the render is taken only when this film actually plays it as a clip (fetchHostedProject decides that) */
+  const kept = files.filter((f) => f.path !== renderPath && takes(f.path));
+  return { listed: body, files: kept, render: render && takes(render.path) ? render : null };
+}
+
 /** listHosted, its answer kept a few minutes (only as the service answers it: a `fetch` of one's own asks each time) */
 function listHostedKept(/** @type {{ owner: string, name: string, manifest: string | null }} */ film, /** @type {{ signal?: AbortSignal, fetch?: typeof fetch }} */ options = {}) {
   if (options.fetch && options.fetch !== serviceFetch && options.fetch !== fetch) return listHosted(film, options);
@@ -203,10 +245,17 @@ export async function fetchHostedProject(film, { library, onProgress = () => {},
         pending.push(render);
       }
     }
-    /* three at a time; a few small ones (`only`: a page waits for them) all at once */
-    await Promise.all(Array.from({ length: Math.min(only ? 8 : 3, pending.length) }, async () => {
-      for (let file = pending.shift(); file; file = pending.shift()) await fetchOne(file);
-    }));
+    /* three at a time; a few small ones (`only`: a page waits for them) all at once. Once one fails the rest stop,
+       and all workers settle before the folder is removed, so no late write can recreate it. */
+    let failed = false;
+    const workers = Array.from({ length: Math.min(only ? 8 : 3, pending.length) }, async () => {
+      for (let file = pending.shift(); file && !failed; file = pending.shift()) {
+        try { await fetchOne(file); } catch (e) { failed = true; throw e; }
+      }
+    });
+    const results = await Promise.allSettled(workers);
+    const first = results.find((r) => r.status === 'rejected');
+    if (first) throw first.reason;
     return folder;
   } catch (e) {
     await rm(folder, { recursive: true, force: true }).catch(() => {});

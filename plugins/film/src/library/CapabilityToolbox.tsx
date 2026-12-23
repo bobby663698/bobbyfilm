@@ -1,12 +1,11 @@
 /**
  * 给人用的功能面板。左边是中文功能名（不是函数名），选中后显示"这是做什么的"，
- * 点"试一下"直接填入一段可运行的示例输入，点"开始"看结果的人话解读。
+ * 自动填入示例输入，点"开始"看结果的人话解读；其中 6 项还能真正应用到当前工程并一键退回。
  * 不懂的人不用碰 JSON；懂的人可以展开"高级"直接改参数。
- * 这些能力都是本地判定，不写工程、不联网、不调模型。
  */
 import React from 'react';
 import { useT } from 'bobbyfilm/editor/react';
-import { capabilityApi, type CapabilityResult } from '../lib/capability-api';
+import { capabilityApi, type CapabilityClip, type CapabilityResult, type CapabilityUndo } from '../lib/capability-api';
 import { CAPABILITY_CATALOG, groupCatalog, sampleText, type CapabilityMeta } from '../lib/capability-catalog';
 
 export interface CapabilityToolboxProps {
@@ -87,6 +86,12 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
   const [advanced, setAdvanced] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [available, setAvailable] = React.useState<Set<string> | null>(null);
+  const [clips, setClips] = React.useState<CapabilityClip[]>([]);
+  const [rev, setRev] = React.useState('');
+  const [applyable, setApplyable] = React.useState<Set<string>>(new Set());
+  const [targetId, setTargetId] = React.useState('');
+  const [applying, setApplying] = React.useState(false);
+  const [undoSnapshot, setUndoSnapshot] = React.useState<CapabilityUndo | null>(null);
   const sectionRef = React.useRef<HTMLElement | null>(null);
   const [narrow, setNarrow] = React.useState(false);
 
@@ -100,11 +105,24 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
     return () => ro.disconnect();
   }, []);
 
+  const loadClips = React.useCallback(() => {
+    let alive = true;
+    api.clips().then((r) => {
+      if (!alive) return;
+      setRev(r.rev);
+      setClips(r.clips);
+      setApplyable(new Set(r.applyable));
+      setTargetId((cur) => (r.clips.some((c) => c.id === cur) ? cur : r.clips.find((c) => !c.locked)?.id ?? r.clips[0]?.id ?? ''));
+    }).catch(() => { if (alive) setClips([]); });
+    return () => { alive = false; };
+  }, [api]);
+
   React.useEffect(() => {
     let alive = true;
     api.list().then((list) => { if (alive) setAvailable(new Set(list)); }).catch(() => { if (alive) setAvailable(new Set()); });
-    return () => { alive = false; };
-  }, [api]);
+    const stop = loadClips();
+    return () => { alive = false; stop(); };
+  }, [api, loadClips]);
 
   const groups = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -138,6 +156,42 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
     onResult?.(chosen.name, r.value);
   };
 
+  const applyToFilm = async () => {
+    if (!chosen || !targetId) return;
+    if (!window.confirm(word('confirmApply', '把这次改动应用到当前工程？应用后可以点「撤销这次应用」退回。'))) return;
+    let parsed: unknown;
+    try { parsed = JSON.parse(input); }
+    catch { setBusy(false); setError(x('badJson')); return; }
+    setApplying(true); setError('');
+    const r = await api.apply(chosen.name, { ...(typeof parsed === 'object' && parsed ? parsed : {}), clipId: targetId }, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('applyFailed', '应用失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
+      ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
+    setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    loadClips();
+    onResult?.(chosen.name, r.value);
+  };
+
+  const undoApply = async () => {
+    if (!undoSnapshot) return;
+    setApplying(true); setError('');
+    const r = await api.undo(undoSnapshot, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('undoFailed', '撤销失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    setUndoSnapshot(null);
+    loadClips();
+    onResult?.('undo', r.value);
+  };
+
   return (
     <section ref={sectionRef} data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 text-sm">
       <header className="flex items-center justify-between">
@@ -145,6 +199,11 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
         <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-faint)]">{CAPABILITY_CATALOG.length}</span>
       </header>
       <p className="text-xs text-[var(--text-faint)]">{x('intro')}</p>
+      {undoSnapshot ? <div className="flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-2 py-1 text-xs">
+        <span className="text-[var(--text-ok, #4ade80)]">{x('applied')}</span>
+        <button type="button" disabled={applying} onClick={() => void undoApply()}
+          className="ml-auto rounded border border-[var(--border)] px-1.5 py-0.5">{x('undoApply')}</button>
+      </div> : null}
       {error ? <p role="alert" className="rounded bg-[var(--bg-danger)] px-2 py-1 text-xs">{error}</p> : null}
       <div className={`grid min-h-0 flex-1 gap-2 ${narrow ? 'grid-rows-[minmax(90px,42%)_1fr]' : 'grid-cols-[minmax(130px,42%)_1fr]'}`}>
         <div className="flex min-h-0 flex-col gap-1">
@@ -192,6 +251,22 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
               className="w-full rounded border border-[var(--border)] bg-[var(--bg-input)] p-1.5 font-mono text-xs" /> : null}
             {result !== undefined ? <div className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] p-2">
               <div className="mb-1 text-xs text-[var(--text-faint)]">{x('result')}</div>
+              {applyable.has(chosen.name) ? <>
+                <div className="mb-1 text-xs text-[var(--text-faint)]">{word('applyHint', '这项可直接改当前工程；先选片段再点应用。')}</div>
+                <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                  <select aria-label={word('chooseClip', '选择片段')} value={targetId} onChange={(e) => setTargetId(e.target.value)}
+                    className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-input)] px-1.5 py-1 text-xs">
+                    {clips.length === 0 ? <option value="">{word('noClips', '当前工程还没有片段')}</option> : null}
+                    {clips.map((c) => <option key={c.id} value={c.id} disabled={c.locked}>
+                      {c.id} · {c.src.split('/').pop()}{c.locked ? '（已锁定）' : ''}
+                    </option>)}
+                  </select>
+                  <button type="button" disabled={applying || !targetId} onClick={() => void applyToFilm()}
+                    className="rounded bg-[var(--bg-accent)] px-2 py-1 text-xs text-[var(--text-on-accent)] disabled:opacity-50">
+                    {applying ? x('running') : x('apply')}
+                  </button>
+                </div>
+              </> : <div className="mb-1 text-xs text-[var(--text-faint)]">{word('previewOnly', '仅判定演示，不会改动工程。')}</div>}
               {humanizeResult(result)}
             </div> : null}
           </> : <p className="text-xs text-[var(--text-faint)]">{x('pick')}</p>}

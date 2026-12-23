@@ -72,6 +72,9 @@ import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 /* Batches 2-6: one production entry for the pure decision modules; names are allow-listed inside the bridge. */
 import { names as capabilityNames, invoke as invokeCapability } from './server/capability-bridge.mjs';
+import { APPLYABLE, clipsOf, planApply } from './server/capability-apply.mjs';
+import { revOf } from './server/film.mjs';
+import { readFilmFile } from './lib/film-doc.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
@@ -1127,6 +1130,47 @@ export default (editor) => {
        multicam/anim/perf/version/assist/...). They never write a film; a caller that needs an edit passes returned
        ops to the ordinary edit route. The name is validated inside the bridge; unknown names are refused. */
     'GET /projects/:project/capabilities': async () => ({ names: capabilityNames() }),
+    'GET /projects/:project/capability/clips': async ({ params }) => {
+      const now = await readProjectFilm(await root(params.project));
+      return { rev: now.rev, clips: now.value ? clipsOf(now.value) : [], applyable: APPLYABLE };
+    },
+    /* The six capabilities that really change the film: plan real ops from the film as it is now, then write them
+       through the ordinary edit route with the caller's base (409 on a stale view) and undo: true. Registered before
+       capability/:name so "apply" is not captured as a capability name. */
+    'POST /projects/:project/capability/apply': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      const now = await readProjectFilm(at);
+      if (body?.base != null && body.base !== now.rev) {
+        throw new editor.HttpError(409, '工程已变，请重新点一次应用。', { rev: now.rev, reason: 'CONFLICT' });
+      }
+      if (!now.value) throw new editor.HttpError(400, '当前工程还没有影片。', { reason: 'NO_FILM' });
+      let ops;
+      try { ops = planApply(now.value, body?.name, body?.input); }
+      catch (e) {
+        const code = /** @type {any} */ (e)?.code ?? 'INVALID_INPUT';
+        throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), { reason: code });
+      }
+      const done = await editProjectFilm(at, body?.base ?? now.rev, ops, { undo: true });
+      /* the film as it was before this apply, so the panel can really take it back (Ctrl+Z is the layout editor's) */
+      return { ...done, undo: { rev: now.rev, text: now.text } };
+    },
+    /* Take back one capability apply by writing back the exact film text captured before it. A snapshot whose hash
+       does not match its rev, or a stale base, writes nothing. */
+    'POST /projects/:project/capability/undo': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      const now = await readProjectFilm(at);
+      if (typeof body?.text !== 'string' || revOf(body.text) !== body?.rev) {
+        throw new editor.HttpError(400, '撤销快照无效。', { reason: 'INVALID_SNAPSHOT' });
+      }
+      if (body?.base != null && body.base !== now.rev) {
+        throw new editor.HttpError(409, '工程已变，请重新点一次应用。', { rev: now.rev, reason: 'CONFLICT' });
+      }
+      const before = readFilmFile(body.text);
+      if (!before.value || !before.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
+      return await changeProjectFilm(at, () => ({ value: before.value, doc: before.doc }), { undo: true });
+    },
     'POST /projects/:project/capability/:name': async ({ req, params }) => {
       const body = /** @type {any} */ (await editor.readJson(req));
       const result = await invokeCapability(params.name, body);

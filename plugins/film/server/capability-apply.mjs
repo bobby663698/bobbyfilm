@@ -1,0 +1,191 @@
+// @ts-check
+/**
+ * The six capabilities that can really change the current film. The pure decision modules in capability-bridge.mjs
+ * stay untouched (their tests and callers keep working); this module translates a person's choice into real `Op[]`
+ * against the film on disk, using the same ops engine Editor uses. Every write goes through POST /projects/:project/edit
+ * with `base` (409 on a stale view) and `undo: true` (Ctrl+Z puts it back).
+ */
+import { clipKind } from '../lib/film-doc.mjs';
+
+export const APPLYABLE = Object.freeze([
+  'edit.trimMove',
+  'edit.speedCurve',
+  'edit.transition',
+  'anim.easingPreset',
+  'anim.keyframes',
+  'audio.ducking',
+]);
+
+const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+class ApplyError extends Error {
+  /** @param {string} message @param {string} code */
+  constructor(message, code = 'INVALID_INPUT') {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Every clip of the film, with the track's lock flag so the UI can disable locked ones. */
+export function clipsOf(value) {
+  /** @type {{ id: string, src: string, at: number, time: number[], speed: number, volume: number, track: number, locked: boolean }[]} */
+  const out = [];
+  value.tracks.forEach((track, t) => {
+    for (const c of track.clips) {
+      const time = Array.isArray(c.time) ? c.time.map(Number) : [];
+      out.push({
+        id: String(c.id ?? ''), src: String(c.src ?? ''), at: Number(c.at) || 0, time,
+        speed: Number(c.speed) || 1, volume: Number(c.volume) || 1, track: t, locked: Boolean(track.locked),
+      });
+    }
+  });
+  return out;
+}
+
+function pick(value, input) {
+  const id = input?.clipId ?? input?.clip;
+  if (typeof id !== 'string' || !id) throw new ApplyError('请先选一个片段。');
+  const found = clipsOf(value).find((c) => c.id === id);
+  if (!found) throw new ApplyError(`片段「${id}」不在当前工程里，请重新选一次。`, 'NOT_FOUND');
+  if (found.locked) throw new ApplyError('这条轨道已锁定，先解锁再改。', 'LOCKED');
+  return found;
+}
+
+const prop = (/** @type {string} */ clip, /** @type {string} */ name, /** @type {unknown} */ value) => ({ clip, prop: name, value });
+const edits = (/** @type {ReturnType<typeof prop>[]} */ list) => [{ op: 'props', edits: list }];
+
+/**
+ * Compute the real edit operations for one whitelisted capability.
+ * @param {import('../lib/film-doc.mjs').FilmValue} value the film as it is now
+ * @param {string} name allow-listed capability name
+ * @param {any} input { clipId, ... }
+ */
+export function planApply(value, name, input) {
+  if (!APPLYABLE.includes(name)) throw new ApplyError('这一项只做判定演示，不会改动工程。', 'PREVIEW_ONLY');
+  const body = input && typeof input === 'object' ? input : {};
+
+  if (name === 'edit.trimMove') {
+    const clip = pick(value, body);
+    const deltaMs = isNum(body.deltaMs) ? body.deltaMs : isNum(body.delta) ? body.delta * 1000 : 1000;
+    if (Math.abs(deltaMs) < 1 || Math.abs(deltaMs) > 600_000) throw new ApplyError('修剪量要在 1 毫秒到 10 分钟之间。');
+    const deltaSec = deltaMs / 1000 / (clip.speed || 1);
+    const start = clip.time[0] ?? 0;
+    const end = clip.time[1];
+    if (body.edge === 'roll') {
+      const track = value.tracks[clip.track];
+      const at = track.clips.findIndex((c) => c.id === clip.id);
+      const next = track.clips[at + 1];
+      if (!next) throw new ApplyError('卷动修剪需要这条轨道上后面还有一个片段。');
+      const nextStart = Number(next.time?.[0] ?? 0) + deltaSec;
+      const nextEnd = next.time?.[1] != null ? Number(next.time[1]) : Infinity;
+      if (end == null || end + deltaSec <= start + 0.02 || nextStart < 0 || nextStart >= nextEnd - 0.02) {
+        throw new ApplyError('已经到素材或相邻片段的边界，不能再卷动。');
+      }
+      return edits([
+        prop(clip.id, 'end', round(end + deltaSec)),
+        prop(String(next.id), 'start', round(nextStart)),
+      ]);
+    }
+    if (body.edge === 'start') {
+      const nextStart = start + deltaSec;
+      if (nextStart < 0 || (end != null && nextStart >= end - 0.02)) throw new ApplyError('已经到素材边界，不能再修剪入点。');
+      return edits([
+        prop(clip.id, 'start', round(nextStart)),
+        prop(clip.id, 'at', round(clip.at + deltaMs / 1000)),
+      ]);
+    }
+    const nextEnd = (end ?? start + 1) + deltaSec;
+    if (nextEnd <= start + 0.02) throw new ApplyError('片段不能短于 20 毫秒。');
+    return edits([prop(clip.id, 'end', round(nextEnd))]);
+  }
+
+  if (name === 'edit.speedCurve') {
+    const clip = pick(value, body);
+    let speed = body.speed;
+    if (!isNum(speed) && Array.isArray(body.points) && body.points.length) {
+      const pts = body.points.filter((p) => isNum(p?.t) && isNum(p?.speed)).sort((a, b) => a.t - b.t);
+      const t = isNum(body.t) ? body.t : 0;
+      if (!pts.length) throw new ApplyError('变速曲线没有可用的关键点。');
+      speed = t <= pts[0].t ? pts[0].speed : t >= pts.at(-1).t ? pts.at(-1).speed
+        : (() => {
+          for (let i = 1; i < pts.length; i++) {
+            if (t < pts[i].t) {
+              const f = (t - pts[i - 1].t) / (pts[i].t - pts[i - 1].t);
+              return pts[i - 1].speed + (pts[i].speed - pts[i - 1].speed) * f;
+            }
+          }
+          return pts.at(-1).speed;
+        })();
+    }
+    if (!isNum(speed) || speed < 0.25 || speed > 8) throw new ApplyError('速度要在 0.25 倍到 8 倍之间。');
+    return edits([prop(clip.id, 'speed', round(speed, 3))]);
+  }
+
+  if (name === 'edit.transition') {
+    const clip = pick(value, body);
+    const room = isNum(body.leftRoom) ? body.leftRoom : isNum(body.leftRoomMs) ? body.leftRoomMs / 1000 : 0.5;
+    const right = isNum(body.rightRoom) ? body.rightRoom : isNum(body.rightRoomMs) ? body.rightRoomMs / 1000 : 0.5;
+    const requested = isNum(body.requested) ? body.requested : isNum(body.requestedMs) ? body.requestedMs / 1000 : 0.5;
+    const size = round(Math.max(0, Math.min(requested, room + right)), 3);
+    const align = body.align === 'in' ? 'in' : body.align === 'out' ? 'out' : 'center';
+    const fadeIn = align === 'out' ? 0 : align === 'in' ? size : round(size / 2, 3);
+    const fadeOut = align === 'in' ? 0 : align === 'out' ? size : round(size - fadeIn, 3);
+    return edits([prop(clip.id, 'fade', [fadeIn, fadeOut])]);
+  }
+
+  if (name === 'anim.easingPreset') {
+    const clip = pick(value, body);
+    const preset = body.preset === 'out' || body.preset === 'loop' ? body.preset : 'in';
+    const clipSec = isNum(body.clipMs) ? body.clipMs / 1000 : isNum(body.duration) ? body.duration : 1;
+    const span = round(Math.min(isNum(body.presetMs) ? body.presetMs / 1000 : clipSec / 2, clipSec / 2), 3);
+    if (preset === 'loop') {
+      return edits([prop(clip.id, 'motion', {
+        opacity: [{ t: 0, v: 0 }, { t: round(span, 3), v: 1 }, { t: round(span * 2, 3), v: 0 }],
+      })]);
+    }
+    return edits([prop(clip.id, 'fade', preset === 'in' ? [span, 0] : [0, span])]);
+  }
+
+  if (name === 'anim.keyframes') {
+    const clip = pick(value, body);
+    const keys = Array.isArray(body.keys) ? body.keys : [];
+    if (!keys.length) throw new ApplyError('请先给出至少一个关键帧。');
+    const op = body.op === 'copy' || body.op === 'move' || body.op === 'scale' || body.op === 'snap' ? body.op : 'copy';
+    const at = isNum(body.at) ? body.at : 0;
+    /** @type {Record<string, { t: number, v: any, ease?: string }[]>} */
+    const motion = {};
+    for (const k of keys) {
+      if (!k || typeof k.prop !== 'string' || !isNum(k.t) || k.v === undefined) continue;
+      let v = k.v;
+      let t = k.t;
+      if (op === 'move') t += at;
+      if (op === 'scale' && typeof v === 'number') v = round(v * (isNum(body.factor) ? body.factor : 1), 4);
+      if (op === 'snap' && typeof v === 'number') v = round(Math.round(v * 4) / 4, 4);
+      (motion[k.prop] ??= []).push({ t: round(Math.max(0, t), 3), v });
+    }
+    if (!Object.keys(motion).length) throw new ApplyError('关键帧里没有可用的属性。');
+    return edits([prop(clip.id, 'motion', motion)]);
+  }
+
+  if (name === 'audio.ducking') {
+    const clip = pick(value, body);
+    if (!clipKind(clip.src)) throw new ApplyError('请选一个声音或视频片段来压低音乐。');
+    const spans = Array.isArray(body.speechSpans) ? body.speechSpans.filter((s) => isNum(s?.from) && isNum(s?.to) && s.to > s.from) : [];
+    if (!spans.length) throw new ApplyError('请先给出说话区间。');
+    const db = isNum(body.musicLevel) ? body.musicLevel : -12;
+    const duck = round(10 ** (db / 20), 4);
+    const ramp = 0.15;
+    /** @type {number[][]} */
+    const keys = [[0, 1]];
+    for (const s of spans.sort((a, b) => a.from - b.from)) {
+      keys.push([round(Math.max(0, s.from - ramp), 3), 1, 'ease-in-out']);
+      keys.push([round(s.from, 3), duck]);
+      keys.push([round(s.to, 3), duck, 'ease-in-out']);
+      keys.push([round(s.to + ramp, 3), 1]);
+    }
+    return edits([prop(clip.id, 'volumeKeys', keys)]);
+  }
+
+  throw new ApplyError('这一项只做判定演示，不会改动工程。', 'PREVIEW_ONLY');
+}

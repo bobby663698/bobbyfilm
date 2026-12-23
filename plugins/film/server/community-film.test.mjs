@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { filmHtml } from '../lib/film-doc.mjs';
@@ -60,7 +60,7 @@ function project(t, { signedIn = true, more = {} } = {}) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
   }
-  return { root, files };
+  return { root, dir, files };
 }
 
 /** BobbyFilm's service as sharing meets it: answers by `METHOD path`, keeping every call and every uploaded body. */
@@ -224,12 +224,12 @@ test('a bobbyfilm.html Editor cannot read is not shared, and says what is wrong 
 
 test('a film that would not open for one who makes it their own is not shared: the file it asks for, or the page that fails, is named', async (t) => {
   const { root } = project(t);
-  const none = { files: [], missing: [], failed: [], network: [], partial: [] };
+  const none = { files: [], missing: [], unreadable: [], network: [], partial: [] };
   /* as Publish shows it, while it is looked at and once it is */
   assert.deepEqual((await filmShareable(root, null, { state: 'checking' })).check, { state: 'checking' });
   const lacking = await filmShareable(root, null, { state: 'done', ...none, missing: [{ page: 'scene.html', file: 'art/gone.png' }] });
   assert.deepEqual([lacking.problem, lacking.file, lacking.detail, lacking.check], ['remix-missing', 'art/gone.png', 'scene.html', { state: 'done', network: [] }]);
-  for (const [found, code, item, detail] of [[{ ...none, missing: [{ page: 'scene.html', file: 'art/gone.png' }] }, 'remix-missing', 'art/gone.png', 'scene.html'], [{ ...none, failed: [{ page: 'scene.html', error: 'it threw' }] }, 'remix-page', 'scene.html', 'it threw']]) {
+  for (const [found, code, item, detail] of [[{ ...none, missing: [{ page: 'scene.html', file: 'art/gone.png' }] }, 'remix-missing', 'art/gone.png', 'scene.html'], [{ ...none, unreadable: [{ page: 'scene.html', why: 'it threw' }] }, 'remix-page', 'scene.html', 'it threw']]) {
     const cloud = sharing();
     const refused = await done((await startFilmShare(root, request(), { ...how(), fetch: cloud.get, check: async () => found })).job);
     assert.deepEqual([refused.state, refused.code, refused.item, refused.detail], ['failed', code, item, detail]);
@@ -243,6 +243,7 @@ test('a film that opens for one who makes it their own goes with what its pages 
   /* what the check keeps in the project, as it found it */
   mkdirSync(join(root, '.bobbyfilm/cache'), { recursive: true });
   writeFileSync(join(root, '.bobbyfilm/cache/film-loads.json'), JSON.stringify({ stamp: 'x', deps: [], loads }));
+  writeFileSync(join(root, '.bobbyfilm/remix-loads.json'), JSON.stringify({ files: loads.files }));
   const seen = {};
   const ended = await done((await startFilmShare(root, request(), { ...how(), fetch: sharing(seen).get, check: async () => loads })).job);
   assert.equal(ended.state, 'done');

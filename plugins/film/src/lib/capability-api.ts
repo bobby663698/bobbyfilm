@@ -21,6 +21,30 @@ export interface CapabilityInfo {
   method: string;
 }
 
+/** One clip of the film on disk, as the apply panel needs to choose a target. */
+export interface CapabilityClip {
+  id: string;
+  src: string;
+  at: number;
+  time: number[];
+  speed: number;
+  volume: number;
+  track: number;
+  locked: boolean;
+}
+
+export interface CapabilityClips {
+  rev: string;
+  clips: CapabilityClip[];
+  applyable: string[];
+}
+
+/** The film text captured before one apply, so it can really be taken back. */
+export interface CapabilityUndo {
+  rev: string;
+  text: string;
+}
+
 const GROUP_OF: Record<string, string> = {
   ui: '界面', library: '素材', perf: '性能', edit: '剪辑', anim: '动画', tool: '工具',
   color: '调色', audio: '音频', caption: '字幕', community: '社区', preview: '预览',
@@ -64,6 +88,33 @@ export function capabilityApi(project: string) {
       } catch (e) {
         const err = e as { status?: number; message?: string; data?: { reason?: string } };
         return { ok: false, reason: err?.data?.reason ?? 'CALL_FAILED', message: err?.message ?? String(e) };
+      }
+    },
+    /** The clips of the current film and the names that can really be applied to it. */
+    async clips(): Promise<CapabilityClips> {
+      const r = await film.get<CapabilityClips>(`${base}/capability/clips`);
+      return { rev: r?.rev ?? '', clips: Array.isArray(r?.clips) ? r.clips : [], applyable: Array.isArray(r?.applyable) ? r.applyable : [] };
+    },
+    /** Apply one of the six real capabilities to the current film; 409 means the film changed. */
+    async apply(name: string, input: unknown, rev: string): Promise<CapabilityResult> {
+      try {
+        const value = await film.post<unknown>(`${base}/capability/apply`, { name, input, base: rev });
+        return { ok: true, value };
+      } catch (e) {
+        const err = e as { status?: number; message?: string; data?: { reason?: string } };
+        const reason = err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'APPLY_FAILED');
+        return { ok: false, reason, message: err?.message ?? String(e) };
+      }
+    },
+    /** Take back one apply with the snapshot the apply returned. */
+    async undo(snapshot: CapabilityUndo, rev: string): Promise<CapabilityResult> {
+      try {
+        const value = await film.post<unknown>(`${base}/capability/undo`, { ...snapshot, base: rev });
+        return { ok: true, value };
+      } catch (e) {
+        const err = e as { status?: number; message?: string; data?: { reason?: string } };
+        const reason = err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'UNDO_FAILED');
+        return { ok: false, reason, message: err?.message ?? String(e) };
       }
     },
   };

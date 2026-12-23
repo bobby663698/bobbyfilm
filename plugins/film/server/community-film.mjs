@@ -13,7 +13,7 @@ import { Readable } from 'node:stream';
 import { filmPlayback, playbackMade, playbackMaking, probe, smallerRender } from './community-playback.mjs';
 import { filmClosure, folderView } from './closure.mjs';
 import { keptLoads, remixProblem } from './remix-check.mjs';
-import { kindOf, readFilmFile } from '../lib/film-doc.mjs';
+import { FILM_FILE, kindOf, readFilmFile } from '../lib/film-doc.mjs';
 import { cuePlain, readVtt } from '../lib/captions.mjs';
 import { MARKERS_FILE, parseMarkers } from '../markers.mjs';
 import { projectFiles } from './exports.mjs';

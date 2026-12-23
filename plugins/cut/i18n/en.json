@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Capabilities",
-    "intro": "Feature self-check: pick one on the left to load a sample, then press Start for a plain-language result. Runs locally and never changes your project.",
+    "intro": "Feature panel: pick one on the left to load a sample, then press Start for a plain-language result. Six of them can be applied to the current film and taken back with \"Undo this apply\"; the rest are local checks that never change your project.",
     "search": "Search features",
     "searchHint": "Search, e.g. ducking, captions",
     "list": "Feature list",
@@ -2645,6 +2645,17 @@
         "title": "Community status",
         "desc": "Tell whether the community is online, offline or represented by an interface."
       }
-    }
+    },
+    "apply": "Apply to current film",
+    "applied": "Applied to the current film",
+    "applyHint": "This one really edits the film: pick a clip, then apply.",
+    "previewOnly": "Decision-only demo; it never changes your project.",
+    "confirmApply": "Apply this change to the current film? You can take it back with \"Undo this apply\".",
+    "chooseClip": "Choose a clip",
+    "noClips": "No clips in this film yet",
+    "conflict": "The film changed; please press Apply again.",
+    "applyFailed": "Apply failed",
+    "undoApply": "Undo this apply",
+    "undoFailed": "Undo failed"
   }
 }

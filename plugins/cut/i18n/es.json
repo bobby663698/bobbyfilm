@@ -2297,7 +2297,7 @@
   },
   "capability": {
     "title": "Panel de funciones",
-    "intro": "Comprobación de funciones: elige una a la izquierda para cargar un ejemplo y pulsa Iniciar para ver el resultado en lenguaje claro. Solo calcula en local y no modifica tu proyecto.",
+    "intro": "Panel de funciones: elige una a la izquierda para cargar un ejemplo y pulsa Iniciar para ver el resultado. Seis se pueden aplicar al proyecto actual y deshacer con \"Deshacer esta aplicación\"; el resto solo comprueban y no modifican tu proyecto.",
     "search": "Buscar funciones",
     "searchHint": "p. ej. atenuación, subtítulos",
     "list": "Lista de funciones",
@@ -2645,6 +2645,17 @@
         "title": "Estado de la comunidad",
         "desc": "Indica si la comunidad está en línea, sin conexión o con interfaz."
       }
-    }
+    },
+    "apply": "Aplicar al proyecto actual",
+    "applied": "Aplicado al proyecto actual",
+    "applyHint": "Esta función sí edita el proyecto: elige un clip y aplica.",
+    "previewOnly": "Solo demostración; no modifica tu proyecto.",
+    "confirmApply": "¿Aplicar este cambio al proyecto actual? Puedes deshacerlo con \"Deshacer esta aplicación\".",
+    "chooseClip": "Elegir un clip",
+    "noClips": "Todavía no hay clips en este proyecto",
+    "conflict": "El proyecto cambió; vuelve a pulsar Aplicar.",
+    "applyFailed": "No se pudo aplicar",
+    "undoApply": "Deshacer esta aplicación",
+    "undoFailed": "No se pudo deshacer"
   }
 }
