@@ -24,14 +24,14 @@ export function toolAction(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const action = String(input.action ?? '');
   if (UI_ONLY.includes(action)) return { ok: true, action, form: 'control-points', applied: false,
-    note: 'mouse-drawn work exposes control points only; not applied by a tool' };
+    note: '鼠标画出的内容只提供控制点，不会由工具自动套用' };
   if (!ACTIONS.includes(action)) return { ok: false, reason: 'NO_ACTION', action,
-    note: 'no real entry point; not claimed as supported' };
+    note: '没有真实入口，不宣称已支持' };
   if (input.locked && ['trim', 'split', 'move', 'remove', 'insert'].includes(action)) {
-    return { ok: false, reason: 'LOCKED_TRACK', action, note: 'locked track refuses the same way in every entry' };
+    return { ok: false, reason: 'LOCKED_TRACK', action, note: '锁定轨道在所有入口的拒绝行为一致' };
   }
   return { ok: true, action, form: 'op', applied: false, params: isRecord(input.params) ? input.params : {},
-    note: 'same validator, op-stack and permission as the UI; caller applies and returns the diff' };
+    note: '与界面共用同一校验、操作栈和权限；调用方执行后返回改动内容' };
 }
 
 /**
@@ -49,5 +49,5 @@ export function capabilityTable(input) {
   }));
   const bad = rows.filter((r) => !r.documented).map((r) => r.feature);
   return { ok: bad.length === 0, rows, incomplete: bad,
-    note: 'each feature needs a valid and a rejected local input; UI-only is never written as supported' };
+    note: '每项功能都要有可用和被拒绝的本地用例；只有界面没有实现的不写为支持' };
 }

@@ -58,7 +58,7 @@ export function takeGroups(input) {
     .filter(([, items]) => items.length > 1 || (input?.rule === 'single' && items.length === 1))
     .map(([source, items]) => ({ groupId: `take-${source}`, source, items,
       defaultPick: items.filter((i) => i.selectable).at(-1)?.id ?? null }));
-  return { ok: true, groups, note: 'one group per source; a locked take is greyed and not deletable' };
+  return { ok: true, groups, note: '同一素材归为一组，锁定的条目标灰且不可删除' };
 }
 
 /**
@@ -83,7 +83,7 @@ export function cutByTranscript(input) {
       precision: Array.isArray(row.time) ? 'word' : (input?.precision ?? 'line'),
     });
   }
-  return { ok: true, keep: [...keep], remove, note: 'each removal shows the full sentences and the affected caption before cutting' };
+  return { ok: true, keep: [...keep], remove, note: '删除前会列出完整句子和受影响字幕' };
 }
 
 /**
@@ -94,11 +94,11 @@ export function cutByTranscript(input) {
 export function proxyGate(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   if (input.purpose === 'export') {
-    if (!input.originalExists) return { ok: false, reason: 'ORIGINAL_MISSING', note: 'a low-resolution proxy is never delivered' };
-    return { ok: true, use: input.original, note: 'export goes back to the original' };
+    if (!input.originalExists) return { ok: false, reason: 'ORIGINAL_MISSING', note: '低清代理文件不会用于最终成片' };
+    return { ok: true, use: input.original, note: '导出时自动切回原片' };
   }
-  if (input.proxyBusy) return { ok: false, reason: 'PROXY_IN_USE', note: 'a proxy being exported cannot be cleaned' };
-  return { ok: true, use: input.proxy, note: 'proxy is for preview only' };
+  if (input.proxyBusy) return { ok: false, reason: 'PROXY_IN_USE', note: '正在用于导出的代理文件不会被清理' };
+  return { ok: true, use: input.proxy, note: '代理文件只用于预览' };
 }
 
 /**
@@ -110,7 +110,7 @@ export function visibleFrames(input) {
   const head = num(input?.playheadMs) || 0;
   const frames = Array.isArray(input?.frames) ? input.frames : [];
   const fresh = frames.filter((f) => num(f?.atMs) >= head - 1);
-  return { ok: true, draw: fresh, dropped: frames.length - fresh.length, note: 'an expired frame never covers a newer position' };
+  return { ok: true, draw: fresh, dropped: frames.length - fresh.length, note: '过期帧不会盖住更新的画面位置' };
 }
 
 /** @param {{ digest: string, from: number, to: number, w: number, h: number, algo: string }} input */

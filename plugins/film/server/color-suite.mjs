@@ -14,7 +14,7 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
  */
 export function colorAdjust(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
-  if (input.bypass) return { ok: true, value: num(input.frame), bypassed: true, note: 'bypass returns the original frame' };
+  if (input.bypass) return { ok: true, value: num(input.frame), bypassed: true, note: '关闭调色后恢复原画面' };
   const order = ['whiteBalance', 'exposure', 'contrast', 'hsl', 'curve', 'colorWheel', 'lut'];
   let value = num(input.frame);
   const applied = [];
@@ -43,5 +43,5 @@ export function scopes(input) {
     lumaMin: Math.min(...luma), lumaMax: Math.max(...luma), monotonic,
     vectorCenter: !!neutral, rgbParade: routed,
     throttled: input.throttle === true,
-    note: 'transparent samples are excluded; the observed source is labelled' };
+    note: '透明像素不计入，并标明实际观察来源' };
 }

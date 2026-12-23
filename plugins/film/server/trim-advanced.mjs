@@ -42,14 +42,14 @@ export function trimMove(input) {
     const applied = Math.max(-leftRoom, Math.min(rightRoom, d));
     if (prev) prev.srcOut = num(prev.srcOut) + applied;
     c.srcIn = num(c.srcIn) + applied; c.at = num(c.at) - applied;
-    note = 'roll changes both sides of the cut by the same amount, within locked/media bounds';
+    note = '卷动修剪会同时等量移动剪切点两侧，受锁定和素材边界限制';
   } else {
     const prev = clips[i - 1], next = clips[i + 1];
     if (!prev || !next) return { ok: false, reason: 'NEED_NEIGHBOURS' };
     if (prev.locked || next.locked) return { ok: false, reason: 'LOCKED_NEIGHBOUR', clip: (prev.locked ? prev : next).id };
     const applied = Math.max(num(prev.at) - num(c.at), Math.min(num(next.at) - num(c.at), d));
     c.at = num(c.at) + applied; prev.srcOut = num(prev.srcOut) + applied; next.srcIn = num(next.srcIn) + applied;
-    note = 'slide moves the middle clip; neighbours absorb the change';
+    note = '滑动修剪移动中间片段，由相邻片段吸收长度变化';
   }
   // real end = max(at + media duration), not the sum of start points. Slip/slide keep the film length; roll keeps the
   // two sides of one cut together, so the last clip's end is the film end.
@@ -102,7 +102,7 @@ export function transitionBounds(input) {
   if (num(input.speed) && num(input.speed) !== 1) warnings.push('SPEED_CHANGE');
   if (input.transparent) warnings.push('TRANSPARENT_LAYER');
   return { ok: true, length: len, align, clamped: len < num(input.requested), warnings,
-    note: 'length is clamped to real media; no black frame is invented' };
+    note: '长度受真实素材限制，不会凭空补黑帧' };
 }
 
 /**
@@ -128,7 +128,7 @@ export function speedCurve(input) {
   }
   return { ok: true, sourceTime: src, freeze: input.freeze === true ? 1 : 0,
     pitchFollow: input.pitchFollow === true, pitchLimit: input.pitchFollow ? 'speed range limited' : null,
-    note: 'source time is the integral of speed; one-frame precision at preview and export' };
+    note: '素材时间按变速累积计算，预览和导出都精确到一帧' };
 }
 
 /**
@@ -154,5 +154,5 @@ export function nestedEdit(input) {
   const unsupported = (input.effects ?? []).filter((e) => ['mask', 'speed'].includes(String(e)));
   return { ok: true, breadcrumb: [parent, child], restoreParentPosition: true,
     childChanged: input.childChanged === true, unsupported,
-    note: 'a child edit updates the parent; cycles and missing refs are refused' };
+    note: '子片段改动会同步父片段，循环引用和缺失引用会被拒绝' };
 }

@@ -20,7 +20,7 @@ export function previewCache(input) {
     (intersects ? invalidated : hit).push(c.id);
   }
   return { ok: true, hit, invalidated,
-    note: 'unaffected ranges stay cached; the changed range and transition neighbours are invalidated' };
+    note: '没改到的区间继续用缓存，只失效改动区间和相邻转场' };
 }
 
 /**

@@ -39,7 +39,7 @@ export function restoreAsNew(input) {
     from: input.target,
     text: String(input.targetText ?? ''),
     keptAside: String(input.currentText ?? ''),
-    note: 'the current edit is kept as a version; nothing is lost',
+    note: '当前改动会保存为一个版本，不会丢失',
   };
 }
 

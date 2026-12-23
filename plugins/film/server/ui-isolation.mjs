@@ -62,7 +62,7 @@ export function batchEdit(input) {
     }
     changed.push({ id: clip.id, values });
   }
-  return { ok: true, mode, changed, skipped, undoSteps: 1, note: 'a continuous drag is merged into one undo' };
+  return { ok: true, mode, changed, skipped, undoSteps: 1, note: '连续拖动合并为一次撤销' };
 }
 
 /**

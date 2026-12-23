@@ -14,9 +14,9 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
 export function hwPath(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const deviceOk = input.deviceOk !== false;
-  if (input.badFile) return { ok: false, reason: 'BAD_FILE', note: 'a corrupt file is not a driver problem' };
+  if (input.badFile) return { ok: false, reason: 'BAD_FILE', note: '文件损坏不等于显卡驱动问题' };
   if (!deviceOk) return { ok: true, path: 'software', verifiedHardware: false, reasons: ['NO_DEVICE'],
-    note: 'no device present: hardware path reported untested, not verified' };
+    note: '没有检测到硬件设备，标记为未测试而不是已通过' };
   const use = {
     decode: input.decode ? 'hardware' : 'software',
     compose: input.compose ? 'hardware' : 'software',
@@ -25,7 +25,7 @@ export function hwPath(input) {
   const reasons = Object.entries(use).filter(([, v]) => v === 'software').map(([k]) => `${k.toUpperCase()}_FALLBACK`);
   return { ok: true, ...use, path: input.path ?? (input.encode ? 'hardware' : 'software'),
     verifiedHardware: use.decode === 'hardware' && use.encode === 'hardware', reasons,
-    note: 'each stage reports the path actually used and why it fell back' };
+    note: '每个阶段都报告实际走的路径和回退原因' };
 }
 
 /**
@@ -46,7 +46,7 @@ export function resourceBudget(input) {
   if ((num(input.audioContexts) || 0) > 0) leaks.push('AUDIO_CONTEXT');
   if ((num(input.childProcs) || 0) > 0) leaks.push('ORPHAN_PROCESS');
   return { ok: true, first, last, growth, overBudget: over, leaks, healthy: leaks.length === 0 && over.length === 0,
-    note: 'a closed background tab releases its decoder, URLs, frames and listeners' };
+    note: '关闭后台标签会释放解码器、链接、画面缓存和监听' };
 }
 
 /**
@@ -61,7 +61,7 @@ export function exportResume(input) {
   const mismatches = keys.filter((k) => JSON.stringify(job[k]) !== JSON.stringify(cache[k]));
   const reusable = mismatches.length === 0 && Object.keys(cache).length > 0;
   if (input.lowSpace) return { ok: true, reusable: false, reason: 'LOW_SPACE', resumeFrom: cache.lastUnit ?? null,
-    note: 'low space forces a fresh write, but a breakpoint can still be resumed' };
+    note: '空间不足时改为重新写入，但仍可从断点续跑' };
   return { ok: true, reusable, mismatches, resumeFrom: cache.lastUnit ?? null,
     note: reusable ? 'all picture-affecting inputs match; reuse is safe' : 'a picture-affecting input changed; no reuse' };
 }

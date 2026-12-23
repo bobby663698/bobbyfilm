@@ -29,5 +29,5 @@ export function productTemplate(input) {
   return { ok: true, template: input.template, slots, controls: c,
     durationMs: num(c.durationMs) || 3000, ratio: input.ratio ?? '16:9',
     problems, readable: problems.length === 0,
-    note: 'every slot is replaceable and draggable; long names and four-digit amounts stay readable' };
+    note: '每个槽位都可替换和拖动，长名字和四位数金额仍可读' };
 }

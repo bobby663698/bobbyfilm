@@ -52,7 +52,7 @@ export function estimatedTiming(input) {
     words: nodes.map((n) => ({ text: n.text, at: n.t })),
     timeSource: 'estimated',
     precision: input.precision === 'line' ? 'line' : 'word',
-    note: 'derived from word length; not a measured timestamp',
+    note: '按字数估算的时间，不是实测时间戳',
   };
 }
 

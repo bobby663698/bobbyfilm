@@ -31,7 +31,7 @@ export function keyframeBatch(input) {
   for (const k of keys) byKey.set(`${k.prop}@${num(k.t).toFixed(3)}`, k);
   const deduped = [...byKey.values()].sort((a, b) => num(a.t) - num(b.t));
   return { ok: true, op, keys: deduped, overwritten: keys.length - deduped.length,
-    note: 'a repeated key at the same instant is overwritten by the last; one undo restores a drag' };
+    note: '同一时刻的重复关键帧以最后一个为准，一次撤销可还原整段拖动' };
 }
 
 /**

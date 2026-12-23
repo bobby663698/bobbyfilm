@@ -15,8 +15,8 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
 export function parenting(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const { parent, child } = input;
-  if (input.deleteParent) return { ok: true, deleted: parent, consequences: ['children unbound at current position'], note: 'consequences shown before deleting a parent' };
-  if (input.unbind) return { ok: true, unbound: true, keepPosition: true, note: 'unbind keeps the current position' };
+  if (input.deleteParent) return { ok: true, deleted: parent, consequences: ['children unbound at current position'], note: '删除父级前先列出会受影响的子级' };
+  if (input.unbind) return { ok: true, unbound: true, keepPosition: true, note: '解除绑定后保持当前位置不变' };
   if (!parent) return { ok: false, reason: 'NO_PARENT' };
   if (parent === child) return { ok: false, reason: 'SELF_CYCLE' };
   const refs = isRecord(input.refs) ? input.refs : {};
@@ -28,7 +28,7 @@ export function parenting(input) {
   const requested = Array.isArray(input.link) ? input.link : [];
   const rejected = requested.filter((p) => !ALLOWED.includes(String(p)));
   return { ok: rejected.length === 0, follows: parent, link: requested.filter((p) => ALLOWED.includes(String(p))),
-    rejected, note: 'only declarative params can be linked; cycles are refused' };
+    rejected, note: '只能关联声明式参数，循环引用会被拒绝' };
 }
 
 /**
@@ -38,10 +38,10 @@ export function parenting(input) {
  */
 export function motionBlur(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
-  if (input.kind === 'caption' || !input.moving) return { ok: true, blurred: false, excluded: true, note: 'static captions are excluded from blur' };
-  if (input.atCut) return { ok: true, blurred: false, atCut: true, note: 'sampling does not cross a cut' };
+  if (input.kind === 'caption' || !input.moving) return { ok: true, blurred: false, excluded: true, note: '静态字幕不参与模糊' };
+  if (input.atCut) return { ok: true, blurred: false, atCut: true, note: '采样不会跨过剪切点' };
   const shutter = Math.max(0, Math.min(1, num(input.shutter)));
   return { ok: true, blurred: true, shutter, samples: Math.max(1, num(input.samples) || 1),
     mode: input.precise ? 'precise' : 'approximate', paramsShared: true,
-    note: 'proxy, export and replay use the same shutter/samples' };
+    note: '预览、导出和回放使用同一快门与采样参数' };
 }

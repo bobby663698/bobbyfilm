@@ -53,6 +53,14 @@ export function ReviewCenter({ projectId, onClose }: { projectId: string; onClos
 
   React.useEffect(() => { void load(); }, [load]);
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !open) { e.stopPropagation(); onClose(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
+
   const summary = React.useMemo(() => summarize(rows), [rows]);
   const shown = React.useMemo(() => rows.filter((r) => {
     switch (filter) {

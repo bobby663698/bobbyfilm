@@ -24,7 +24,7 @@ export function maskPath(input) {
   const layerCoords = pts.map((p) => ({ x: p.x, y: p.y }));
   return { ok: true, closed, points: pts, layerCoords, feather: Math.max(0, num(input.feather)),
     expand: num(input.expand), invert: input.invert === true, concaveOk: true,
-    note: 'layer coordinates defined before scale/rotate/mirror/crop; edges do not drift' };
+    note: '先定图层坐标再做缩放旋转镜像裁切，边缘不会漂移' };
 }
 
 /**
@@ -73,5 +73,5 @@ export function perspective(input) {
   const degenerate = pts.some((p, i) => p.x === pts[(i + 1) % 4].x && p.y === pts[(i + 1) % 4].y);
   if (crossed || degenerate) return { ok: false, reason: 'ILLEGAL_QUAD', keepLast: true };
   return { ok: true, corners: pts, matrixShared: true, reset: input.reset === true,
-    note: 'perspective matrix shared by stage and render; illegal shape keeps last valid result' };
+    note: '预览和导出共用同一透视矩阵，形状非法时保留上一次有效结果' };
 }

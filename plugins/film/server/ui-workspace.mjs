@@ -61,7 +61,7 @@ export function pluginManage(input) {
   const active = list.filter((p) => p.enabled && p.compatible);
   const menus = active.filter((p) => p.kind === 'plugin').map((p) => p.id);
   return { ...result, list, menus, skills: active.filter((p) => p.kind === 'skill').map((p) => p.id),
-    unknownEffectKept: true, note: 'disabled plugin leaves the menu; unknown effect data is preserved on load' };
+    unknownEffectKept: true, note: '停用插件会从菜单移除；加载时保留未知效果数据，不会丢失' };
 }
 
 /**

@@ -17,7 +17,7 @@ export function localColor(input) {
   const inRange = (v, r) => Array.isArray(r) && r.length === 2 && num(v) >= num(r[0]) && num(v) <= num(r[1]);
   const affected = inRange(s.h, t.h) && inRange(s.s, t.s) && inRange(s.l, t.l);
   return { ok: true, affected, skinProtect: input.skinProtect === true, tolerance: num(input.tolerance),
-    faceRecognitionClaimed: false, note: 'only geometry/range is measured; no face recognition is claimed' };
+    faceRecognitionClaimed: false, note: '只测位置和范围，不宣称做了人脸识别' };
 }
 
 /**
@@ -30,7 +30,7 @@ export function shotMatch(input) {
   const target = num(input.targetLuma);
   const suggestions = input.shots.map((s) => ({ id: s.id, delta: target - num(s.luma) }));
   const lutMissing = input.lutFile ? input.lutExists === false : false;
-  return { ok: true, suggestions, lutMissing, note: 'suggestion needs manual confirmation; a missing LUT is flagged' };
+  return { ok: true, suggestions, lutMissing, note: '建议需人工确认；缺少 LUT 文件会明确提示' };
 }
 
 /**
@@ -46,7 +46,7 @@ export function dynamics(input) {
   return { ok: true, out, gainReduction: over ? level - th - (level - th) / ratio : 0,
     showdBTP: input.truePeakMeasured === true, dbLabel: input.truePeakMeasured ? 'dBTP measured' : 'peak only',
     repeatedNormalize: (num(input.normalizeCount) || 0) > 1,
-    note: 'dBTP shown only when measured; repeated normalisation is avoided' };
+    note: '只有实测才显示 dBTP，避免反复归一化' };
 }
 
 /**
@@ -57,7 +57,7 @@ export function dynamics(input) {
 export function ducking(input) {
   if (!isRecord(input) || !Array.isArray(input.speechSpans)) return { ok: false, reason: 'INPUT' };
   const base = num(input.musicLevel);
-  if (input.enabled === false) return { ok: true, level: base, restored: true, spans: 0, envelope: [], note: 'disabled restores original envelope' };
+  if (input.enabled === false) return { ok: true, level: base, restored: true, spans: 0, envelope: [], note: '关闭后恢复原音量线' };
   const reduce = num(input.reduceDb) || 0;
   const lead = Math.max(0, num(input.leadMs)), release = Math.max(0, num(input.releaseMs));
   // keep only real speech spans (from < to); ignore empty/degenerate ones
@@ -68,7 +68,7 @@ export function ducking(input) {
   // No one is speaking: the music must stay at its original level. Never apply a reduction to silence.
   if (spans.length === 0) {
     return { ok: true, level: base, spans: 0, envelope: [{ t: 0, level: base }], ducked: false,
-      voiceUnchanged: true, note: 'no speech spans: music keeps its original level' };
+      voiceUnchanged: true, note: '没有说话区间，音乐保持原音量' };
   }
 
   // Build a real envelope: hold the base, dip by reduceDb during each span with lead-in and release-out, overlap-safe.
@@ -87,5 +87,5 @@ export function ducking(input) {
     envelope.push({ t: Math.round(e.t * 1000) / 1000, level: Math.round(e.level * 1e4) / 1e4 });
   }
   return { ok: true, level: ducked, spans: spans.length, envelope, ducked: true, leadMs: lead, releaseMs: release,
-    voiceUnchanged: true, note: 'music dips only inside speech spans with lead/release; voice track stays untouched' };
+    voiceUnchanged: true, note: '只在说话区间压低音乐并带起落缓冲，人声轨不动' };
 }

@@ -49,7 +49,7 @@ export function buildDraft(input) {
     projectId: String(input.projectId ?? ''), baseRev: String(input.baseRev ?? ''), fps,
     draftId: id('draft'), kind: 'candidate', doc: structuredClone(input.doc),
     shots: items,
-    note: 'each shot keeps a link to its original source; the original project stays editable',
+    note: '每个镜头都保留原素材链接，原工程仍可继续编辑',
   };
 }
 
@@ -136,7 +136,7 @@ export function rework(issue) {
     return { ok: true, version: String(issue.version ?? ''), filmMs: issue.filmMs, clip, field,
       ops: [{ op: 'props', edits: [{ clip, prop: 'volumeKeys', value: env }] }], refresh: ['volume'],
       local: true, span: [a, b],
-      note: 'volume is changed only inside the requested span; the envelope is reversible and keeps outside points' };
+      note: '只在指定区间改音量，音量线可撤销，区间外的点不变' };
   }
 
   // Caption text is addressed by its own cue time, so a scoped set does not leak across the film like a clip-wide
@@ -144,7 +144,7 @@ export function rework(issue) {
   if (field === 'text' || field === 'caption') {
     return { ok: true, version: String(issue.version ?? ''), filmMs: issue.filmMs, clip, field,
       ops: [{ op: 'set', clip, field, value: change.value }], refresh: [field], local: true,
-      note: 'a caption change is bound to its own cue time, not the whole clip' };
+      note: '改字幕只绑定该句自己的时间，不影响整段片段' };
   }
 
   // Any other field has no reversible per-span envelope here: splitting the clip would be required. Refuse rather

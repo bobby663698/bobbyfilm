@@ -16,7 +16,7 @@ export const CHAIN_ORDER = ['volume', 'eq', 'gate', 'compressor', 'limiter', 're
 export function audioChain(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   if (input.bypass) return { ok: true, out: num(input.level), bypassed: true, order: [],
-    note: 'bypass returns the original level with no extra gap at the cut' };
+    note: '关闭效果后恢复原音量，剪切处不会多出空白' };
   let out = num(input.level);
   const applied = [];
   for (const s of CHAIN_ORDER) {
@@ -29,7 +29,7 @@ export function audioChain(input) {
   return { ok: true, out, order: applied,
     sampleRate: num(input.sampleRate) || 48000, channels: num(input.channels) || 2,
     delayCompensated: num(input.delayMs) > 0, tailMs: num(input.tailMs) || 0,
-    note: 'player and offline mix share this order and state; delay is compensated' };
+    note: '预览和导出用同一套顺序与状态，延迟已补偿' };
 }
 
 /**
@@ -57,5 +57,5 @@ export function audioEQ(input) {
   if (!Number.isFinite(out)) return { ok: false, reason: 'BAD_VALUE' };
   return { ok: true, out, gateOpen,
     gateLimit: 'a gate cannot remove steady room noise below the threshold',
-    note: 'bypass returns to the original level; no NaN from extreme values' };
+    note: '关闭效果后恢复原音量，极端参数也不会算坏' };
 }

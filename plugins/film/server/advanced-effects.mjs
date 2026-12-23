@@ -14,13 +14,13 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
  */
 export function frameInterp(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
-  if (input.atCut) return { ok: true, mode: 'cut', note: 'no cross-segment interpolation at a hard cut' };
+  if (input.atCut) return { ok: true, mode: 'cut', note: '硬切处不跨片段插值，避免画面串段' };
   if (input.mode === 'interp' && input.filterAvailable !== true) {
     return { ok: true, mode: 'blend', downgraded: true, opticalFlowClaimed: false,
-      note: 'filter unavailable: basic mode used, optical flow is NOT claimed' };
+      note: '本机没有该滤镜，已用基础模式；不宣称支持光流' };
   }
   return { ok: true, mode: input.mode, opticalFlowClaimed: input.mode === 'interp' && input.filterAvailable === true,
-    note: 'mode selected from local filter capability' };
+    note: '按本机可用滤镜自动选模式' };
 }
 
 /**
@@ -37,7 +37,7 @@ export function adjustLayer(input) {
   const box = input.pip?.box ?? {};
   const inBounds = num(box.x) >= 0 && num(box.y) >= 0 && num(box.x) + num(box.w) <= num(input.pip?.ratio === '9:16' ? 1080 : 1920);
   return { ok: true, affected, excluded: ['subtitle', 'marker'], range: [from, to],
-    pipInBounds: inBounds, note: 'only the spanned lower tracks are affected; subtitles and markers stay' };
+    pipInBounds: inBounds, note: '只影响覆盖到的下方轨道，字幕和标记保持不动' };
 }
 
 /**
@@ -54,7 +54,7 @@ export function spatialPath(input) {
   const world = { x: final.x * (num(input.sceneScale) || 1), y: final.y * (num(input.sceneScale) || 1) };
   return { ok: true, points: pts, mode: input.mode, zeroValid: input.mode !== 'zero' || zero,
     rotate: input.rotate === true, axisLock: input.axisLock ?? null, finalWorld: world,
-    note: 'space and time are separate; speed does not change geometry' };
+    note: '位置和时间分开算；变速不会改变画面位置' };
 }
 
 /**
@@ -66,9 +66,9 @@ export function easingPreset(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const clipMs = num(input.clipMs), presetMs = num(input.presetMs);
   if (clipMs < presetMs) return { ok: true, action: num(input.bounce) ? 'cancel-bounce' : 'compress',
-    ratio: clipMs / (presetMs || 1), note: 'short clip compresses or cancels bounce; no boundary jump' };
+    ratio: clipMs / (presetMs || 1), note: '片段太短时自动压缩或取消回弹，不会跳出边界' };
   return { ok: true, action: 'apply', preset: input.preset, bounce: num(input.bounce) || 0,
     decay: num(input.decay) || 0.5, strength: num(input.strength) || 1,
     applyProps: Array.isArray(input.applyProps) ? input.applyProps : [],
-    note: 'unselected properties keep their values; preset works in a new project' };
+    note: '没选中的属性保持原值，预设可直接用于新工程' };
 }

@@ -52,7 +52,7 @@ export function audioRework(input) {
     reusedStream: input.compatible !== false ? (input.change === 'caption' ? 'audio' : (input.change === 'audio' ? 'video' : 'audio')) : null,
     reEncodeStated: input.compatible === false,
     listeningChecked: input.listeningChecked === true,
-    note: 'technical comparison does not replace a listening check' };
+    note: '技术指标对比不能代替真人听一遍' };
 }
 
 /**
@@ -78,5 +78,5 @@ export function brandTemplate(input) {
   return { ok: true, good: good.map((g) => g.id), bad,
     confirmedUnpolluted: input.versionChanged !== true,
     exportNeedsConfirm: true,
-    note: 'good rows generate independently; bad rows are located by slot; export still needs confirmation' };
+    note: '合格行可独立生成，问题行按位置定位，导出仍需人工确认' };
 }

@@ -24,7 +24,7 @@ export function wordHighlight(input) {
   return { ok: true, styledId: target.id, style: isRecord(input.style) ? input.style : {},
     onlySelected: true, mixedScriptHandled: mixed, fontMissing: input.fontAvailable === false,
     residue: now > num(target.end),
-    note: 'only the chosen occurrence is styled; a finished window leaves no residue' };
+    note: '只改选中的那一处，效果窗口结束后不留残留' };
 }
 
 /**
@@ -42,5 +42,5 @@ export function safeArea(input) {
   }));
   return { ok: true, ratio: input.ratio, boxes,
     annotated: Array.isArray(input.annotations) ? input.annotations.length : 0,
-    note: 'only geometric intersection is reported; unannotated regions are not claimed as aesthetically judged' };
+    note: '只判断位置是否重叠，不宣称对未标注区域做过审美评判' };
 }

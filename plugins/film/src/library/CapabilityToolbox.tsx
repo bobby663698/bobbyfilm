@@ -24,12 +24,33 @@ const RESULT_LABELS: Record<string, string> = {
   consistent: '一致', documented: '有说明', exception: '例外', acceptable: '可接受',
   locked: '被锁住', local: '只改局部', refresh: '需刷新', ops: '操作列表',
   healthy_: '健康', missing: '缺失', warnings: '提醒', suggestion: '建议',
+  mode: '方式', kind: '类型', clips: '片段', clip: '片段', id: '编号', at: '位置',
+  srcIn: '素材入点', srcOut: '素材出点', mediaIn: '媒体入点', mediaOut: '媒体出点',
+  totalDrift: '总偏移', index: '序号', delta: '移动量', align: '对齐', requested: '申请时长',
+  leftRoom: '左侧余量', rightRoom: '右侧余量', points: '关键点', t: '时间', speed: '速度',
+  op: '操作', preset: '预设', value: '数值', frame: '帧', adjust: '调整', samples: '采样',
+  kept: '保留', removed: '移除', changed: '改动', count: '数量', size: '大小',
+  from: '起点', to: '终点', before: '改前', after: '改后', text: '文字', time: '时间',
+  fps: '帧率', duration: '时长', width: '宽', height: '高', used: '实际使用',
+  fallback: '回退原因', status: '状态', code: '代码', message: '消息',
+};
+
+/** 常见英文枚举值翻成中文，其余原样显示。 */
+const RESULT_VALUES: Record<string, string> = {
+  roll: '卷动修剪', slide: '滑动修剪', insert: '插入', overwrite: '覆盖', ripple: '波纹',
+  none: '无', preview: '预览', export: '导出', bypass: '跳过效果', line: '直线', curve: '曲线',
+  center: '居中', left: '靠左', right: '靠右', in: '淡入', out: '淡出', loop: '循环',
+  copy: '复制', move: '移动', scale: '缩放', snap: '吸附', J: 'J 切', L: 'L 切',
+  sha: 'SHA 摘要', crc32: 'CRC32 摘要',
 };
 
 function humanizeResult(value: unknown, depth = 0): React.ReactNode {
   if (value === null || value === undefined) return <span className="text-[var(--text-faint)]">（无返回值）</span>;
   if (typeof value === 'boolean') return <span className={value ? 'text-[var(--text-ok, #4ade80)]' : 'text-[var(--text-danger)]'}>{value ? '是' : '否'}</span>;
-  if (typeof value === 'number' || typeof value === 'string') return <span className="break-all">{String(value)}</span>;
+  if (typeof value === 'number' || typeof value === 'string') {
+    const raw = String(value);
+    return <span className="break-all">{RESULT_VALUES[raw] ?? raw}</span>;
+  }
   if (Array.isArray(value)) {
     if (value.length === 0) return <span className="text-[var(--text-faint)]">（空）</span>;
     return <ul className="ml-3 list-disc">
@@ -66,6 +87,18 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
   const [advanced, setAdvanced] = React.useState(false);
   const [query, setQuery] = React.useState('');
   const [available, setAvailable] = React.useState<Set<string> | null>(null);
+  const sectionRef = React.useRef<HTMLElement | null>(null);
+  const [narrow, setNarrow] = React.useState(false);
+
+  React.useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setNarrow(el.clientWidth < 360);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   React.useEffect(() => {
     let alive = true;
@@ -106,14 +139,14 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
   };
 
   return (
-    <section data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 text-sm">
+    <section ref={sectionRef} data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 text-sm">
       <header className="flex items-center justify-between">
         <strong className="font-medium">{x('title')}</strong>
         <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-faint)]">{CAPABILITY_CATALOG.length}</span>
       </header>
       <p className="text-xs text-[var(--text-faint)]">{x('intro')}</p>
       {error ? <p role="alert" className="rounded bg-[var(--bg-danger)] px-2 py-1 text-xs">{error}</p> : null}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(130px,42%)_1fr] gap-2">
+      <div className={`grid min-h-0 flex-1 gap-2 ${narrow ? 'grid-rows-[minmax(90px,42%)_1fr]' : 'grid-cols-[minmax(130px,42%)_1fr]'}`}>
         <div className="flex min-h-0 flex-col gap-1">
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
             aria-label={x('search')}

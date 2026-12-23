@@ -18,33 +18,28 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "1.9.6",
+  "version": "1.9.7",
   "date": "2026-12-23",
   "notes": {
     "en": [
-      { "kind": "fixed", "text": "Queued exports now freeze the timeline text correctly, so a late edit cannot change a render that already started." },
-      { "kind": "fixed", "text": "A page stuck in an infinite loop now reports the exact reason within 15 seconds instead of a vague 45-second timeout." },
-      { "kind": "fixed", "text": "Timelines kept under timelines/ are recognised as parts of their project, and a linked folder outside the project can no longer pose as one." }
+      { "kind": "fixed", "text": "The 78-item toolbox now explains its results in plain language instead of English engine notes, states clearly that it only runs local checks and never changes your project, and stacks its list above the result when the side panel is narrow." },
+      { "kind": "fixed", "text": "The batch review center now closes with the Esc key as well as the close button." }
     ],
     "zh-CN": [
-      { "kind": "fixed", "text": "排队导出现在能正确锁定提交时的时间线，导出过程中再改工程不会影响正在渲染的成片。" },
-      { "kind": "fixed", "text": "页面死循环卡住时，15 秒内就会报出「页面代码仍在运行」的具体原因，不再等到 45 秒才给笼统超时。" },
-      { "kind": "fixed", "text": "timelines/ 下的分时间线现在被正确认作项目的一部分，项目外的链接文件夹不能再冒充项目内时间线。" }
+      { "kind": "fixed", "text": "功能面板 78 项的运行结果全部改成中文人话，明确写清「只做本地自检、不会改动工程」，窄栏时自动改为上下排布，结果不再挤成竖条。" },
+      { "kind": "fixed", "text": "批量审片中心现在按 Esc 也能关闭，不用再去找右上角的小叉。" }
     ],
     "ja": [
-      { "kind": "fixed", "text": "書き出し待ちのジョブが提出時のタイムラインを正しく固定し、あとから編集しても進行中の映像に影響しません。" },
-      { "kind": "fixed", "text": "無限ループで止まったページは45秒の曖昧なタイムアウトではなく、15秒以内に「ページのコードが実行中」と具体的に知らせます。" },
-      { "kind": "fixed", "text": "timelines/ 以下のタイムラインがプロジェクトの一部として認識され、外部のリンクフォルダーがプロジェクト内になりすませなくなりました。" }
+      { "kind": "fixed", "text": "78項目のツールボックスの結果が英語の内部メモではなく分かりやすい日本語になり、「ローカルで確認するだけでプロジェクトは変更しない」と明記。狭いパネルでは上下配置に切り替えて結果が読みやすくなりました。" },
+      { "kind": "fixed", "text": "一括審査センターは閉じるボタンに加えて Esc キーでも閉じられるようになりました。" }
     ],
     "ko": [
-      { "kind": "fixed", "text": "내보내기 대기 작업이 제출 시점의 타임라인을 올바르게 고정하여, 이후 편집이 진행 중인 렌더에 영향을 주지 않습니다." },
-      { "kind": "fixed", "text": "무한 루프로 멈춘 페이지는 45초의 모호한 시간 초과 대신 15초 안에 \"페이지 코드가 계속 실행 중\"이라는 구체적인 이유를 알려줍니다." },
-      { "kind": "fixed", "text": "timelines/ 아래의 타임라인이 프로젝트의 일부로 올바르게 인식되며, 프로젝트 외부의 링크 폴더가 프로젝트 내부로 위장할 수 없습니다." }
+      { "kind": "fixed", "text": "78개 기능 도구 상자의 결과가 영문 내부 메모 대신 알기 쉬운 한국어로 표시되며, \"로컬 점검만 수행하고 프로젝트는 변경하지 않습니다\"라고 명확히 안내합니다. 좁은 패널에서는 위아래 배치로 전환되어 결과가 읽기 쉬워졌습니다." },
+      { "kind": "fixed", "text": "일괄 검토 센터를 닫기 버튼뿐 아니라 Esc 키로도 닫을 수 있습니다." }
     ],
     "es": [
-      { "kind": "fixed", "text": "Las exportaciones en cola congelan ahora correctamente la línea de tiempo enviada: editar después no altera el vídeo en curso." },
-      { "kind": "fixed", "text": "Una página atascada en un bucle infinito informa en 15 segundos de la causa exacta, en lugar de un tiempo de espera genérico de 45." },
-      { "kind": "fixed", "text": "Las líneas de tiempo bajo timelines/ se reconocen como parte del proyecto y una carpeta enlazada externa ya no puede hacerse pasar por una propia." }
+      { "kind": "fixed", "text": "El panel de 78 funciones muestra ahora resultados en lenguaje claro en lugar de notas internas en inglés, indica que solo comprueba en local y no modifica el proyecto, y cambia a disposición vertical cuando el panel es estrecho." },
+      { "kind": "fixed", "text": "El centro de revisión por lotes se cierra también con la tecla Esc, además del botón de cerrar." }
     ]
   }
 };

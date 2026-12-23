@@ -44,7 +44,7 @@ export function collections(input) {
     if (idx >= 0) { removed = { id: input.removeId, sourceKept: true, path: items[idx].path }; items = items.filter((i) => i.id !== input.removeId); }
   }
   return { ok: true, total: unique.length, matched, removed,
-    note: 'one file counts once; a foreign private label is hidden; removing a favourite keeps the source file' };
+    note: '同一文件只计一次，别人的私密标签不可见，取消收藏不会删源文件' };
 }
 
 /**
@@ -68,5 +68,5 @@ export function migrateProject(input) {
   const copied = canCopy ? deps.map((d) => ({ path: d.path, size: d.size, digest: digestOf(d), verified: true })) : [];
   return { ok: true, needed, free, spaceOk: free >= needed, problems, canCopy, copied,
     switched: canCopy ? copied.map((c) => c.path) : [],
-    note: 'estimate before copy; each file verified by size+digest; sources are read-only' };
+    note: '复制前先估算空间，逐个校验大小与摘要，源文件只读' };
 }

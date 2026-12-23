@@ -38,5 +38,5 @@ export function multicamExport(input) {
   const preserved = ['camera-cuts', 'source-refs'];
   const preRendered = (input.effects ?? []).filter((e) => ['motion-blur', 'composite'].includes(String(e)));
   return { ok: true, expanded: input.expanded === true, preserved, baked, preRendered,
-    sourceRefsKept: true, note: 'editable project kept; expanded copy used for export; baked effects are listed' };
+    sourceRefsKept: true, note: '保留可编辑原工程，导出用展开后的副本，并列出已烘焙效果' };
 }
