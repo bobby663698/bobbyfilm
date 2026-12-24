@@ -2293,7 +2293,12 @@
     "apply": "Aplicar {n} cambio(s)",
     "cancel": "Cancelar",
     "noChange": "Ninguna línea cambiaría. Pruebe otra palabra o desactive la protección de números.",
-    "previewMore": "…y {n} más"
+    "previewMore": "…y {n} más",
+    "wholeWord": "Coincidencia de palabras completas",
+    "caseSensitive": "Diferenciar mayúsculas",
+    "writeFailed": "No se pudo guardar; subtítulos sin cambios",
+    "saving": "Guardando…",
+    "excludeHint": "Desmarque para omitir esta línea"
   },
   "capability": {
     "title": "Panel de funciones",

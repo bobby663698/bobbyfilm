@@ -2293,7 +2293,12 @@
     "apply": "Apply {n} change(s)",
     "cancel": "Cancel",
     "noChange": "No line would change. Try another word, or turn off number protection.",
-    "previewMore": "…and {n} more"
+    "previewMore": "…and {n} more",
+    "wholeWord": "Match whole words",
+    "caseSensitive": "Case sensitive",
+    "writeFailed": "Could not save; captions unchanged",
+    "saving": "Saving…",
+    "excludeHint": "Untick to skip this line"
   },
   "capability": {
     "title": "Capabilities",

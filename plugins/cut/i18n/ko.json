@@ -2293,7 +2293,12 @@
     "apply": "{n}줄 확정 바꾸기",
     "cancel": "취소",
     "noChange": "바뀔 줄이 없습니다. 다른 단어를 시도하거나 숫자 포함 줄 제외를 해제하세요.",
-    "previewMore": "…외 {n}줄"
+    "previewMore": "…외 {n}줄",
+    "wholeWord": "전체 단어 일치",
+    "caseSensitive": "대소문자 구분",
+    "writeFailed": "저장하지 못했습니다. 자막은 변경되지 않음",
+    "saving": "저장 중…",
+    "excludeHint": "체크를 해제하면 이 줄을 제외"
   },
   "capability": {
     "title": "기능 패널",

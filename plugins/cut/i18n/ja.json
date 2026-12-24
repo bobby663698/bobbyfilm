@@ -2293,7 +2293,12 @@
     "apply": "{n} 行を確定して置換",
     "cancel": "キャンセル",
     "noChange": "変更される行がありません。別の語を試すか、数字を含む行の除外を解除してください。",
-    "previewMore": "…ほか {n} 行"
+    "previewMore": "…ほか {n} 行",
+    "wholeWord": "単語全体で一致",
+    "caseSensitive": "大文字・小文字を区別",
+    "writeFailed": "保存できませんでした。字幕は変更されていません",
+    "saving": "保存中…",
+    "excludeHint": "チェックを外すとこの行を除外"
   },
   "capability": {
     "title": "機能パネル",

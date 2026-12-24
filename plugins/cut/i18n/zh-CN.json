@@ -2293,7 +2293,12 @@
     "apply": "确认替换 {n} 行",
     "cancel": "取消",
     "noChange": "没有要改的行。换个词试试，或取消勾选「跳过含数字的行」。",
-    "previewMore": "…另有 {n} 行"
+    "previewMore": "…另有 {n} 行",
+    "wholeWord": "整词匹配（英文不误改 baggage 这类词）",
+    "caseSensitive": "区分大小写",
+    "writeFailed": "保存失败，字幕未改动",
+    "saving": "正在保存…",
+    "excludeHint": "取消勾选可排除这一行"
   },
   "capability": {
     "title": "功能面板",

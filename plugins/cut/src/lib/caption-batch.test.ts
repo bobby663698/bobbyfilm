@@ -91,3 +91,30 @@ test('坏数据不抛错', () => {
   assert.deepEqual(batchReplace({ cues: [null, 3] } as unknown as VttLike, 'a', 'b').vtt.cues?.length, 2);
   assert.deepEqual(checkNumberIntegrity({}), []);
 });
+
+test('整词替换不误伤英文派生词，中文仍按自然边界替换', () => {
+  const input = vtt(['bag → purse', 'baggage claim', '买苹果手机', 'Apple苹果']);
+  const r = batchReplace(input, 'bag', 'purse', { wholeWord: true });
+  assert.equal((r.vtt.cues![0] as { text: string }).text, 'purse → purse');
+  assert.equal((r.vtt.cues![1] as { text: string }).text, 'baggage claim', 'baggage 不是整词 bag');
+  const c = batchReplace(input, '苹果', '华为', { wholeWord: true });
+  assert.equal((c.vtt.cues![2] as { text: string }).text, '买华为手机');
+  assert.equal((c.vtt.cues![3] as { text: string }).text, 'Apple苹果');
+});
+
+test('逐行排除让指定 cue 不被替换，预览与写入一致', () => {
+  const input = vtt(['bag one', 'bag two', 'bag three']);
+  const exclude = [1];
+  const p = previewReplace(input, 'bag', 'purse', { wholeWord: true, exclude });
+  assert.equal(p.changed, 2);
+  assert.deepEqual(p.changes.map((c) => c.id), ['c1', 'c3']);
+  const r = batchReplace(input, 'bag', 'purse', { wholeWord: true, exclude });
+  assert.deepEqual(r.vtt.cues!.map((c) => (c as { text: string }).text), ['purse one', 'bag two', 'purse three']);
+});
+
+test('大小写敏感选项只替换完全匹配的词', () => {
+  const input = vtt(['BAG one', 'bag two']);
+  const r = batchReplace(input, 'bag', 'purse', { wholeWord: true, caseSensitive: true });
+  assert.equal((r.vtt.cues![0] as { text: string }).text, 'BAG one');
+  assert.equal((r.vtt.cues![1] as { text: string }).text, 'purse two');
+});

@@ -55,11 +55,23 @@ function tokenize(payload: string): Array<{ edit: boolean; value: string }> {
   return out;
 }
 
-function replaceInPayload(payload: string, find: string, repl: string, wholeWord: boolean): string {
+export interface ReplaceOptions {
+  skipNumbers?: boolean;
+  wholeWord?: boolean;
+  caseSensitive?: boolean;
+  /** cue indices excluded from replacement (the user unticks them in the preview) */
+  exclude?: readonly number[];
+}
+
+function replaceInPayload(payload: string, find: string, repl: string, options: ReplaceOptions): string {
   if (!find) return payload;
   const parts = tokenize(payload);
   const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(wholeWord ? `\\b${escaped}\\b` : escaped, 'g');
+  /* ASCII words get \b; a Chinese phrase is bounded by ASCII letters/digits so 买苹果手机 still matches 苹果 */
+  const ascii = /^[A-Za-z0-9_]+$/.test(find);
+  const head = options.wholeWord ? (ascii ? '\\b' : '(?<![A-Za-z0-9_])') : '';
+  const tail = options.wholeWord ? (ascii ? '\\b' : '(?![A-Za-z0-9_])') : '';
+  const re = new RegExp(`${head}${escaped}${tail}`, options.caseSensitive ? 'g' : 'gi');
   return parts.map((p) => p.edit ? p.value.replace(re, () => repl) : p.value).join('');
 }
 
@@ -67,8 +79,9 @@ function hasNumber(payload: string): boolean {
   return tokenize(payload).some((p) => p.edit && NUMBERISH.test(p.value));
 }
 
-function planReplace(vtt: VttLike, find: string, repl: string, options: { skipNumbers?: boolean; wholeWord?: boolean } = {}) {
+function planReplace(vtt: VttLike, find: string, repl: string, options: ReplaceOptions = {}) {
   const cues = Array.isArray(vtt.cues) ? vtt.cues : [];
+  const excluded = new Set(options.exclude ?? []);
   const nextCues: unknown[] = [];
   const changes: ReplaceChange[] = [];
   const protectedIds: string[] = [];
@@ -77,12 +90,13 @@ function planReplace(vtt: VttLike, find: string, repl: string, options: { skipNu
     if (!isObj(raw)) { nextCues.push(raw); continue; }
     const payload = text(raw.text);
     const id = text(raw.id) || `cue${i + 1}`;
+    if (excluded.has(i)) { nextCues.push(raw); continue; }
     if (options.skipNumbers && hasNumber(payload)) {
       protectedIds.push(id);
       nextCues.push(raw);
       continue;
     }
-    const next = replaceInPayload(payload, find, repl, Boolean(options.wholeWord));
+    const next = replaceInPayload(payload, find, repl, options);
     if (next === payload) { nextCues.push(raw); continue; }
     changes.push({ index: i, id, before: payload, after: next });
     nextCues.push({ ...raw, text: next });
@@ -91,16 +105,17 @@ function planReplace(vtt: VttLike, find: string, repl: string, options: { skipNu
 }
 
 /** 先算替换结果给用户看，不改入参、不写盘。 */
-export function previewReplace(vtt: VttLike, find: string, repl: string, options: { skipNumbers?: boolean; wholeWord?: boolean } = {}): ReplacePreview {
+export function previewReplace(vtt: VttLike, find: string, repl: string, options: ReplaceOptions = {}): ReplacePreview {
   const { changes, protected: protectedIds, changed } = planReplace(vtt, find, repl, options);
   return { changes, changed, protected: protectedIds };
 }
 
 /**
  * 批量替换所有 cue 的可见文字。skipNumbers=true 时跳过含金额/数字/百分比的行（保护 `$1,299`、`30%`）。
+ * wholeWord=true 时英文按完整词匹配、中文按自然边界；exclude 可逐行排除。
  * 不改时间、不改 id、不改标签；返回新对象，不改入参。
  */
-export function batchReplace(vtt: VttLike, find: string, repl: string, options: { skipNumbers?: boolean; wholeWord?: boolean } = {}): ReplaceResult {
+export function batchReplace(vtt: VttLike, find: string, repl: string, options: ReplaceOptions = {}): ReplaceResult {
   const { cues, protected: protectedIds, changed } = planReplace(vtt, find, repl, options);
   return { vtt: { ...vtt, cues }, changed, protected: protectedIds };
 }
