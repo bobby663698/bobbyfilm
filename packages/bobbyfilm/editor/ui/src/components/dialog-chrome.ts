@@ -8,6 +8,9 @@ export const LARGE_DIALOG_SIZE = 'h-[88dvh] max-h-[1000px] w-[92vw] max-w-[1600p
 /** Where a large window sits: over everything, the page dimmed under it. */
 export const LARGE_DIALOG_BACKDROP =
   'fixed inset-0 z-[130] flex items-center justify-center bg-black/50 p-3 sm:p-5 lg:p-6';
+/** Where a window opened from a large window sits: above the parent (10050) and its menus (10060). */
+export const CHILD_DIALOG_BACKDROP =
+  'fixed inset-0 z-[10070] flex items-center justify-center bg-black/50 p-3 sm:p-5 lg:p-6';
 /** A large window's surface: its edge, its corners, its shadow and the page's color. */
 export const LARGE_DIALOG_SURFACE =
   'rounded-[14px] border border-[var(--border)] bg-[var(--dialog-main)] shadow-[0_24px_64px_-12px_rgba(0,0,0,0.5),0_4px_16px_rgba(0,0,0,0.14)]';

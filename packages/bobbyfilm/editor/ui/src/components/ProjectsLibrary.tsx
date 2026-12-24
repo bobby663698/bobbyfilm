@@ -339,6 +339,9 @@ export function ProjectsPopover({
   const [github, setGithub] = React.useState<{ url?: string; start?: boolean; title?: string } | null>(null);
   const [askStart, setAskStart] = React.useState<string | null>(null);
   const close = React.useCallback(() => onClose?.(), [onClose]);
+  /* a child window owns focus and the selection snapshot until it closes: the parent must not take either */
+  const childOpen = batchTargets !== null || batchResume !== null || !!pendingDelete || !!pendingFolder
+    || !!pendingBatch || !!askStart || !!browser || !!github || autoFilm;
 
   /* the queue the page's context menu opens: the batch still going, or the last one it made, read back from the film plugin */
   const openBatchQueue = React.useCallback(async () => {
@@ -354,10 +357,10 @@ export function ProjectsPopover({
   }, [lib, t]);
   React.useEffect(() => {
     if (!open || embedded) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !pendingDelete && !pendingFolder && !pendingBatch && !askStart) close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !childOpen) close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, embedded, close, pendingDelete, pendingFolder, pendingBatch, askStart]);
+  }, [open, embedded, close, childOpen]);
 
   const go = (projectId: string, kind: 'creating' | 'opening') => {
     /* the project already open: nowhere to go, and an "Opening" that would never end */
@@ -543,11 +546,12 @@ export function ProjectsPopover({
 
   const content = (
     <>
-      {!embedded && <div className="fixed inset-0 z-[10040] bg-black/60" onMouseDown={close} />}
+      {!embedded && <div className="fixed inset-0 z-[10040] bg-black/60" onMouseDown={() => { if (!childOpen) close(); }} />}
       <div
         role={embedded ? 'region' : 'dialog'}
         aria-label={t('resourceCenter.title')}
         aria-modal={embedded ? undefined : true}
+        inert={childOpen ? true : undefined}
         className={embedded ? 'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : `${resourceStyles.dialog} fixed left-1/2 top-1/2 z-[10050] flex ${LARGE_DIALOG_SIZE} -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden ${LARGE_DIALOG_SURFACE}`}
         onDragOver={onDragOver}
         onDrop={onDrop}

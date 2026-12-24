@@ -12,7 +12,7 @@ import { Check, CircleAlert, Download, Film, FolderOpen, Loader2, PauseCircle, S
 
 import { call } from '@/api';
 import { useT } from '@/i18n';
-import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from './dialog-chrome';
+import { CHILD_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 import {
   BATCH_PRESETS, blockKind, failuresCsv, newBatchId, summarizeBatch, taskProgress,
   type Batch, type BatchPreset, type BatchSummary, type BatchTask,
@@ -66,14 +66,22 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   const [busy, setBusy] = React.useState('');
   const dialog = React.useRef<HTMLDivElement>(null);
   const life = React.useRef<AbortController | null>(null);
+  const starting = React.useRef(false);
+  const incoming = React.useRef(targets);
+  incoming.current = targets;
+  /* the selection is frozen when the window opens: the parent cannot change what this batch will export */
+  const [frozen, setFrozen] = React.useState<readonly BatchTarget[]>([]);
 
   React.useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    setFrozen(incoming.current.map((x) => ({ id: x.id, name: x.name })));
     setPreset('hd');
     setBatch(null);
     setPhase('pick');
     setError('');
     setBusy('');
+    starting.current = false;
     const raf = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     const controller = new AbortController();
     life.current?.abort();
@@ -95,7 +103,13 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
         }
       })();
     }
-    return () => { cancelAnimationFrame(raf); controller.abort(); if (life.current === controller) life.current = null; };
+    return () => {
+      cancelAnimationFrame(raf);
+      controller.abort();
+      if (life.current === controller) life.current = null;
+      starting.current = false;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus({ preventScroll: true });
+    };
   }, [open, resumeBatchId]);
 
   const watch = (id: string, controller: AbortController) => {
@@ -116,7 +130,8 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   };
 
   const start = async () => {
-    if (phase !== 'pick' || !targets.length) return;
+    if (phase !== 'pick' || !frozen.length || starting.current) return;
+    starting.current = true;
     setError('');
     life.current?.abort();
     const controller = new AbortController();
@@ -124,7 +139,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     try {
       const r = await call<{ batch: Batch }>(BASE, {
         method: 'POST', signal: controller.signal,
-        json: { batchId: newBatchId(), preset, label: t(PRESET_LABEL[preset]), targets: targets.map((x) => ({ id: x.id, name: x.name })) },
+        json: { batchId: newBatchId(), preset, label: t(PRESET_LABEL[preset]), targets: frozen.map((x) => ({ id: x.id, name: x.name })) },
       });
       setBatch(r.batch);
       setFolder(r.batch.folder);
@@ -134,6 +149,8 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
       if (controller.signal.aborted) return;
       setError(e instanceof Error ? e.message : String(e));
       setPhase('error');
+    } finally {
+      starting.current = false;
     }
   };
 
@@ -202,8 +219,32 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const onDialogKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && !e.defaultPrevented) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const root = dialog.current;
+      if (!root) return;
+      const items = Array.from(root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === root)) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || document.activeElement === root)) {
+        e.preventDefault(); first.focus();
+      }
+    }
+  };
+
   return createPortal(
-    <div className={LARGE_DIALOG_BACKDROP}>
+    <div className={CHILD_DIALOG_BACKDROP}>
       <div
         ref={dialog}
         role="dialog"
@@ -212,7 +253,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
         tabIndex={-1}
         className={LARGE_DIALOG_SURFACE}
         style={{ width: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(720px, calc(100vh - 48px))', overflow: 'hidden', outline: 'none' }}
-        onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}
+        onKeyDown={onDialogKey}
       >
         <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
           <Film size={17} className="shrink-0 text-[var(--accent)]" />
@@ -225,10 +266,10 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
           {phase === 'pick' ? (
             <>
               <p className="mb-3 text-[12.5px] leading-snug text-[var(--text-muted)]">
-                {x('intro').replace('{n}', String(targets.length))}
+                {x('intro').replace('{n}', String(frozen.length))}
               </p>
               <div className="mb-3 flex flex-col gap-1">
-                {targets.map((target) => (
+                {frozen.map((target) => (
                   <div key={target.id} className="flex items-center gap-2 rounded-[7px] bg-[var(--bg-field)] px-2.5 py-1.5 text-[12.5px] text-[var(--text)]">
                     <Film size={14} className="shrink-0 text-[var(--text-faint)]" />
                     <span className="min-w-0 flex-1 truncate">{target.name}</span>
@@ -349,9 +390,9 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
             <>
               <button type="button" onClick={onClose}
                 className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)]">{t('confirm.cancel')}</button>
-              <button type="button" onClick={() => void start()} disabled={!targets.length}
+              <button type="button" onClick={() => void start()} disabled={!frozen.length}
                 className="h-8 rounded-lg bg-[var(--accent)] px-4 text-[12.5px] font-medium text-[var(--accent-ink)] transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
-                {x('start').replace('{n}', String(targets.length))}
+                {x('start').replace('{n}', String(frozen.length))}
               </button>
             </>
           ) : (

@@ -2440,7 +2440,7 @@ const TYPES = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; char
 
 /** The editor's files: its assets as they are (named by their content, so kept for good), any other path its page. */
 function sendEditor(/** @type {Res} */ res, /** @type {string} */ dir, /** @type {string} */ path, /** @type {Record<string, string | string[]>} */ headers = {}) {
-  const root = dir.endsWith(sep) ? dir : dir + sep;
+  const root = normalize(dir.endsWith(sep) || dir.endsWith('/') ? dir : dir + sep);
   if (path.startsWith('/assets/')) {
     const file = normalize(join(root, path));
     if (file.startsWith(root + 'assets' + sep) && existsSync(file) && statSync(file).isFile()) {
