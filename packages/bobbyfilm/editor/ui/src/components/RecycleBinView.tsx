@@ -11,8 +11,9 @@ import { ProjectPoster } from './ProjectPoster';
 import shared from './ProjectsView.module.css';
 import { nextView, SidePageBar, SidePageHead, SidePageMenuButton, SidePageSearch, SidePageToolbar, SidePageViewSwitch, useInSidePage, useWheelZoom, ZOOM_KEY, type TileSize } from './SidePage';
 import bin from './RecycleBin.module.css';
+import { reconcilePicked, shiftRange, sortRecycled, type RecycleOrder, type RecycledRow } from '@/lib/recycle-selection';
 
-interface Recycled { id: string; projectId: string; name: string; from: string; at: string; size: number; coverVersion?: string }
+interface Recycled extends RecycledRow { projectId: string; from: string; coverVersion?: string }
 
 const BIN_VIEW_KEY = 'bobbyfilm.recycle-bin.view';
 
@@ -32,7 +33,7 @@ export function RecycleBinView({ onBack, onClose, onRestored }: { onBack?: () =>
   const t = useT();
   const inPage = useInSidePage();
   /* the desktop page's tools: the order, rows or tiles and their size (kept on this computer), a box being dragged */
-  const [order, setOrder] = React.useState<'deleted' | 'name' | 'size'>('deleted');
+  const [order, setOrder] = React.useState<RecycleOrder>('deleted');
   const [layout, setLayoutState] = React.useState<'list' | 'grid'>(() => { try { return localStorage.getItem(BIN_VIEW_KEY) === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } });
   const setLayout = (next: 'list' | 'grid') => { setLayoutState(next); try { localStorage.setItem(BIN_VIEW_KEY, next); } catch { /* private window */ } };
   const [tileSize, setTileSize] = React.useState<TileSize>('medium');
@@ -55,7 +56,18 @@ export function RecycleBinView({ onBack, onClose, onRestored }: { onBack?: () =>
   const [busy, setBusy] = React.useState(false);
   const read = React.useCallback(() => { void call<{ items: Recycled[] }>('').then((value) => setItems(value.items), (e: Error) => { setItems([]); setNotice(e.message); }); }, []);
   React.useEffect(() => { read(); window.addEventListener('focus', read); return () => window.removeEventListener('focus', read); }, [read]);
-  const shown = React.useMemo(() => (items ?? []).filter((item) => !query.trim() || item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [items, query]);
+  /* the very same sorted, filtered list is drawn and used for Shift ranges and bulk actions */
+  const shown = React.useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    return sortRecycled((items ?? []).filter((item) => !q || item.name.toLocaleLowerCase().includes(q)), order);
+  }, [items, query, order]);
+  React.useEffect(() => {
+    setPicked((old) => {
+      const next = reconcilePicked(shown, old);
+      return next.length === old.length ? old : next;
+    });
+    if (anchor.current && !shown.some((item) => item.id === anchor.current)) anchor.current = null;
+  }, [shown]);
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     try { await work(); setPicked([]); } catch (e) { setNotice(e instanceof Error ? e.message : t('assetLibrary.failed')); } finally { setBusy(false); read(); }
@@ -67,8 +79,7 @@ export function RecycleBinView({ onBack, onClose, onRestored }: { onBack?: () =>
   });
   const pick = (id: string, e: React.MouseEvent | React.KeyboardEvent) => {
     if (e.shiftKey && anchor.current) {
-      const a = shown.findIndex((item) => item.id === anchor.current); const b = shown.findIndex((item) => item.id === id);
-      setPicked(shown.slice(Math.min(a, b), Math.max(a, b) + 1).map((item) => item.id));
+      setPicked(shiftRange(shown, anchor.current, id));
       return;
     }
     anchor.current = id;
@@ -123,7 +134,7 @@ export function RecycleBinView({ onBack, onClose, onRestored }: { onBack?: () =>
     {menu ? <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
     <ConfirmDialog open={Boolean(asking)} danger
       title={asking?.ids ? t('recycleBin.deleteForGoodTitle').replace('{n}', String(asking.ids.length)) : t('recycleBin.emptyConfirmTitle')}
-      description={t('recycleBin.deleteForGoodHint')}
+      description={asking?.ids?.length ? `${t('recycleBin.deleteForGoodHint')} ${items?.filter((i) => asking.ids!.includes(i.id)).map((i) => i.name).join('、') ?? ''}` : t('recycleBin.deleteForGoodHint')}
       confirmLabel={asking?.ids ? t('recycleBin.deleteForGood') : t('recycleBin.empty')} cancelLabel={t('confirm.cancel')}
       onCancel={() => setAsking(null)}
       onConfirm={() => { const ids = asking?.ids ?? null; setAsking(null); void run(() => (ids ? call('/delete', { ids }) : call('/empty', {}))); }} />
@@ -134,9 +145,7 @@ export function RecycleBinView({ onBack, onClose, onRestored }: { onBack?: () =>
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const timeOf = (item: Recycled) => { const at = new Date(item.at).getTime(); return Number.isFinite(at) ? at : 0; };
-    const ordered = [...shown].sort(order === 'name' ? (a, b) => a.name.localeCompare(b.name)
-      : order === 'size' ? (a, b) => b.size - a.size
-      : (a, b) => timeOf(b) - timeOf(a));
+    const ordered = shown;
     const groups = order === 'deleted' ? [
       { key: 'today', label: t('recycleBin.today'), from: today },
       { key: 'yesterday', label: t('recycleBin.yesterday'), from: today - day },
