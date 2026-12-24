@@ -74,6 +74,7 @@ import { splitHalves, splitOnFrame } from '../lib/timeline-split';
 import { freezeSourceMs } from '../lib/freeze-frame';
 import { ladderStepMs, THUMB_CELL_PX, thumbAnchorTimes } from '../lib/thumb-cache';
 import { clipThumbId, overridesToken } from '../lib/thumb-frame';
+import { gridFrameMs } from '../lib/cover-frame';
 import { useLoadedThumbs } from '../lib/use-loaded-thumbs';
 import { stillHasSmallCopy, useStillThumbs } from '../lib/still-thumbs';
 import { stripCell, stripHas, stripShots, useThumbStrips } from '../lib/thumb-strips';
@@ -5601,10 +5602,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       if (d <= best) { best = d; near = url; }
     }
     if (near) return near;
-    /* else asked for on a grid (a tenth of a second, a frame closer in), so the same moment is the same picture */
-    const unit = stepMs < 100 ? 1000 / 30 : 100;
-    return `/api/projects/${encodeURIComponent(projectId)}/media?what=frame&path=${encodeURIComponent(b.src)}&ms=${Math.round(Math.round(into / unit) * unit)}&w=${w}&v=${version}${filmSrcIsPage(b.src) ? `.${pageFilesTick}` : ''}${token ? `.${token}&clip=${encodeURIComponent(b.clipId!)}` : ''}`;
-  }, [projectId, folder, mtimeOf, tweakTokens, pageFilesTick]);
+    /* else asked for on a grid (a tenth of a second, a real frame closer in), so the same moment is the same picture */
+    const snapped = gridFrameMs(into, stepMs, projectFps);
+    return `/api/projects/${encodeURIComponent(projectId)}/media?what=frame&path=${encodeURIComponent(b.src)}&ms=${snapped}&w=${w}&v=${version}${filmSrcIsPage(b.src) ? `.${pageFilesTick}` : ''}${token ? `.${token}&clip=${encodeURIComponent(b.clipId!)}` : ''}`;
+  }, [projectId, folder, mtimeOf, tweakTokens, pageFilesTick, projectFps]);
   const coverShots = React.useMemo(() => {
     const main = timelineTracks.find((tr) => tr.main);
     return [...new Set((main?.blocks ?? []).filter((b) => (b.kind === 'video' || b.kind === 'mg') && !b.cue).map((b) => Math.round(b.startMs)))].sort((a, b) => a - b);
@@ -6745,7 +6746,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       {/* the cover design: a large window over the edit */}
       {coverOpen ? (
         <CoverDesigner projectId={projectId} filmTitle={title} onClose={closeCover}
-          film={{ ms: totalMs, atMs: coverAtMs, stage: film.film?.stage ?? { w: 1920, h: 1080 }, frameAt: coverFrameAt, shots: coverShots, instant: coverInstant, player: coverPlayer }} />
+          film={{ ms: totalMs, atMs: coverAtMs, stage: film.film?.stage ?? { w: 1920, h: 1080 }, frameAt: coverFrameAt, fps: projectFps, shots: coverShots, instant: coverInstant, player: coverPlayer }} />
       ) : null}
       {ReactDOM.createPortal(<>
       <ExportCenter

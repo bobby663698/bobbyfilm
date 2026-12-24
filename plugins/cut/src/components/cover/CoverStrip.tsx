@@ -15,6 +15,7 @@ import React from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import { useT } from 'bobbyfilm/editor/react';
 import { Tooltip } from 'bobbyfilm/editor/ui';
+import { frameSeconds, nudgeFrame } from '../../lib/cover-frame';
 
 /** A part of the film shown along the strip, seconds. */
 type View = { from: number; span: number };
@@ -22,7 +23,6 @@ type View = { from: number; span: number };
 const STRIP_H = 36;
 /** The closest the strip comes: this many seconds across it. */
 const LEAST_S = 1;
-const FRAME_S = 1 / 30;
 
 const fitted = (v: View, d: number): View => {
   const span = Math.max(Math.min(LEAST_S, d), Math.min(d, v.span));
@@ -33,10 +33,10 @@ const zoomed = (v: View, at: number, factor: number, d: number): View => {
   return fitted({ from: at - ((at - v.from) * span) / v.span, span }, d);
 };
 /** Seconds each picture on the strip stands for: about a picture's width, on a round grid (a frame closer in). */
-function tileStep(span: number, width: number, tile: number): number {
+function tileStep(span: number, width: number, tile: number, frameS: number): number {
   if (!(span > 0 && width > 0)) return 0;
   const raw = (span * tile) / width;
-  return raw < 0.1 ? Math.max(FRAME_S, Math.round(raw / FRAME_S) * FRAME_S) : Math.ceil(raw * 10) / 10;
+  return raw < 0.1 ? Math.max(frameS, Math.round(raw / frameS) * frameS) : Math.ceil(raw * 10) / 10;
 }
 /** A tick every so often closer in, about 80 px apart. */
 function tickStep(span: number, width: number): number {
@@ -74,10 +74,12 @@ function Btn({ label, shortcut, disabled, onClick, children }: { label: string; 
   );
 }
 
-export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, aside, history, onPress, onMove, onRelease }: {
+export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, fps, disabled, aside, history, onPress, onMove, onRelease }: {
   lengthMs: number;
   /** the moment the cover shows (seconds), or the one being picked; null: none of the film's */
   at: number | null;
+  /** the project's real frame rate, so one frame step is one actual frame */
+  fps: number;
   /** where the film's shots start (ms) */
   shots: readonly number[];
   /** the film's width over its height: each picture on the strip is that shape */
@@ -119,6 +121,7 @@ export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, asi
     });
   }, []);
   const duration = lengthMs / 1000;
+  const frameS = frameSeconds(fps);
   const [shown, setShown] = React.useState<View | null>(null);
   const v: View = shown && duration ? fitted(shown, duration) : { from: 0, span: duration };
   const close = duration > 0 && v.span < duration - 1e-3;
@@ -165,7 +168,7 @@ export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, asi
   };
   /* the pictures along the strip: each stands for `step` s of the film, placed where that film is */
   const tile = Math.max(24, Math.round(STRIP_H * (aspect || 16 / 9)));
-  const step = tileStep(v.span, width, tile);
+  const step = tileStep(v.span, width, tile, frameS);
   const tiles = React.useMemo(() => {
     if (!step || !duration) return [];
     const out: { at: number; src: string | null }[] = [];
@@ -221,17 +224,27 @@ export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, asi
     onRelease(null);
   };
   const shown$ = drag ?? at;
-  /* a frame or a second before or after the moment shown, taken */
-  const nudge = (by: number) => {
+  /* a whole frame (on the project's frame grid) or a second before or after the moment shown, taken */
+  const stepFrame = (byFrames: number) => {
     if (!usable) return;
-    const s = Math.max(0, Math.min(duration - FRAME_S, (shown$ ?? 0) + by));
+    const s = nudgeFrame(shown$ ?? 0, byFrames, duration, fps);
+    onPress(s);
+    onRelease(s);
+  };
+  const seek = (delta: number) => {
+    if (!usable) return;
+    const s = Math.max(0, Math.min(duration - frameS, (shown$ ?? 0) + delta));
     onPress(s);
     onRelease(s);
   };
   const key = (e: React.KeyboardEvent) => {
     if (!usable) return;
     const k = e.key;
-    if (k === 'ArrowLeft' || k === 'ArrowRight') nudge((e.shiftKey ? 1 : FRAME_S) * (k === 'ArrowLeft' ? -1 : 1));
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const dir = k === 'ArrowLeft' ? -1 : 1;
+      if (e.shiftKey) seek(dir);
+      else stepFrame(dir);
+    }
     else if (k === '=' || k === '+') zoomAt(shown$ ?? v.from + v.span / 2, 0.5);
     else if (k === '-') zoomAt(shown$ ?? v.from + v.span / 2, 2);
     else if (k === '0') show(null);
@@ -263,7 +276,7 @@ export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, asi
               : null))}
             {hover && drag == null ? <span className="absolute inset-y-0 w-px bg-white/50" style={{ left: hover.x }} /> : null}
             {/* the moment: a white line, as 放映's playhead */}
-            {shown$ != null && duration > FRAME_S && seen(shown$) ? (
+            {shown$ != null && duration > frameS && seen(shown$) ? (
               <span data-cover-playhead="" className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgb(0_0_0/.35),0_0_8px_rgb(255_255_255/.35)]"
                 style={{ left: left(shown$) }} />
             ) : null}
@@ -291,11 +304,11 @@ export function CoverStrip({ lengthMs, at, shots, aspect, frameAt, disabled, asi
           ) : null}
         </div>
         <div className="flex items-center gap-0.5">
-          <Btn label={t('plugin.cut.covers.frameBack')} shortcut="←" disabled={!usable} onClick={() => nudge(-FRAME_S)}><ChevronLeft size={18} /></Btn>
+          <Btn label={t('plugin.cut.covers.frameBack')} shortcut="←" disabled={!usable} onClick={() => stepFrame(-1)}><ChevronLeft size={18} /></Btn>
           <span className="min-w-[92px] shrink-0 whitespace-nowrap px-1 text-center text-[12.5px] tabular-nums text-[var(--text)]" data-cover-at="">
             {shown$ != null ? timeLabel(shown$, 2) : '–:––'} <span className="text-[var(--text-faint)]">/ {timeLabel(duration)}</span>
           </span>
-          <Btn label={t('plugin.cut.covers.frameOn')} shortcut="→" disabled={!usable} onClick={() => nudge(FRAME_S)}><ChevronRight size={18} /></Btn>
+          <Btn label={t('plugin.cut.covers.frameOn')} shortcut="→" disabled={!usable} onClick={() => stepFrame(1)}><ChevronRight size={18} /></Btn>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-0.5">
           {aside ? <span className="mr-2 min-w-0 truncate text-[11.5px] tabular-nums text-[var(--text-faint)]" data-cover-strip-said="">{aside}</span> : null}

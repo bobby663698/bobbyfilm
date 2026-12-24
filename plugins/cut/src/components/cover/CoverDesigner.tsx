@@ -91,6 +91,8 @@ export interface CoverFilm {
   stage: Stage;
   /** the film's picture at a moment (ms), `w` px wide, standing for `stepMs` of it: the timeline's, else its clip's own */
   frameAt: (ms: number, w: number, stepMs?: number) => string | null;
+  /** the project's real frame rate, for stepping one cover frame at a time */
+  fps: number;
   /** where the main track's shots start (ms) */
   shots: readonly number[];
   /** what the cover shows at once, while it is made or read: the picture the edit's viewer was showing, or the cover's own */
@@ -364,7 +366,7 @@ function CoverShell({ film, filmTitle, list, stage, tab, onTab, line, onLine, si
         looks={list?.looks ?? null} lookNow={null} stage={stage} working={[]} disabled textStyles={[]} textTemplates={[]} stickers={[]} packs={[]} restyle={false}
         onLook={() => {}} onNoLook={() => {}} onWords={() => {}} onThing={() => {}} />
           <Workspace top={<>{sizes}<span className="min-w-0 flex-1" />{mode}</>}
-            under={<CoverStrip lengthMs={film.ms} at={0} shots={film.shots} aspect={film.stage.w / film.stage.h} frameAt={film.frameAt} disabled={false} onPress={() => {}} onMove={() => {}} onRelease={() => {}} />}>
+            under={<CoverStrip lengthMs={film.ms} at={0} shots={film.shots} aspect={film.stage.w / film.stage.h} frameAt={film.frameAt} fps={film.fps} disabled={false} onPress={() => {}} onMove={() => {}} onRelease={() => {}} />}>
             <Fitted stage={stage}>
               <div className={`absolute inset-0 flex items-center justify-center ${bar} rounded-none`} data-cover-preparing="" role="status">
                 {slow ? (
@@ -1188,7 +1190,7 @@ function CoverEditor({ projectId, filmTitle, film: outer, open, list, cover, wor
         packs={library?.packs ?? []} restyle={pickedKind === 'words'}
         onLook={applyLook} onNoLook={noLook} onWords={(kind) => addThing(null, kind)} onThing={(item) => addThing(item)} />
       <Workspace area={area} top={<>{sizes}<span className="min-w-0 flex-1" />{mode}</>} under={platform ? null : (
-        <CoverStrip lengthMs={outer.ms} at={frameAt} shots={outer.shots} aspect={outer.stage.w / outer.stage.h} frameAt={outer.frameAt}
+        <CoverStrip lengthMs={outer.ms} at={frameAt} shots={outer.shots} aspect={outer.stage.w / outer.stage.h} frameAt={outer.frameAt} fps={outer.fps}
           disabled={!film.film} onPress={press} onMove={showAt} onRelease={release}
           history={{ canUndo: !!film.film && !crop && film.canUndo, canRedo: !!film.film && !crop && film.canRedo, onUndo: () => { film.undo(); changed(); }, onRedo: () => { film.redo(); changed(); } }} />
       )}>

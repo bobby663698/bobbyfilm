@@ -1,0 +1,69 @@
+# BobbyFilm v2.0.1 开发进度（持续维护）
+
+- 基线：`dd9e3bb`（v2.0.0），分支 `dev/v2-first-batch`
+- 任务书：`C:/Users/JIKU/Documents/ChatGPT/AI剪辑/outputs/BobbyFilm_2.0_功能按键实测与Mac交互_dd9e3bb/01_BobbyFilm全功能与按键复核.md`
+- 工作区核对：`git status` 仅两份未跟踪文档 `BOBBYFILM-FULL-REPORT.md`、`DELETE-CANDIDATES.md`（与本轮无关，不纳入提交）
+- 约束：不覆盖 `F:/新建文件夹/bobbyfilm` 日常安装版，不正式发布，不接真实 AI 模型/ACP，不覆盖用户工程/素材/技能/快捷键；每独立模块一次可回退提交；先补能复现失败的回归测试再修
+
+## 阶段与模块状态
+
+| 阶段 | 模块 | 状态 | 提交 | 测试与证据 |
+|---|---|---|---|---|
+| P0-1 | 批量导出弹窗遮挡、焦点、背景锁定、选择快照 | 已完成 | `95027a5` | 静态回归 4/4；真实浏览器 e2e 1/1 PASS，截图 `P0-1-batch-sheet.png` |
+| P0-2 | 英文字幕整词替换、全量预览与保存失败反馈 | 已完成 | `1cad94d` | 替换库 13/13 + 组件 3/3 PASS；五语文案同步 |
+| P0-3 | 功能面板绑定真实选区和实例 ID | 已完成 | `7a9babc` | 服务端 5/5 + 组件 2/2 PASS；UI/插件 typecheck 通过 |
+| P0-4 | 静音/取消静音保留原始音量及曲线 | 已完成 | `ce5a96d` | `ops.test.mjs` 18/18 PASS；HTML 回读保留 0.25 与 overrides |
+| P0-5 | 回收站排序筛选后 Shift 连选一致性 | 已完成 | `48fe833` | `recycle-selection.test.ts` 4/4 PASS；UI typecheck 通过 |
+| P0-6 | 附录高证据 P0 风险（第一批） | 已完成 | `6a601bf` `17228c1` `0864e84` `5916442` | CUT01/02/04/10/20、DS14/16/17/19/23/24/25/27/28 对应回归全部 PASS；附录剩余项见「遗留问题」 |
+| P1-1 | 封面逐帧定位使用实际工程帧率 | 已完成 | 待提交 | `cover-frame.test.ts` 2/2；真实浏览器 e2e 1/1 PASS，25 fps 0→40→80→120 ms 四张 JPEG 摘要互不相同，截图 `P1-1-cover-25fps.png` |
+| P1-2 | 快捷键局部恢复全局冲突检查 | 待开始 | — | — |
+| P1-3 | 导出体积估算、磁盘余量与重复扩展名 | 待开始 | — | — |
+| P1-4 | 审片检查补齐否定词、货币单位、重复价格 | 待开始 | — | — |
+| P1-5 | 批量任务失败重试、状态恢复、重复提交保护 | 待开始 | — | — |
+| P1-6 | 小窗口自适应布局与预览空间优化 | 待开始 | — | — |
+| UX-1 | 设置搜索、项目计数与多选工具栏 | 待开始 | — | — |
+| UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 待开始 | — | — |
+| UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 待开始 | — | — |
+| UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 待开始 | — | — |
+| 终检 | 独立复核、真实界面截图、清单交付 | 待开始 | — | — |
+
+## 逐模块记录
+
+（每模块完成后追加：改动文件、回归测试、真实界面验证、提交哈希、证据路径、遗留问题）
+
+### P0-1 批量导出弹窗
+- 改动：`dialog-chrome.ts`（`CHILD_DIALOG_BACKDROP` z-[10070]）、`BatchExportDialog.tsx`（冻结 `frozen` 选择快照、`starting` 同步提交锁、Tab 循环、Escape `stopPropagation`、关闭恢复焦点）、`ProjectsLibrary.tsx`（`childOpen` 时父窗 `inert` 且背景不关闭）、`server.mjs`（Windows 正斜杠 `editorDir` 的静态资源路径归一化）。
+- 测试：`batch-export-dialog.test.ts` 4/4；真实浏览器 `e2e/editor/batch-export-dialog.test.mjs` 1/1 PASS，验证 720p/1080p/1080p(high)/Cancel 均可点、双击提交只有一个批次且目标是冻结的 A+B。
+- 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P0-1-batch-sheet.png`。
+- 遗留：DS13 队列失败进度与状态恢复纳入 P1-5。
+
+### P0-2 字幕批量改词
+- 改动：`caption-batch.ts` 新增 `ReplaceOptions`（`wholeWord` 默认英文 `\b` / 中文字符边界、`caseSensitive`、`exclude`）；`CaptionBatchTools.tsx` 全量预览、逐行排除、异步 `await onBatchWrite` 成功才提示完成，失败保留输入与预览；五语新增文案。
+- 测试：库 13/13 + 组件 3/3 PASS；插件 typecheck 通过。
+
+### P0-3 功能面板选区绑定
+- 改动：`clipsOf` 输出 `name/usage`；`CapabilityToolbox` 只接受 `selectedClipId`，清除旧预览与撤销快照，禁止过期 rev/targetId 提交，展示目标实例详情；`ProjectView` 传入真实选区与 `selectionToken`；更新 `parts.ts` 类型。
+- 测试：服务端 5/5 + 组件 2/2 PASS；UI/插件 typecheck 通过。
+
+### P0-4 静音保留原音量
+- 改动：`ops.mjs` 新增 clip 字段 `clipMuted` 与 `data-muted-volume` 标记，`volume`/`gainDb` 手改清除静音标记，`overrides` 曲线不动；`Timeline.tsx` 右键静音改为 `prop: 'clipMuted'`。
+- 测试：`ops.test.mjs` 18/18 PASS（含 0.25→静音→0.25、曲线不变、手改不被覆盖）。
+
+### P0-5 回收站选择一致性
+- 改动：新增 `recycle-selection.ts`（`sortRecycled`/`shiftRange`/`reconcilePicked`）；`RecycleBinView` 渲染、键盘、Shift 连选、危险操作共用同一可见顺序；筛选/重排后清理不可见选择与锚点；永久删除确认列出具体项目名称。
+- 测试：`recycle-selection.test.ts` 4/4 PASS；UI typecheck 通过。
+
+### P0-6 附录高证据 P0 风险（第一批）
+- `6a601bf` CUT01/02/04/10/20：`timeline-delete.ts`（主时间线/嵌套引用强制确认）、`media-place.ts`（`SourceChoice`/`rangeOfMarks`/`invalid-range` 阻断非法源区间并同步 `SourcePreview`/`ProjectView`）、`canvas-fit.ts`（`locked` 片段不参与画幅适配）、`caption-transaction.ts`（`writeCaptionBatch`/`writeCaptionBatchAll` 只回滚真实写入成功的文件并报告回滚失败）、`plugins/film/server.mjs`（社区渲染先移旧成片到 aside，失败自动恢复）。
+- `17228c1` DS23–DS25：`memory-store.mjs` 先写候选 JSON 成功后再发布运行态、空白文本拒绝、`memory-ipc.mjs` 消费时强制检查预览 TTL、`MemoryBar.tsx` 仅在成功后清空草稿/退出编辑。
+- `0864e84` DS27–DS28：`draft-save.ts` 返回保存布尔值；`FilmPublishPage`/`CodePublishPage`/`ArticleWritePage` 保存失败明示未保存；README 409 冲突给出「保留我的文字并覆盖另一版本」与「改用另一版本」，不再自动覆盖草稿。
+- `5916442` DS14/DS16/DS17/DS19：`analysis-route.mjs` 重复扫描喂真实代表帧与缓存台词并返回 `checked`/`missing`；`asset-find-query.ts` 拒绝旧关键词/旧项目/非连续偏移响应；`AssetFindPanel.tsx` 丢弃过期响应、显示画质与重复扫描全部结果；`SkillPage.tsx` 对无详情技能明示而非把来源文件夹当能力。
+- 测试：`analysis-project.test.mjs` 10/10、`asset-find-query.test.ts` 1/1、`memory-safety.test.mjs` 3/3（连同记忆相关 15/15）、`ops.test.mjs` 18/18、CUT 相关各自回归 PASS；UI typecheck 0。
+- 遗留：附录中 DS03–DS13、DS15、DS18、DS20–DS22、DS26、DS29、CUT03、CUT05–CUT09、CUT11–CUT19 仍需逐条按证据复核；与 P1-5 重叠的失败重试/状态恢复项转入 P1-5，涉及删除/移动/导出/审片判断的项只用隔离替身验证，不碰用户日常工程与原件。
+
+### P1-1 封面逐帧定位使用实际工程帧率
+- 改动：新增 `plugins/cut/src/lib/cover-frame.ts`（`frameSeconds`/`nudgeFrame`/`gridFrameMs`）；`CoverStrip.tsx` 删除硬编码 `FRAME_S = 1/30`，帧按钮、方向键和缩略网格全部按 `fps` 走整数帧；`CoverDesigner.tsx`（`CoverFilm.fps`）与 `ProjectView.tsx`（`coverFrameAt` 的 `gridFrameMs`、传入 `projectFps`）接通工程实际帧率。
+- 测试：先写 `cover-frame.test.ts` 复现失败；原断言 `123.33333333333334` 不是 60 fps 的任何帧边界（=7.4 帧），改为真实帧边界 `117` 并补四种帧率的整帧校验，2/2 PASS；UI typecheck 0。
+- 真实界面：`e2e/editor/cover-frame-step.test.mjs` 1/1 PASS，25 fps 样本连按三次「Next frame」，时码 0:00.00 → 0:00.04 → 0:00.08 → 0:00.12，实际生成 `frame-0.jpg/frame-40.jpg/frame-80.jpg/frame-120.jpg` 四张 JPEG 的 SHA-256 互不相同。
+- 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-1-cover-25fps.png`。
+- 遗留：快速连点时的排队合并会跳过中间帧（最终停在末帧），符合当前取帧队列设计；逐帧慢点每张都落盘。
