@@ -55,7 +55,7 @@ import {
 import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/clip-attrs';
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
-import { placeMedia, type SourceRange } from '../lib/media-place';
+import { placeMedia, type SourceChoice } from '../lib/media-place';
 import { LibraryTrial, type TemplatePreviewState } from './library/LibraryTrial';
 import { useLibraryGeneration } from './library/useLibraryGeneration';
 import { hugText } from '../lib/text-box';
@@ -2123,11 +2123,16 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
    * (at the playhead, which stays where it is), the source viewer's `,` and `.` (insert or overwrite the part marked, at
    * the playhead; the playhead then goes to its end: `follow`); a cut of the canvas, at the end of the film.
    */
-  const addMedia = React.useCallback(async (file: WorkspaceResource, how: { mode?: EditMode; range?: SourceRange | null; atPlayhead?: boolean; follow?: boolean } = {}) => {
+  const addMedia = React.useCallback(async (file: WorkspaceResource, how: { mode?: EditMode; range?: SourceChoice; atPlayhead?: boolean; follow?: boolean } = {}) => {
     const target = timelineCommands.current?.target() ?? null;
     const at = how.atPlayhead || target != null ? snapToFrame(timeRef.current) : 'end';
     const plan = placeMedia(editModel(), { file, range: how.range ?? null, target, at, ...(how.mode ? { mode: how.mode } : {}), ...switchesOf(readTimelinePrefs()), stage: stageRef.current });
-    if ('error' in plan) { toast.show(plan.error === 'locked' ? t('plugin.cut.timeline.trackLocked') : t('plugin.cut.timeline.dropNotClip')); return false; }
+    if ('error' in plan) {
+      toast.show(plan.error === 'locked' ? t('plugin.cut.timeline.trackLocked')
+        : plan.error === 'invalid-range' ? t('plugin.cut.timeline.invalidSourceRange')
+          : t('plugin.cut.timeline.dropNotClip'));
+      return false;
+    }
     const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop');
     if (failed) { toast.show(failed); return false; }
     sayOtherSounds([file]);
@@ -2154,7 +2159,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
    * the project first, then as a file of the project goes (`how`), or a clip as it was saved, at the playhead on the
    * targeted track; a group on new tracks at the top, from the playhead.
    */
-  const placeSaved = React.useCallback(async (file: WorkspaceResource, how: { mode?: EditMode; range?: SourceRange | null; atPlayhead?: boolean; follow?: boolean } = {}) => {
+  const placeSaved = React.useCallback(async (file: WorkspaceResource, how: { mode?: EditMode; range?: SourceChoice; atPlayhead?: boolean; follow?: boolean } = {}) => {
     let taken: SavedTaken;
     try { taken = await project(projectId).takeSaved(file.path); } catch (e) { toast.show(e instanceof Error ? e.message : String(e)); return; }
     if ('path' in taken) {
@@ -2181,7 +2186,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const failed = await edit([...keyframesOps(taken.keyframes), ...plan.ops.map((op) => (op.op === 'insert' ? { ...op, clip: clip as never } : op))], 'plugin.cut.history.stepDrop');
     if (failed) toast.show(failed);
   }, [projectId, editModel, edit, addMedia, insertWhole, t, toast]);
-  const placeFromSource = React.useCallback((mode: EditMode, range: SourceRange | null) => {
+  const placeFromSource = React.useCallback((mode: EditMode, range: SourceChoice) => {
+    if (range === 'invalid') { toast.show(t('plugin.cut.timeline.invalidSourceRange')); return; }
     if (pickedMedia && pickedFrom) {
       /* another project's: copied into this one's assets first */
       void project(projectId).fileFrom(pickedFrom.project, pickedMedia.path).then(
@@ -2195,7 +2201,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
    * stretch of it (`#t=`), with a frame of where it starts as its picture. Another project's, or one of Saved, is
    * brought into this project first, as placing it does: what the agent is given is a file of the project.
    */
-  const referFromSource = React.useCallback((range: SourceRange | null) => {
+  const referFromSource = React.useCallback((range: SourceChoice) => {
+    if (range === 'invalid') { toast.show(t('plugin.cut.timeline.invalidSourceRange')); return; }
     const refer = chat.refer;
     const file = pickedMedia;
     if (!refer || !file) return;
@@ -5126,6 +5133,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       box: (clip.box as FilmBox | undefined) ?? null,
       reflows: reflows.has(clip.id),
       size: clip.size ?? null,
+      locked: Boolean(track.locked),
       /* its bars filled with it blurred: the canvas whatever its shape, as a cover (#674) */
       fit: /--of-fill\s*:\s*blur/.test(String(clip.style ?? '')) ? 'blur' : looks.get(clip.id)?.fit ?? null,
       position: positionOf(looks.get(clip.id)?.position),

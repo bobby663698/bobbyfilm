@@ -1795,6 +1795,7 @@
     "detachFail": "Couldn't detach that clip's audio",
     "dropFromComputer": "New file",
     "dropNotClip": "This asset can't go on the timeline",
+    "invalidSourceRange": "The in/out marks don't select a usable stretch. Clear the marks (X) or set them again.",
     "editFail": "That change didn't take",
     "emptyEditor": "Drag media here to start your film.",
     "expandTrackHeads": "Expand track controls",

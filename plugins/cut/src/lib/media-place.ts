@@ -17,10 +17,24 @@ export type PlaceFile = Pick<ResourceDragItem, 'path' | 'kind' | 'durationMs' | 
 
 /** A part of the file, in its own ms (the source viewer's in and out). */
 export type SourceRange = { inMs: number; outMs: number };
+/** In/out marks in seconds, as kept in the source viewer. */
+export type SourceMarks = { in: number | null; out: number | null };
+/** `null` means no marks (whole file); `'invalid'` means marks were set but cannot form a usable stretch. */
+export type SourceChoice = SourceRange | 'invalid' | null;
+
+/** Translate the viewer's marks into a source range, refusing unusable marks instead of falling back to the whole file. */
+export function rangeOfMarks(marks: SourceMarks, duration: number): SourceChoice {
+  if (marks.in == null && marks.out == null) return null;
+  if (!(duration > 0)) return 'invalid';
+  const inSec = marks.in ?? 0;
+  const outSec = marks.out ?? duration;
+  if (!(outSec > inSec) || inSec < 0 || outSec > duration + 0.001) return 'invalid';
+  return { inMs: Math.round(inSec * 1000), outMs: Math.round(outSec * 1000) };
+}
 
 export interface PlaceSpec extends Partial<Switches> {
   file: PlaceFile;
-  range?: SourceRange | null;
+  range?: SourceChoice;
   /** The targeted track (bobbyfilm.html index), or null for the lowest picture track. */
   target: number | null;
   /** Where: the playhead (ms), or `end`, after the last clip of the track it goes on. */
@@ -31,7 +45,7 @@ export interface PlaceSpec extends Partial<Switches> {
   stage?: StageSize | null;
 }
 
-export type PlacePlan = { ops: Op[]; track: TrackDest; startMs: number; durMs: number } | { error: 'not-clip' | 'locked' };
+export type PlacePlan = { ops: Op[]; track: TrackDest; startMs: number; durMs: number } | { error: 'not-clip' | 'locked' | 'invalid-range' };
 
 const isSoundTrack = (role: string | undefined) => role === 'audio';
 
@@ -47,6 +61,7 @@ function elementOf(file: PlaceFile, range: SourceRange | null | undefined, stage
 }
 
 export function placeMedia(model: EditModel, spec: PlaceSpec): PlacePlan {
+  if (spec.range === 'invalid') return { error: 'invalid-range' };
   const kind = assetClipKindOf(spec.file);
   const made = kind ? elementOf(spec.file, spec.range, spec.stage) : null;
   if (!kind || !made) return { error: 'not-clip' };

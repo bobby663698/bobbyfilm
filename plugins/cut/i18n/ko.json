@@ -1795,6 +1795,7 @@
     "detachFail": "이 클립의 오디오를 분리하지 못했습니다",
     "dropFromComputer": "새 파일",
     "dropNotClip": "이 에셋은 타임라인에 놓을 수 없습니다",
+    "invalidSourceRange": "인／아웃 표시가 사용할 수 있는 구간을 만들지 못했습니다. X로 표시를 지우거나 다시 설정하세요.",
     "editFail": "변경이 적용되지 않았습니다",
     "emptyEditor": "소재를 여기로 끌어와 영상 제작을 시작하세요.",
     "expandTrackHeads": "트랙 컨트롤 펼치기",

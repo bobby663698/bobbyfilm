@@ -45,6 +45,7 @@ import { usePageInFront, usePartTabs, useT } from 'bobbyfilm/editor/react';
 import { BrandLogo, CardButton, ConfirmDialog, ContextMenu, POPOVER_CHROME, type ContextMenuEntry } from 'bobbyfilm/editor/ui';
 import { ToolButton } from './Timeline';
 import { filmOf, holdsTimeline } from '../lib/timeline-nesting';
+import { deleteAskKey, mustConfirmDelete } from '../lib/timeline-delete';
 
 /** The words of where the chat's conversation is, by its kind (aimHeld, aimHeldHint, …). */
 const AIM_WORD = { held: 'Held' } as const;
@@ -164,9 +165,8 @@ function keepGroup(list: FilmTimeline[]) {
 }
 const subscribeGroups = (listener: () => void) => { groupsTold.add(listener); return () => { groupsTold.delete(listener); }; };
 
-/** Where "Don't ask again" for deleting a timeline is kept: this computer's, as the timeline's other switches are. */
-const DELETE_ASK = 'bobbyfilm.cut.timelines.deleteAsk';
-const deleteAsks = () => { try { return localStorage.getItem(DELETE_ASK) !== 'no'; } catch { return true; } };
+/** Where "Don't ask again" for deleting a timeline is kept: per project, so one project never silences another. */
+const deleteAsks = (projectId: string) => { try { return localStorage.getItem(deleteAskKey(projectId)) !== 'no'; } catch { return true; } };
 
 /** A name for a new one none of `taken` has: `pattern` with {n} the first number free from `from` up. */
 export function freeTimelineName(pattern: string, taken: readonly string[], from: number): string {
@@ -428,7 +428,12 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
       { id: 'close-left', label: t('plugin.cut.timelines.closeLeft'), disabled: !left.length, onSelect: () => closeTabs(left, timeline) },
       { id: 'sep-delete', separator: true },
       { id: 'delete', label: t('plugin.cut.timelines.delete'),
-        onSelect: () => { if (deleteAsks()) { setAskAgain(true); setDeleting(timeline); } else void remove(timeline); } },
+        onSelect: () => {
+          const holders = list.filter((x) => x.nests.includes(timeline.folder)).map((x) => timelineLabel(t, x));
+          if (mustConfirmDelete({ askAgain: deleteAsks(projectId), isMain: Boolean(timeline.main), holders })) {
+            setAskAgain(true); setDeleting(timeline);
+          } else void remove(timeline);
+        } },
     ] });
   };
   /** The tabs in a new order: `folder` put at place `at`, kept for the project. The first place is the project's own
@@ -489,7 +494,10 @@ export function useTimelines(projectId: string, onError: (message: string) => vo
         )}
         onConfirm={() => {
           if (!deleting) return;
-          if (!askAgain) { try { localStorage.setItem(DELETE_ASK, 'no'); } catch { /* asked again next time */ } }
+          const holders = list.filter((x) => x.nests.includes(deleting.folder));
+          if (!askAgain && !deleting.main && !holders.length) {
+            try { localStorage.setItem(deleteAskKey(projectId), 'no'); } catch { /* asked again next time */ }
+          }
           void remove(deleting);
         }} onCancel={() => setDeleting(null)} />
     </>

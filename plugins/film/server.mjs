@@ -48,7 +48,7 @@
  * (what it serves of the projects on their origin), and `history` and `watch` (history.mjs, watch.mjs).
  */
 import { existsSync, statSync } from 'node:fs';
-import { access } from 'node:fs/promises';
+import { access, mkdir, readdir, rename, rmdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import {
@@ -384,7 +384,22 @@ export default (editor) => {
       if (!(await answer(req, res, at, params['*'] ? `${first}/${params['*']}` : first, url))) throw new editor.HttpError(404, 'no such API');
     })]));
   const translate = (/** @type {string} */ at) => editor.translator(at);
-  const exports = exportQueue = createExports({ onChange: (job) => { batchQueue?.jobChanged(job); const at = exportRoots.get(job.project); if (at) editor.emit(at, { type: 'export', job }); } });
+  /** Previous renders held aside while a new one is made, so a failed render restores what was there before. */
+  const RENDER_ASIDE = '.bobbyfilm-render-aside-';
+  /** @type {Map<string, { root: string, aside: string }>} */
+  const rendersAside = new Map();
+  const settleRenderAside = (job) => {
+    const kept = rendersAside.get(job.id);
+    if (!kept || job.status === 'waiting' || job.status === 'running') return;
+    rendersAside.delete(job.id);
+    void settleAside(kept.root, kept.aside, job.status === 'done');
+  };
+  const exports = exportQueue = createExports({ onChange: (job) => {
+    batchQueue?.jobChanged(job);
+    const at = exportRoots.get(job.project);
+    if (at) editor.emit(at, { type: 'export', job });
+    settleRenderAside(job);
+  } });
   const batches = batchQueue = createBatches({
     exports,
     projectOf: async (id) => { try { return await editor.project(id); } catch { return null; } },
@@ -677,17 +692,12 @@ export default (editor) => {
       return { ...shareable, title: project.name, exported: await exportedVideos(project.path, exports.list(project.id)) };
     },
     /* the film's render made for the Community (Publish's Content step): a video export into the project's own folder
-       under its folder's name, as `bobbyfilm render` writes it, which its page there plays; the render it had goes to
-       the trash first (an export never writes over a file, it would take another name). Answers with the export,
-       followed as any is (GET exports?view=queue) */
+       under its folder's name, as `bobbyfilm render` writes it, which its page there plays. Any render it had is kept
+       aside (not trashed) so a failed render puts it back; clips with that name are refused by communityRender.
+       Answers with the export, followed as any is (GET exports?view=queue) */
     'POST /projects/:project/community/render': async ({ params }) => {
       const project = await editor.project(params.project);
-      const name = basename(project.path);
-      for (const ext of ['mp4', 'webm', 'mov', 'm4v']) if (existsSync(join(project.path, `${name}.${ext}`))) await trashFile(project.path, `${name}.${ext}`);
-      exportRoots.set(project.id, project.path);
-      const blur = (await readProjectSettings(project.path)).motionBlur;
-      const ask = { kind: 'video', name, ...(blur?.enabled ? { samples: blur.samples, shutter: blur.shutter } : {}) };
-      return exporting(() => ({ export: exports.start(project, /** @type {any} */ (ask), { folder: project.path }) }));
+      return { export: await communityRender(project) };
     },
     'POST /projects/:project/community/share': async ({ req, params }) => {
       const project = await editor.project(params.project);

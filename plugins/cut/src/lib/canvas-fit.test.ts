@@ -103,6 +103,18 @@ test('the first picture is the earliest one with a size of its own: a page laid 
   assert.deepEqual(firstPictureSize([clips[3]], spans), { w: 1200, h: 1200 });
 });
 
+/* CUT04: a locked track's composition must not be rewritten when the canvas changes shape */
+test('fitToCanvas never emits a box for a clip on a locked track', () => {
+  const from = { w: 1920, h: 1080 }, to = { w: 1080, h: 1920 };
+  const clips = [
+    { id: 'locked-shot', kind: 'video' as const, own: from, box: { x: 0, y: 0, w: 1920, h: 1080 }, locked: true },
+    { id: 'free-shot', kind: 'video' as const, own: from, box: { x: 0, y: 0, w: 1920, h: 1080 } },
+  ];
+  const fits = fitToCanvas(clips, from, to);
+  assert.deepEqual(fits.map((f) => f.id), ['free-shot'], 'the locked clip is untouched');
+  assert.deepEqual(fits[0]!.box, { x: 0, y: 656, w: 1080, h: 608 });
+});
+
 test('Original is the first picture\'s shape, current when the stage has it', () => {
   assert.deepEqual(originalShape(wide, { w: 3840, h: 2160 }), { frame: '3840:2160', current: true });
   assert.deepEqual(originalShape(tall, { w: 1080, h: 1920 }), { frame: '1080:1920', current: false });

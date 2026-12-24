@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyOps } from '@bobbyfilm/film';
 import { filmHtml } from '@bobbyfilm/film';
 import type { Op } from '@bobbyfilm/film/page';
-import { placeMedia } from './media-place.ts';
+import { placeMedia, rangeOfMarks } from './media-place.ts';
 import { factsOfProbe, mediaListingOf, resourceKindOf } from 'bobbyfilm/editor';
 import type { EditTrack } from '@bobbyfilm/film/page';
 
@@ -84,4 +84,15 @@ test('a still keeps its own length; a film with no picture track gets one', () =
   assert.ok(!('error' in plan));
   assert.deepEqual(plan.track, { insert: 0 });
   assert.deepEqual(run(m, plan.ops)[0], ['assets/p.png@1#0,4']);
+});
+
+/* CUT02: an unusable source mark must never silently fall back to placing the whole file */
+test('invalid source marks are distinguished from no marks and refuse placement', () => {
+  assert.equal(rangeOfMarks({ in: null, out: null }, 3), null, 'no marks means the whole file');
+  assert.deepEqual(rangeOfMarks({ in: 1, out: 2 }, 3), { inMs: 1000, outMs: 2000 });
+  assert.equal(rangeOfMarks({ in: null, out: 0 }, 3), 'invalid', 'mark out at the first frame is unusable');
+  assert.equal(rangeOfMarks({ in: 3, out: null }, 3), 'invalid', 'mark in at the file end is unusable');
+  assert.equal(rangeOfMarks({ in: 2, out: 1 }, 3), 'invalid', 'out before in');
+  assert.equal(rangeOfMarks({ in: 1, out: 2 }, 0), 'invalid', 'duration not loaded');
+  assert.deepEqual(placeMedia(model(), { file: video, range: 'invalid', target: 1, at: 2000, mode: 'overwrite' }), { error: 'invalid-range' });
 });

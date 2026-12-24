@@ -1795,6 +1795,7 @@
     "detachFail": "No se pudo separar el audio de ese clip",
     "dropFromComputer": "Archivo nuevo",
     "dropNotClip": "Este recurso no se puede poner en la línea de tiempo",
+    "invalidSourceRange": "Las marcas de entrada y salida no seleccionan un tramo válido. Pulsa X para borrarlas o vuelve a marcar.",
     "editFail": "Ese cambio no se aplicó",
     "emptyEditor": "Arrastra material aquí para empezar tu película.",
     "expandTrackHeads": "Expandir controles de pista",

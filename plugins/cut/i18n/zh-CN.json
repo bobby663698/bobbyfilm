@@ -1795,6 +1795,7 @@
     "detachFail": "无法分离此片段的音频",
     "dropFromComputer": "新文件",
     "dropNotClip": "此素材不能放到时间轴上",
+    "invalidSourceRange": "入点和出点没有选出可用片段。请按 X 清除标记后重新设置。",
     "editFail": "该修改没有生效",
     "emptyEditor": "拖入素材，添加第一个片段",
     "expandTrackHeads": "展开轨道面板",

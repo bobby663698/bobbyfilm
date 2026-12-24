@@ -14,7 +14,7 @@ import {
   voiceTranscriptText, type Anchor,
 } from '@bobbyfilm/film/page';
 import { useT, useVideoPlayback } from 'bobbyfilm/editor/react';
-import type { SourceRange } from '../lib/media-place';
+import { rangeOfMarks, type SourceChoice, type SourceMarks } from '../lib/media-place';
 import {
   clearResourceDrag, dragPicture, keyAction, setResourceDragData, type MediaSources,
   type ProjectFile as WorkspaceResource,
@@ -23,16 +23,8 @@ import { CLEAR, isTypingTarget, KIND_ICON, MediaPreview, PANE_BTN, PANE_ICON, To
 import { ViewerBar } from './ViewerBar';
 
 /** A file's in and out marks (its own seconds), kept while Editor is open: back on a file, its marks are there. */
-type Marks = { in: number | null; out: number | null };
+type Marks = SourceMarks;
 const marksByPath = new Map<string, Marks>();
-
-/** The marked part as the timeline takes it (ms of the file), or null for all of it. */
-function rangeOf(marks: Marks, duration: number): SourceRange | null {
-  if (marks.in == null && marks.out == null) return null;
-  const inSec = marks.in ?? 0;
-  const outSec = marks.out ?? duration;
-  return outSec > inSec ? { inMs: Math.round(inSec * 1000), outMs: Math.round(outSec * 1000) } : null;
-}
 
 /** What the source's keys and its bar's buttons do. */
 type SourceAction = 'mark-in' | 'mark-out' | 'clear-range' | 'insert-source' | 'overwrite-source' | 'refer';
@@ -55,8 +47,8 @@ function useSourceKeys(path: string, time: number, duration: number, onPlace: So
     if (action === 'mark-in') setMarks({ in: sec, out: m.out != null && m.out > sec ? m.out : null });
     else if (action === 'mark-out') setMarks({ in: m.in != null && m.in < sec ? m.in : null, out: sec });
     else if (action === 'clear-range') setMarks({ in: null, out: null });
-    else if ((action === 'insert-source' || action === 'overwrite-source') && onPlace) onPlace(action === 'insert-source' ? 'insert' : 'overwrite', rangeOf(m, dur));
-    else if (action === 'refer' && onRefer) onRefer(rangeOf(m, dur));
+    else if ((action === 'insert-source' || action === 'overwrite-source') && onPlace) onPlace(action === 'insert-source' ? 'insert' : 'overwrite', rangeOfMarks(m, dur));
+    else if (action === 'refer' && onRefer) onRefer(rangeOfMarks(m, dur));
     else return false;
     return true;
   }, [onPlace, onRefer, setMarks]);
@@ -191,9 +183,9 @@ export interface SourcePreviewProps {
   /** A preview from Saved keeps its import identity when dragged onto the film. */
   saved?: boolean;
   /** Put the file on the film at its playhead: the part marked (null: all of it), inserted or over what is there. */
-  onPlace?: (mode: 'insert' | 'overwrite', range: SourceRange | null) => void;
+  onPlace?: (mode: 'insert' | 'overwrite', range: SourceChoice) => void;
   /** Put the file in the message being written in the app's chat: the part marked (null: all of it). None: no chat. */
-  onRefer?: (range: SourceRange | null) => void;
+  onRefer?: (range: SourceChoice) => void;
 }
 
 /** A WebVTT's lines as they read (a transcript, a subtitle file): each one's time, and what it says. */
@@ -306,7 +298,8 @@ function MediaPreviewPane({ file, sources, onClose, onPlace, onRefer, withinDial
         draggable={Boolean(onPlace) && !failed} data-source-drag="" data-drag-home=""
         onDragStart={(e) => {
           mediaRef.current?.pause();
-          const range = timed ? rangeOf(marks, duration) : null;
+          const range = timed ? rangeOfMarks(marks, duration) : null;
+          if (range === 'invalid') { e.preventDefault(); return; }
           setResourceDragData(e.dataTransfer, { ...file, ...(saved ? { saved: file.path } : {}), ...(duration > 0 ? { durationMs: duration * 1000 } : {}), ...(range ? { range } : {}) });
           e.dataTransfer.effectAllowed = 'copy';
           dragPicture(e);
@@ -553,7 +546,8 @@ function PagePreview({ file, sources, onClose, onPlace, onRefer, withinDialog, s
         draggable={Boolean(onPlace) && Boolean(size) && !failed} data-source-drag="" data-drag-home=""
         onDragStart={(e) => {
           pause();
-          const range = timedPage ? rangeOf(marks, duration) : null;
+          const range = timedPage ? rangeOfMarks(marks, duration) : null;
+          if (range === 'invalid') { e.preventDefault(); return; }
           setResourceDragData(e.dataTransfer, { ...file, ...(saved ? { saved: file.path } : {}), durationMs: duration * 1000, ...(!timedPage ? { endless: true } : {}), ...(range ? { range } : {}) });
           e.dataTransfer.effectAllowed = 'copy';
           dragPicture(e);

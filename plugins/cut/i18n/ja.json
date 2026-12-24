@@ -1795,6 +1795,7 @@
     "detachFail": "そのクリップのオーディオを切り離せませんでした",
     "dropFromComputer": "新規ファイル",
     "dropNotClip": "この素材はタイムラインに配置できません",
+    "invalidSourceRange": "イン／アウト点が有効な範囲になっていません。X でマークを消すか、もう一度設定してください。",
     "editFail": "その変更は反映されませんでした",
     "emptyEditor": "素材をここにドラッグして、映像の制作を始めましょう。",
     "expandTrackHeads": "トラック操作を展開",

@@ -8,6 +8,7 @@
  */
 import * as React from 'react';
 import { readVtt, withIds, writeVtt, type Vtt } from '@bobbyfilm/film/page';
+import { writeCaptionBatch, writeCaptionBatchAll } from './caption-transaction';
 import type { OutsideStep } from '../editor/use-film';
 
 type Entry = { vtt: Vtt | null; text: string | null; error: string | null; loading: Promise<void> | null };
@@ -90,16 +91,16 @@ export async function writeCaptionTracksWith(projectId: string, files: readonly 
   const changes = files.map(({ src, next }) => ({ src, before: entries.get(keyOf(projectId, src))?.text ?? null, after: writeVtt(next) }))
     .filter((f) => f.after !== f.before);
   if (!changes.length) return null;
-  const all = async (side: 'before' | 'after') => {
-    for (const f of changes) {
-      const why = await put(projectId, f.src, f[side] ?? 'WEBVTT\n');
-      if (why) return why;
-    }
-    return null;
+  const apply = (src: string, text: string) => put(projectId, src, text);
+  const result = await writeCaptionBatch(changes, apply);
+  if (result.error) {
+    const back = result.rollbackErrors.map((e) => `${e.src}: ${e.error}`).join('；');
+    return back ? `${result.error}（回滚未完成：${back}）` : result.error;
+  }
+  return {
+    undo: () => writeCaptionBatchAll(changes, apply, 'before'),
+    redo: () => writeCaptionBatchAll(changes, apply, 'after'),
   };
-  const why = await all('after');
-  if (why) { await all('before'); return why; }
-  return { undo: () => all('before'), redo: () => all('after') };
 }
 
 /**

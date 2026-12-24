@@ -49,7 +49,7 @@ export function canvasFor(stage: Size, frame: FilmFrameId): Size {
  */
 export interface CanvasClip {
   id: string; kind: FilmSrcKind | null; own?: Size | null; box?: FilmBox | null; reflows?: boolean; size?: Size | null;
-  fit?: string | null; position?: readonly [number, number] | null;
+  fit?: string | null; position?: readonly [number, number] | null; locked?: boolean;
 }
 
 /** A clip on the new canvas: its box, and for a page laid out at the old canvas, that size. */
@@ -68,14 +68,14 @@ const contained = (own: Size, canvas: Size, [px, py]: readonly [number, number] 
 
 /**
  * Each picture clip's box on the new canvas `to` (the old one is `from`), each clip fitted on its own: the same
- * share of its fitted size, its center the same share of the canvas from the canvas's center. Sounds are left out,
- * and so are videos and stills without a box that fill the canvas whatever its shape (cover, fill) or whose picture
- * is the new canvas's shape: they stay the canvas.
+ * share of its fitted size, its center the same share of the canvas from the canvas's center. Sounds and locked-track
+ * clips are left out, and so are videos and stills without a box that fill the canvas whatever its shape (cover, fill)
+ * or whose picture is the new canvas's shape: they stay the canvas.
  */
 export function fitToCanvas(clips: readonly CanvasClip[], from: Size, to: Size): CanvasFit[] {
   const out: CanvasFit[] = [];
   for (const clip of clips) {
-    if (!clip.kind || clip.kind === 'sound') continue;
+    if (!clip.kind || clip.kind === 'sound' || clip.locked) continue;
     /* a video or still that is the canvas: its picture where contain puts it, if its own size is known */
     const free = clip.kind !== 'page' && !clip.box;
     if (free && (!(clip.own && clip.own.w > 0 && clip.own.h > 0) || (clip.fit ?? 'contain') !== 'contain')) continue;
