@@ -72,6 +72,7 @@ export function ContextMenu({
   align = 'start',
   flipTo,
   trigger,
+  label,
 }: {
   /** Where it opens: the pointer, or the corner of the button it hangs from. */
   x: number;
@@ -79,6 +80,8 @@ export function ContextMenu({
   items: readonly ContextMenuEntry[];
   /** The keyboard event is supplied when Escape dismisses the menu. */
   onClose: (escape?: KeyboardEvent) => void;
+  /** What the menu is about (a clip's name, a track, a time): shown above the commands, as a Mac menu names its target. */
+  label?: string;
   /**
    * A short single-choice list off a toolbar button (sort order, filter by type): narrower at least. Its lines are the
    * popup menu's (globals.css .bf-menu), as every menu's are.
@@ -302,6 +305,7 @@ export function ContextMenu({
         role="menu"
         tabIndex={-1}
         aria-orientation="vertical"
+        {...(label ? { 'aria-label': label } : {})}
         {...(activeId ? { 'aria-activedescendant': activeId } : {})}
         onKeyDown={onKeyDown}
         /* above every dialog it can be opened in (the Projects window is z-10050); taller than the window, it scrolls */
@@ -314,7 +318,8 @@ export function ContextMenu({
           visibility: pos ? 'visible' : 'hidden',
           animation: pos ? 'bobbyfilm-rise 0.12s ease-out both' : undefined,
         }}
-      >
+             >
+        {label ? <div role="presentation" data-context-menu-heading="" className="bf-menu-header">{label}</div> : null}
         {items.map((entry) => {
           if (!isItem(entry)) {
             return <div key={entry.id} role="separator" className="bf-menu-sep" />;

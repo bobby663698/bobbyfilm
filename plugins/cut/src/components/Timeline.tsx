@@ -2338,7 +2338,7 @@ export const Timeline = React.memo(function Timeline({
   const [rulerHoverMs, setRulerHoverMs] = React.useState<number | null>(null);
   /* the pointer's x over the ruler, so ⌘ pressed or let go there shows or hides that moment without a move */
   const rulerPointerX = React.useRef<number | null>(null);
-  const [rulerMenuAt, setRulerMenuAt] = React.useState<{ x: number; y: number; items: ContextMenuEntry[] } | null>(null);
+  const [rulerMenuAt, setRulerMenuAt] = React.useState<{ x: number; y: number; atMs: number; items: ContextMenuEntry[] } | null>(null);
   const hoverRuler = React.useCallback((e: React.PointerEvent) => {
     if (!onReferRuler || !playable) return;
     rulerPointerX.current = e.clientX;
@@ -5599,8 +5599,9 @@ export const Timeline = React.memo(function Timeline({
               onPointerLeave={() => { rulerPointerX.current = null; setRulerHoverMs(null); }}
               onContextMenu={rulerMenu || canOpenRangeMenu || onSkimPreview ? (e) => {
                 e.preventDefault();
-                const items = rulerItems(Math.max(0, Math.min(totalMs, msAtClientX(e.clientX))));
-                if (items.length) setRulerMenuAt({ x: e.clientX, y: e.clientY, items });
+                const atMs = Math.max(0, Math.min(totalMs, msAtClientX(e.clientX)));
+                const items = rulerItems(atMs);
+                if (items.length) setRulerMenuAt({ x: e.clientX, y: e.clientY, atMs, items });
               } : undefined}
               className="relative h-full touch-none select-none outline-none"
               /* pointing at time for the chat (⌘ held): a crosshair, as on the picture, and the moment under it drawn */
@@ -5952,13 +5953,19 @@ export const Timeline = React.memo(function Timeline({
 
       {/* the context menu; with no items (read-only) the browser's own menu shows instead of an empty box */}
       {menu && menuItems.length ? (
-        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={closeMenu} />
+        <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={closeMenu}
+          label={menu.clicked
+            ? [libraryTitle(menu.clicked) || blockTitleOf(menu.clicked) || menu.clicked.src?.split(/[\\/]/).pop(),
+              menu.blocks.length > 1 ? t('plugin.cut.timeline.menuClipsCount').replace('{n}', String(menu.blocks.length)) : ''].filter(Boolean).join(' · ') || undefined
+            : (menu.head ? menu.head.name || menu.head.badge : tracks.find((tr) => tr.lane === menu.lane)?.name || tracks.find((tr) => tr.lane === menu.lane)?.badge) || undefined} />
       ) : null}
       {rulerMenuAt ? (
-        <ContextMenu x={rulerMenuAt.x} y={rulerMenuAt.y} items={rulerMenuAt.items} onClose={() => setRulerMenuAt(null)} />
+        <ContextMenu x={rulerMenuAt.x} y={rulerMenuAt.y} items={rulerMenuAt.items} onClose={() => setRulerMenuAt(null)}
+          label={formatTimecode(rulerMenuAt.atMs)} />
       ) : null}
       {motionKeyMenu && motionKeyMenuItems.length ? (
-        <ContextMenu x={motionKeyMenu.x} y={motionKeyMenu.y} items={motionKeyMenuItems} onClose={() => setMotionKeyMenu(null)} />
+        <ContextMenu x={motionKeyMenu.x} y={motionKeyMenu.y} items={motionKeyMenuItems} onClose={() => setMotionKeyMenu(null)}
+          label={libraryTitle(motionKeyMenu.block) || blockTitleOf(motionKeyMenu.block) || undefined} />
       ) : null}
       {replaceRequest ? (
         <ConfirmDialog

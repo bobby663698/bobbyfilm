@@ -1870,6 +1870,7 @@
     "menuRippleStart": "波纹裁剪开头到播放头",
     "menuShowInMedia": "在素材中显示",
     "menuSplitHere": "在播放头处分割",
+    "menuClipsCount": "{n} 个片段",
     "menuSplitOutside": "播放头不在此片段上——请把它移到要分割的位置",
     "menuTimeRange": "时间区域",
     "menuUncompound": "解除复合片段",

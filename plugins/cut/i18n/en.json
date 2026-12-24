@@ -1870,6 +1870,7 @@
     "menuRippleStart": "Ripple trim start to playhead",
     "menuShowInMedia": "Reveal in Media",
     "menuSplitHere": "Split at playhead",
+    "menuClipsCount": "{n} clips",
     "menuSplitOutside": "The playhead is not over this clip — move it where you want the cut",
     "menuTimeRange": "Time range",
     "menuUncompound": "Break apart compound clip",

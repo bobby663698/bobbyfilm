@@ -1870,6 +1870,7 @@
     "menuRippleStart": "재생 헤드까지 시작 리플 트림",
     "menuShowInMedia": "소재에서 보기",
     "menuSplitHere": "재생 헤드에서 분할",
+    "menuClipsCount": "{n}개 클립",
     "menuSplitOutside": "재생 헤드가 이 클립 위에 있지 않습니다. 자를 위치로 옮기세요",
     "menuTimeRange": "시간 범위",
     "menuUncompound": "복합 클립 해제",

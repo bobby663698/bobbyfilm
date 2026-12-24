@@ -24,7 +24,7 @@
 | UX-1 | 设置搜索、项目计数与多选工具栏 | 已完成 | `cd329a1` | UI typecheck 0；真实界面 e2e 1/1 + `project-browser.test.mjs` 1/1 PASS；五语 4850/4850 一致；截图 `UX-1-batch-toolbar.png` |
 | UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | 待提交 | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
 | UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 已完成 | 待提交 | DS07/DS08 故障注入 e2e 1/1、DS13 进度 e2e 1/1、batch-export 17/17；五语 4856/4856 一致 |
-| UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 待开始 | — | — |
+| UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 已完成 | 待提交 | 双平台+自定义方案 e2e 1/1 PASS，截图 `UX-4-win-menu.png`、`UX-4-mac-menu.png` |
 | 终检 | 独立复核、真实界面截图、清单交付 | 待开始 | — | — |
 
 ## 逐模块记录
@@ -136,3 +136,9 @@
 - 测试：先写故障注入 e2e `e2e/editor/settings-feedback.test.mjs` 复现 DS07/DS08 失败（等待 `[data-storage-clear-error]` 超时），修复后 1/1 PASS（失败提示与重试、成功后再清理、读取失败不报「没有问题」、重试后显示正常）；`batch-export.test.ts` 17/17、`batch-export-dialog.test.ts` 4/4 PASS；UI typecheck 0；真实界面 `e2e/editor/batch-progress-labels.test.mjs` 1/1 PASS（Processed 2/2、Delivered 1、Failed 1、进度条 100%），既有 `batch-export-dialog.test.mjs` 1/1 PASS。
 - 证据：`D:/bobbyfilm/e2e/screenshots/UX-3-clear-failed.png`、`D:/bobbyfilm/e2e/screenshots/UX-3-batch-progress.png`。
 - 说明：DS09 项目迁移的空间预检与原件保留、DS22 聊天输入/停止按钮分离、DS29 发布最终清单属于更大范围改动，未在本模块冒充完成。
+
+### UX-4 Mac 风格工作台升级（保留 Windows 习惯与已有快捷键配置）
+- 改动：`ContextMenu.tsx` 新增 `label` 标题（`.bf-menu-header`、`data-context-menu-heading`、`aria-label`）；`Timeline.tsx` 时间线右键菜单标题给出对象名（片段库名/文件名、多选片段数、轨道名/徽标），标尺菜单给时码，关键帧菜单给片段名；键帽继续由 `keyHint` 读生效键表，`shortcutHint` 按平台显示 `⌘` 或 `Ctrl`，Windows 习惯与用户自定义方案不变。插件五语新增 `timeline.menuClipsCount`，145/145 timeline 键一致；UI 五语 4856/4856 一致。
+- 测试：UI 与插件 typecheck 0；真实界面 `e2e/editor/mac-style-menus.test.mjs` 1/1 PASS，覆盖 Win32+bobbyfilm 显示 `Ctrl+B`、MacIntel+bobbyfilm 显示 `⌘B`、MacIntel+Premiere 显示 `⌘K`，标题分别显示 `dot.svg` 与 `2 clips`；`themed-popups.test.mjs` 7 pass / 1 skip（`no ffmpeg`）、`film-blocks-captions.test.mjs` PASS。
+- 证据：`D:/bobbyfilm/e2e/screenshots/UX-4-win-menu.png`、`D:/bobbyfilm/e2e/screenshots/UX-4-mac-menu.png`。
+- 说明：Mac 真机触控板手势、⌘M 与系统最小化竞争、原生菜单角色仍需 macOS 实机复核；未宣称完成真机验证。

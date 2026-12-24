@@ -1870,6 +1870,7 @@
     "menuRippleStart": "Recortar inicio hasta el cabezal y desplazar",
     "menuShowInMedia": "Mostrar en Medios",
     "menuSplitHere": "Dividir en el cabezal de reproducción",
+    "menuClipsCount": "{n} clips",
     "menuSplitOutside": "El cabezal de reproducción no está sobre este clip: muévelo donde quieras el corte",
     "menuTimeRange": "Intervalo de tiempo",
     "menuUncompound": "Separar clip compuesto",

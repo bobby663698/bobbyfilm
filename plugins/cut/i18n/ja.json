@@ -1870,6 +1870,7 @@
     "menuRippleStart": "再生ヘッドまで先頭をリップルトリム",
     "menuShowInMedia": "素材で表示",
     "menuSplitHere": "再生ヘッドで分割",
+    "menuClipsCount": "{n} 個のクリップ",
     "menuSplitOutside": "再生ヘッドがこのクリップ上にありません — カットしたい位置に移動してください",
     "menuTimeRange": "時間範囲",
     "menuUncompound": "複合クリップを解除",
