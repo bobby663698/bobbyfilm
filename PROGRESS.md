@@ -25,7 +25,7 @@
 | UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | 待提交 | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
 | UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 已完成 | 待提交 | DS07/DS08 故障注入 e2e 1/1、DS13 进度 e2e 1/1、batch-export 17/17；五语 4856/4856 一致 |
 | UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 已完成 | 待提交 | 双平台+自定义方案 e2e 1/1 PASS，截图 `UX-4-win-menu.png`、`UX-4-mac-menu.png` |
-| 终检 | 独立复核、真实界面截图、清单交付 | 待开始 | — | — |
+| 终检 | 独立复核、真实界面截图、清单交付 | 进行中 | 待提交 | CUT08 e2e 1/1 PASS、CUT12 已修；全量复核进行中 |
 
 ## 逐模块记录
 
@@ -142,3 +142,10 @@
 - 测试：UI 与插件 typecheck 0；真实界面 `e2e/editor/mac-style-menus.test.mjs` 1/1 PASS，覆盖 Win32+bobbyfilm 显示 `Ctrl+B`、MacIntel+bobbyfilm 显示 `⌘B`、MacIntel+Premiere 显示 `⌘K`，标题分别显示 `dot.svg` 与 `2 clips`；`themed-popups.test.mjs` 7 pass / 1 skip（`no ffmpeg`）、`film-blocks-captions.test.mjs` PASS。
 - 证据：`D:/bobbyfilm/e2e/screenshots/UX-4-win-menu.png`、`D:/bobbyfilm/e2e/screenshots/UX-4-mac-menu.png`。
 - 说明：Mac 真机触控板手势、⌘M 与系统最小化竞争、原生菜单角色仍需 macOS 实机复核；未宣称完成真机验证。
+
+### 终检补修：CUT08 音量曲线取消与 CUT12 补画面复读失败
+- 改动：
+  - `Timeline.tsx` `startKey` / `startKeyLine`：`pointercancel` 与 Esc 走独立取消路径，清除拖动预览但不写曲线；只有正常 `pointerup` 才提交一条历史。
+  - `ProjectView.tsx` `confirmAssist`：复读工程、提交计划与写入全部纳入外层 try/finally，任何失败都恢复原片预览、释放 Confirm/Cancel 忙碌态并显示真实错误，不再让按钮一起锁死。
+- 测试：真实界面 `e2e/editor/volume-key-cancel.test.mjs` 1/1 PASS，音频片段 `overrides` 音量曲线在 `pointercancel` 与 Esc 后 `/edit` 请求数为 0，`bobbyfilm.html` 逐字节不变；插件 typecheck 0。
+- 说明：CUT12 以静态审查+编译验收，未在真实服务上注入复读拒绝；CUT16/CUT17/CUT19 等仍属报告 P1/中风险，未在本轮冒充完成。

@@ -3661,16 +3661,21 @@ export const Timeline = React.memo(function Timeline({
       setKeysDrag({ block: block.id, keys, x: ev.clientX - left,
         text: `${t('plugin.cut.inspector.gainDb')} ${volumeText(heard)}${now ? ` · ${formatTimecode(block.startMs + now.ms)}` : ''}` });
     };
-    const up = () => {
+    const finish = (commit: boolean) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc, true);
       setKeysDrag(null);
-      if (moved) writeKeys(block, had, keys);
+      if (commit && moved) writeKeys(block, had, keys);
     };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc, true);
   }, [onEditBlocks, pickForTrim, keyMsAt, writeKeys, t]);
   /**
    * The line between two points pressed: ⌘/⌥, a point added there; else dragged up or down, both points (the first or
@@ -3702,16 +3707,21 @@ export const Timeline = React.memo(function Timeline({
       setKeysDrag({ block: block.id, keys, x: ev.clientX - left,
         text: `${t('plugin.cut.inspector.gainDb')} ${ids.map((i) => volumeText(heard.get(i)!)).join(' → ')}` });
     };
-    const up = () => {
+    const finish = (commit: boolean) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc, true);
       setKeysDrag(null);
-      if (moved) writeKeys(block, had, keys);
+      if (commit && moved) writeKeys(block, had, keys);
     };
+    const up = () => finish(true);
+    const cancel = () => finish(false);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc, true);
   }, [onEditBlocks, pickForTrim, pxPerMs, addKey, writeKeys, t]);
   /** A clip's point taken away (its last: the clip keeps the level it had, as its volume). */
   const removeKey = React.useCallback((block: TimelineBlock, i: number) => {

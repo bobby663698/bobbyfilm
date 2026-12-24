@@ -3468,41 +3468,41 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const confirmAssist = async () => {
     if (!assistPreview || assistPreview.verdict.verdict !== 'allow') return;
     setAssistBusy(true);
-    /* re-read the film now: a hand edit or another writer since the preview must not be overwritten */
-    const latest = await filmApi.film(projectId);
-    if (latest.rev !== assistPreview.plan.baseRev) {
-      toast.show(assistText('changed'));
+    const restore = () => {
       preview.current?.update((assistFilms.current?.original) as never);
       assistFilms.current = null;
       setAssistPreview(null);
+    };
+    try {
+      /* re-read the film now: a hand edit or another writer since the preview must not be overwritten */
+      const latest = await filmApi.film(projectId);
+      if (latest.rev !== assistPreview.plan.baseRev) {
+        toast.show(assistText('changed'));
+        restore();
+        return;
+      }
+      /* the server re-reads the film and checks the plan in the same step that hands back the write ops */
+      const committed = await filmApi.assistCommit(projectId, { plan: assistPreview.plan });
+      const err = await edit(committed.ops as never, 'plugin.cut.assist.title');
+      if (err) {
+        toast.showError(err);
+        restore();
+      } else {
+        const state = { planId: assistPreview.plan.planId, project: projectId, status: 'applied', clipId: assistPreview.plan.overlayId ?? assistPreview.plan.clipId, sourceClipId: assistPreview.plan.sourceClipId, src: assistPreview.plan.src, rev: film.rev, at: Date.now(), filmMs: assistPreview.plan.filmMs };
+        setAssistState(state);
+        void filmApi.putAssistState(projectId, state).catch(() => {});
+        assistFilms.current = null;
+        setAssistPreview(null);
+        if (assistAsset) toast.show(assistText('toastApplied'));
+        setAssistAsset(null);
+      }
+    } catch (e) {
+      /* a failed re-read or commit must restore the original picture and release Confirm/Cancel, not throw */
+      toast.showError(e instanceof Error ? e.message : String(e));
+      restore();
+    } finally {
       setAssistBusy(false);
-      return;
     }
-    /* the server re-reads the film and checks the plan in the same step that hands back the write ops */
-    let committed;
-    try { committed = await filmApi.assistCommit(projectId, { plan: assistPreview.plan }); }
-    catch (e) {
-      toast.show(e instanceof Error ? e.message : String(e));
-      preview.current?.update((assistFilms.current?.original) as never);
-      assistFilms.current = null;
-      setAssistPreview(null);
-      setAssistBusy(false);
-      return;
-    }
-    const err = await edit(committed.ops as never, 'plugin.cut.assist.title');
-    if (err) {
-      toast.showError(err);
-      preview.current?.update((assistFilms.current?.original) as never);
-    } else {
-      const state = { planId: assistPreview.plan.planId, project: projectId, status: 'applied', clipId: assistPreview.plan.overlayId ?? assistPreview.plan.clipId, sourceClipId: assistPreview.plan.sourceClipId, src: assistPreview.plan.src, rev: film.rev, at: Date.now(), filmMs: assistPreview.plan.filmMs };
-      setAssistState(state);
-      void filmApi.putAssistState(projectId, state).catch(() => {});
-      setAssistPreview(null);
-      if (assistAsset) toast.show(assistText('toastApplied'));
-      setAssistAsset(null);
-    }
-    assistFilms.current = null;
-    setAssistBusy(false);
   };
   const cancelAssist = () => {
     if (!assistPreview) return;
