@@ -1040,7 +1040,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     /* A narrow editor hides the idle inspector until the person asks to see it. */
     const inspectorShown = Boolean(places.inspector?.open) && (Boolean(free) || inspectorRequested || !(rowNarrow && inspectorIdle));
     const inspectorWanted = places.inspector?.size ?? DEFAULT_INSPECTOR;
-    const inspectorShownWidth = free?.inspector?.width ?? (rowWidth && inspectorShown ? Math.max(200, Math.min(inspectorWanted, rowWidth - MIN_VIEWER - 8)) : inspectorWanted);
+    const inspectorShownWidth = free?.inspector?.width ?? (rowWidth && inspectorShown ? Math.max(MIN_INSPECTOR, Math.min(inspectorWanted, rowWidth - MIN_VIEWER - 8)) : inspectorWanted);
     const layersWidth = places.layers?.size ?? 240;
     const layersRoom = rowWidth - (inspectorShown ? inspectorShownWidth : 0) - MIN_VIEWER - 16;
     const layersShownWidth = free?.layers?.width ?? (rowWidth ? Math.min(layersWidth, layersRoom) : layersWidth);

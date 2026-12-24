@@ -15,6 +15,7 @@
 import * as React from 'react';
 import { useLanguage, useT } from '@/i18n';
 import { blockTitle } from '@/lib/blocks';
+import { narrowChatAction } from '@/lib/narrow-chat';
 import { dockedSidebarWidth, useSidebarWidth } from '@/lib/sidebar-state';
 import { HOST_PANEL_WIDTH, editorHost, useHostPanel, workspaceOrigin } from '@/lib/host';
 import { useEditorPlugins } from '@/lib/plugins';
@@ -106,6 +107,24 @@ export function useLayout(of: { dockSidebar: boolean; keptOpen: string | null; k
 
   /* ── the app Editor is embedded in (lib/host.ts): its own panel beside the panes, kept in step with the arrangement ── */
   const hostPanel = useHostPanel();
+  /* A narrow window first gives its room back to the picture: the conversation is the inactive side panel while
+     editing. It comes back when the window widens; opening it by hand clears the auto-hide. */
+  const autoHiddenChat = React.useRef(false);
+  React.useEffect(() => {
+    const action = narrowChatAction(windowSize.width, {
+      open: Boolean(hostPanel?.open), autoHidden: autoHiddenChat.current,
+      chatFocused: Boolean(document.activeElement?.closest('[data-editor-host-panel]')),
+    });
+    if (action === 'hide') {
+      autoHiddenChat.current = true;
+      updateWorkspace({ chat: false }, 'host');
+    } else if (action === 'restore') {
+      autoHiddenChat.current = false;
+      updateWorkspace({ chat: true }, 'host');
+    } else if (windowSize.width >= 1024 || hostPanel?.open) {
+      autoHiddenChat.current = false;
+    }
+  }, [windowSize.width, hostPanel?.open, updateWorkspace]);
   const chatOpen = Boolean(hostPanel?.open);
   const editorHidden = hideEditor && chatOpen;
   /* an app that hosts Editor can keep the media in a drawer of its own panel (window.bobbyfilmHost panel.assets): no

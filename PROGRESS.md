@@ -102,3 +102,13 @@
   - CUT14：封面绘制失败不关闭导出窗口、不重编码视频（`covers/draw` 仅 1 次），点「只重试封面」后总共 2 次封面调用。
   - CUT15：取消 409 拒绝与历史失败项重试 404 拒绝均显示真实原因与 `Checked` 时间，历史项提供 `Copy settings`。
 - 证据：`D:/bobbyfilm/e2e/screenshots/P1-5-cover-failed.png`、`D:/bobbyfilm/e2e/screenshots/P1-5-refusals.png`。
+
+### P1-6 小窗口自适应布局与预览空间优化
+- 改动：
+  - `packages/bobbyfilm/editor/ui/src/lib/narrow-chat.ts` 新增 `narrowChatAction`（`NARROW_CHAT_WIDTH = 1024`）：窄窗且对话栏未聚焦时自动收起非活动侧栏，把宽度还给预览；宽窗恢复，用户手动打开或关闭对话栏不被反复覆盖。
+  - `packages/bobbyfilm/editor/ui/src/shell/layout.tsx` 接通该决策（通过 `updateWorkspace(..., 'host')` 同步宿主面板）。
+  - `plugins/cut/src/components/ProjectView.tsx` `editSizes` 检查器下限由 200 改为 `MIN_INSPECTOR`（280），避免窄栏下属性区塌成比文档下限更窄的列。
+- 测试：先写 `narrow-chat.test.ts` 2/2 PASS；UI typecheck 0。
+- 真实界面：`e2e/editor/narrow-layout.test.mjs` 1/1 PASS，1280×800 对话栏展开；缩到 900×640 后对话栏自动收起，选中片段时预览 539×304、检查器 360×384，两处 Frame rate 控件中心均可命中；放回 1280×800 后对话栏恢复。
+- 证据：`D:/bobbyfilm/e2e/screenshots/P1-6-narrow-preview.png`。
+- 说明：`e2e/editor/workspaces.test.mjs` 第 7 项（导出进度标题栏）在旧默认 `editor/ui/dist` 上超时；该用例走默认构建目录，与本轮 dist-v201 源码改动无关，纳入最终独立复核清单。
