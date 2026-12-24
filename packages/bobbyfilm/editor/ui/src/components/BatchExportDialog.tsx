@@ -190,7 +190,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   const anySpace = tasks.some((task) => { const k = blockKind(task); return k === 'space' || k === 'unknown'; });
   const anyChanged = tasks.some((task) => blockKind(task) === 'changed');
   const anyOtherBlocked = tasks.some((task) => { const k = blockKind(task); return k !== null && k !== 'changed' && k !== 'space' && k !== 'unknown'; });
-  const finishedCount = summary.done + summary.exists + summary.failed + summary.cancelled;
+  const progressPct = summary.total ? Math.round((summary.processed / summary.total) * 100) : 0;
   const statusText = (task: BatchTask): string => {
     switch (task.status) {
       case 'waiting': return x('queued');
@@ -300,11 +300,11 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
             <>
               <div className="mb-3">
                 <div className="flex items-baseline justify-between text-[12px] tabular-nums">
-                  <span className="text-[var(--text-muted)]">{x('phase')}</span>
-                  <span className="text-[var(--text)]">{finishedCount} / {summary.total}</span>
+                  <span className="text-[var(--text-muted)]">{x('processed')} <span className="text-[var(--text)]">{summary.processed} / {summary.total}</span></span>
+                  <span className="text-[var(--text-muted)]">{x('succeeded')} <span className="text-[var(--text)]">{summary.succeeded}</span></span>
                 </div>
                 <div className="mt-1.5 h-[5px] overflow-hidden rounded-full bg-[var(--bg-field)]">
-                  <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.round(summary.progress * 100)}%` }} />
+                  <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${progressPct}%` }} />
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-[var(--text-muted)]">
                   {summary.done ? <span>{x('done')} {summary.done}</span> : null}

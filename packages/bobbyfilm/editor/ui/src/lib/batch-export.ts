@@ -58,6 +58,10 @@ export interface BatchSummary {
   cancelled: number;
   /** True once nothing is waiting, running or paused. */
   finished: boolean;
+  /** Tasks that have ended (including failed and cancelled) and will not move by themselves. */
+  processed: number;
+  /** Tasks that produced an output (done or already delivered). */
+  succeeded: number;
   /** Overall fraction, 0 to 1: done, already delivered and cancelled count as finished, a running task by its progress. */
   progress: number;
   /** Time spent exporting so far, ms: the sum of finished tasks' and the running one's elapsed time. */
@@ -89,9 +93,11 @@ export function summarizeBatch(tasks: readonly BatchTask[]): BatchSummary {
   const failed = count('failed');
   const cancelled = count('cancelled');
   const finished = total > 0 && waiting === 0 && running === 0 && blocked === 0;
+  const processed = done + exists + failed + cancelled;
+  const succeeded = done + exists;
   const progress = total === 0 ? 0 : tasks.reduce((sum, t) => sum + taskProgress(t), 0) / total;
   const elapsedMs = tasks.reduce((sum, t) => sum + (Number(t.elapsedMs) || 0) + (t.status === 'running' ? 0 : 0), 0);
-  return { total, waiting, running, blocked, done, exists, failed, cancelled, finished, progress, elapsedMs };
+  return { total, waiting, running, blocked, done, exists, failed, cancelled, processed, succeeded, finished, progress, elapsedMs };
 }
 
 /** The paused task's reason in the caller's words: what is missing, on which drive, and where it goes. */

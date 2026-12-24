@@ -94,6 +94,16 @@ describe('summarizeBatch', () => {
     assert.equal(summarizeBatch([task('w', 'waiting'), task('f', 'failed')]).finished, false);
   });
 
+  it('separates processed tasks from delivered outputs', () => {
+    const empty = summarizeBatch([]);
+    assert.equal(empty.processed, 0);
+    assert.equal(empty.succeeded, 0);
+    const s = summarizeBatch([task('d', 'done'), task('e', 'exists'), task('f', 'failed'), task('c', 'cancelled'), task('w', 'waiting')]);
+    assert.equal(s.processed, 4, 'failed and cancelled are processed, waiting is not');
+    assert.equal(s.succeeded, 2, 'only done and exists produced an output');
+    assert.equal(s.progress, 0.6, 'delivered fraction (including cancelled) stays separate from processing');
+  });
+
   it('sums elapsed time from every task', () => {
     const s = summarizeBatch([task('a', 'done', { elapsedMs: 1200 }), task('b', 'failed', { elapsedMs: 300 })]);
     assert.equal(s.elapsedMs, 1500);

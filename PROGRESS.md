@@ -23,7 +23,7 @@
 | P1-6 | 小窗口自适应布局与预览空间优化 | 已完成 | `3bd6321` | `narrow-chat.test.ts` 2/2；真实界面 e2e 1/1 PASS，截图 `P1-6-narrow-preview.png` |
 | UX-1 | 设置搜索、项目计数与多选工具栏 | 已完成 | `cd329a1` | UI typecheck 0；真实界面 e2e 1/1 + `project-browser.test.mjs` 1/1 PASS；五语 4850/4850 一致；截图 `UX-1-batch-toolbar.png` |
 | UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | 待提交 | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
-| UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 待开始 | — | — |
+| UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 已完成 | 待提交 | DS07/DS08 故障注入 e2e 1/1、DS13 进度 e2e 1/1、batch-export 17/17；五语 4856/4856 一致 |
 | UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 待开始 | — | — |
 | 终检 | 独立复核、真实界面截图、清单交付 | 待开始 | — | — |
 
@@ -126,3 +126,13 @@
 - 测试：UI typecheck 0；真实界面 `e2e/editor/focus-esc-unified.test.mjs` 1/1 PASS：Enter 打开功能面板、Esc 关闭并焦点回 `[data-capability-toolbox-button]`；弹窗叠在临时面板上时第一次 Esc 只关弹窗、第二次才关临时面板并还焦点；输入框内 Esc 不关面板；解除固定布局后 `[data-layout-trigger]` Enter → Edit layout → `[data-workspace-editor]`，Esc 关闭后焦点回 `[data-layout-trigger]`（focus-006）。
 - 证据：`D:/bobbyfilm/e2e/screenshots/UX-2-focus-layout.png`。
 - 说明：Mac ⌘M 与系统最小化键竞争、中文输入法选词的真机行为仍需 macOS 实机确认。
+
+### UX-3 按钮状态与保存/撤销/重试/完成反馈统一
+- 改动：
+  - `DiagnosticsGroup.tsx`（DS07）：`api.problems()` 失败不再把状态设为空列表，区分「未能读取问题列表」与「没有问题」，并提供「重试」。
+  - `StorageGroup.tsx`（DS08）：`api.clearStorage()` 失败不再静默吞掉，清除旧的「已清理」提示，显示「未能清理缓存」+「重试」，保留用量明细。
+  - `batch-export.ts` / `BatchExportDialog.tsx`（DS13）：`BatchSummary` 新增 `processed`（已结束任务数，含失败/取消）与 `succeeded`（已交付数，done+exists）；进度条与计数统一按「已处理 / 总数」，右侧单列「已交付」，消除 1 成功 1 失败时「2/2 但 50%」的矛盾；保留 `progress`（交付占比）语义与原测试。
+  - 五语新增 `settings.report.problemsFailed`、`settings.report.retry`、`settings.storage.clearFailed`、`settings.storage.retry`、`batchExport.processed`、`batchExport.succeeded`，4856/4856 词一致。
+- 测试：先写故障注入 e2e `e2e/editor/settings-feedback.test.mjs` 复现 DS07/DS08 失败（等待 `[data-storage-clear-error]` 超时），修复后 1/1 PASS（失败提示与重试、成功后再清理、读取失败不报「没有问题」、重试后显示正常）；`batch-export.test.ts` 17/17、`batch-export-dialog.test.ts` 4/4 PASS；UI typecheck 0；真实界面 `e2e/editor/batch-progress-labels.test.mjs` 1/1 PASS（Processed 2/2、Delivered 1、Failed 1、进度条 100%），既有 `batch-export-dialog.test.mjs` 1/1 PASS。
+- 证据：`D:/bobbyfilm/e2e/screenshots/UX-3-clear-failed.png`、`D:/bobbyfilm/e2e/screenshots/UX-3-batch-progress.png`。
+- 说明：DS09 项目迁移的空间预检与原件保留、DS22 聊天输入/停止按钮分离、DS29 发布最终清单属于更大范围改动，未在本模块冒充完成。

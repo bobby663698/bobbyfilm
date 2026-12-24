@@ -189,6 +189,7 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
   const [usage, setUsage] = React.useState<StorageUsage | null>(null);
   const [clearing, setClearing] = React.useState(false);
   const [cleared, setCleared] = React.useState<number | null>(null);
+  const [clearError, setClearError] = React.useState(false);
   const projectsPath = where?.projects.path;
   const savedPath = where?.saved.path;
   React.useEffect(() => {
@@ -199,7 +200,11 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
   }, [projectsPath, savedPath]);
   const clear = async () => {
     setClearing(true);
-    try { const done = await api.clearStorage(); setUsage(done); setCleared(done.freed); } catch { /* as it was */ } finally { setClearing(false); }
+    setClearError(false);
+    setCleared(null);
+    try { const done = await api.clearStorage(); setUsage(done); setCleared(done.freed); }
+    catch { setClearError(true); }
+    finally { setClearing(false); }
   };
   if (!where) return null;
   const { projects, saved } = where;
@@ -291,6 +296,14 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
   return (
     <SettingsGroup title={titled ? t('settings.storage.group') : undefined}>
       <div className="pb-2 pt-2"><Overview kinds={usage ? byKind(usage) : null} free={where.projects.free ?? null} /></div>
+      {clearError ? (
+        <div data-storage-clear-error="" role="alert" className="flex items-center gap-2 pb-2 text-[12.5px] text-[var(--err)]">
+          <span>{t('settings.storage.clearFailed')}</span>
+          <button type="button" disabled={clearing} onClick={() => void clear()} className="underline underline-offset-2 transition hover:text-[var(--text)]">
+            {t('settings.storage.retry')}
+          </button>
+        </div>
+      ) : null}
       {(() => {
         const kinds = usage ? byKind(usage) : null;
         const of = (linked: boolean) => usage?.projects.filter((p) => Boolean(p.linked) === linked) ?? null;

@@ -111,8 +111,13 @@ export function DiagnosticsGroup() {
   const [asking, setAsking] = React.useState(false);
   const [exporting, setExporting] = React.useState<{ state: 'idle' | 'making' | 'failed' } | { state: 'done'; name: string; parts: string[] }>({ state: 'idle' });
   const [problems, setProblems] = React.useState<EditorProblem[] | null>(null);
+  const [problemsFailed, setProblemsFailed] = React.useState(false);
   const [all, setAll] = React.useState(false);
-  React.useEffect(() => { void api.problems().then(setProblems, () => setProblems([])); }, []);
+  const loadProblems = React.useCallback(() => {
+    setProblemsFailed(false);
+    void api.problems().then(setProblems, () => { setProblems(null); setProblemsFailed(true); });
+  }, []);
+  React.useEffect(loadProblems, [loadProblems]);
 
   const exportFile = () => {
     setExporting({ state: 'making' });
@@ -181,8 +186,16 @@ export function DiagnosticsGroup() {
       </SettingsItem>
       <SettingsItem
         title={t('settings.report.problems')}
-        description={problems && !problems.length ? t('settings.report.noProblems') : t('settings.report.problemsHint')}
+        description={problemsFailed ? t('settings.report.problemsFailed') : problems && !problems.length ? t('settings.report.noProblems') : t('settings.report.problemsHint')}
       >
+        {problemsFailed ? (
+          <div data-problems-error="" role="alert" className="mb-2 flex items-center gap-2 text-[13px] text-[var(--err)]">
+            <span>{t('settings.report.problemsFailed')}</span>
+            <button type="button" onClick={loadProblems} className="underline underline-offset-2 transition hover:text-[var(--text)]">
+              {t('settings.report.retry')}
+            </button>
+          </div>
+        ) : null}
         {shown.length ? (
           <ul className="mb-2 flex flex-col gap-1.5">
             {shown.map((p, i) => (

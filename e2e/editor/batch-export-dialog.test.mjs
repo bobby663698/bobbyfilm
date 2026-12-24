@@ -89,7 +89,7 @@ test(
       const start = sheet.getByRole('button', { name: 'Export 2 projects' });
       await start.click();
       await start.click({ force: true }).catch(() => {});
-      await sheet.getByText('Progress').waitFor();
+      await sheet.getByText('Processed').waitFor();
       assert.equal(batches.length, 1, 'double click must not create a second batch');
       assert.deepEqual(batches[0].targets.map((t) => t.name), ['Alpine launch', 'Brand story']);
       await sheet.getByRole('button', { name: 'Close', exact: true }).click();
