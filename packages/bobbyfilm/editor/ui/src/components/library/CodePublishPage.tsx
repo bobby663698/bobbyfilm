@@ -20,6 +20,7 @@ import { showPluginsLine, showPluginsPage } from '@/lib/plugins-window';
 import { isPlugin } from '@/lib/project-plugins';
 import { makerName } from '@/lib/library';
 import { compareVersions } from '@/lib/whats-new';
+import { saveDraftToStorage } from '@/lib/draft-save';
 import { SkillMark, useSkillWords } from '../SkillPage';
 import { AppIcon } from '../AppIcon';
 import { useSaid, useSharing, useWho } from './CommunityShare';
@@ -34,7 +35,7 @@ const draftAt = (uid: string) => `bobbyfilm.code-draft:${uid}`;
 function readDraft(uid: string): Partial<CodeDraft> | null {
   try { const raw = JSON.parse(localStorage.getItem(draftAt(uid)) ?? 'null') as unknown; return raw && typeof raw === 'object' ? raw as Partial<CodeDraft> : null; } catch { return null; }
 }
-function keepDraft(uid: string, draft: CodeDraft) { try { localStorage.setItem(draftAt(uid), JSON.stringify(draft)); } catch { /* storage full or off: not kept */ } }
+function keepDraft(uid: string, draft: CodeDraft) { return saveDraftToStorage(draftAt(uid), draft, localStorage); }
 function clearDraft(uid: string) { try { localStorage.removeItem(draftAt(uid)); } catch { /* off */ } }
 
 /** Autosizing words, as the article page's head: a title or a line. */
@@ -96,8 +97,14 @@ export function CodePublishPage({ uid }: { uid: string }) {
     set({ title: w.title.slice(0, 80), about: (w.summary || skill.description || '').slice(0, 300) });
   }, [skill]); // eslint-disable-line react-hooks/exhaustive-deps
   const [savedAt, setSavedAt] = React.useState<number | null>(null);
+  const [saveFailed, setSaveFailed] = React.useState(false);
   React.useEffect(() => {
-    const id = window.setTimeout(() => { if (!sharing.done && (d.title || d.about || d.notes)) { keepDraft(uid, d); setSavedAt(Date.now()); } }, 400);
+    const id = window.setTimeout(() => {
+      if (sharing.done || !(d.title || d.about || d.notes)) return;
+      const ok = keepDraft(uid, d);
+      setSavedAt(ok ? Date.now() : null);
+      setSaveFailed(!ok);
+    }, 400);
     return () => window.clearTimeout(id);
   }, [d, uid, sharing.done]);
 
@@ -199,7 +206,8 @@ export function CodePublishPage({ uid }: { uid: string }) {
       <div className={page.bar}>
         <span className={page.state}>
           {sending ? <><Loader2 size={13} className={page.spin} aria-hidden />{job?.state === 'uploading' && job.total ? t('articleEditor.sending').replace('{n}', String(Math.round((job.sent / job.total) * 100))) : t('articleEditor.publishing')}</>
-            : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
+            : saveFailed ? <span role="alert" data-draft-save-failed="">{t('articleEditor.unsaved')}</span>
+              : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
         </span>
         <button type="button" className={`${page.tool} ${page.line}`} aria-pressed={panel} onClick={() => setPanel((p) => !p)}><Settings2 size={15} aria-hidden />{t('articleEditor.settings')}</button>
         <button type="button" className={page.go} onClick={publish} disabled={sending} data-code-publish-go="">{sending ? <Loader2 size={15} className={page.spin} aria-hidden /> : <Upload size={15} aria-hidden />}{t('articleEditor.publish')}</button>

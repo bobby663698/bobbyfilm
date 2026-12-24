@@ -28,6 +28,7 @@ import { showPluginsLine } from '@/lib/plugins-window';
 import { docToMarkdown, type DocBlock } from '@/lib/article-doc';
 import { makerName } from '@/lib/library';
 import { sizeOf, timeOf, useFilms, type FilmChapter, type FilmExample } from '@/lib/film-pages';
+import { saveDraftToStorage } from '@/lib/draft-save';
 import { ArticleBody, parseDoc } from './Article';
 import { FILM_KINDS, FILM_PROBLEM, useSaid, useSharing, useWho } from './CommunityShare';
 import { MakerMark } from './CommunityHome';
@@ -59,7 +60,7 @@ const draftAt = (projectId: string) => `bobbyfilm.film-draft:${projectId}`;
 function readDraft(projectId: string): Partial<FilmDraft> | null {
   try { const raw = JSON.parse(localStorage.getItem(draftAt(projectId)) ?? 'null') as unknown; return raw && typeof raw === 'object' ? raw as Partial<FilmDraft> : null; } catch { return null; }
 }
-function keepDraft(projectId: string, draft: FilmDraft) { try { localStorage.setItem(draftAt(projectId), JSON.stringify(draft)); } catch { /* storage full or off: not kept */ } }
+function keepDraft(projectId: string, draft: FilmDraft) { return saveDraftToStorage(draftAt(projectId), draft, localStorage); }
 function clearDraft(projectId: string) { try { localStorage.removeItem(draftAt(projectId)); } catch { /* off */ } }
 
 /** Autosizing words, as the article page's head: a title or a line. */
@@ -88,8 +89,9 @@ function FilmReadme({ projectId, onText }: { projectId: string; onText: (text: s
   const [mode, setMode] = React.useState<'read' | 'edit' | 'markdown'>('read');
   const [text, setText] = React.useState('');
   const [problem, setProblem] = React.useState<string | null>(null);
+  const [conflict, setConflict] = React.useState(false);
   const read = React.useCallback(() => fetch(`${base}/readme`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((r: { path: string; text: string; rev: string | null }) => { setKept(r); setText(r.text); onText(r.text); setProblem(null); }, () => setProblem(t('publish.readmeUnread'))), [base, t, onText]);
+    .then((r: { path: string; text: string; rev: string | null }) => { setKept(r); setText(r.text); onText(r.text); setProblem(null); setConflict(false); }, () => setProblem(t('publish.readmeUnread'))), [base, t, onText]);
   React.useEffect(() => { void read(); }, [read]);
   const now = React.useRef({ kept, text });
   now.current = { kept, text };
@@ -98,7 +100,7 @@ function FilmReadme({ projectId, onText }: { projectId: string; onText: (text: s
   const save = React.useCallback(() => {
     const run = async () => {
       const { kept: was, text: next } = now.current;
-      if (!was || next === was.text || (!was.rev && !next.trim())) return;
+      if (conflict || !was || next === was.text || (!was.rev && !next.trim())) return;
       const res = await fetch(`${base}/page`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: was.path, text: next, expect: was.rev }) }).catch(() => null);
       if (res?.ok) {
         const { rev } = await res.json() as { rev: string | null };
@@ -107,12 +109,21 @@ function FilmReadme({ projectId, onText }: { projectId: string; onText: (text: s
         setKept(saved); setProblem(null); onText(next);
         return;
       }
-      if (res?.status === 409) { setProblem(t('publish.readmeChanged')); setMode('read'); void read(); return; }
+      /* DS28: a 409 leaves the unsaved text in the editor; the person chooses to keep it or reload */
+      if (res?.status === 409) { setProblem(t('publish.readmeChanged')); setConflict(true); return; }
       setProblem(t('publish.readmeUnsaved'));
     };
     saving.current = saving.current.then(run, run);
     return saving.current;
-  }, [base, read, t, onText]);
+  }, [base, conflict, t, onText]);
+  const keepMine = React.useCallback(async () => {
+    const fresh = await fetch(`${base}/readme`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { path: string; text: string; rev: string | null } | null;
+    if (!fresh) { setProblem(t('publish.readmeUnsaved')); return; }
+    now.current = { kept: fresh, text: now.current.text };
+    setKept(fresh);
+    setConflict(false);
+    await save();
+  }, [base, save, t]);
   React.useEffect(() => () => { void save(); }, [save]);
   /* saved a moment after the last change, and as the page goes */
   const later = React.useRef<number | undefined>(undefined);
@@ -175,6 +186,10 @@ function FilmReadme({ projectId, onText }: { projectId: string; onText: (text: s
       ) : (
         <button type="button" className={styles.readmeEmpty} onClick={() => setMode(html ? 'markdown' : 'edit')} disabled={!kept}><PenLine size={15} aria-hidden />{t('publish.readmeEmpty')}</button>
       )}
+      {conflict ? <span className={styles.sectionTools}>
+        <button type="button" data-film-readme-keep="" onClick={() => void keepMine()}>{t('publish.readmeConflictKeep')}</button>
+        <button type="button" data-film-readme-reload="" onClick={() => void read()}>{t('publish.readmeConflictReload')}</button>
+      </span> : null}
       {problem ? <p role="status" className={styles.warn}>{problem}</p> : null}
     </section>
   );
@@ -262,7 +277,16 @@ export function FilmPublishPage({ projectId }: { projectId: string }) {
   React.useEffect(() => { if (film && !d.title) set({ title: film.title.slice(0, 80) }); }, [film]); // eslint-disable-line react-hooks/exhaustive-deps
   const words = d.words || (me === 'bobbyfilm' ? 'en' : WORDS_LANGUAGES.find((l) => l === language) ?? 'en');
   const [savedAt, setSavedAt] = React.useState<number | null>(null);
-  React.useEffect(() => { const id = window.setTimeout(() => { if (!sharing.done) { keepDraft(projectId, d); setSavedAt(Date.now()); } }, 400); return () => window.clearTimeout(id); }, [d, projectId, sharing.done]);
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      if (sharing.done) return;
+      const ok = keepDraft(projectId, d);
+      setSavedAt(ok ? Date.now() : null);
+      setSaveFailed(!ok);
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [d, projectId, sharing.done]);
 
   const [panel, setPanel] = React.useState(false);
   const [preview, setPreview] = React.useState(false);
@@ -391,7 +415,8 @@ export function FilmPublishPage({ projectId }: { projectId: string }) {
           {sending ? <><Loader2 size={13} className={page.spin} aria-hidden />{
             job?.state === 'preparing' && job.encoding !== undefined ? t('film.encoding').replace('{n}', String(Math.round(job.encoding * 100)))
               : job?.state === 'uploading' && job.total ? t('articleEditor.sending').replace('{n}', String(Math.round((job.sent / job.total) * 100))) : t('articleEditor.publishing')}</>
-            : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
+            : saveFailed ? <span role="alert" data-draft-save-failed="">{t('articleEditor.unsaved')}</span>
+              : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
         </span>
         <button type="button" className={page.tool} onClick={() => setPreview(true)} disabled={!film} data-film-publish-preview=""><Eye size={15} aria-hidden />{t('articleEditor.preview')}</button>
         <button type="button" className={`${page.tool} ${page.line}`} aria-pressed={panel} onClick={() => setPanel((p) => !p)}><Settings2 size={15} aria-hidden />{t('articleEditor.settings')}</button>

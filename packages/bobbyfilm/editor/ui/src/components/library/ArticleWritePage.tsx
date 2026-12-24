@@ -29,6 +29,7 @@ import { ARTICLE_TYPES, articleAgain, refreshArticles, tutorialsApi, type Articl
 import { AUDIO_EXT, MEDIA_PATH, VIDEO_EXT, articleSlug, docToMarkdown, mediaOf, plainText, type DocBlock } from '@/lib/article-doc';
 import { IMPORT_ACCEPT, importFile } from '@/lib/article-import';
 import { coverFile, randomGradient } from '@/lib/article-covers';
+import { saveDraftToStorage } from '@/lib/draft-save';
 import { CoverPicker } from './ArticleCoverPicker';
 import { useSaid, useSharing, useWho } from './CommunityShare';
 import { ensureOwnProfile } from '@/lib/community-start';
@@ -90,7 +91,9 @@ function readDraft(of: string | null): Partial<ArticleDraft> | null {
   } catch { return null; }
 }
 function keepDraft(of: string | null, draft: ArticleDraft) {
-  try { localStorage.setItem(draftAt(of), JSON.stringify(draft)); if (!of) localStorage.removeItem(OLD_DRAFT_AT); } catch { /* storage full or off: not kept */ }
+  const ok = saveDraftToStorage(draftAt(of), draft, localStorage);
+  if (ok && !of) { try { localStorage.removeItem(OLD_DRAFT_AT); } catch { /* off */ } }
+  return ok;
 }
 function clearDraft(of: string | null) {
   try { localStorage.removeItem(draftAt(of)); if (!of) localStorage.removeItem(OLD_DRAFT_AT); } catch { /* off */ }
@@ -115,7 +118,7 @@ export function readDrafts(): KeptDraft[] {
   return list.sort((a, b) => b.at - a.at);
 }
 function keepPostDraft(id: string, draft: ArticleDraft) {
-  try { localStorage.setItem(DRAFTS_AT, JSON.stringify([{ id, at: Date.now(), draft }, ...readDrafts().filter((d) => d.id !== id)].slice(0, 20))); } catch { /* full or off */ }
+  return saveDraftToStorage(DRAFTS_AT, [{ id, at: Date.now(), draft }, ...readDrafts().filter((d) => d.id !== id)].slice(0, 20), localStorage);
 }
 function dropPostDraft(id: string) {
   try { localStorage.setItem(DRAFTS_AT, JSON.stringify(readDrafts().filter((d) => d.id !== id))); } catch { /* off */ }
@@ -184,12 +187,14 @@ export function ArticleWritePage({ of = null, start = null }: { of?: string | nu
   /* a listed one's next version with no draft of it here yet: read as it was published first (failed: tried again) */
   const [opening, setOpening] = React.useState<'reading' | 'failed' | null>(() => (of && !readDraft(of) ? 'reading' : null));
   const [savedAt, setSavedAt] = React.useState<number | null>(null);
+  const [saveFailed, setSaveFailed] = React.useState(false);
   React.useEffect(() => {
     if (opening) return undefined;
     const id = window.setTimeout(() => {
-      if (of) { keepDraft(of, w); setSavedAt(Date.now()); }
-      /* a new post is kept once it has something in it, so opening 发帖 and leaving keeps no empty draft */
-      else if (draftId && written(w)) { keepPostDraft(draftId, w); setSavedAt(Date.now()); }
+      const ok = of ? keepDraft(of, w)
+        /* a new post is kept once it has something in it, so opening 发帖 and leaving keeps no empty draft */
+        : draftId && written(w) ? keepPostDraft(draftId, w) : null;
+      if (ok !== null) { setSavedAt(ok ? Date.now() : null); setSaveFailed(!ok); }
     }, 400);
     return () => window.clearTimeout(id);
   }, [w, opening]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -345,7 +350,8 @@ export function ArticleWritePage({ of = null, start = null }: { of?: string | nu
       <div className={styles.bar} data-no-marquee="">
         <span className={styles.state}>
           {sending ? <><Loader2 size={13} className={styles.spin} aria-hidden />{job?.state === 'uploading' && job.total ? t('articleEditor.sending').replace('{n}', String(Math.round((job.sent / job.total) * 100))) : t('articleEditor.publishing')}</>
-            : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
+            : saveFailed ? <span role="alert" data-draft-save-failed="">{t('articleEditor.unsaved')}</span>
+              : savedAt ? <><Check size={13} aria-hidden />{t('articleEditor.saved')}</> : null}
         </span>
         {!of ? (
           <button type="button" className={styles.tool} aria-haspopup="menu" aria-expanded={Boolean(draftsMenu)} data-article-drafts={drafts.length}
