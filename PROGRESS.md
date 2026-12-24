@@ -15,8 +15,8 @@
 | P0-4 | 静音/取消静音保留原始音量及曲线 | 已完成 | `ce5a96d` | `ops.test.mjs` 18/18 PASS；HTML 回读保留 0.25 与 overrides |
 | P0-5 | 回收站排序筛选后 Shift 连选一致性 | 已完成 | `48fe833` | `recycle-selection.test.ts` 4/4 PASS；UI typecheck 通过 |
 | P0-6 | 附录高证据 P0 风险（第一批） | 已完成 | `6a601bf` `17228c1` `0864e84` `5916442` | CUT01/02/04/10/20、DS14/16/17/19/23/24/25/27/28 对应回归全部 PASS；附录剩余项见「遗留问题」 |
-| P1-1 | 封面逐帧定位使用实际工程帧率 | 已完成 | 待提交 | `cover-frame.test.ts` 2/2；真实浏览器 e2e 1/1 PASS，25 fps 0→40→80→120 ms 四张 JPEG 摘要互不相同，截图 `P1-1-cover-25fps.png` |
-| P1-2 | 快捷键局部恢复全局冲突检查 | 待开始 | — | — |
+| P1-1 | 封面逐帧定位使用实际工程帧率 | 已完成 | `1adadf6` | `cover-frame.test.ts` 2/2；真实浏览器 e2e 1/1 PASS，25 fps 0→40→80→120 ms 四张 JPEG 摘要互不相同，截图 `P1-1-cover-25fps.png` |
+| P1-2 | 快捷键局部恢复全局冲突检查 | 已完成 | 待提交 | `keymap.test.ts` 14/14（含 A1/A2 真实 Cut 键表）；真实浏览器 e2e 1/1 PASS，截图 `P1-2-keys-lost.png`；五语 4849 词一致 |
 | P1-3 | 导出体积估算、磁盘余量与重复扩展名 | 待开始 | — | — |
 | P1-4 | 审片检查补齐否定词、货币单位、重复价格 | 待开始 | — | — |
 | P1-5 | 批量任务失败重试、状态恢复、重复提交保护 | 待开始 | — | — |
@@ -67,3 +67,10 @@
 - 真实界面：`e2e/editor/cover-frame-step.test.mjs` 1/1 PASS，25 fps 样本连按三次「Next frame」，时码 0:00.00 → 0:00.04 → 0:00.08 → 0:00.12，实际生成 `frame-0.jpg/frame-40.jpg/frame-80.jpg/frame-120.jpg` 四张 JPEG 的 SHA-256 互不相同。
 - 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-1-cover-25fps.png`。
 - 遗留：快速连点时的排队合并会跳过中间帧（最终停在末帧），符合当前取帧队列设计；逐帧慢点每张都落盘。
+
+### P1-2 快捷键局部恢复全局冲突检查
+- 改动：`keymap.ts` 新增 `restoreDefaultsChecked`（局部恢复按平台归一化全表，恢复动作优先占位，返回 `lostKeys` 失键清单）、`restoreLostKeys`（把被占用的原键补回）、`unboundActions`；`restoreDefaults` 复用检查版。`PluginKeys.tsx` 替换确认时预告会失去最后一个键的动作并提供「替换并补回被占用的原键」，恢复后显示失键告警与「补回被占用的原键」，保存前显示最终无绑定清单；五语新增 5 条文案。
+- 测试：先写 `keymap.test.ts` 复现失败（缺 `restoreDefaultsChecked`），再实现；覆盖 A1（`split` 占 `work-mode` 的 `mod+e` 后恢复剪辑默认）与 A2（导入 `work-mode=mod+b` 后恢复）两平台，14/14 PASS；UI typecheck 0；五语 4849 词一致。
+- 真实界面：`e2e/editor/plugin-keys-restore.test.mjs` 1/1 PASS，注入 A2 配置后打开 Cut 设置 → Keyboard shortcuts → Restore defaults，告警列出 `bobbyfilm › Back to the editor shown before` 与「Give their keys back」按钮；点击补回并保存后回读真实 `/api/prefs`，全表无重复键，`Ctrl+B` 命中 `split`、`Ctrl+E` 命中 `work-mode`。
+- 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-2-keys-lost.png`。
+- 遗留：桌面菜单与 Electron 系统快捷键（如 Mac ⌘M）真机竞争未在本轮验收；用户主动解绑的空键在「无绑定清单」中照实列出，不强行回填。

@@ -405,18 +405,53 @@ export function editable(prefs: KeyPrefs, mac: boolean): { prefs: KeyPrefs; slot
   return { prefs: { ...prefs, scheme: slot, custom: { ...prefs.custom, [slot]: copyOf(prefs, prefs.scheme, mac) } }, slot, copiedTo: slot };
 }
 
+/** An action that lost one or more keys to a partial restore; `allLost` says it has no key left at all. */
+export interface LostKeys { id: ActionId; combos: readonly string[]; allLost: boolean }
+
 /**
  * A custom scheme set back to the keys of the scheme it was copied from: all of them, or only those of the actions
- * `only` names (a plugin's, on its own page).
+ * `only` names (a plugin's, on its own page). Restoring a part checks the whole keymap: restored actions take their
+ * defaults first, and any other action that had one of those keys loses it instead of leaving one key on two actions.
+ * `lostKeys` lists what was taken, especially actions left with no key at all.
  */
-export function restoreDefaults(prefs: KeyPrefs, slot: CustomSlot, mac: boolean, only?: readonly ActionId[]): KeyPrefs {
+export function restoreDefaultsChecked(
+  prefs: KeyPrefs, slot: CustomSlot, mac: boolean, only?: readonly ActionId[], of: KeyTable = table,
+): { prefs: KeyPrefs; lostKeys: LostKeys[] } {
   const base = prefs.custom[slot]?.base ?? 'bobbyfilm';
-  if (!only) return { ...prefs, custom: { ...prefs.custom, [slot]: copyOf(prefs, base, mac) } };
+  if (!only) return { prefs: { ...prefs, custom: { ...prefs.custom, [slot]: copyOf(prefs, base, mac) } }, lostKeys: [] };
   const was = prefs.custom[slot] ?? copyOf(prefs, 'bobbyfilm', mac);
-  const from = schemeKeymap(base, mac);
+  const from = schemeKeymap(base, mac, of);
+  const before = customKeymap(was, mac, of);
+  const ids = of.actions.map((a) => a.id);
+  const restored = new Set(only);
+  const wanted: Record<ActionId, readonly string[]> = { ...before };
+  for (const id of only) wanted[id] = [...(from[id] ?? [])];
+  const claimed = new Set<string>();
+  const resolved: Record<ActionId, readonly string[]> = {};
+  for (const id of [...ids.filter((x) => restored.has(x)), ...ids.filter((x) => !restored.has(x))]) {
+    const kept: string[] = [];
+    for (const combo of wanted[id] ?? []) {
+      const at = platformCombo(combo, mac);
+      if (claimed.has(at)) continue;
+      claimed.add(at);
+      kept.push(combo);
+    }
+    resolved[id] = kept;
+  }
+  const lostKeys: LostKeys[] = [];
+  for (const id of ids) {
+    const combos = (before[id] ?? []).filter((c) => !resolved[id]!.includes(c));
+    if (combos.length) lostKeys.push({ id, combos, allLost: resolved[id]!.length === 0 });
+  }
   const keys: Record<ActionId, readonly string[]> = { ...was.keys };
   for (const id of only) keys[id] = [...(from[id] ?? [])];
-  return { ...prefs, custom: { ...prefs.custom, [slot]: { base: was.base, keys } } };
+  for (const id of ids) keys[id] = [...resolved[id]!];
+  return { prefs: { ...prefs, custom: { ...prefs.custom, [slot]: { base: was.base, keys } } }, lostKeys };
+}
+
+/** A custom scheme set back to its base's keys, all or only `only` (global conflicts resolved as in `restoreDefaultsChecked`). */
+export function restoreDefaults(prefs: KeyPrefs, slot: CustomSlot, mac: boolean, only?: readonly ActionId[], of: KeyTable = table): KeyPrefs {
+  return restoreDefaultsChecked(prefs, slot, mac, only, of).prefs;
 }
 
 /** A custom scheme with one action's keys changed (`combo` alone; whatever had it loses it). */
@@ -431,4 +466,26 @@ export function withoutKeys(prefs: KeyPrefs, slot: CustomSlot, id: ActionId, mac
   const custom = prefs.custom[slot] ?? copyOf(prefs, 'bobbyfilm', mac);
   const keys = { ...customKeymap(custom, mac), [id]: [] };
   return { ...prefs, custom: { ...prefs.custom, [slot]: { base: custom.base, keys: kept(custom, keys) } } };
+}
+
+/** Give actions that lost all their keys their base scheme's key back, taking it from whoever holds it now. */
+export function restoreLostKeys(
+  prefs: KeyPrefs, slot: CustomSlot, mac: boolean, ids: readonly ActionId[], of: KeyTable = table,
+): { prefs: KeyPrefs; restored: ActionId[] } {
+  const custom = prefs.custom[slot] ?? copyOf(prefs, 'bobbyfilm', mac);
+  let map = customKeymap(custom, mac, of);
+  const from = schemeKeymap(custom.base, mac, of);
+  const restored: ActionId[] = [];
+  for (const id of ids) {
+    const first = from[id]?.[0];
+    if (!first || map[id]?.length) continue;
+    map = assignKey(map, id, first, mac);
+    restored.push(id);
+  }
+  return { prefs: { ...prefs, custom: { ...prefs.custom, [slot]: { base: custom.base, keys: kept(custom, map) } } }, restored };
+}
+
+/** Actions in `of` with no key in `keymap` (an intentionally empty binding looks the same; callers decide what to say). */
+export function unboundActions(keymap: Keymap, of: KeyTable = table): ActionId[] {
+  return of.actions.filter((a) => !(keymap[a.id]?.length)).map((a) => a.id);
 }

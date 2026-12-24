@@ -15,8 +15,8 @@ import { X } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { editorHost } from '@/lib/host';
 import {
-  BUILT_IN_SCHEMES, comboCaps, comboOf, conflictOf, copyOf, CUSTOM_SLOTS, editable, isBuiltIn, keymapFor, restoreDefaults,
-  withKey, withoutKeys, type ActionId, type CustomSlot, type KeyPrefs, type SchemeId,
+  BUILT_IN_SCHEMES, comboCaps, comboOf, conflictOf, copyOf, CUSTOM_SLOTS, editable, isBuiltIn, keymapFor, keymapOf, restoreDefaultsChecked,
+  restoreLostKeys, unboundActions, withKey, withoutKeys, type ActionId, type CustomSlot, type KeyPrefs, type LostKeys, type SchemeId,
 } from '@/lib/keymap';
 import { MAC, saveKeyPrefs, useActionName, useKeyPrefs, useKeyTable } from '@/lib/keymap-store';
 import { usePlugins } from '@/lib/plugins';
@@ -92,6 +92,7 @@ function KeysEditor({ owner }: { owner: string }) {
   const [recording, setRecording] = React.useState<ActionId | null>(null);
   const [pending, setPending] = React.useState<{ id: ActionId; combo: string; other: ActionId } | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [lost, setLost] = React.useState<readonly LostKeys[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -146,6 +147,7 @@ function KeysEditor({ owner }: { owner: string }) {
   const chooseScheme = (id: SchemeId) => {
     setRecording(null);
     setPending(null);
+    setLost([]);
     setError(null);
     if (!isBuiltIn(id) && !draft.custom[id]) {
       /* an empty custom slot starts as a copy of the scheme shown */
@@ -159,6 +161,7 @@ function KeysEditor({ owner }: { owner: string }) {
 
   const startRecording = (id: ActionId) => {
     setPending(null);
+    setLost([]);
     setError(null);
     if (custom) { setNotice(null); setRecording(id); return; }
     const ready = editable(draft, MAC);
@@ -168,9 +171,17 @@ function KeysEditor({ owner }: { owner: string }) {
     setRecording(id);
   };
 
-  const replace = () => {
+  const join = (ids: readonly string[]) => ids.join(lang.startsWith('zh') ? '、' : ', ');
+  const replaceLost = pending && custom
+    ? unboundActions(keymapOf(withKey(draft, custom, pending.id, pending.combo, MAC), MAC, table), table).filter((id) =>
+      id !== pending.id && (keymap[id]?.length ?? 0) > 0)
+    : [];
+  const replace = (giveBack = false) => {
     if (!pending || !custom) return;
-    setDraft((d) => withKey(d, custom, pending.id, pending.combo, MAC));
+    let next = withKey(draft, custom, pending.id, pending.combo, MAC);
+    if (giveBack && replaceLost.length) next = restoreLostKeys(next, custom, MAC, replaceLost, table).prefs;
+    setDraft(next);
+    setLost([]);
     setPending(null);
   };
 
@@ -179,8 +190,17 @@ function KeysEditor({ owner }: { owner: string }) {
     setRecording(null);
     setPending(null);
     setNotice(null);
-    /* its own keys only: another plugin's stay as they are */
-    setDraft((d) => restoreDefaults(d, custom, MAC, ownIds));
+    /* its own keys only: every plugin's shared keymap is checked for conflicts, and any action left without a key is named */
+    const { prefs, lostKeys } = restoreDefaultsChecked(draft, custom, MAC, ownIds, table);
+    setDraft(prefs);
+    setLost(lostKeys);
+  };
+
+  const giveLostBack = () => {
+    if (!custom || !lost.length) return;
+    const { prefs } = restoreLostKeys(draft, custom, MAC, lost.map((l) => l.id), table);
+    setDraft(prefs);
+    setLost([]);
   };
 
   const cancel = () => {
@@ -188,6 +208,7 @@ function KeysEditor({ owner }: { owner: string }) {
     setRecording(null);
     setPending(null);
     setNotice(null);
+    setLost([]);
     setError(null);
   };
 
@@ -272,9 +293,17 @@ function KeysEditor({ owner }: { owner: string }) {
             <span className="text-[13.5px] leading-snug text-[var(--text)]">
               {t('settings.shortcuts.conflict').replace('{keys}', comboCaps(conflict.combo, MAC).join(MAC ? '' : '+')).replace('{action}', otherName(conflict.other))}
             </span>
-            <span className="flex justify-end gap-2">
+            {replaceLost.length ? (
+              <span className="text-[13px] leading-snug text-[var(--err)]">
+                {t('settings.shortcuts.replaceLost').replace('{actions}', join(replaceLost.map(otherName)))}
+              </span>
+            ) : null}
+            <span className="flex flex-wrap justify-end gap-2">
               <SettingsButton className="h-8" onClick={() => setPending(null)}>{t('settings.shortcuts.cancel')}</SettingsButton>
-              <SettingsButton className="h-8" variant="primary" onClick={replace}>{t('settings.shortcuts.replace')}</SettingsButton>
+              {replaceLost.length ? (
+                <SettingsButton className="h-8" onClick={() => replace(true)}>{t('settings.shortcuts.replaceRestore')}</SettingsButton>
+              ) : null}
+              <SettingsButton className="h-8" variant="primary" onClick={() => replace(false)}>{t('settings.shortcuts.replace')}</SettingsButton>
             </span>
           </div>
         ) : null}
@@ -301,6 +330,12 @@ function KeysEditor({ owner }: { owner: string }) {
         <SettingsSelect<SchemeId> label={t('settings.shortcuts.scheme')} value={draft.scheme} options={schemeOptions} onChange={chooseScheme} width={200} />
       </div>
       {notice ? <p role="status" className="mb-3 text-[13.5px] leading-relaxed text-[var(--text-muted)]">{notice}</p> : null}
+      {lost.length ? (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-panel)] px-3 py-2 text-[13.5px] leading-relaxed text-[var(--err)]">
+          <span>{t('settings.shortcuts.lostKeys').replace('{actions}', join(lost.map((l) => otherName(l.id))))}</span>
+          <SettingsButton className="h-8" onClick={giveLostBack}>{t('settings.shortcuts.lostRestore')}</SettingsButton>
+        </div>
+      ) : null}
       <div className="@container">
         <div className="grid grid-cols-1 gap-x-8 @xl:grid-cols-2">
           {columns(actionRows).map((rows, i) => (
@@ -319,6 +354,14 @@ function KeysEditor({ owner }: { owner: string }) {
         ) : null}
       </div>
       {error ? <p className={`mt-3 ${settingsError}`}>{error}</p> : null}
+      {dirty && custom ? (() => {
+        const unbound = unboundActions(keymap, table);
+        return unbound.length ? (
+          <p data-shortcuts-unbound="" className="mt-3 text-[12.5px] leading-relaxed text-[var(--text-faint)]">
+            {t('settings.shortcuts.unbound').replace('{actions}', join(unbound.map(otherName)))}
+          </p>
+        ) : null;
+      })() : null}
       <div className="mt-5 flex items-center justify-between gap-3">
         <SettingsButton onClick={restore} disabled={!custom}>{t('settings.shortcuts.restore')}</SettingsButton>
         <span className="flex gap-2">

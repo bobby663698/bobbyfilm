@@ -2371,6 +2371,11 @@ export const ko: Words = {
       full: "사용자 지정 스킴 세 개가 모두 사용 중입니다. 키를 바꾸려면 그중 하나를 선택하세요.",
       conflict: "{keys}은(는) 이미 \"{action}\"에 사용 중입니다. 바꿀까요?",
       fixed: "이 키들은 바꿀 수 없습니다.",
+      lostKeys: "기본값으로 복원하면 다음 동작의 키도 해제되었습니다: {actions}. 저장하기 전에 확인하세요.",
+      replaceLost: "바꾸면 다음 동작의 마지막 키도 사라집니다: {actions}.",
+      replaceRestore: "바꾸고 원래 키도 되돌리기",
+      lostRestore: "원래 키 되돌리기",
+      unbound: "키 없음: {actions}",
       saveFailed: "단축키를 저장하지 못했습니다: {error}",
       /* the editor's own actions (lib/keymap OWN_KEYS); a plugin names its own in its manifest */
       actions: {

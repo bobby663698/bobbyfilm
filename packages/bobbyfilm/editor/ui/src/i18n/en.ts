@@ -2398,6 +2398,11 @@ export const en = {
       full: "All three custom schemes are in use. Choose one to change its keys.",
       conflict: "{keys} is already used for \"{action}\". Replace it?",
       fixed: "These keys can't be changed.",
+      lostKeys: "Restoring defaults also removed keys from: {actions}. Check them before saving.",
+      replaceLost: "Replacing also removes the last key of: {actions}.",
+      replaceRestore: "Replace and give their keys back",
+      lostRestore: "Give their keys back",
+      unbound: "No key: {actions}",
       saveFailed: "Couldn't save the shortcuts: {error}",
       /* the editor's own actions (lib/keymap OWN_KEYS); a plugin names its own in its manifest */
       actions: {

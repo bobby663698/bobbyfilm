@@ -2377,6 +2377,11 @@ export const ja: Words = {
       full: "3 つのカスタムスキームはすべて使用中です。キーを変更するにはそのいずれかを選んでください。",
       conflict: "{keys} はすでに「{action}」に使われています。置き換えますか？",
       fixed: "これらのキーは変更できません。",
+      lostKeys: "既定値に戻すと、次の操作のキーも解除されました：{actions}。保存前に確認してください。",
+      replaceLost: "置き換えると、次の操作がキーなしになります：{actions}。",
+      replaceRestore: "置き換えて元のキーも戻す",
+      lostRestore: "元のキーを戻す",
+      unbound: "キーなし：{actions}",
       saveFailed: "ショートカットを保存できませんでした：{error}",
       /* the editor's own actions (lib/keymap OWN_KEYS); a plugin names its own in its manifest */
       actions: {

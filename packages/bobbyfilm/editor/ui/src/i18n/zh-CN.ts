@@ -2397,6 +2397,11 @@ export const zhCN: Words = {
       full: "三个自定义方案都已使用。请选择其中一个来修改按键。",
       conflict: "{keys} 已用于“{action}”。要替换吗？",
       fixed: "这些按键不能修改。",
+      lostKeys: "恢复默认还移除了这些动作的按键：{actions}。保存前请先确认。",
+      replaceLost: "替换后这些动作将没有按键：{actions}。",
+      replaceRestore: "替换并补回被占用的原键",
+      lostRestore: "补回被占用的原键",
+      unbound: "无按键：{actions}",
       saveFailed: "无法保存快捷键：{error}",
       /* the editor's own actions (lib/keymap OWN_KEYS); a plugin names its own in its manifest */
       actions: {

@@ -2377,6 +2377,11 @@ export const es: Words = {
       full: "Los tres esquemas personalizados están en uso. Elige uno para cambiar sus teclas.",
       conflict: "{keys} ya se usa para \"{action}\". ¿Reemplazarlo?",
       fixed: "Estas teclas no se pueden cambiar.",
+      lostKeys: "Restaurar los valores predeterminados también quitó teclas de: {actions}. Revísalas antes de guardar.",
+      replaceLost: "Reemplazar también deja sin tecla a: {actions}.",
+      replaceRestore: "Reemplazar y devolver sus teclas",
+      lostRestore: "Devolver sus teclas",
+      unbound: "Sin tecla: {actions}",
       saveFailed: "No se pudieron guardar los atajos: {error}",
       /* the editor's own actions (lib/keymap OWN_KEYS); a plugin names its own in its manifest */
       actions: {
