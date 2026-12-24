@@ -59,14 +59,18 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
 
   if (!bridge) return null;
   const toggle = (id: string) => setPicked((old) => (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]));
-  const act = (work: Promise<unknown>) => { void work.then(refresh).catch((e) => setError(e instanceof Error ? e.message : String(e))); };
+  const act = (work: Promise<unknown>) => work.then(
+    () => { setError(''); void refresh(); return true; },
+    (e) => { setError(e instanceof Error ? e.message : String(e)); return false; },
+  );
   const allowed = targets[target]?.allowed === true;
 
   /** Remember a line from the person's own message. Model text and captions never reach this call. */
-  const remember = (text: string) => {
+  const remember = async (text: string) => {
     const line = text.trim().slice(0, 400);
     if (!line) return;
-    act(bridge.upsert({ id: `m-${Date.now()}`, scope: 'project', scopeId: projectId, category: 'general', taskKinds: [], key: `note.${Date.now()}`, value: line, text: line, sourceKind: 'user', enabled: true }));
+    const ok = await act(bridge.upsert({ id: `m-${Date.now()}`, scope: 'project', scopeId: projectId, category: 'general', taskKinds: [], key: `note.${Date.now()}`, value: line, text: line, sourceKind: 'user', enabled: true }));
+    if (ok) setDraft('');
   };
 
   return (
@@ -111,7 +115,7 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
 
           <div className="mt-1 flex flex-wrap items-center gap-2" data-memory-add="1">
             <input aria-label={t('memory.new')} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('memory.newHint')} />
-            <button type="button" data-memory-save="1" disabled={!draft.trim()} onClick={() => { remember(draft); setDraft(''); }}>{t('memory.save')}</button>
+            <button type="button" data-memory-save="1" disabled={!draft.trim()} onClick={() => void remember(draft)}>{t('memory.save')}</button>
             {onRemember ? <button type="button" data-memory-remember="1" onClick={() => { remember(onRemember()); }}>{t('memory.rememberLast')}</button> : null}
           </div>
 
@@ -122,7 +126,7 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
                 {editing === e.id ? (
                   <>
                     <input aria-label={t('memory.edit')} value={editText} onChange={(ev) => setEditText(ev.target.value)} />
-                    <button type="button" onClick={() => { act(bridge.upsert({ ...e, text: editText }, e.revision)); setEditing(null); }}>{t('memory.saveEdit')}</button>
+                    <button type="button" disabled={!editText.trim()} onClick={() => { void act(bridge.upsert({ ...e, text: editText.trim() }, e.revision)).then((ok) => { if (ok) setEditing(null); }); }}>{t('memory.saveEdit')}</button>
                     <button type="button" onClick={() => setEditing(null)}>{t('memory.cancelEdit')}</button>
                   </>
                 ) : (

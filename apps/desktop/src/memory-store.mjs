@@ -35,9 +35,10 @@ function normalizeEntry(v) {
   if (!scope) return null;
   const key = str(v.key, 200);
   if (!key) return null;
+  const text = str(v.text, 2000);
   return {
     id: v.id, scope, scopeId: str(v.scopeId, 200), category: str(v.category, 200) || 'general',
-    taskKinds: arr(v.taskKinds), key, value: str(v.value, 200), text: str(v.text, 2000),
+    taskKinds: arr(v.taskKinds), key, value: text ? str(v.value, 200) : '', text,
     sourceKind: str(v.sourceKind, 100) || 'user', enabled: bool(v.enabled, true),
     confirmedAt: Number(v.confirmedAt) || 0, revision: Number(v.revision) || 1, updatedAt: Number(v.updatedAt) || 0,
     ...(v.appliesTo && typeof v.appliesTo === 'object' ? { appliesTo: Object.fromEntries(Object.entries(v.appliesTo).filter(([k, x]) => typeof x === 'string').slice(0, 32)) } : {}),
@@ -95,31 +96,35 @@ export function createMemoryStore({ dataDir, now: clock = now, log = () => {} })
     return empty();
   }
 
-  /** Serialized writes. A failure keeps the previous whole file and leaves the old state in memory. */
-  async function persist() {
+  /** Serialized writes. A candidate state is published to memory only after the whole file is on disk (DS23). */
+  async function persist(next) {
     const run = writes.then(async () => {
       await mkdir(dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
       const fh = await open(tmp, 'w');
-      try { await fh.writeFile(JSON.stringify(state, null, 1), 'utf8'); await fh.sync(); } finally { await fh.close(); }
+      try { await fh.writeFile(JSON.stringify(next, null, 1), 'utf8'); await fh.sync(); } finally { await fh.close(); }
       if (existsSync(file)) await copyFile(file, `${file}.bak`).catch(() => {});
       await rename(tmp, file);
+      state = next;
     });
     writes = run.catch(() => {});
     return run;
   }
 
-  /** @param {string} owner */
-  function ownerOf(owner) {
-    const id = str(owner, 200) || state.localOwnerId;
-    if (!state.owners[id]) state.owners[id] = normalizeOwner({ enabled: false });
-    return state.owners[id];
+  /** @param {any} data @param {string} owner */
+  function ownerIn(data, owner) {
+    const id = str(owner, 200) || data.localOwnerId;
+    if (!data.owners[id]) data.owners[id] = normalizeOwner({ enabled: false });
+    return data.owners[id];
   }
 
-  /** @param {string} owner @param {string} scope @param {string} scopeId */
-  function assertScope(owner, scope, scopeId) {
+  /** @param {string} owner */
+  function ownerOf(owner) { return ownerIn(state, owner); }
+
+  /** @param {any} data @param {string} owner @param {string} scope @param {string} scopeId */
+  function assertScopeIn(data, owner, scope, scopeId) {
     if (!['project', 'profile', 'general'].includes(scope)) throw Object.assign(new Error('bad scope'), { code: 'BAD_SCOPE' });
-    const o = ownerOf(owner);
+    const o = ownerIn(data, owner);
     if (scope === 'profile' && scopeId && !o.bindings[scopeId] && !Object.values(o.bindings).includes(scopeId)) {
       /* a profile entry can be saved into a profile the owner just created; existing entries need a binding */
       const known = o.entries.some((e) => e.scope === 'profile' && e.scopeId === scopeId);
@@ -137,9 +142,10 @@ export function createMemoryStore({ dataDir, now: clock = now, log = () => {} })
     },
     /** @param {string} owner @param {boolean} enabled */
     async setEnabled(owner, enabled) {
-      ownerOf(owner).enabled = bool(enabled);
-      state.revision += 1;
-      await persist();
+      const next = structuredClone(state);
+      ownerIn(next, owner).enabled = bool(enabled);
+      next.revision += 1;
+      await persist(next);
       return this.settings(owner);
     },
     /**
@@ -148,8 +154,11 @@ export function createMemoryStore({ dataDir, now: clock = now, log = () => {} })
     async upsert(owner, entry, revision) {
       const e = normalizeEntry(entry);
       if (!e) throw Object.assign(new Error('invalid memory entry'), { code: 'BAD_ENTRY' });
-      assertScope(owner, e.scope, e.scopeId);
-      const o = ownerOf(owner);
+      /* DS24: a blank text is not a preference; refuse it rather than quietly falling back to the old value */
+      if (typeof entry?.text === 'string' && !entry.text.trim()) throw Object.assign(new Error('memory text cannot be blank'), { code: 'BLANK_TEXT' });
+      const next = structuredClone(state);
+      assertScopeIn(next, owner, e.scope, e.scopeId);
+      const o = ownerIn(next, owner);
       const at = o.entries.findIndex((x) => x.id === e.id);
       if (at >= 0) {
         if (Number(revision) !== o.entries[at].revision) throw Object.assign(new Error('the entry changed in another window'), { code: 'STALE_REV' });
@@ -162,28 +171,30 @@ export function createMemoryStore({ dataDir, now: clock = now, log = () => {} })
         o.entries.push(e);
       }
       e.updatedAt = clock();
-      state.revision += 1;
-      await persist();
+      next.revision += 1;
+      await persist(next);
       return structuredClone(e);
     },
     /** @param {string} owner @param {string} id @param {number} revision */
     async remove(owner, id, revision) {
-      const o = ownerOf(owner);
+      const next = structuredClone(state);
+      const o = ownerIn(next, owner);
       const at = o.entries.findIndex((x) => x.id === id);
       if (at < 0) return { removed: false };
       if (Number(revision) !== o.entries[at].revision) throw Object.assign(new Error('the entry changed in another window'), { code: 'STALE_REV' });
       o.entries.splice(at, 1);
-      state.revision += 1;
-      await persist();
+      next.revision += 1;
+      await persist(next);
       return { removed: true };
     },
     /** @param {string} owner @param {string} projectId @param {string} profileId */
     async bindProfile(owner, projectId, profileId) {
-      const o = ownerOf(owner);
+      const next = structuredClone(state);
+      const o = ownerIn(next, owner);
       if (profileId) o.bindings[projectId] = profileId;
       else delete o.bindings[projectId];
-      state.revision += 1;
-      await persist();
+      next.revision += 1;
+      await persist(next);
       return structuredClone(o.bindings);
     },
     /**
@@ -192,13 +203,14 @@ export function createMemoryStore({ dataDir, now: clock = now, log = () => {} })
      * @param {string} owner @param {string} target @param {boolean} allowed
      */
     async allowTarget(owner, target, allowed) {
-      const o = ownerOf(owner);
       const id = str(target, 300);
       if (!id) throw Object.assign(new Error('bad target'), { code: 'BAD_TARGET' });
+      const next = structuredClone(state);
+      const o = ownerIn(next, owner);
       const old = o.targets[id];
       o.targets[id] = { allowed: bool(allowed), generation: (old?.generation ?? 0) + 1 };
-      state.revision += 1;
-      await persist();
+      next.revision += 1;
+      await persist(next);
       return structuredClone(o.targets[id]);
     },
     /** @param {string} owner @param {string} scope @param {string} scopeId */

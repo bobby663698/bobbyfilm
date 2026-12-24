@@ -73,7 +73,8 @@ export function registerMemoryIpc({ dataDir, fromPage, now: clock = () => Date.n
   /** @param {any} event @param {any} opts */
   const consume = (event, opts) => {
     const previewId = id(opts?.previewId);
-    const record = previews.get(previewId);
+    let record = previews.get(previewId);
+    if (record && clock() - record.createdAt > PREVIEW_TTL) { previews.delete(previewId); previewOwner.delete(previewId); record = null; }
     if (!record) fail('PREVIEW_EXPIRED', 'the memory preview is no longer available');
     if (previewOwner.get(previewId) !== event.sender.id || record.owner !== owner(event)) fail('NO_PERMISSION', 'this preview belongs to another window');
     const snap = store.snapshot(record.owner);
