@@ -1349,7 +1349,7 @@ export const ja: Words = {
     pluginSkills: "エージェントに教えるスキル",
     pluginOffNote: "オフにすると、エディターは表示されず、エージェントはそのスキルを受け取りません。これで作った映像は同じように再生・書き出しできます。",
     pluginSoonNote: "bobbyfilm の全体が見えるように載せています。まだオンにできません。",
-    docAbout: "できること",
+    docAbout: "できること", noDetails: "能力の説明はまだありません。登録元フォルダーのみ表示しています。",
     docAgent: "エージェントと一緒に",
     docAgentNote: "こう言えば、エージェントがこうします。クリックでチャットに入ります。",
     docPut: "チャットに入れる",

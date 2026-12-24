@@ -14,7 +14,7 @@ import { speechIndex } from './speech-index.mjs';
 import { shotIndex, shotCacheKey } from './shot-index.mjs';
 import { clipTool } from './clip-tools.mjs';
 import { bindItem, projectSearch, registerIndex, catalogOf, CATALOG, LABELS } from './project-search.mjs';
-import { checkQuality } from './quality-check.mjs';
+import { checkQuality, readFrames } from './quality-check.mjs';
 import { groupDuplicates, duplicateFindings, attachHashes } from './duplicate-check.mjs';
 import { pushLatency, markFirstSearchable, summarize, readMetrics, writeMetrics } from './perf-metrics.mjs';
 
@@ -44,7 +44,7 @@ async function labelsOf(root) {
  * @param {{ detect?: (root: string, body: any) => Promise<any>,
  *          quality?: (file: string, opts: any) => Promise<any> }} [opts]
  */
-export function createAnalysisRoute({ detect = clipTool, quality = checkQuality } = {}) {
+export function createAnalysisRoute({ detect = clipTool, quality = checkQuality, frames = readFrames } = {}) {
   /** @type {Map<string, ReturnType<typeof createJobStore>>} */
   const roots = new Map();
   /**
@@ -241,19 +241,41 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality 
       } catch { throw new HttpError(400, 'a JSON body'); }
       if (!isRecord(body)) throw new HttpError(400, 'duplicates: { assets?, lines? }');
       /* With no explicit list, scan every asset registered in this project's catalog (the analyse step did that). */
+      const cat = await catalogOf(root);
       let entries = Array.isArray(body.assets) ? body.assets : null;
       if (!entries) {
-        const cat = await catalogOf(root);
         entries = [...new Set(cat.entries.map((/** @type {any} */ e) => e.rel).filter((/** @type {unknown} */ r) => typeof r === 'string'))].map((rel) => ({ path: rel }));
       }
+      /* The button sends {}: feed the real cached transcripts and one representative gray frame per asset so
+         "similar picture" and "same line re-recorded" are actually computed, not silently zero (DS14). */
+      const cachedLines = [];
+      for (const entry of cat.entries.filter((/** @type {any} */ e) => e.kind === 'speech')) {
+        const index = await readCache(root, String(entry.cacheKey ?? ''));
+        if (index && Array.isArray(index.lines)) {
+          for (const line of index.lines) cachedLines.push({ assetId: entry.assetId, ...line });
+        }
+      }
+      const lines = [...cachedLines, ...(Array.isArray(body.lines) ? body.lines : [])];
       const assets = [];
+      let missingFrames = 0;
       for (const entry of entries) {
         if (!isRecord(entry) || typeof entry.path !== 'string') continue;
-        try { assets.push(await assetIdentity(root, entry.path)); } catch { /* a missing file is skipped, not guessed */ }
+        try {
+          const asset = await assetIdentity(root, entry.path);
+          const frame = entry.gray ? { gray: new Uint8Array(entry.gray), w: Number(entry.w) || 0, h: Number(entry.h) || 0 }
+            : (await frames(join(root, asset.rel), { times: [0] }).catch(() => []))[0] ?? null;
+          if (!frame) missingFrames += 1;
+          assets.push({ assetId: asset.assetId, hash: asset.hash, rel: asset.rel, ...(frame ? { gray: frame.gray, w: frame.w, h: frame.h } : {}) });
+        } catch { /* a missing file is skipped, not guessed */ }
       }
-      const withHashes = attachHashes(assets.map((a) => ({ assetId: a.assetId, hash: a.hash, rel: a.rel })));
-      const groups = groupDuplicates({ assets: withHashes, lines: Array.isArray(body.lines) ? body.lines : [], threshold: Number(body.threshold) || 8 });
-      return json(res, 200, { groups, findings: duplicateFindings(groups, { hash: 'project' }) });
+      const withHashes = attachHashes(assets);
+      const groups = groupDuplicates({ assets: withHashes, lines, threshold: Number(body.threshold) || 8 });
+      const withLines = new Set(lines.map((l) => String(l?.assetId ?? '')));
+      return json(res, 200, {
+        groups, findings: duplicateFindings(groups, { hash: 'project' }),
+        checked: assets.length,
+        missing: { frames: missingFrames, transcript: assets.filter((a) => !withLines.has(a.assetId)).length },
+      });
     }
     return false;
   };

@@ -1349,7 +1349,7 @@ export const es: Words = {
     pluginSkills: "Skills que enseña a tu agente",
     pluginOffNote: "Desactivado, su espacio de trabajo se oculta y tu agente no recibe sus skills. Un vídeo hecho con él se reproduce y se exporta igual.",
     pluginSoonNote: "Aparece para que veas todo bobbyfilm. Todavía no se puede activar.",
-    docAbout: "Qué hace",
+    docAbout: "Qué hace", noDetails: "Todavía no hay descripción de capacidades; solo se muestra la carpeta de origen.",
     docAgent: "Con tu agente",
     docAgentNote: "Di esto y tu agente hace aquello. Pulsa una para ponerla en la conversación.",
     docPut: "Poner en la conversación",

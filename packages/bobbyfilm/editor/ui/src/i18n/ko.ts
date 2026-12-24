@@ -1344,7 +1344,7 @@ export const ko: Words = {
     pluginSkills: "에이전트에게 알려 주는 스킬",
     pluginOffNote: "끄면 에디터가 보이지 않고, 에이전트가 그 스킬을 받지 않습니다. 이것으로 만든 영상은 똑같이 재생되고 내보내집니다.",
     pluginSoonNote: "bobbyfilm의 전체 모습을 볼 수 있도록 올려 두었습니다. 아직 켤 수 없습니다.",
-    docAbout: "할 수 있는 일",
+    docAbout: "할 수 있는 일", noDetails: "아직 기능 설명이 없고 출처 폴더만 표시됩니다.",
     docAgent: "에이전트와 함께",
     docAgentNote: "이렇게 말하면 에이전트가 이렇게 합니다. 누르면 대화에 들어갑니다.",
     docPut: "대화에 넣기",

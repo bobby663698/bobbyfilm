@@ -363,10 +363,11 @@ export function SkillPage({ skill, setSkills, projectId, onBack, onTry, onOn, on
             {words.summary ? <p className="mb-8 text-[16px] leading-[1.7] text-[var(--text)]">{words.summary}</p> : null}
             {/* laid out as every editor's and connector's page: how it measures up, what it does, how to use it */}
             {skill.profile ? <div className="mb-8"><ProfileStrip profile={skill.profile} /></div> : null}
-            {sorted.about.length || skill.origin ? (
+            {sorted.about.length || sorted.how.length || sorted.off || skill.origin ? (
               <DocSection title={t('assetDrawer.docAbout')}>
                 <Origin skill={skill} />
-                <DocLines lines={sorted.about} />
+                {sorted.about.length ? <DocLines lines={sorted.about} />
+                  : <p className="text-[13px] text-[var(--text-muted)]" data-skill-no-details="">{t('assetDrawer.noDetails')}</p>}
               </DocSection>
             ) : null}
             {steps.length ? <DocSection title={t('assetDrawer.connectorHow')}><DocSteps steps={steps} /></DocSection> : null}

@@ -1350,7 +1350,7 @@ export const zhCN: Words = {
     pluginSkills: "它教给智能体的技能",
     pluginOffNote: "关掉后，它的编辑器不显示，智能体也拿不到它的技能。用它做出来的片子照样播放和导出。",
     pluginSoonNote: "列在这里是为了让你看到 bobbyfilm 的全貌，现在还不能打开。",
-    docAbout: "它能做什么",
+    docAbout: "它能做什么", noDetails: "暂无能力说明，只列出了来源文件夹。",
     docAgent: "和智能体一起",
     docAgentNote: "你这样说，智能体这样做。点一句就放进对话。",
     docPut: "放进对话",

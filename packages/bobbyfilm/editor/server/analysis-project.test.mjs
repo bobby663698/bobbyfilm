@@ -2,11 +2,12 @@
 /* P05 phase-1: project-wide search without a cache key, Chinese-to-English words, restart recovery and the
    four correctness rules from the task book. No model, no network, no ffmpeg. */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createAnalysisRoute } from './analysis-route.mjs';
+import { assetIdentity } from './asset-identity.mjs';
 import { writeTranscript } from './transcripts.mjs';
 import { CATALOG, expandQuery } from './project-search.mjs';
 
@@ -168,6 +169,33 @@ test('B07: duplicates route groups an identical file and a re-record without del
     /* nothing was deleted */
     assert.ok((await readFile(join(root, 'a.mp4'))).length > 0);
     assert.ok((await readFile(join(root, 'b.mp4'))).length > 0);
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+/* DS14: the button's empty body must still feed real representative frames and corrected transcripts */
+test('DS14: duplicates scan uses cached shot frames and speech lines, and reports what was not checked', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-dup-data-'));
+  try {
+    await writeFile(join(root, 'a.mp4'), Buffer.from('first asset bytes'));
+    await writeFile(join(root, 'b.mp4'), Buffer.from('second asset bytes'));
+    await mkdir(join(root, '.bobbyfilm', 'analysis-cache'), { recursive: true });
+    const aId = (await assetIdentity(root, 'a.mp4')).assetId;
+    const bId = (await assetIdentity(root, 'b.mp4')).assetId;
+    await writeFile(join(root, '.bobbyfilm', 'analysis-catalog.json'), JSON.stringify({ version: 1, entries: [
+      { rel: 'a.mp4', kind: 'speech', assetId: aId, cacheKey: 'aa', at: 1 },
+      { rel: 'b.mp4', kind: 'speech', assetId: bId, cacheKey: 'bb', at: 1 },
+    ] }));
+    const line = [{ text: 'Open the zipper', startMs: 0, endMs: 2000 }];
+    await writeFile(join(root, '.bobbyfilm', 'analysis-cache', 'aa.json'), JSON.stringify({ lines: line }));
+    await writeFile(join(root, '.bobbyfilm', 'analysis-cache', 'bb.json'), JSON.stringify({ lines: line }));
+    const gray = new Uint8Array(16 * 8).fill(120);
+    const route = createAnalysisRoute({ detect, frames: async () => [{ gray, w: 16, h: 8 }] });
+    const res = await call(route, root, 'POST', 'duplicates', {});
+    assert.equal(res.status, 200);
+    assert.equal(res.body.groups.similar.length, 1, 'similar pictures come from real representative frames');
+    assert.equal(res.body.groups.rerecord.length, 1, 're-recorded lines come from cached transcripts');
+    assert.equal(res.body.checked, 2, 'both indexed assets were compared');
+    assert.deepEqual(res.body.missing, { frames: 0, transcript: 0 });
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
 

@@ -1351,7 +1351,7 @@ export const en = {
     pluginSkills: "Skills it teaches your agent",
     pluginOffNote: "Off, its editor is hidden and your agent is not given its skills. A film made with it plays and exports the same.",
     pluginSoonNote: "Listed so you can see the whole of bobbyfilm. It cannot be turned on yet.",
-    docAbout: "What it does",
+    docAbout: "What it does", noDetails: "No capability description yet; only the source folder is listed.",
     docAgent: "With your agent",
     docAgentNote: "Say this, and your agent does that. Click one to put it in the chat.",
     docPut: "Put in the chat",
