@@ -112,3 +112,11 @@
 - 真实界面：`e2e/editor/narrow-layout.test.mjs` 1/1 PASS，1280×800 对话栏展开；缩到 900×640 后对话栏自动收起，选中片段时预览 539×304、检查器 360×384，两处 Frame rate 控件中心均可命中；放回 1280×800 后对话栏恢复。
 - 证据：`D:/bobbyfilm/e2e/screenshots/P1-6-narrow-preview.png`。
 - 说明：`e2e/editor/workspaces.test.mjs` 第 7 项（导出进度标题栏）在旧默认 `editor/ui/dist` 上超时；该用例走默认构建目录，与本轮 dist-v201 源码改动无关，纳入最终独立复核清单。
+
+### UX-1 设置搜索、项目计数与多选工具栏
+- 改动：
+  - `SettingsModal.tsx` `SECTION_WORDS.general` 补入 `settings.about.group`，让 General 页可见的「关于 / About」标题进入搜索索引（原「存储」可命中、「关于」搜不到）。
+  - `ProjectsView.tsx` 多选工具栏收拢为「已选 N 项」「导出所选」「更多」「取消选择」，把全选/打开/移动/加标签/复制/移除/删除放进「更多」；底栏（含内嵌资源中心）改为分开显示 `项目数 · 文件夹数 · 可导出数`，新建文件夹不再把 5 个项目报成 6 个项目。
+  - 新增 `projectBrowser.countsSummary` 五语，4850/4850 词一致。
+- 测试：真实界面 `e2e/editor/settings-search-and-batch-toolbar.test.mjs` 1/1 PASS：搜索 About 与 Storage 都命中 General；选 2 项时显示紧凑工具栏与 More 菜单全部动作；底栏 5 projects · 0 folders · 5 exportable；新建 Clients 文件夹后为 5 projects · 1 folders · 5 exportable；UI typecheck 0；既有 `project-browser.test.mjs` 1/1 PASS。
+- 证据：`D:/bobbyfilm/e2e/screenshots/UX-1-batch-toolbar.png`。

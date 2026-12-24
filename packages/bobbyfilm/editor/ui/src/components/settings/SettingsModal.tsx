@@ -56,7 +56,7 @@ const SECTION_ICON: Record<OwnSection, React.ReactNode> = {
 /** what a search through each section reads: its name and every phrase it shows (Notifications only where it shows:
     inside an app that offers them, lib/host.ts `notifications`) */
 const SECTION_WORDS: Record<OwnSection, string | string[]> = {
-  general: ['settings.account', 'settings.appearance', 'settings.storage', ...(editorHost?.notifications ? ['settings.notifications'] : [])],
+  general: ['settings.account', 'settings.appearance', 'settings.storage', 'settings.about.group', ...(editorHost?.notifications ? ['settings.notifications'] : [])],
   agents: 'settings.agents',
   models: ['settings.models', 'settings.providers'],
   developer: ['settings.developer', 'settings.report'],

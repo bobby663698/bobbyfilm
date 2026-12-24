@@ -333,6 +333,7 @@ export const es: Words = {
     project: "Proyecto",
     empty: "Esta carpeta está vacía",
     itemCount: "{n} elementos",
+    countsSummary: '{projects} proyectos · {folders} carpetas · {exportable} exportables',
     hint: "Clic para seleccionar · Doble clic para abrir · ⌘ / Ctrl para selección múltiple",
     collapse: "Contraer {name}",
     expand: "Expandir {name}",

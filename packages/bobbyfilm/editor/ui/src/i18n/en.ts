@@ -335,6 +335,7 @@ export const en = {
     project: "Project",
     empty: "This folder is empty",
     itemCount: "{n} items",
+    countsSummary: '{projects} projects · {folders} folders · {exportable} exportable',
     hint: "Click to select · Double-click to open · ⌘ / Ctrl for multiple",
     collapse: "Collapse {name}",
     expand: "Expand {name}",

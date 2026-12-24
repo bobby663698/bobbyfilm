@@ -333,6 +333,7 @@ export const ja: Words = {
     project: "プロジェクト",
     empty: "このフォルダは空です",
     itemCount: "{n} 項目",
+    countsSummary: '{projects} 件のプロジェクト · {folders} 件のフォルダー · {exportable} 件をエクスポート可能',
     hint: "クリックで選択 · ダブルクリックで開く · ⌘ / Ctrl で複数選択",
     collapse: "{name}を折りたたむ",
     expand: "{name}を展開",

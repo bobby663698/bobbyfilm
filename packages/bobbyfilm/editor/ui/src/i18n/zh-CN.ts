@@ -334,6 +334,7 @@ export const zhCN: Words = {
     project: "项目",
     empty: "此文件夹为空",
     itemCount: "{n} 个项目",
+    countsSummary: '{projects} 个项目 · {folders} 个文件夹 · {exportable} 个可导出',
     hint: "单击选择 · 双击打开 · ⌘ / Ctrl 多选 · Shift 连选",
     collapse: "收起{name}",
     expand: "展开{name}",

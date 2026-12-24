@@ -328,6 +328,7 @@ export const ko: Words = {
     project: "프로젝트",
     empty: "이 폴더는 비어 있습니다",
     itemCount: "{n}개 항목",
+    countsSummary: '프로젝트 {projects}개 · 폴더 {folders}개 · 내보내기 가능 {exportable}개',
     hint: "클릭하여 선택 · 두 번 클릭하여 열기 · ⌘ / Ctrl로 다중 선택",
     collapse: "{name} 접기",
     expand: "{name} 펼치기",

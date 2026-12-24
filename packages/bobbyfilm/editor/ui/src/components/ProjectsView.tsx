@@ -10,7 +10,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Copy,
   Film,
   Folder,
   FolderInput,
@@ -24,7 +23,6 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Tag,
   Trash2,
   X,
   List,
@@ -751,34 +749,22 @@ export function ProjectsView({
   const batchToolbar = selected.size ? (
     <span className={styles.batchBar} data-project-batch-bar="">
       <span className={styles.batchCount}>{t('projects.batch.selected').replace('{n}', String(selected.size))}</span>
-      <button type="button" className={styles.batchButton} data-project-batch="all" onClick={() => setSelected(new Set(keys))}>
-        <Check size={14} />{t('library.selectAll')}
-      </button>
-      <button type="button" className={styles.batchButton} data-project-batch="open" onClick={batchOpen}>
-        <FolderOpen size={14} />{t('projectMenu.open')}
-      </button>
-      <button type="button" className={styles.batchButton} data-project-batch="move" onClick={() => setMoving(selectedKeys)}>
-        <FolderInput size={14} />{t('projects.moveTo')}
-      </button>
-      <button type="button" className={styles.batchButton} data-project-batch="tag" disabled={!selectedProjects.length} onClick={batchAddTag}>
-        <Tag size={14} />{t('projects.batch.addTag')}
-      </button>
       <button type="button" className={styles.batchButton} data-project-batch="export" disabled={!batchTargets.length || !onBatchExport} onClick={() => onBatchExport?.(batchTargets)}>
         <Film size={14} />{t('batchExport.menuLabel')}
       </button>
-      <button type="button" className={styles.batchButton} data-project-batch="copy" disabled={!selectedProjects.length} onClick={batchCopy}>
-        <Copy size={14} />{t('projectMenu.duplicate')}
-      </button>
-      {selectedProjects.length ? (
-        <button type="button" className={styles.batchButton} data-project-batch="remove" onClick={batchRemove}>
-          <ListX size={14} />{t('projects.removeFromList')}
-        </button>
-      ) : null}
-      <button type="button" className={`${styles.batchButton} ${styles.batchDanger}`} data-project-batch="delete" onClick={batchDelete}>
-        <Trash2 size={14} />{t('library.deleteSelected')}
-      </button>
+      <SidePageMenuButton iconOnly icon={<MoreHorizontal size={16} />} label={t('library.more')} data={{ 'data-project-batch-more': '' }}
+        items={[
+          { id: 'all', label: t('library.selectAll'), onSelect: () => setSelected(new Set(keys)) },
+          { id: 'open', label: t('projectMenu.open'), disabled: selectedEntries.length !== 1, onSelect: batchOpen },
+          { id: 'separator-1', separator: true },
+          { id: 'move', label: t('projects.moveTo'), onSelect: () => setMoving(selectedKeys) },
+          { id: 'tag', label: t('projects.batch.addTag'), disabled: !selectedProjects.length, onSelect: batchAddTag },
+          { id: 'copy', label: t('projectMenu.duplicate'), disabled: !selectedProjects.length, onSelect: batchCopy },
+          { id: 'remove', label: t('projects.removeFromList'), disabled: !selectedProjects.length, onSelect: batchRemove },
+          { id: 'separator-2', separator: true },
+          { id: 'delete', label: t('library.deleteSelected'), danger: true, note: t('projects.batch.disk').replace('{n}', String(selectedProjects.length)).replace('{size}', formatBytes(batchBytes)), onSelect: batchDelete },
+        ]} />
       <span className="side-page-fill" />
-      <span className={styles.batchDisk}>{t('projects.batch.disk').replace('{n}', String(selectedProjects.length)).replace('{size}', formatBytes(batchBytes))}</span>
       <button type="button" className={styles.batchButton} data-project-batch="clear" onClick={() => setSelected(new Set())}>
         <X size={14} />{t('projects.batch.clear')}
       </button>
@@ -1032,11 +1018,14 @@ export function ProjectsView({
             ) : null}
             {marquee ? <div className={styles.marquee} style={marquee} /> : null}
           </div>
-          {inPage ? null : <footer className={styles.status} aria-live="polite">
-            <span>{t('projectBrowser.itemCount').replace('{n}', String(entries.length))}</span>
+          <footer className={styles.status} aria-live="polite">
+            <span data-project-counts="">{t('projectBrowser.countsSummary')
+              .replace('{projects}', String(entries.filter((e) => 'project' in e).length))
+              .replace('{folders}', String(entries.filter((e) => 'folder' in e).length))
+              .replace('{exportable}', String(entries.filter((e) => 'project' in e && !e.project.missing).length))}</span>
             {selected.size ? <span>{t('library.selectedCount').replace('{n}', String(selected.size))}</span> : null}
-            <span className={styles.hint}>{t('projectBrowser.hint')}</span>
-          </footer>}
+            {inPage ? null : <span className={styles.hint}>{t('projectBrowser.hint')}</span>}
+          </footer>
         </main>
       </div>
       {context ? (
