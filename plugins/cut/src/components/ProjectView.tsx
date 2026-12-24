@@ -6327,7 +6327,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   ) : inspectorContent === 'make-captions' ? (
                     <CaptionsMaker actions={libraryCaptions} width={inspectorShownWidth} onClose={closeInspector} />
                   ) : inspectorContent === 'capabilities' ? (
-                    CapabilityToolboxPart ? <CapabilityToolboxPart projectId={projectId} /> : (
+                    CapabilityToolboxPart ? <CapabilityToolboxPart projectId={projectId}
+                      selectedClipId={selectedKeys.length === 1 ? selectedKeys[0]! : null}
+                      selectionToken={`${projectId}:${film.rev}:${selectedKeys.join(',')}`} /> : (
                       <div className="p-3 text-sm text-[var(--text-faint)]">{t('plugin.cut.capability.unavailable')}</div>
                     )
                   ) : inspectorContent === 'captions' ? (

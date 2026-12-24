@@ -35,15 +35,20 @@ class ApplyError extends Error {
   }
 }
 
-/** Every clip of the film, with the track's lock flag so the UI can disable locked ones. */
+/** Every clip of the film, with its instance id, usage number of the same source, and the track's lock flag. */
 export function clipsOf(value) {
-  /** @type {{ id: string, src: string, at: number, time: number[], speed: number, volume: number, track: number, locked: boolean }[]} */
+  /** @type {{ id: string, src: string, name: string, usage: number, at: number, time: number[], speed: number, volume: number, track: number, locked: boolean }[]} */
   const out = [];
+  const usage = new Map();
   value.tracks.forEach((track, t) => {
     for (const c of track.clips) {
       const time = Array.isArray(c.time) ? c.time.map(Number) : [];
+      const src = String(c.src ?? '');
+      const n = (usage.get(src) ?? 0) + 1;
+      usage.set(src, n);
       out.push({
-        id: String(c.id ?? ''), src: String(c.src ?? ''), at: Number(c.at) || 0, time,
+        id: String(c.id ?? ''), src, name: src.split(/[\\/]/).filter(Boolean).pop() || src, usage: n,
+        at: Number(c.at) || 0, time,
         speed: Number(c.speed) || 1, volume: Number(c.volume) || 1, track: t, locked: Boolean(track.locked),
       });
     }

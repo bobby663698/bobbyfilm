@@ -10,6 +10,10 @@ import { CAPABILITY_CATALOG, groupCatalog, sampleText, type CapabilityMeta } fro
 
 export interface CapabilityToolboxProps {
   projectId: string;
+  /** The clip instance currently selected on the editor's timeline (stable clip.id, not the source file). */
+  selectedClipId?: string | null;
+  /** Changes whenever the project, film revision or timeline selection changes: stale previews cannot be applied. */
+  selectionToken?: string;
   /** Optional: called with the returned value when a capability succeeds and the caller wants to use it. */
   onResult?: (name: string, value: unknown) => void;
 }
@@ -70,7 +74,7 @@ function humanizeResult(value: unknown, depth = 0): React.ReactNode {
   return <pre className="overflow-auto whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>;
 }
 
-export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProps) {
+export function CapabilityToolbox({ projectId, selectedClipId = null, selectionToken = '', onResult }: CapabilityToolboxProps) {
   const t = useT();
   const x = (key: string) => t(`plugin.cut.capability.${key}`);
   const word = (key: string, fallback: string) => {
@@ -89,9 +93,9 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
   const [clips, setClips] = React.useState<CapabilityClip[]>([]);
   const [rev, setRev] = React.useState('');
   const [applyable, setApplyable] = React.useState<Set<string>>(new Set());
-  const [targetId, setTargetId] = React.useState('');
   const [applying, setApplying] = React.useState(false);
   const [undoSnapshot, setUndoSnapshot] = React.useState<CapabilityUndo | null>(null);
+  const previewOf = React.useRef<{ rev: string; targetId: string } | null>(null);
   const sectionRef = React.useRef<HTMLElement | null>(null);
   const [narrow, setNarrow] = React.useState(false);
 
@@ -112,7 +116,6 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
       setRev(r.rev);
       setClips(r.clips);
       setApplyable(new Set(r.applyable));
-      setTargetId((cur) => (r.clips.some((c) => c.id === cur) ? cur : r.clips.find((c) => !c.locked)?.id ?? r.clips[0]?.id ?? ''));
     }).catch(() => { if (alive) setClips([]); });
     return () => { alive = false; };
   }, [api]);
@@ -123,6 +126,18 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
     const stop = loadClips();
     return () => { alive = false; stop(); };
   }, [api, loadClips]);
+
+  /* The target is the editor's selected clip instance, never a guesses-at-first-clip fallback. */
+  const target = clips.find((c) => c.id === selectedClipId) ?? null;
+  const targetId = target && !target.locked ? target.id : '';
+
+  /* A change of selection, project or film version invalidates any preview and undo snapshot still on screen. */
+  React.useEffect(() => {
+    setResult(undefined);
+    setUndoSnapshot(null);
+    previewOf.current = null;
+    setError('');
+  }, [projectId, selectedClipId, selectionToken, rev, targetId]);
 
   const groups = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -152,13 +167,19 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
     const r: CapabilityResult = await api.invoke(chosen.name, parsed);
     setBusy(false);
     if (!r.ok) { setError(`${RESULT_LABELS[r.reason ?? ''] ?? r.reason ?? '调用失败'}${r.message ? `：${r.message}` : ''}`); return; }
+    previewOf.current = { rev, targetId };
     setResult(r.value);
     onResult?.(chosen.name, r.value);
   };
 
   const applyToFilm = async () => {
-    if (!chosen || !targetId) return;
-    if (!window.confirm(word('confirmApply', '把这次改动应用到当前工程？应用后可以点「撤销这次应用」退回。'))) return;
+    if (!chosen || !target || !targetId || result === undefined) return;
+    if (!previewOf.current || previewOf.current.rev !== rev || previewOf.current.targetId !== targetId) {
+      setResult(undefined);
+      setError(word('conflict', '工程已变，请重新点一次应用。'));
+      return;
+    }
+    if (!window.confirm(word('confirmApply', `把这次改动应用到当前工程（${target.name} · 第 ${target.usage} 次使用）？应用后可以点「撤销这次应用」退回。`))) return;
     let parsed: unknown;
     try { parsed = JSON.parse(input); }
     catch { setBusy(false); setError(x('badJson')); return; }
@@ -253,14 +274,13 @@ export function CapabilityToolbox({ projectId, onResult }: CapabilityToolboxProp
               <div className="mb-1 text-xs text-[var(--text-faint)]">{x('result')}</div>
               {applyable.has(chosen.name) ? <>
                 <div className="mb-1 text-xs text-[var(--text-faint)]">{word('applyHint', '这项可直接改当前工程；先选片段再点应用。')}</div>
+                <div data-capability-target="" className="mb-1 rounded border border-[var(--border)] bg-[var(--bg-field)] px-1.5 py-1 text-[11px] leading-4 text-[var(--text-muted)]">
+                  {target ? <>
+                    <div>{word('targetTrack', '轨道')} {target.track + 1} · <b className="text-[var(--text)]">{target.name}</b> · {word('targetUsage', '第 {n} 次使用').replace('{n}', String(target.usage))}</div>
+                    <div>{word('targetRange', '原片区间')} {target.time[0] ?? 0}s–{target.time[1] ?? '?'}s · {word('targetAt', '时间线位置')} {target.at}s · #{target.id}</div>
+                  </> : <div>{selectedClipId ? word('targetLocked', '这条轨道已锁定，先解锁再改。') : word('noSelection', '还没在时间线上选片段，选好后才能应用。')}</div>}
+                </div>
                 <div className="mb-1 flex flex-wrap items-center gap-1.5">
-                  <select aria-label={word('chooseClip', '选择片段')} value={targetId} onChange={(e) => setTargetId(e.target.value)}
-                    className="min-w-0 flex-1 rounded border border-[var(--border)] bg-[var(--bg-input)] px-1.5 py-1 text-xs">
-                    {clips.length === 0 ? <option value="">{word('noClips', '当前工程还没有片段')}</option> : null}
-                    {clips.map((c) => <option key={c.id} value={c.id} disabled={c.locked}>
-                      {c.id} · {c.src.split('/').pop()}{c.locked ? '（已锁定）' : ''}
-                    </option>)}
-                  </select>
                   <button type="button" disabled={applying || !targetId} onClick={() => void applyToFilm()}
                     className="rounded bg-[var(--bg-accent)] px-2 py-1 text-xs text-[var(--text-on-accent)] disabled:opacity-50">
                     {applying ? x('running') : x('apply')}

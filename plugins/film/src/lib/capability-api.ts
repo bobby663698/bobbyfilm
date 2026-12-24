@@ -25,6 +25,8 @@ export interface CapabilityInfo {
 export interface CapabilityClip {
   id: string;
   src: string;
+  name: string;
+  usage: number;
   at: number;
   time: number[];
   speed: number;

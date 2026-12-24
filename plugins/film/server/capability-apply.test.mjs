@@ -93,3 +93,40 @@ test('editProjectFilm writes the planned edit as one undo step and refuses a sta
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('clipsOf identifies each instance of the same source with its track, usage and source range', () => {
+  const v = {
+    stage: { w: 640, h: 360 },
+    tracks: [
+      { clips: [
+        { id: 'a1', src: 'assets/a.mp4', at: 0, time: [0, 5] },
+        { id: 'a2', src: 'assets/a.mp4', at: 5, time: [1, 6] },
+      ] },
+      { locked: true, clips: [{ id: 'm', src: 'assets/m.mp3', at: 0, time: [0, 10] }] },
+    ],
+  };
+  const clips = clipsOf(v);
+  assert.equal(clips.length, 3);
+  assert.equal(clips[0].name, 'a.mp4');
+  assert.equal(clips[0].usage, 1);
+  assert.equal(clips[1].usage, 2, 'the second use of the same source has its own usage number');
+  assert.equal(clips[1].locked, false);
+  assert.equal(clips[2].locked, true);
+});
+
+test('planApply changes only the selected instance of a duplicated source, and refuses an empty selection', () => {
+  const v = {
+    stage: { w: 640, h: 360 },
+    tracks: [{ clips: [
+      { id: 'a1', src: 'assets/a.mp4', at: 0, time: [0, 5] },
+      { id: 'a2', src: 'assets/a.mp4', at: 5, time: [0, 5] },
+    ] }],
+  };
+  assert.throws(() => planApply(v, 'edit.speedCurve', {}), /请先选一个片段/);
+  const ops = planApply(v, 'edit.speedCurve', { clipId: 'a2', speed: 2 });
+  assert.equal(ops[0].edits.length, 1);
+  assert.equal(ops[0].edits[0].clip, 'a2', 'the second instance is the only edit target');
+  const next = applyOps(v, ops);
+  assert.equal(next.tracks[0].clips[0].speed, undefined);
+  assert.equal(next.tracks[0].clips[1].speed, 2);
+});
