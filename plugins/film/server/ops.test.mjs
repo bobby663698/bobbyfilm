@@ -207,3 +207,37 @@ test('caption tracks: put in at a place, known by their file, kept though they h
   const h = applyOps(g, [{ op: 'uncaptions', src: 'captions/zh.vtt' }]);
   assert.deepEqual(ids(h), [['a', 'b'], ['v']]);
 });
+
+test('muting a clip and unmuting it keeps its original volume and volume curve', () => {
+  const film = () => ({
+    stage: { w: 640, h: 360 },
+    tracks: [{ clips: [{
+      id: 'a', src: 'assets/a.mp4', at: 0, time: [0, 5], volume: 0.25,
+      overrides: [{ fade: [0.2, 0.2], volume: [[0, 0.25], [2, 0.5]] }],
+    }] }],
+  });
+  const muted = applyOps(film(), [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: true }] }]);
+  assert.equal(muted.tracks[0].clips[0].volume, 0, 'muted plays silently');
+  assert.deepEqual(muted.tracks[0].clips[0].overrides, film().tracks[0].clips[0].overrides, 'the volume curve stays untouched');
+  const unmuted = applyOps(muted, [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: false }] }]);
+  assert.equal(unmuted.tracks[0].clips[0].volume, 0.25, 'the original 0.25 gain comes back, not 1');
+  assert.deepEqual(unmuted.tracks[0].clips[0].overrides, film().tracks[0].clips[0].overrides, 'the curve is still intact');
+  assert.equal(unmuted.tracks[0].clips[0].attrs?.['data-muted'], undefined);
+  assert.equal(unmuted.tracks[0].clips[0].attrs?.['data-muted-volume'], undefined);
+});
+
+test('unmuting a clip that had no custom volume removes volume rather than forcing 1', () => {
+  const film = () => ({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'a', src: 'assets/a.mp4', at: 0 }] }] });
+  const muted = applyOps(film(), [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: true }] }]);
+  assert.equal(muted.tracks[0].clips[0].volume, 0);
+  const unmuted = applyOps(muted, [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: false }] }]);
+  assert.equal(unmuted.tracks[0].clips[0].volume, undefined);
+});
+
+test('a manual volume change after muting is not overwritten by unmuting', () => {
+  const film = () => ({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'a', src: 'assets/a.mp4', at: 0, volume: 0.25 }] }] });
+  const muted = applyOps(film(), [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: true }] }]);
+  const adjusted = applyOps(muted, [{ op: 'props', edits: [{ clip: 'a', prop: 'volume', value: 0.6 }] }]);
+  const unmuted = applyOps(adjusted, [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: false }] }]);
+  assert.equal(unmuted.tracks[0].clips[0].volume, 0.6);
+});

@@ -495,6 +495,17 @@ function volumeKeysValue(v) {
   return keys.length ? keys : undefined;
 }
 
+/** A manual gain change supersedes the gain remembered by a mute, so unmuting cannot overwrite it. */
+function clearMuteMarks(/** @type {Record<string, unknown>} */ clip) {
+  const attrs = /** @type {Record<string, string> | undefined} */ (clip.attrs);
+  if (!attrs?.['data-muted'] && !attrs?.['data-muted-volume']) return;
+  const next = { ...attrs };
+  delete next['data-muted'];
+  delete next['data-muted-volume'];
+  if (Object.keys(next).length) clip.attrs = next;
+  else delete clip.attrs;
+}
+
 /** One field of a clip, as bobbyfilm.html writes it (defaults are not written). */
 function setField(/** @type {Clip} */ clip, /** @type {string} */ prop, /** @type {PropValue} */ v) {
   const raw = /** @type {Record<string, unknown>} */ (clip);
@@ -511,7 +522,30 @@ function setField(/** @type {Clip} */ clip, /** @type {string} */ prop, /** @typ
     else raw.time = end == null ? [start] : [start, end];
     return;
   }
+  if (prop === 'clipMuted') {
+    /* Mute without destroying the person's gain: remember it on the clip, keep volumeKeys/overrides untouched. */
+    const attrs = /** @type {Record<string, string>} */ ({ ...(/** @type {Record<string, string> | undefined} */ (raw.attrs) ?? {}) });
+    const clearMarks = () => {
+      delete attrs['data-muted'];
+      delete attrs['data-muted-volume'];
+      if (Object.keys(attrs).length) raw.attrs = attrs;
+      else delete raw.attrs;
+    };
+    if (v === true) {
+      if (typeof raw.volume === 'number' && raw.volume > 0) attrs['data-muted-volume'] = String(raw.volume);
+      attrs['data-muted'] = '1';
+      raw.attrs = attrs;
+      raw.volume = 0;
+    } else {
+      const saved = Number(attrs['data-muted-volume']);
+      clearMarks();
+      if (Number.isFinite(saved) && saved > 0) raw.volume = saved;
+      else if (typeof raw.volume !== 'number' || raw.volume <= 0) delete raw.volume;
+    }
+    return;
+  }
   if (prop === 'volume' || prop === 'speed') {
+    if (prop === 'volume' && v !== null && Number(v) !== 0) clearMuteMarks(raw);
     if (v === null || v === 1) delete raw[prop];
     else raw[prop] = v;
     return;
@@ -521,6 +555,7 @@ function setField(/** @type {Clip} */ clip, /** @type {string} */ prop, /** @typ
     return;
   }
   if (prop === 'gainDb') {
+    clearMuteMarks(raw);
     if (v === null) delete raw.volume;
     else if (typeof v === 'number') {
       const volume = Math.round(10 ** (v / 20) * 1000) / 1000;

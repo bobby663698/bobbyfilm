@@ -5170,7 +5170,7 @@ export const Timeline = React.memo(function Timeline({
         ],
       });
     }
-    /* a clip's own sound: bobbyfilm.html's `volume` 0 is silent; unmuted it plays as is (the inspector sets a level) */
+    /* a clip's own sound: `muted` remembers the gain before writing volume 0, so unmuting restores it and the curve */
     const sounding = picked.filter((b) => b.loc && parseFilmDocLoc(b.loc) != null
       && (b.kind === 'voice' || b.kind === 'sfx' || b.kind === 'music' || Boolean(b.ownAudio)));
     if (onEditBlocks && sounding.length) {
@@ -5178,7 +5178,7 @@ export const Timeline = React.memo(function Timeline({
       out.push({
         id: 'mute', label: t(allSilent ? 'plugin.cut.timeline.menuUnmute' : 'plugin.cut.timeline.menuMute'), icon: allSilent ? <Volume2 size={14} /> : <VolumeX size={14} />,
         disabled: pickedLocked, hint: t('plugin.cut.timeline.trackLocked'),
-        onSelect: () => { void onEditBlocks(sounding.map((b) => ({ loc: b.loc!, prop: 'volume', value: allSilent ? null : 0 }))); },
+        onSelect: () => { void onEditBlocks(sounding.map((b) => ({ loc: b.loc!, prop: 'clipMuted', value: !allSilent }))); },
       });
     }
     /* its volume over its time: all its points taken away, the level at the playhead kept */
