@@ -724,7 +724,8 @@
       "vtt": "Reproductores web, YouTube, LMS"
     },
     "summary": "{n} archivo(s) · {dur}",
-    "destinationSpace": "El tamaño estimado puede superar los {free} disponibles en el destino.",
+    "destinationFree": "{free} disponibles en el destino",
+    "destinationSpace": "El tamaño anterior es una estimación, no una garantía; la salida puede superar los {free} disponibles en el destino.",
     "destinationAlmostFull": "El disco de destino está casi lleno ({free} disponibles). La escritura puede fallar.",
     "previousDelivery": "Última exportación con los mismos ajustes: {bytes} · tardó {time}",
     "summaryImage": "1 imagen",

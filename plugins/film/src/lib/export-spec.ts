@@ -149,8 +149,10 @@ function givenBitrate(size: { w: number; h: number }, fps: number, quality: Expo
  * range, from a typical film's picture: 0.25× to 4× of it for the codecs given a quality (CRF), ±10% for those near a
  * fixed size a pixel. A rare busy film still falls above it.
  */
-const TYPICAL_VIDEO = { w: 1920, h: 1080, fps: 30, bytes: 150_000 };
-const VIDEO_SPREAD: readonly [number, number] = [0.25, 4];
+/* A 1080p25 high-quality 10 s export measured 11.1 MB (8.9 Mb/s), and a 0.55 s testsrc2 export 966 KB (14 Mb/s);
+   a calmer 20 s tally measured 1.5 MB. So the typical picture is 240 KB/s and the CRF range 0.2×–8.5× of it. */
+const TYPICAL_VIDEO = { w: 1920, h: 1080, fps: 30, bytes: 240_000 };
+const VIDEO_SPREAD: readonly [number, number] = [0.2, 8.5];
 const FIXED_SPREAD: readonly [number, number] = [0.9, 1.1];
 /* ProRes spends what each picture needs, up to about its rate: detailed footage comes to the rate, a title card on a
    plain background to a twentieth or a tenth of it, a plain frame alone to a fortieth (by its pixels, at any size) */

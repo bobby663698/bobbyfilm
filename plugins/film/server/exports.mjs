@@ -128,6 +128,7 @@ import { draftLibrary, draftsRoot, jianyingClipLook, jianyingDraft, jianyingTime
 import { TIMELINES, TIMELINES_MAX, movedFilmText, nestedTimelines, timelineOfSrc, timelineOuter } from './timelines.mjs';
 import { placeMarkers, sequenceMarkers } from './nle-markers.mjs';
 import { draftAudioSliceArgs } from './draft-audio-slice.mjs';
+import { mediaExportStem } from './media-name.mjs';
 import { draftTimedRange, prepareDraftTimedSound, writeDraftTimedFootage } from './draft-timed-footage.mjs';
 import { jianyingCaptionFonts } from './jianying-captions.mjs';
 import { freeName, isTextClipSrc, jianyingText, sampleTextPage } from './draft-texts.mjs';
@@ -2151,7 +2152,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
     const from = clip.time?.[0] ?? 0;
     const to = clip.time?.[1];
     const sourceName = basename(file, extname(file));
-    const name = safeName(job.ask.name || job.label || sourceName);
+    const name = safeName(mediaExportStem({
+      source: file, label: job.label || sourceName, name: job.ask.name || '', from, to,
+    }));
     const part = partialOf(join(dir, name + (sound ? '.wav' : '.mp4')), job.id);
     update(job, { out: part, outputs: [part], encoder: sound ? 'pcm_s24le' : 'libx264' });
     phase(job, 'encoding');

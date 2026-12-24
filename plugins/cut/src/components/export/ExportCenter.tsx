@@ -743,7 +743,7 @@ export function ExportCenter(props: ExportCenterProps) {
   const [disk, setDisk] = React.useState<{ folder: string; freeBytes: number; lowAPFS: boolean } | null>(null);
   // Recheck on entry and when a new destination is committed. Typing a name or scrubbing
   // a range only recomputes the existing estimate.
-  const checkSpace = open && dest === 'video' && Boolean(folder);
+  const checkSpace = open && Boolean(folder);
   React.useEffect(() => {
     setDisk(null);
     if (!checkSpace) return;
@@ -2036,7 +2036,12 @@ export function ExportCenter(props: ExportCenterProps) {
                   {previous ? <span className="block text-[11.5px] leading-[15px] tabular-nums text-[var(--text-muted)]" data-export-previous="">
                     {x('previousDelivery').replace('{bytes}', previous.bytes).replace('{time}', previous.time)}
                   </span> : null}
-                  {estimatesShownTimeline && !rangeInvalid && disk?.folder === folder && sizeEstimate.high > 0 && (disk.lowAPFS || sizeEstimate.high > disk.freeBytes) ? (
+                  {disk?.folder === folder ? (
+                    <span data-export-disk-free="" className="block text-[11.5px] leading-[15px] tabular-nums text-[var(--text-faint)]">
+                      {x('destinationFree').replace('{free}', formatBytes(disk.freeBytes))}
+                    </span>
+                  ) : null}
+                  {estimatesShownTimeline && !rangeInvalid && disk?.folder === folder && (disk.lowAPFS || (sizeEstimate.high > 0 && sizeEstimate.high > disk.freeBytes)) ? (
                     <span data-export-space-warning="" className="block text-[12px] leading-[15px] text-[var(--warn)]">
                       {x(disk.lowAPFS ? 'destinationAlmostFull' : 'destinationSpace').replace('{free}', formatBytes(disk.freeBytes))}
                     </span>

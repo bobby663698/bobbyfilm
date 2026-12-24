@@ -726,7 +726,8 @@
       "vtt": "网页播放器、YouTube、LMS"
     },
     "summary": "{n} 个文件 · {dur}",
-    "destinationSpace": "目标位置可用空间约为 {free}，预计成片可能超过可用空间。",
+    "destinationFree": "目标位置可用 {free}",
+    "destinationSpace": "上方体积只是估计，并非空间保障；实际输出可能超过目标位置可用的 {free}。",
     "destinationAlmostFull": "目标磁盘接近满额（可用 {free}），写入可能失败。",
     "previousDelivery": "上次同设置导出：{bytes} · 耗时 {time}",
     "summaryImage": "1 张图片",

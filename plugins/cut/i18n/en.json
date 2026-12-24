@@ -726,7 +726,8 @@
       "vtt": "Web players, YouTube, LMS"
     },
     "summary": "{n} file(s) · {dur}",
-    "destinationSpace": "The estimated output may exceed the {free} available at the destination.",
+    "destinationFree": "{free} available at the destination",
+    "destinationSpace": "The size above is an estimate, not a guarantee; the output may exceed the {free} available at the destination.",
     "destinationAlmostFull": "The destination disk is almost full ({free} available). Writing may fail.",
     "previousDelivery": "Last matching export: {bytes} · took {time}",
     "summaryImage": "1 image",

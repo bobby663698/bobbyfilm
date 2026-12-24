@@ -25,6 +25,22 @@ test('the sizes measured exports came to fall inside the range shown', () => {
   assert.ok(video('16:9', 16_523, true)[1] < 21e6 / 8 * 16.523);
 });
 
+test('a 1080p25 high-quality 10 s export measured at 11.1 MB falls inside the range shown', () => {
+  const size = exportFramedDims(stage, '16:9', 'contain', 1080);
+  within(exportEstimateBytes({
+    codec: 'h264', size, filmPixels: exportFilmPixels(stage, '16:9', 'contain', size),
+    fps: 25, quality: 'high', durationMs: 10_000, audio: true,
+  }), 11_104_241, '1080p25 high 10 s');
+});
+
+test('a 1080p25 high-quality 0.55 s detailed-clip export measured at 966 KB falls inside the range shown', () => {
+  const size = exportFramedDims(stage, '16:9', 'contain', 1080);
+  within(exportEstimateBytes({
+    codec: 'h264', size, filmPixels: exportFilmPixels(stage, '16:9', 'contain', size),
+    fps: 25, quality: 'high', durationMs: 550, audio: true,
+  }), 966_079, '1080p25 high 0.55 s');
+});
+
 test('ProRes exports measured on Windows (prores_ks) fall inside the range shown, from a title card to detailed footage', () => {
   /* 5 s at 30 fps, no sound */
   const prores = (codec: 'prores422hq' | 'prores4444', shortEdge: number) =>
@@ -64,7 +80,7 @@ test('ProRes 4444 by prores_ks goes past its rate on detailed footage, inside th
   assert.ok(Math.abs(c0 / rate - 0.04) < 0.001 && Math.abs(c1 / rate - 1.1) < 0.01, `the Mac's engine ${c0}–${c1}`);
 });
 
-test('bars cost nothing; half the length is half the size; a CRF range is 16× wide, ProRes from a twenty-fifth of its rate to its rate', () => {
+test('bars cost nothing; half the length is half the size; a CRF range is 42.5× wide, ProRes from a twenty-fifth of its rate to its rate', () => {
   const size = exportFramedDims(stage, '9:16', 'contain', 1080);
   assert.deepEqual(size, { w: 1080, h: 1920 });
   assert.ok(Math.abs(exportFilmPixels(stage, '9:16', 'contain', size) / (1080 * 607.5) - 1) < 0.01, 'the film, 1080 × 607.5, between bars');
@@ -72,7 +88,7 @@ test('bars cost nothing; half the length is half the size; a CRF range is 16× w
   const [low, high] = video('16:9', 10_000, false);
   const half = video('16:9', 5_000, false);
   assert.ok(Math.abs(half[0] * 2 - low) <= 2 && Math.abs(half[1] * 2 - high) <= 2);
-  assert.ok(Math.abs(high / low - 16) < 0.01, "a CRF picture: 0.25× to 4× of a typical film");
+  assert.ok(Math.abs(high / low - 42.5) < 0.01, "a CRF picture: 0.2× to 8.5× of a typical film");
   const [p0, p1] = exportEstimateBytes({ codec: 'prores422hq', size: stage, fps: 30, quality: 'high', durationMs: 1_000, audio: false });
   assert.ok(Math.abs(p0 / 27.5e6 - 0.04) < 0.001 && Math.abs(p1 / 27.5e6 - 1.1) < 0.01, `${p0}–${p1}`);
 });

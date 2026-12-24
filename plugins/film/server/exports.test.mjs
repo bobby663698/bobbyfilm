@@ -2269,3 +2269,35 @@ test('剪映: the library\'s lines of words are the app\'s own text (its look, i
   assert.ok(segment.target_timerange.start > 0 && segment.target_timerange.start <= 40_000, 'from its first frame that shows');
   assert.equal(keys.KFTypeAlpha.at(-1).values[0], 1);
 });
+
+test('source clip exports carry the source name, in/out points and a dedupe number, never a doubled extension', ffmpeg, async () => {
+  const folder = join(scratch, 'MediaNames');
+  mkdirSync(join(folder, 'dirA'), { recursive: true });
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=25:duration=1',
+    '-pix_fmt', 'yuv420p', '-c:v', 'libx264', join(folder, 'dirA', 'bars.mp4')]);
+  writeFileSync(join(folder, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [
+    { clips: [
+      { src: 'dirA/bars.mp4', id: 'a', time: [0, 0.48] },
+      { src: 'dirA/bars.mp4', id: 'b', time: [0.48, 1] },
+      { src: 'dirA/bars.mp4', id: 'c', time: [0, 0.48] },
+    ] },
+  ] }));
+  const exports = createExports({ captions: subtitles });
+  const asks = [
+    { kind: 'media', clip: 'a', label: 'bars.mp4' },
+    { kind: 'media', clip: 'b', label: 'bars.mp4' },
+    { kind: 'media', clip: 'c', label: 'bars.mp4' },
+  ];
+  for (const ask of asks) {
+    const done = await ended(exports, exports.start(project('MediaNames', folder), ask, { folder }));
+    assert.equal(done.status, 'done', done.error);
+  }
+  assert.deepEqual(readdirSync(folder).filter((f) => f.endsWith('.mp4')).sort(),
+    ['bars 0-0.48s 2.mp4', 'bars 0-0.48s.mp4', 'bars 0.48-1s.mp4'], 'source stem, in/out, dedupe number, no .mp4.mp4');
+  assert.equal(frameCount(join(folder, 'bars 0-0.48s.mp4')), 12);
+  assert.equal(frameCount(join(folder, 'bars 0.48-1s.mp4')), 13);
+  /* an export run again does not overwrite the earlier file */
+  const again = await ended(exports, exports.start(project('MediaNames', folder), asks[0], { folder }));
+  assert.equal(again.status, 'done', again.error);
+  assert.ok(existsSync(join(folder, 'bars 0-0.48s 3.mp4')), 'a re-run keeps the old file and takes the next number');
+});

@@ -74,3 +74,11 @@
 - 真实界面：`e2e/editor/plugin-keys-restore.test.mjs` 1/1 PASS，注入 A2 配置后打开 Cut 设置 → Keyboard shortcuts → Restore defaults，告警列出 `bobbyfilm › Back to the editor shown before` 与「Give their keys back」按钮；点击补回并保存后回读真实 `/api/prefs`，全表无重复键，`Ctrl+B` 命中 `split`、`Ctrl+E` 命中 `work-mode`。
 - 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-2-keys-lost.png`。
 - 遗留：桌面菜单与 Electron 系统快捷键（如 Mac ⌘M）真机竞争未在本轮验收；用户主动解绑的空键在「无绑定清单」中照实列出，不强行回填。
+
+### P1-3 导出体积估算、磁盘余量提示与重复扩展名
+- 改动：`plugins/film/src/lib/export-spec.ts` 按两次真实导出（1080p25 high 10 s 11.1 MB、0.55 s testsrc2 966 KB）把典型码率定为 240 KB/s、CRF 范围 0.2×–8.5×；`ExportCenter.tsx` 对所有导出目标查询当前保存位置可用空间，独立显示 `[data-export-disk-free]`，空间不足/APFS 接近满额时另显示 `[data-export-space-warning]`，不再把估算当成空间保障；五语新增 `destinationFree` 并改写 `destinationSpace` 明确「估算非保障」。
+- 新增 `plugins/film/server/media-name.mjs`（`stripMediaExt`/`mediaExportStem`）：源片段导出名用原片名去扩展名 + 源入出点 + 消重序号；`exports.mjs` `exportMedia` 接入，发布时仍由 `publishAvailableFile` 避让已存在文件。
+- 测试：先写 `media-name.test.mjs` 与 `exports.test.mjs` 真实导出用例复现失败；`media-name.test.mjs` 3/3、`export-spec.test.ts` 11/11、素材导出集成用例（12/13 帧、消重序号、重跑保留旧文件）1/1 PASS；`plugins/tsconfig.json` typecheck 0；五语 4849 词一致。
+- 真实界面：`e2e/editor/export-space-and-names.test.mjs` 1/1 PASS，弹窗独立显示 `about 23 KB–972 KB` 与 `200.00 GB available at the destination`，低空间注入下告警与估算并存；实际导出 966,079 字节落在界面估算内；源片段实际落盘 `bars 0-0.48s.mp4`、`bars 0.48-1s.mp4`，无 `.mp4.mp4`。
+- 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-3-export-space.png`、`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-3-media-names.png`。
+- 遗留：有声长片与多平台预设的逐档体积曲线未全量实测；估算仍是区间，不替代导出前的实际空间校验。

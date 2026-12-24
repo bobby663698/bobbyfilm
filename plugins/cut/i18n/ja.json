@@ -724,7 +724,8 @@
       "vtt": "Web プレーヤー、YouTube、LMS"
     },
     "summary": "{n} ファイル · {dur}",
-    "destinationSpace": "保存先の空き容量は約 {free} です。出力の推定サイズが上回る可能性があります。",
+    "destinationFree": "保存先の空き容量：約 {free}",
+    "destinationSpace": "上のサイズは推定値であり保証ではありません。出力が保存先の空き容量 {free} を超える可能性があります。",
     "destinationAlmostFull": "保存先の空き容量が残りわずかです（{free}）。書き込みに失敗する可能性があります。",
     "previousDelivery": "前回の同じ設定での書き出し：{bytes}・所要時間 {time}",
     "summaryImage": "画像 1 枚",
