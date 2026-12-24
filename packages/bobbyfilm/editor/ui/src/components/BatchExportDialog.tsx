@@ -67,6 +67,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   const dialog = React.useRef<HTMLDivElement>(null);
   const life = React.useRef<AbortController | null>(null);
   const starting = React.useRef(false);
+  const batchId = React.useRef('');
   const incoming = React.useRef(targets);
   incoming.current = targets;
   /* the selection is frozen when the window opens: the parent cannot change what this batch will export */
@@ -82,6 +83,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     setError('');
     setBusy('');
     starting.current = false;
+    batchId.current = '';
     const raf = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
     const controller = new AbortController();
     life.current?.abort();
@@ -136,10 +138,12 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     life.current?.abort();
     const controller = new AbortController();
     life.current = controller;
+    /* one ID for this dialog's whole lifetime: even a repeated POST reuses the same saved batch */
+    if (!batchId.current) batchId.current = newBatchId();
     try {
       const r = await call<{ batch: Batch }>(BASE, {
         method: 'POST', signal: controller.signal,
-        json: { batchId: newBatchId(), preset, label: t(PRESET_LABEL[preset]), targets: frozen.map((x) => ({ id: x.id, name: x.name })) },
+        json: { batchId: batchId.current, preset, label: t(PRESET_LABEL[preset]), targets: frozen.map((x) => ({ id: x.id, name: x.name })) },
       });
       setBatch(r.batch);
       setFolder(r.batch.folder);
@@ -171,7 +175,11 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
       const s = summarizeBatch(r.batch.tasks);
       if (!s.finished) watch(r.batch.id, controller);
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!controller.signal.aborted) {
+        setError(e instanceof Error ? e.message : String(e));
+        /* an action's failure must not silently end progress monitoring of the batch still running */
+        if (batch && !summarizeBatch(batch.tasks).finished) watch(batch.id, controller);
+      }
     } finally { setBusy(''); }
   };
 

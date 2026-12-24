@@ -25,7 +25,14 @@ test('opening the batch export window freezes the parent window and its selectio
 
 test('the batch dialog does not allow a second submit while the first is in flight', () => {
   assert.match(dialog, /starting|submitting/, 'start() must hold a synchronous in-flight guard');
+  assert.match(dialog, /batchId\.current = newBatchId\(\)/, 'one batch ID is reused by repeated POSTs from the same dialog');
+  assert.match(dialog, /batchId: batchId\.current/, 'the POST uses the stable batch ID');
   assert.match(dialog, /e\.stopPropagation\(\)/, 'Escape in the child window must not close the parent');
+});
+
+test('a failed batch action restarts progress monitoring instead of leaving the watch stopped', () => {
+  assert.match(dialog, /if \(batch && !summarizeBatch\(batch\.tasks\)\.finished\) watch\(batch\.id, controller\)/,
+    'the catch branch of act() resumes watching a still-running batch');
 });
 
 test('closing the batch dialog restores focus to the control that opened it', () => {

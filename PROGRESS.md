@@ -88,3 +88,17 @@
 - 测试：先写 `review.test.mjs` 的 CUT18 五组反例与内容检查反例复现失败；修复后审片相关 29/29 PASS；`plugins/tsconfig.json` typecheck 0；插件五语 2310 键一致。
 - 真实界面 + 真实 API：`e2e/editor/review-cut18.test.mjs` 1/1 PASS，工程放真实 VTT 词稿与字幕轨，真实导出一个源片段并调用审片 API，再在审片面板逐条翻看，确认 `caption-qualifier`、`caption-currency`、`caption-number`、`caption-missing-word` 均显示并可点选。
 - 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-4-review-cut18.png`。
+
+### P1-5 批量任务失败重试、状态恢复与重复提交保护（CUT13/14/15）
+- 改动：
+  - `plugins/cut/src/lib/export-queue-outcome.ts` 新增 `queueEach`：逐目标提交，失败立即停止后续并返回 `accepted`/`failed`/`untried`；`export-queue-outcome.test.ts` 2/2 PASS。
+  - `plugins/cut/src/components/export/ExportCenter.tsx` 改用 `queueEach` 逐时间线提交，已受理任务立即通过 `onQueued` 登记进托盘；失败后显示「重试失败与未提交」按钮，仅提交失败/未尝试目标，主按钮禁用防重复整批重编码；封面单独失败时保留导出窗口、不重编码视频、提供「只重试封面」；主按钮加 `data-export-submit` 便于准确识别。
+  - `packages/bobbyfilm/editor/ui/src/components/BatchExportDialog.tsx` 新增稳定 `batchId.current`，重复 POST 复用同一批次 ID；`act()` 失败分支恢复仍在运行批次的轮询，避免监视中断。
+  - `plugins/cut/src/components/export/ExportTray.tsx` 取消/历史重试拒绝时显示真实原因与最近核对时间，历史失败项不再因 `previousSession` 隐藏重试入口，并提供「复制参数」；`checkedAt` 在真实状态刷新后打点。
+  - 五语新增 `queuePartial`、`retryUnsent`、`coverFailed`、`retryCover`、`cancelFailed`、`againHistoryFailed`、`copyAsk`、`checkedAt`，2318/2318 键一致。
+- 测试：先写失败复现测试，修复后 `export-queue-outcome.test.ts` 2/2、`batch-export-dialog.test.ts`（含稳定批次 ID 与失败恢复轮询断言）4/4 PASS；插件与 UI typecheck 0。
+- 真实界面：`e2e/editor/export-retry-recovery.test.mjs` 3/3 PASS：
+  - CUT13：4 条时间线逐条提交，拒绝 C 后显示 `2 accepted, 1 failed, 1 not tried: C unavailable`，D 未提交，托盘立即登记 2 个已受理任务，主按钮禁用；放行 C 后点重试只提交 C、D。
+  - CUT14：封面绘制失败不关闭导出窗口、不重编码视频（`covers/draw` 仅 1 次），点「只重试封面」后总共 2 次封面调用。
+  - CUT15：取消 409 拒绝与历史失败项重试 404 拒绝均显示真实原因与 `Checked` 时间，历史项提供 `Copy settings`。
+- 证据：`D:/bobbyfilm/e2e/screenshots/P1-5-cover-failed.png`、`D:/bobbyfilm/e2e/screenshots/P1-5-refusals.png`。

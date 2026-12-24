@@ -62,19 +62,34 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   /* a failed export asked again: its button gone at once, so a second click queues nothing more; the new export shown
      in its place, the failed one under it with the earlier ones */
   const [againAsked, setAgainAsked] = React.useState<Set<string>>(() => new Set());
+  const [actionError, setActionError] = React.useState<Record<string, string>>({});
+  const [checkedAt, setCheckedAt] = React.useState<number>(0);
+  const refresh = () => { void listExports(projectId, true).then((r) => { merge(r.exports); setCheckedAt(Date.now()); }).catch(() => {}); };
+  const failAction = (id: string, message: string) => {
+    setActionError((was) => ({ ...was, [id]: message }));
+    onError?.(message);
+    refresh();
+  };
   const askAgain = (job: ExportJob) => {
     setAgainAsked((s) => new Set(s).add(job.id));
+    setActionError((was) => { const next = { ...was }; delete next[job.id]; return next; });
     void exportAgain(job.project || projectId, job.id).then((queued) => {
       merge([queued], true);
       setDismissed((was) => { const closed = new Set(was).add(job.id); keepClosed(projectId, closed); return closed; });
-    }).catch(() => {
+    }).catch((e) => {
       setAgainAsked((s) => { const next = new Set(s); next.delete(job.id); return next; });
-      onError?.(t('plugin.cut.exportTray.againFailed'));
+      const reason = e instanceof Error ? e.message : String(e);
+      failAction(job.id, t('plugin.cut.exportTray.againHistoryFailed').replace('{error}', reason));
     });
   };
   const cancel = (job: ExportJob) => {
     setCancelAsked((s) => new Set(s).add(job.id));
-    void cancelExport(job.project || projectId, job.id).catch(() => setCancelAsked((s) => { const next = new Set(s); next.delete(job.id); return next; }));
+    setActionError((was) => { const next = { ...was }; delete next[job.id]; return next; });
+    void cancelExport(job.project || projectId, job.id).catch((e) => {
+      setCancelAsked((s) => { const next = new Set(s); next.delete(job.id); return next; });
+      const reason = e instanceof Error ? e.message : String(e);
+      failAction(job.id, t('plugin.cut.exportTray.cancelFailed').replace('{error}', reason));
+    });
   };
 
   /* in an app with tabs: this project's tab shows how far its exports have got (none running: nothing) */
@@ -255,7 +270,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                   >
                     {t('plugin.cut.exportTray.cancel')}
                   </button>
-                ) : job.status === 'failed' && !job.previousSession && !job.againAs && !againAsked.has(job.id) ? (
+                ) : job.status === 'failed' && !job.againAs && !againAsked.has(job.id) ? (
                   <button
                     type="button"
                     data-export-again=""
@@ -309,6 +324,19 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
                 ) : null}
               </div>
               <JobLine job={job} cancelling={cancelling(job)} t={t} />
+              {actionError[job.id] ? (
+                <div data-export-action-error="" className="mt-1 flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--err)]">
+                  <span className="min-w-0 flex-1">{actionError[job.id]}</span>
+                  {job.previousSession ? (
+                    <button type="button" data-export-copy-ask=""
+                      onClick={() => void navigator.clipboard?.writeText(JSON.stringify(job.ask ?? { kind: job.kind }, null, 2)).catch(() => {})}
+                      className="shrink-0 rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
+                      {t('plugin.cut.exportTray.copyAsk')}
+                    </button>
+                  ) : null}
+                  {checkedAt ? <span className="shrink-0 text-[var(--text-faint)]">{t('plugin.cut.exportTray.checkedAt').replace('{time}', new Date(checkedAt).toLocaleTimeString())}</span> : null}
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

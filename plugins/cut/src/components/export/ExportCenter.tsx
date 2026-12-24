@@ -40,6 +40,7 @@ import { DEFAULT_VIDEO_EXPORT, legacySocialVideo, patchVideoExport, readVideoExp
 import { subtitleFile, videoSidecar } from '../../lib/video-sidecar';
 import { announceDeliveryLoudness, DELIVERY_LOUDNESS, keptLoudness } from '../../lib/delivery-loudness';
 import { cleanMoments, filmFrameUrl, loadSharedMoments, momentAt, MOMENTS_MAX, momentSeconds, saveMoments } from '../../lib/export-moments';
+import { queueEach } from '../../lib/export-queue-outcome';
 import capcutIcon from '../../assets/editors/capcut.png';
 import finalcutIcon from '../../assets/editors/finalcut.png';
 import jianyingIcon from '../../assets/editors/jianying.png';
@@ -359,6 +360,11 @@ export function ExportCenter(props: ExportCenterProps) {
   const tickCover = (folder: string, on: boolean) =>
     setCoverPick([...coversTicked.filter((f) => f !== folder), ...(on ? [folder] : [])]);
   const [result, setResult] = React.useState<{ ok: boolean; text: string } | null>(null);
+  /* CUT13/14: which timelines still need submitting after a failure, and a cover that failed on its own */
+  const [retryIds, setRetryIds] = React.useState<string[]>([]);
+  const [coverFailed, setCoverFailed] = React.useState<string | null>(null);
+  const submitted = React.useRef(false);
+  React.useEffect(() => { if (!open) { submitted.current = false; setRetryIds([]); setCoverFailed(null); } }, [open]);
   const [defaultFolder, setDefaultFolder] = React.useState<string>('');
   /** How many subtitle cues the film has (null until the server says). */
   const [captionCount, setCaptionCount] = React.useState<number | null>(null);
@@ -826,8 +832,24 @@ export function ExportCenter(props: ExportCenterProps) {
   })();
 
   /* ── doing it ── */
-  const queue = async (jobs: ExportRequest[]) => {
-    if (working || rangeInvalid || scopeUnavailable) return;
+  /* CUT14: only the failed cover is drawn again; the video already exported is never re-encoded. */
+  const drawCovers = async () => {
+    if (!(dest === 'video' && scope !== 'timeline' && thisTimeline && props.covers && coversTicked.length)) return true;
+    try {
+      await coversApi.draw(props.covers.projectId, [...coversTicked], 'jpg', { folder: folder || undefined, reveal: false });
+      setCoverFailed(null);
+      return true;
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      setCoverFailed(error);
+      setResult({ ok: false, text: x('coverFailed').replace('{error}', error) });
+      return false;
+    }
+  };
+
+  const queue = async (jobs: ExportRequest[], only?: readonly string[]) => {
+    if (working || submitted.current || rangeInvalid || scopeUnavailable) return;
+    submitted.current = true;
     setResult(null);
     setWorking(t('plugin.cut.exportCenter.queueing'));
     try {
@@ -849,18 +871,41 @@ export function ExportCenter(props: ExportCenterProps) {
       }
       const own = !thisTimeline ? [] : otherTimelines.length ? forTimeline(timelineLabel(props.projectId)) : named;
       const revision = own.some((job) => job.kind !== 'project') ? await props.savedRevision?.() : undefined;
-      const queued = own.length ? await startExports(props.projectId, own, s.folder || undefined, revision) : [];
-      if (videoKey && revision === props.displayedRevision && queued.length === 1) {
-        previousVideo.current = { id: queued[0].id, key: videoKey };
-        setPreviousJob(null);
+      const targets: { id: string; asks: ExportRequest[]; rev?: string }[] = [];
+      if (only) {
+        for (const id of only) {
+          if (id === props.projectId) targets.push({ id, asks: own, rev: revision });
+          else {
+            const other = (props.timelines ?? []).find((x) => x.id === id);
+            if (other) targets.push({ id, asks: forTimeline(other.label) });
+          }
+        }
+      } else {
+        if (own.length) targets.push({ id: props.projectId, asks: own, rev: revision });
+        for (const other of otherTimelines) targets.push({ id: other.id, asks: forTimeline(other.label) });
       }
-      /* the others as their files are now (their pages save as they are edited) */
-      for (const other of otherTimelines) queued.push(...await startExports(other.id, forTimeline(other.label), s.folder || undefined));
-      props.onQueued?.(queued);
+      const outcome = await queueEach(targets, (target) => target.id, async (target) => {
+        const queued = await startExports(target.id, target.asks, s.folder || undefined, target.rev);
+        if (videoKey && target.id === props.projectId && target.rev === props.displayedRevision && queued.length === 1) {
+          previousVideo.current = { id: queued[0].id, key: videoKey };
+          setPreviousJob(null);
+        }
+        /* register every accepted job at once, even if a later timeline is refused */
+        props.onQueued?.(queued);
+        return queued;
+      });
+      if (outcome.failed.length || outcome.untried.length) {
+        setRetryIds([...outcome.failed.map((f) => f.id), ...outcome.untried]);
+        setResult({ ok: false, text: x('queuePartial')
+          .replace('{ok}', String(outcome.accepted.length))
+          .replace('{failed}', String(outcome.failed.length))
+          .replace('{left}', String(outcome.untried.length))
+          .replace('{error}', outcome.failed[0]?.error ?? '') });
+        return;
+      }
+      setRetryIds([]);
       /* the ticked covers, as pictures beside the video */
-      if (dest === 'video' && scope !== 'timeline' && thisTimeline && props.covers && coversTicked.length) {
-        void coversApi.draw(props.covers.projectId, [...coversTicked], 'jpg', { folder: folder || undefined, reveal: false }).catch(() => {});
-      }
+      if (!await drawCovers()) return;
       onClose();
     } catch (e) {
       if (e instanceof Error && 'code' in e && e.code === 'export-preview-expired') {
@@ -870,6 +915,7 @@ export function ExportCenter(props: ExportCenterProps) {
         setResult({ ok: false, text: e instanceof TypeError ? t('plugin.cut.exportCenter.engineDown') : (e instanceof Error ? e.message : String(e)) });
       }
     } finally {
+      submitted.current = false;
       setWorking(null);
     }
   };
@@ -1013,7 +1059,7 @@ export function ExportCenter(props: ExportCenterProps) {
   const x = (key: string) => t(`plugin.cut.exportCenter.${key}`);
   const primaryLabel = working
     ?? (fileCount > 1 ? x('exportN').replace('{n}', String(fileCount)) : x('export'));
-  const disabled = Boolean(working) || Boolean(emptyReason) || (dest === 'nle' && s.nle.app === 'auto' && !can);
+  const disabled = Boolean(working) || Boolean(emptyReason) || Boolean(coverFailed) || retryIds.length > 0 || (dest === 'nle' && s.nle.app === 'auto' && !can);
   const frameName = (f: FilmFrameId) => (f === 'native' ? stageRatioName(stage) : f);
   const edgeName = (p: number) => (p === 2160 ? '4K' : `${p}p`);
 
@@ -2013,6 +2059,24 @@ export function ExportCenter(props: ExportCenterProps) {
               </label>
             )}
             <div className="min-w-0 flex-1" />
+            {retryIds.length || coverFailed ? (
+              <div className="flex shrink-0 items-center gap-1.5" data-export-retry-bar="">
+                {retryIds.length ? (
+                  <button type="button" data-export-retry-unsent="" disabled={Boolean(working)}
+                    onClick={() => void queue(requests, retryIds)}
+                    className="h-[30px] shrink-0 rounded-full border border-[var(--border)] px-3 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-40">
+                    {x('retryUnsent')}
+                  </button>
+                ) : null}
+                {coverFailed ? (
+                  <button type="button" data-export-retry-cover="" disabled={Boolean(working)}
+                    onClick={() => { void drawCovers().then((ok) => { if (ok) onClose(); }); }}
+                    className="h-[30px] shrink-0 rounded-full border border-[var(--border)] px-3 text-[12px] font-medium text-[var(--text)] hover:bg-[var(--bg-hover)] disabled:opacity-40">
+                    {x('retryCover')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <div className="min-w-0 max-w-[380px] text-right">
               {result ? (
                 <span className={`flex items-center justify-end gap-1.5 text-[12.5px] leading-[1.35] ${result.ok ? 'text-[var(--ok)]' : 'text-[var(--text)]'}`}>
@@ -2066,6 +2130,7 @@ export function ExportCenter(props: ExportCenterProps) {
             ) : null}
             <button
               type="button"
+              data-export-submit=""
               onClick={() => void queue(requests)}
               disabled={disabled}
               className="flex h-[30px] min-w-[72px] shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--primary)] px-4 text-[13px] font-semibold text-[var(--on-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-35 disabled:shadow-none"
