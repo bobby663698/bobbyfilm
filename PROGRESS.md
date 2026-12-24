@@ -16,13 +16,13 @@
 | P0-5 | 回收站排序筛选后 Shift 连选一致性 | 已完成 | `48fe833` | `recycle-selection.test.ts` 4/4 PASS；UI typecheck 通过 |
 | P0-6 | 附录高证据 P0 风险（第一批） | 已完成 | `6a601bf` `17228c1` `0864e84` `5916442` | CUT01/02/04/10/20、DS14/16/17/19/23/24/25/27/28 对应回归全部 PASS；附录剩余项见「遗留问题」 |
 | P1-1 | 封面逐帧定位使用实际工程帧率 | 已完成 | `1adadf6` | `cover-frame.test.ts` 2/2；真实浏览器 e2e 1/1 PASS，25 fps 0→40→80→120 ms 四张 JPEG 摘要互不相同，截图 `P1-1-cover-25fps.png` |
-| P1-2 | 快捷键局部恢复全局冲突检查 | 已完成 | 待提交 | `keymap.test.ts` 14/14（含 A1/A2 真实 Cut 键表）；真实浏览器 e2e 1/1 PASS，截图 `P1-2-keys-lost.png`；五语 4849 词一致 |
-| P1-3 | 导出体积估算、磁盘余量与重复扩展名 | 待开始 | — | — |
-| P1-4 | 审片检查补齐否定词、货币单位、重复价格 | 待开始 | — | — |
-| P1-5 | 批量任务失败重试、状态恢复、重复提交保护 | 待开始 | — | — |
-| P1-6 | 小窗口自适应布局与预览空间优化 | 待开始 | — | — |
-| UX-1 | 设置搜索、项目计数与多选工具栏 | 待开始 | — | — |
-| UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 待开始 | — | — |
+| P1-2 | 快捷键局部恢复全局冲突检查 | 已完成 | `f992e44` | `keymap.test.ts` 14/14（含 A1/A2 真实 Cut 键表）；真实浏览器 e2e 1/1 PASS，截图 `P1-2-keys-lost.png`；五语 4849 词一致 |
+| P1-3 | 导出体积估算、磁盘余量与重复扩展名 | 已完成 | `a295795` | `export-spec.test.ts` 11/11、`media-name.test.mjs` 3/3、真实素材集成 1/1；真实界面 e2e 1/1 PASS，截图 `P1-3-export-space.png`、`P1-3-media-names.png` |
+| P1-4 | 审片检查补齐否定词、货币单位、重复价格 | 已完成 | `05800a7` | 审片相关 29/29 PASS；真实 API + 面板 e2e 1/1 PASS，截图 `P1-4-review-cut18.png` |
+| P1-5 | 批量任务失败重试、状态恢复、重复提交保护 | 已完成 | `324e6fc` | `export-queue-outcome.test.ts` 2/2、`batch-export-dialog.test.ts` 7/7；真实界面 e2e 3/3 PASS，截图 `P1-5-cover-failed.png`、`P1-5-refusals.png` |
+| P1-6 | 小窗口自适应布局与预览空间优化 | 已完成 | `3bd6321` | `narrow-chat.test.ts` 2/2；真实界面 e2e 1/1 PASS，截图 `P1-6-narrow-preview.png` |
+| UX-1 | 设置搜索、项目计数与多选工具栏 | 已完成 | `cd329a1` | UI typecheck 0；真实界面 e2e 1/1 + `project-browser.test.mjs` 1/1 PASS；五语 4850/4850 一致；截图 `UX-1-batch-toolbar.png` |
+| UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | 待提交 | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
 | UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 待开始 | — | — |
 | UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 待开始 | — | — |
 | 终检 | 独立复核、真实界面截图、清单交付 | 待开始 | — | — |
@@ -120,3 +120,9 @@
   - 新增 `projectBrowser.countsSummary` 五语，4850/4850 词一致。
 - 测试：真实界面 `e2e/editor/settings-search-and-batch-toolbar.test.mjs` 1/1 PASS：搜索 About 与 Storage 都命中 General；选 2 项时显示紧凑工具栏与 More 菜单全部动作；底栏 5 projects · 0 folders · 5 exportable；新建 Clients 文件夹后为 5 projects · 1 folders · 5 exportable；UI typecheck 0；既有 `project-browser.test.mjs` 1/1 PASS。
 - 证据：`D:/bobbyfilm/e2e/screenshots/UX-1-batch-toolbar.png`。
+
+### UX-2 弹窗、菜单、焦点、Esc/Enter 统一
+- 改动：`ProjectView.tsx` 区分常驻面板与临时检查器（`data-inspector-temporary`）；临时面板（`capabilities`/`captions`/`make-captions`）按 Esc 退回选区并关闭，焦点回到打开它的入口按钮，输入法组合态与打字目标不抢按键；有 dialog/menu/listbox/popover 时 Esc 只消费最内层，不穿透关闭临时面板。`LargeDialog.tsx` 与 `WorkspaceEditor.tsx` 沿用既有打开栈、Tab 循环、Esc 停止冒泡与焦点回入口，本轮补齐真实界面验收。
+- 测试：UI typecheck 0；真实界面 `e2e/editor/focus-esc-unified.test.mjs` 1/1 PASS：Enter 打开功能面板、Esc 关闭并焦点回 `[data-capability-toolbox-button]`；弹窗叠在临时面板上时第一次 Esc 只关弹窗、第二次才关临时面板并还焦点；输入框内 Esc 不关面板；解除固定布局后 `[data-layout-trigger]` Enter → Edit layout → `[data-workspace-editor]`，Esc 关闭后焦点回 `[data-layout-trigger]`（focus-006）。
+- 证据：`D:/bobbyfilm/e2e/screenshots/UX-2-focus-layout.png`。
+- 说明：Mac ⌘M 与系统最小化键竞争、中文输入法选词的真机行为仍需 macOS 实机确认。

@@ -903,6 +903,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const timelineOpen = Boolean(own.places.timeline?.open);
   const inspectorOpen = Boolean(own.places.inspector?.open);
   const [inspectorRequested, setInspectorRequested] = React.useState(false);
+  /** the button that opened a temporary inspector panel, to give focus back when Esc closes it */
+  const inspectorTrigger = React.useRef<HTMLElement | null>(null);
   const setLayersPaneOpen = React.useCallback((value: boolean) => openBlock('cut', 'layers', value), [openBlock]);
   const setInspectorOpen = React.useCallback((value: boolean) => {
     if (!value) setInspectorRequested(false);
@@ -5325,6 +5327,20 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       return;
     }
     if (event.defaultPrevented || isTypingTarget(el) || el?.closest?.('[role="dialog"]')) return;
+    /* A temporary inspector panel (capabilities, captions) closes on Esc and gives the keys back to its entry.
+       Typing and IME composition keep the key: the person is writing, not dismissing. */
+    if (event.key === 'Escape' && !event.isComposing
+      && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], [data-popover-panel]')
+      && inspectorOpen && (inspectorContent === 'capabilities' || inspectorContent === 'captions' || inspectorContent === 'make-captions')) {
+      event.preventDefault();
+      event.stopPropagation();
+      setInspectorContent('selection');
+      setInspectorRequested(false);
+      setInspectorOpen(false);
+      const back = inspectorTrigger.current;
+      queueMicrotask(() => { if (back?.isConnected) back.focus({ preventScroll: true }); });
+      return;
+    }
     /* Esc lets the range go as it lets the selection go (those listen on their own); a menu or a panel open takes it */
     if (event.key === 'Escape' && !document.querySelector('[role="menu"], [role="listbox"], [data-popover-panel]')) {
       if (dismissLibraryPreview.current()) { event.preventDefault(); return; }
@@ -5871,6 +5887,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const makingCaptions = inspectorOpen && inspectorContent === 'make-captions';
   const toggleCaptions = () => {
     if (makingCaptions) { setInspectorContent('selection'); return; }
+    inspectorTrigger.current = document.activeElement as HTMLElement | null;
     setInspectorContent('make-captions');
     setInspectorOpen(true);
   };
@@ -5878,6 +5895,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const toolboxOpen = inspectorOpen && inspectorContent === 'capabilities';
   const toggleCapabilities = () => {
     if (toolboxOpen) { setInspectorContent('selection'); return; }
+    inspectorTrigger.current = document.activeElement as HTMLElement | null;
     setInspectorContent('capabilities');
     setInspectorOpen(true);
   };
@@ -6330,7 +6348,8 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
 
               {inspectorShown ? (
                 <InBlock id="inspector">
-                  <div className={`${PANE} flex-1 bg-[var(--bg-panel)]`} data-workspace-inspector>
+                  <div className={`${PANE} flex-1 bg-[var(--bg-panel)]`} data-workspace-inspector
+                    data-inspector-temporary={inspectorContent === 'capabilities' || inspectorContent === 'captions' || inspectorContent === 'make-captions' ? '' : undefined}>
                   {typeof inspectorContent === 'object' ? (
                     <ResourceInspector file={inspectorContent} url={(pickedFrom && inspectorContent === pickedMedia ? pickedFrom.sources : pickedSaved && inspectorContent === pickedMedia ? savedSources : mediaSources).file(inspectorContent)} made={madeFor(inspectorContent)} width={inspectorShownWidth} onClose={closeInspector} />
                   ) : inspectorContent === 'make-captions' ? (
