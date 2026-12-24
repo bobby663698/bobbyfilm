@@ -82,3 +82,9 @@
 - 真实界面：`e2e/editor/export-space-and-names.test.mjs` 1/1 PASS，弹窗独立显示 `about 23 KB–972 KB` 与 `200.00 GB available at the destination`，低空间注入下告警与估算并存；实际导出 966,079 字节落在界面估算内；源片段实际落盘 `bars 0-0.48s.mp4`、`bars 0.48-1s.mp4`，无 `.mp4.mp4`。
 - 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-3-export-space.png`、`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-3-media-names.png`。
 - 遗留：有声长片与多平台预设的逐档体积曲线未全量实测；估算仍是区间，不替代导出前的实际空间校验。
+
+### P1-4 审片检查补齐否定词、货币单位、重复价格（CUT18）
+- 改动：`plugins/film/server/review.mjs` 规则版本升到 `3`，新增双向词/否定/货币/价格/数字/单位/模型多重集比较；`captionFindings` 双向报告 `caption-qualifier`（含「否定含义反转」）、`caption-number`（缺失/多出数字、单位、型号）、`caption-currency`（货币符号与价格绑定变化、多出价格）、`caption-missing-word`、`caption-added-word`；`contentFindings` 改为相邻时间窗对齐后做语义关键项一致性判定，不再用空串或 12 字符公共前缀认定语义等价，并接受一句拆两条/两句合一。`FilmFinding` 类型与五语新增两类文案。
+- 测试：先写 `review.test.mjs` 的 CUT18 五组反例与内容检查反例复现失败；修复后审片相关 29/29 PASS；`plugins/tsconfig.json` typecheck 0；插件五语 2310 键一致。
+- 真实界面 + 真实 API：`e2e/editor/review-cut18.test.mjs` 1/1 PASS，工程放真实 VTT 词稿与字幕轨，真实导出一个源片段并调用审片 API，再在审片面板逐条翻看，确认 `caption-qualifier`、`caption-currency`、`caption-number`、`caption-missing-word` 均显示并可点选。
+- 证据：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/P1-4-review-cut18.png`。

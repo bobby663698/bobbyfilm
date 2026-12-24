@@ -197,3 +197,56 @@ test('A06: collect builds a fresh report from a changed file with fresh checks',
   assert.ok(withText.findings.some((f) => f.kind === 'content-missing'), 'content finding appended');
   assert.deepEqual(withText.checks, { watched: false, listened: false, evaluated: false, published: false });
 });
+
+test('CUT18: caption comparison is bidirectional on negation, currency, extra prices and numbers', () => {
+  const pair = (confirmedText, captionText) => captionFindings(
+    [{ startMs: 1000, endMs: 2000, text: captionText }],
+    [{ startMs: 1000, endMs: 2000, text: confirmedText }],
+    { hash: HASH, durationMs: 10_000 },
+  ).map((f) => ({ kind: f.kind, detail: f.evidence.detail }));
+
+  const addedNot = pair('This item is leather.', 'This item is not leather.');
+  assert.ok(addedNot.some((f) => f.kind === 'caption-qualifier' && /not/.test(f.detail)),
+    `added negation must be reported: ${JSON.stringify(addedNot)}`);
+
+  const droppedNot = pair('This item is not leather.', 'This item is leather.');
+  assert.ok(droppedNot.some((f) => f.kind === 'caption-qualifier' && /not/.test(f.detail)),
+    `dropped negation must be reported: ${JSON.stringify(droppedNot)}`);
+
+  const currency = pair('This item costs $900', 'This item costs €900');
+  assert.ok(currency.some((f) => f.kind === 'caption-currency' && /\$|€/.test(f.detail)),
+    `currency change must be reported: ${JSON.stringify(currency)}`);
+
+  const extraPrice = pair('This item costs $900', 'This item costs $900 $1200');
+  assert.ok(extraPrice.some((f) => f.kind === 'caption-currency' && /1200/.test(f.detail)),
+    `extra price must be reported: ${JSON.stringify(extraPrice)}`);
+  assert.ok(extraPrice.some((f) => f.kind === 'caption-number' && /1200/.test(f.detail)),
+    `extra number must be reported: ${JSON.stringify(extraPrice)}`);
+
+  const missingWord = pair('This item is leather.', '...');
+  assert.ok(missingWord.some((f) => f.kind === 'caption-missing-word'),
+    `missing word must still be reported: ${JSON.stringify(missingWord)}`);
+
+  const addedWord = pair('This item is leather.', 'This item is genuine leather.');
+  assert.ok(addedWord.some((f) => f.kind === 'caption-added-word' && /genuine/.test(f.detail)),
+    `added word must be reported: ${JSON.stringify(addedWord)}`);
+});
+
+test('CUT18: contentFindings does not treat a short common prefix or reversed meaning as the same line', () => {
+  const base = [{ startMs: 1000, text: 'This item is not leather.', evidenceId: 'claim.vtt' }];
+  const flipped = [{ startMs: 1000, text: 'This item is leather.' }];
+  assert.ok(contentFindings(base, flipped, { hash: HASH }).some((f) => f.kind === 'content-missing'),
+    'a reversed negation must not count as the confirmed line');
+  const currency = [{ startMs: 1000, text: 'This item costs $900', evidenceId: 'claim.vtt' }];
+  const euros = [{ startMs: 1000, text: 'This item costs €900' }];
+  assert.ok(contentFindings(currency, euros, { hash: HASH }).some((f) => f.kind === 'content-missing'),
+    'a changed currency must not count as the confirmed line');
+  /* one sentence split into two nearby cues is still the same line */
+  const split = [
+    { startMs: 1000, text: 'This item is' },
+    { startMs: 1400, text: 'not leather.' },
+  ];
+  assert.deepEqual(contentFindings(base, split, { hash: HASH }), [], 'a split line aligns within its time window');
+  assert.deepEqual(contentFindings([{ startMs: 1000, text: '' }], [{ startMs: 1000, text: '' }], { hash: HASH }), [],
+    'empty strings are not compared');
+});

@@ -69,7 +69,7 @@ export interface FilmTimeline { folder: string; name: string; main: boolean; id:
 export interface FilmFinding {
   findingId: string;
   kind: 'flash' | 'jump' | 'still' | 'dark' | 'silence'
-    | 'caption-out-of-range' | 'caption-overlap' | 'caption-missing' | 'caption-qualifier' | 'caption-number' | 'caption-missing-word'
+    | 'caption-out-of-range' | 'caption-overlap' | 'caption-missing' | 'caption-qualifier' | 'caption-number' | 'caption-currency' | 'caption-missing-word' | 'caption-added-word'
     | 'content-version' | 'content-missing' | 'content-repeated-claim'
     | 'quality-blur' | 'quality-overexposed' | 'quality-shake'
     | 'sound-missing-track' | 'sound-clipping' | 'sound-cut' | 'sound-tail-silence' | 'sound-music-overSpeech'

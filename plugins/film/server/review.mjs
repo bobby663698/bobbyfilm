@@ -14,8 +14,8 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-/** 检测的判定规则版本；改了阈值或类别就加一，旧报告不再复用。v2 增加字幕/内容两类本地对照检测。 */
-export const RULE_VERSION = '2';
+/** 检测的判定规则版本；改了阈值或类别就加一，旧报告不再复用。v3 双向比对否定、货币、数字、单位与型号。 */
+export const RULE_VERSION = '3';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -77,9 +77,41 @@ export function soundFindings(silences, { hash, rule = RULE_VERSION }) {
   });
 }
 
+/* ── bidirectional text comparison helpers (CUT18) ─────────────────────────────────────────────── */
+const expandContractions = (s) => String(s ?? '').toLowerCase()
+  .replace(/\b(can|do|does|did|is|are|was|were|won|would|should|could)n't\b/gi, '$1 not');
+const wordsOf = (s) => expandContractions(s).match(/[\p{L}\p{N}]+(?:[.,]\d+)*/gu) ?? [];
+const NEG_WORD = /^(no|not|never|none|nothing|neither|nor|without|cannot|hardly|barely|except)$/;
+const NEG_ZH = /不|没|没有|别|未|无|从不|绝不|并非|无需|禁止/g;
+const negationsOf = (s) => [...wordsOf(s).filter((w) => NEG_WORD.test(w)), ...(String(s ?? '').match(NEG_ZH) ?? [])];
+const QUALIFIER = /^(only|all|every|always|must|just|exactly|所有|全部|唯一|必须|只|仅|至多|至少)$/;
+const NUMERIC = /^\d+(?:[.,]\d+)*$/;
+const MODEL = /^(?=.*\d)(?=.*[a-z])[a-z0-9]+$/;
+const UNIT = /^(cm|mm|km|m|kg|g|lb|lbs|oz|in|inch|ft|%|度|克|千克|米|厘米|毫米|英寸|磅|元)$/;
+const CURRENCY_SYMBOL = /[$€£¥₹]/;
+const CURRENCY_WORD = /^(usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)$/;
+const CURRENCY_TOKEN = /[$€£¥₹]|\b(?:usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)\b/gi;
+const MONEY_TOKEN = /([$€£¥₹])\s*(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)\s*(usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)/gi;
+const moneyOf = (s) => [...String(s ?? '').matchAll(MONEY_TOKEN)].map((m) => `${(m[1] ?? m[4]).toLowerCase()}${m[2] ?? m[3]}`);
+const currencyOf = (s) => [...String(s ?? '').matchAll(CURRENCY_TOKEN)].map((m) => m[0].toLowerCase());
+const unitsOf = (s) => {
+  const w = wordsOf(s), out = [];
+  for (let i = 0; i + 1 < w.length; i += 1) if (NUMERIC.test(w[i]) && UNIT.test(w[i + 1])) out.push(`${w[i]} ${w[i + 1]}`);
+  return out;
+};
+const countOf = (arr) => { const m = new Map(); for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1); return m; };
+/** Multiset difference: how many of each item `want` has beyond `got`. */
+const diffOf = (want, got) => {
+  const w = countOf(want), g = countOf(got), out = [];
+  for (const [k, n] of w) for (let i = n - (g.get(k) ?? 0); i > 0; i -= 1) out.push(k);
+  return out;
+};
+const isSpecialWord = (w) => NUMERIC.test(w) || MODEL.test(w) || UNIT.test(w) || QUALIFIER.test(w)
+  || NEG_WORD.test(w) || CURRENCY_WORD.test(w) || CURRENCY_SYMBOL.test(w);
+
 /**
  * 字幕维度（任务书 2.5）：对照已确认稿做纯本地检查，不引入 OCR / 在线服务。
- * 只检查能确定性判定的四项：时间窗越界、重叠、缺词、限定词/数字不一致。
+ * 双向比对时间窗、词序与数量，保留否定结构、货币、单位、小数和型号的绑定，明确列出新增、删除、替换。
  * 脸/嘴/手势/商品遮挡和手机尺寸可读性无法从文件确定，一律留给人工，写"未检查"。
  *
  * @param {{ startMs?: number, endMs?: number, text?: string }[]} cues  成片字幕轨的 cue（毫秒、按时间排序）
@@ -113,11 +145,7 @@ export function captionFindings(cues, confirmed, { hash, rule = RULE_VERSION, du
     }
   }
 
-  /* 缺词 / 限定词与数字：按时间就近把成片 cue 对齐到已确认行，再比归一化文本。 */
-  const norm = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const tokens = (s) => new Set(norm(s).split(/\s+/).filter(Boolean));
-  const numbers = (s) => new Set(String(s).match(/\d+(?:[.,]\d+)*/g) ?? []);
-  const QUALIFIER = /^(no|not|never|none|nothing|only|all|every|always|except|without|must|don't|doesn't|didn't|can't|cannot|不|没|没有|别|未|所有|全部|唯一|必须|从不|绝不)$/i;
+  /* 双向比对：按时间就近把成片 cue 对齐到已确认行，再比词序与数量，正向和反向都报新增、删除、替换。 */
   for (const row of ref) {
     const near = list.reduce((best, c) => {
       const gap = Math.abs(c.start - row.start);
@@ -128,20 +156,54 @@ export function captionFindings(cues, confirmed, { hash, rule = RULE_VERSION, du
       cap('caption-missing', row.start, row.end, `已确认稿这一行在成片字幕里没有对应：${row.text.slice(0, 60)}`);
       continue;
     }
-    const want = tokens(row.text), got = tokens(near.c.text);
-    const missing = [...want].filter((w) => !got.has(w) && !numbers(row.text).has(w));
-    const lostQual = missing.filter((w) => QUALIFIER.test(w));
-    const lostNum = [...numbers(row.text)].filter((n) => !numbers(near.c.text).has(n));
-    if (lostQual.length) {
-      cap('caption-qualifier', near.c.start, near.c.end, `限定词可能缺失：${lostQual.join('、')}（对照已确认稿）`);
+    const want = wordsOf(row.text), got = wordsOf(near.c.text);
+    const from = near.c.start, to = near.c.end;
+
+    const wantNeg = negationsOf(row.text), gotNeg = negationsOf(near.c.text);
+    const negLost = diffOf(wantNeg, gotNeg), negAdded = diffOf(gotNeg, wantNeg);
+    const qualLost = diffOf(want, got).filter((w) => QUALIFIER.test(w));
+    const qualAdded = diffOf(got, want).filter((w) => QUALIFIER.test(w));
+    const qualifierDetail = [];
+    if ((wantNeg.length > 0 || gotNeg.length > 0) && (negLost.length || negAdded.length)) {
+      const flip = (wantNeg.length > 0) !== (gotNeg.length > 0);
+      qualifierDetail.push(`${flip ? '否定含义反转' : '否定词数量不一致'}：${[
+        negLost.length ? `缺少 ${negLost.join('、')}` : '',
+        negAdded.length ? `多出 ${negAdded.join('、')}` : '',
+      ].filter(Boolean).join('，')}`);
     }
-    if (lostNum.length) {
-      cap('caption-number', near.c.start, near.c.end, `数字与已确认稿不一致：${lostNum.join('、')}`);
-    }
-    const lostWords = missing.filter((w) => !QUALIFIER.test(w) && !/^\d/.test(w));
-    if (lostWords.length) {
-      cap('caption-missing-word', near.c.start, near.c.end, `字幕疑似缺词：${lostWords.slice(0, 6).join('、')}`);
-    }
+    if (qualLost.length) qualifierDetail.push(`限定词可能缺失：${qualLost.join('、')}`);
+    if (qualAdded.length) qualifierDetail.push(`限定词多出：${qualAdded.join('、')}`);
+    if (qualifierDetail.length) cap('caption-qualifier', from, to, `${qualifierDetail.join('；')}（对照已确认稿）`);
+
+    const wantNum = want.filter((w) => NUMERIC.test(w)), gotNum = got.filter((w) => NUMERIC.test(w));
+    const numLost = diffOf(wantNum, gotNum), numAdded = diffOf(gotNum, wantNum);
+    const unitLost = diffOf(unitsOf(row.text), unitsOf(near.c.text)), unitAdded = diffOf(unitsOf(near.c.text), unitsOf(row.text));
+    const modelLost = diffOf(want.filter((w) => MODEL.test(w)), got.filter((w) => MODEL.test(w)));
+    const modelAdded = diffOf(got.filter((w) => MODEL.test(w)), want.filter((w) => MODEL.test(w)));
+    const numberDetail = [
+      numLost.length ? `数字缺失：${numLost.join('、')}` : '',
+      numAdded.length ? `多出数字：${numAdded.join('、')}` : '',
+      unitLost.length ? `单位缺失：${unitLost.join('、')}` : '',
+      unitAdded.length ? `多出单位：${unitAdded.join('、')}` : '',
+      modelLost.length ? `型号缺失：${modelLost.join('、')}` : '',
+      modelAdded.length ? `多出型号：${modelAdded.join('、')}` : '',
+    ].filter(Boolean);
+    if (numberDetail.length) cap('caption-number', from, to, `数字/单位/型号与已确认稿不一致：${numberDetail.join('；')}`);
+
+    const moneyLost = diffOf(moneyOf(row.text), moneyOf(near.c.text)), moneyAdded = diffOf(moneyOf(near.c.text), moneyOf(row.text));
+    const currLost = diffOf(currencyOf(row.text), currencyOf(near.c.text)), currAdded = diffOf(currencyOf(near.c.text), currencyOf(row.text));
+    const currencyDetail = [
+      currLost.length ? `货币缺失：${currLost.join('、')}` : '',
+      currAdded.length ? `多出货币：${currAdded.join('、')}` : '',
+      moneyLost.length ? `价格缺失：${moneyLost.join('、')}` : '',
+      moneyAdded.length ? `多出价格：${moneyAdded.join('、')}` : '',
+    ].filter(Boolean);
+    if (currencyDetail.length) cap('caption-currency', from, to, `货币与价格与已确认稿不一致：${currencyDetail.join('；')}`);
+
+    const lostWords = diffOf(want, got).filter((w) => !isSpecialWord(w));
+    const addedWords = diffOf(got, want).filter((w) => !isSpecialWord(w));
+    if (lostWords.length) cap('caption-missing-word', from, to, `字幕疑似缺词：${lostWords.slice(0, 6).join('、')}`);
+    if (addedWords.length) cap('caption-added-word', from, to, `字幕多出词：${addedWords.slice(0, 6).join('、')}`);
   }
   return out;
 }
@@ -172,16 +234,29 @@ export function contentFindings(confirmed, cues, { hash, rule = RULE_VERSION, pr
   }
 
   const norm = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /* 语义关键项必须双向一致：否定、货币、价格、数字、单位、型号；允许一句拆两条或两句合一，在相邻时间窗对齐。 */
+  const sameClaim = (want, got) => {
+    const w = wordsOf(want), g = wordsOf(got);
+    if (!w.length || !g.length) return false;
+    if (negationsOf(want).length !== negationsOf(got).length) return false;
+    for (const [a, b] of [
+      [moneyOf(want), moneyOf(got)], [currencyOf(want), currencyOf(got)],
+      [w.filter((x) => NUMERIC.test(x)), g.filter((x) => NUMERIC.test(x))],
+      [unitsOf(want), unitsOf(got)], [w.filter((x) => MODEL.test(x)), g.filter((x) => MODEL.test(x))],
+    ]) if (diffOf(a, b).length || diffOf(b, a).length) return false;
+    /* 普通删词仍由字幕维度报缺词，不在这里把整行判成语义相反；核心词保留过半即视为同一句。 */
+    const core = w.filter((x) => x.length > 2 && !isSpecialWord(x));
+    return core.length === 0 || core.filter((x) => g.includes(x)).length >= Math.ceil(core.length / 2);
+  };
   const seen = new Map();
   for (const row of rows) {
     const from = Number(row.startMs) || 0;
-    const text = norm(row.text);
-    if (!text) continue;
-    /* 同一时间窗附近有内容相近的字幕行即认为这条台词上了成片，否则报内容缺失。 */
-    const near = list.find((c) => Math.abs(c.start - from) <= 1500 && (c.text.toLowerCase().includes(text.slice(0, 12)) || text.includes(norm(c.text).slice(0, 12))));
-    if (!near) {
+    const text = String(row.text ?? '');
+    if (!norm(text)) continue;
+    const joined = list.filter((c) => Math.abs(c.start - from) <= 1500 && norm(c.text)).map((c) => c.text).join(' ');
+    if (!sameClaim(text, joined)) {
       const id = String(row.evidenceId ?? '').trim();
-      add('content-missing', from, from, `已确认稿这一行（${String(row.text).slice(0, 40)}${id ? ` · ${id}` : ''}）在成片字幕里没有对应`);
+      add('content-missing', from, from, `已确认稿这一行（${text.slice(0, 40)}${id ? ` · ${id}` : ''}）在成片字幕里没有语义一致的对应`);
     }
     const id = String(row.evidenceId ?? '').trim();
     if (id) seen.set(id, (seen.get(id) ?? 0) + 1);
