@@ -501,6 +501,7 @@ export const es: Words = {
     },
   },
   library: {
+    more: 'Más',
     noMatches: 'Ningún proyecto coincide con la búsqueda',
     searchPlaceholder: 'Buscar',
     sortLabel: 'Ordenar',

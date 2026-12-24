@@ -501,6 +501,7 @@ export const ja: Words = {
     },
   },
   library: {
+    more: 'その他',
     noMatches: '検索に一致するプロジェクトはありません',
     searchPlaceholder: '検索',
     sortLabel: '並べ替え',

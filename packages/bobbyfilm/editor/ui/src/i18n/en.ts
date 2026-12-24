@@ -503,6 +503,7 @@ export const en = {
     },
   },
   library: {
+    more: 'More',
     noMatches: 'No projects match your search',
     searchPlaceholder: 'Search',
     sortLabel: 'Sort',

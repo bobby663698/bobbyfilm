@@ -496,6 +496,7 @@ export const ko: Words = {
     },
   },
   library: {
+    more: '더보기',
     noMatches: '검색과 일치하는 프로젝트가 없습니다',
     searchPlaceholder: '검색',
     sortLabel: '정렬',

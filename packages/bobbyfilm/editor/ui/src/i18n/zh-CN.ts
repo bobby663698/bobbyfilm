@@ -502,6 +502,7 @@ export const zhCN: Words = {
     },
   },
   library: {
+    more: '更多',
     noMatches: '没有符合搜索条件的项目',
     searchPlaceholder: '搜索',
     sortLabel: '排序',
