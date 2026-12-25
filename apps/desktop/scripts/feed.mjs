@@ -1,12 +1,18 @@
 /**
- * Where a build looks for updates (release.mjs): the download domain's address plus the platform and chip, the folder
- * that holds latest.yml (stable) / beta.yml (beta) and the files those name. No Electron or build step here, so a test
- * can read it.
+ * Where a build looks for updates (release.mjs): the downloads' public address, the platform and chip that hold
+ * latest.yml (stable) / beta.yml (beta) and the files those name. A GitHub release's asset folder
+ * (https://github.com/<owner>/<repo>/releases/latest/download) is used as it is: its files sit side by side, no
+ * win/x64 under it. No Electron or build step here, so a test can read it.
  */
 
 /** An address like https://dl.example.com/desktop (a placeholder such as https://<download-domain>/desktop is not one). */
 export function isFeedUrl(url) {
   return /^https?:\/\/[a-z0-9.-]+(:\d+)?(\/[^<>\s]*)?$/i.test(url);
+}
+
+/** A GitHub release's asset folder: latest/download or download/<tag>. */
+export function isReleaseFeed(url) {
+  return /^https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/releases\/(latest\/download|download\/[^/\s]+)$/i.test(url);
 }
 
 /**
@@ -28,5 +34,6 @@ export function updatesUrl({ product, env = process.env, file, official }) {
 
 /** The feed folder for this platform and chip, or null: the app never looks for updates. */
 export function feedOf(updates, { win, arch }) {
-  return updates ? `${updates}/${win ? 'win' : 'mac'}/${arch}` : null;
+  if (!updates) return null;
+  return isReleaseFeed(updates) ? updates : `${updates}/${win ? 'win' : 'mac'}/${arch}`;
 }

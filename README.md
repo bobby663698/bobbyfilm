@@ -169,8 +169,11 @@ cd apps/desktop/.release/win-x64/out/win-unpacked && ./bobbyfilm.cmd doctor
 pnpm 生成 `pnpm.cjs` 入口（Node 22 不允许直接 spawn `.cmd`）、按 `--platform=win --arch=x64 --official` 调
 `apps/desktop/scripts/release.mjs`。品牌取自 `apps/desktop/src/flavor.mjs`（`bobbyfilm` /
 `com.bobbyfilm.desktop`）。默认出官方构建：更新源取 `packages/bobbyfilm/product.official.json` 的
-`desktop.updates`（下载域名下的 `/desktop`，布局见 CONTRIBUTING.md），`--feed=https://…` 或环境变量
+`desktop.updates`（当前为 GitHub Releases 最新版的资产目录
+`https://github.com/bobby663698/bobbyfilm/releases/latest/download`，布局见 CONTRIBUTING.md），`--feed=https://…` 或环境变量
 `BOBBYFILM_UPDATES_URL` 可临时覆盖；`--no-official` 出不带更新源的本地构建（设置 → 关于里显示更新关闭）。
+出包后用 `node apps/desktop/scripts/publish-github.mjs <版本号>` 把安装包、`.blockmap`、`latest.yml`/`beta.yml`
+传成该版本的 GitHub Release（草稿 → 传完 → 发布），已装的软件即可在设置里在线升级。
 
 #### 首次运行：从零到出片
 

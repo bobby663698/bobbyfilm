@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { feedOf, updatesUrl } from './feed.mjs';
 
@@ -21,4 +22,15 @@ test('a build of this source may have no feed: it never looks for updates', () =
   assert.equal(feedOf('https://dl.example.com/desktop', { win: false, arch: 'arm64' }), 'https://dl.example.com/desktop/mac/arm64');
   /* the placeholder the repository ships is refused wherever it is used */
   assert.throws(() => updatesUrl({ product: placeholder, env: {}, file: 'product.json', official: false }), /is not an http\(s\) address/);
+});
+
+test('a GitHub release is the feed itself: its assets sit side by side, not under win/x64', () => {
+  const release = { desktop: { updates: 'https://github.com/bobby663698/bobbyfilm/releases/latest/download/' } };
+  assert.equal(updatesUrl({ product: release, env: {}, file: 'product.official.json', official: true }), 'https://github.com/bobby663698/bobbyfilm/releases/latest/download');
+  assert.equal(feedOf('https://github.com/bobby663698/bobbyfilm/releases/latest/download', { win: true, arch: 'x64' }), 'https://github.com/bobby663698/bobbyfilm/releases/latest/download');
+  assert.equal(feedOf('https://github.com/bobby663698/bobbyfilm/releases/latest/download', { win: false, arch: 'arm64' }), 'https://github.com/bobby663698/bobbyfilm/releases/latest/download');
+  assert.equal(feedOf('https://github.com/bobby663698/bobbyfilm/releases/download/v2.0.2', { win: true, arch: 'x64' }), 'https://github.com/bobby663698/bobbyfilm/releases/download/v2.0.2');
+  /* the repository's own product.official.json is a feed this build can use */
+  const shipped = JSON.parse(readFileSync(new URL('../../../packages/bobbyfilm/product.official.json', import.meta.url), 'utf8'));
+  assert.equal(updatesUrl({ product: shipped, env: {}, file: 'product.official.json', official: true }), 'https://github.com/bobby663698/bobbyfilm/releases/latest/download');
 });

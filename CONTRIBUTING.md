@@ -119,12 +119,15 @@ distribute one, read [TRADEMARK.md](TRADEMARK.md): a fork published as its own n
 `packages/bobbyfilm/product.json` says where the desktop app looks for updates. It is empty in the repository, so a
 desktop build of your own never looks for them (`pnpm --filter @bobbyfilm/desktop release` is not an official build).
 The official feed is in `product.official.json`; the package npm publishes and the official desktop app carry it.
-It is the downloads bucket's public address for the desktop app, e.g. `https://dl.example.com/desktop`; the
-placeholder `https://<download-domain>/desktop` in the repository is not buildable, and an official build stops
-until a real address is set (or `BOBBYFILM_UPDATES_URL` / `release_win.py --feed=https://…` gives one).
-electron-builder writes each build's feed into `resources/app-update.yml`: `<feed>/win/x64`, `<feed>/mac/arm64`
-(and `mac/x64`, `linux/x64`), each holding `latest.yml` (stable) and `beta.yml` (beta) with the installers beside
-them. `scripts/release_win.py` builds the official app by default (`--no-official` leaves updates off).
+It is the GitHub Releases asset folder of the latest release:
+`https://github.com/bobby663698/bobbyfilm/releases/latest/download`. Such an address is used as it is — the release's
+files sit side by side, there is no `win/x64` under it; any other address (e.g. a downloads bucket's public address
+`https://dl.example.com/desktop`) gets `<feed>/win/x64`, `<feed>/mac/arm64` (and `mac/x64`, `linux/x64`) appended, each
+holding `latest.yml` (stable) and `beta.yml` (beta) with the installers beside them. The placeholder
+`https://<download-domain>/desktop` is not buildable, and an official build stops until a real address is set (or
+`BOBBYFILM_UPDATES_URL` / `release_win.py --feed=https://…` gives one).
+electron-builder writes each build's feed into `resources/app-update.yml`. `scripts/release_win.py` builds the official
+app by default (`--no-official` leaves updates off).
 Media services are connected with your own keys: in Editor,
 Settings → Services, or each service's variable in the environment (`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, …).
 
@@ -141,7 +144,12 @@ pull request that bumps it and writes the changelogs; merging it publishes `bobb
 only). Then a maintainer pushes the tag `v<version>`: the desktop workflow builds the app, signs and notarizes it, and
 puts the release whole into BobbyFilm's downloads bucket. Nobody gets it until a maintainer publishes it to a channel
 (beta, or stable, possibly to a share of installs first); the website's download links and the apps' update checks
-follow what each channel names. For the installed apps' own update checks that is
+follow what each channel names. With the feed on GitHub Releases that step is
+`node apps/desktop/scripts/publish-github.mjs <version> [--zip <portable zip>] [--sums <SHA256SUMS.txt>] [--notes <file>]`
+(token from `GITHUB_TOKEN` or git's stored github.com sign-in): it checks the build against `latest.yml`, makes a draft
+release for `v<version>`, uploads the installer, its `.blockmap`, the zip and then `latest.yml` and `beta.yml` (the same
+build on both channels), and only then publishes it, so `releases/latest/download` never names a file that is not
+there. An already published version is refused (a version is never rebuilt). On a downloads bucket the step is
 `node apps/desktop/scripts/publish-release.mjs <version> --channel beta|stable` (with the same R2 credentials
 `upload-release.mjs` uses): it copies the version's files, `.blockmap`s and feed from `desktop/<version>/` to
 `desktop/<platform>/<arch>/` (feed last), which is where `app-update.yml` points. On Windows an update installs
