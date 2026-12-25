@@ -10,7 +10,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Check, CircleAlert, Download, Film, FolderOpen, Loader2, PauseCircle, SkipForward, X } from 'lucide-react';
 
-import { call } from '@/api';
+import { pluginApi } from '@/lib/plugin-api';
 import { useT } from '@/i18n';
 import { CHILD_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 import {
@@ -29,10 +29,11 @@ const PRESET_LABEL: Record<BatchPreset, string> = {
   default: 'batchExport.presetDefault',
 };
 
-const BASE = 'plugins/film/batches';
+/** The film plugin's batches, called by route through its own public name (`pluginApi`), never by a hard-wired path. */
+const film = pluginApi('film');
 
 async function readBatch(id: string, signal: AbortSignal): Promise<Batch> {
-  const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(id)}`, { signal, cache: 'no-store' });
+  const r = await film.request<{ batch: Batch }>(`batches/${encodeURIComponent(id)}`, { signal, cache: 'no-store' });
   return r.batch;
 }
 
@@ -92,7 +93,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
       setPhase('running');
       void (async () => {
         try {
-          const r = await call<{ batch: Batch }>(`${BASE}/${encodeURIComponent(resumeBatchId)}`, { signal: controller.signal, cache: 'no-store' });
+          const r = await film.request<{ batch: Batch }>(`batches/${encodeURIComponent(resumeBatchId)}`, { signal: controller.signal, cache: 'no-store' });
           if (controller.signal.aborted) return;
           setBatch(r.batch);
           setFolder(r.batch.folder);
@@ -141,7 +142,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     /* one ID for this dialog's whole lifetime: even a repeated POST reuses the same saved batch */
     if (!batchId.current) batchId.current = newBatchId();
     try {
-      const r = await call<{ batch: Batch }>(BASE, {
+      const r = await film.request<{ batch: Batch }>('batches', {
         method: 'POST', signal: controller.signal,
         json: { batchId: batchId.current, preset, label: t(PRESET_LABEL[preset]), targets: frozen.map((x) => ({ id: x.id, name: x.name })) },
       });
@@ -168,8 +169,8 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     setError('');
     try {
       /* the batch itself when `path` is empty (PATCH /batches/:id: another folder); a trailing slash is another route */
-      const url = `${BASE}/${encodeURIComponent(batch.id)}${path ? `/${path}` : ''}`;
-      const r = await call<{ batch: Batch }>(url, { ...init, signal: controller.signal });
+      const url = `batches/${encodeURIComponent(batch.id)}${path ? `/${path}` : ''}`;
+      const r = await film.request<{ batch: Batch }>(url, { ...init, signal: controller.signal });
       setBatch(r.batch);
       after?.(r.batch);
       const s = summarizeBatch(r.batch.tasks);

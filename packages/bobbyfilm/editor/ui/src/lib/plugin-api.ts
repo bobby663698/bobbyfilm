@@ -22,6 +22,12 @@ export interface PluginApi {
   delete<T>(path: string): Promise<T>;
   /** What the plugin's server code tells the pages of a project (its `editor.emit`); returns how to stop listening. */
   events(projectId: string, on: (data: unknown) => void): () => void;
+  /**
+   * The route as Editor's own `call` takes it (a method, a JSON body, a signal, a cache mode), under this plugin's
+   * prefix: for a caller that polls or cancels (`GET batches/:id` with a signal and `no-store`), which `get`/`post` alone
+   * cannot say. The path is the route's, as for the methods above.
+   */
+  request<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T>;
 }
 
 /** The routes of the plugin `id` (an own plugin's id, or the uid of one someone made); `project`: the project they are for. */
@@ -35,5 +41,6 @@ export function pluginApi(id: string, { project }: { project?: string } = {}): P
     patch: <T>(path: string, body: unknown = {}) => call<T>(at(path), { method: 'PATCH', json: body, headers }),
     delete: <T>(path: string) => call<T>(at(path), { method: 'DELETE', headers }),
     events: (projectId, on) => projectEvents(projectId, (event) => { if (event.type === 'plugin' && event.plugin === id) on(event.data); }),
+    request: <T>(path: string, init: RequestInit & { json?: unknown } = {}) => call<T>(at(path), { ...init, headers: { ...headers, ...init.headers } }),
   };
 }

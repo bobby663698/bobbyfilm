@@ -19,7 +19,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
-import { api, ApiError, call, LIBRARY_EVENT, type Project } from '@/api';
+import { api, ApiError, LIBRARY_EVENT, type Project } from '@/api';
 import { recycleRefusalOf, recycleRefusalWords, type RecycleRefusal } from '@/lib/recycle';
 import { useT } from '@/i18n';
 import { folderApi, folderCounts, folderTrail, newProjectIn, type ProjectFolder } from '@/lib/project-folders';
@@ -27,6 +27,7 @@ import { stillThere } from '@/lib/project-delete';
 import { renameProjectError } from '@/lib/rename-error';
 import { editorHost } from '@/lib/host';
 import { SourceError, sourcesApi } from '@/lib/project-sources';
+import { pluginApi } from '@/lib/plugin-api';
 import { LIST_WAIT_MS, onProjectCoverChange, posterUrl, within } from '@/lib/projects-page';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AutoFilmDialog } from './AutoFilmDialog';
@@ -346,7 +347,7 @@ export function ProjectsPopover({
   /* the queue the page's context menu opens: the batch still going, or the last one it made, read back from the film plugin */
   const openBatchQueue = React.useCallback(async () => {
     try {
-      const r = await call<{ batches: { id: string; tasks: { status: string }[] }[] }>('plugins/film/batches', { cache: 'no-store' });
+      const r = await pluginApi('film').request<{ batches: { id: string; tasks: { status: string }[] }[] }>('batches', { cache: 'no-store' });
       const target = r.batches.find((b) => b.tasks.some((task) => task.status === 'waiting' || task.status === 'running' || task.status === 'blocked')) ?? r.batches[0];
       if (!target) { lib.flash(t('batchExport.noBatch')); return; }
       setBatchTargets([]);

@@ -8,7 +8,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { CircleAlert, Copy, Loader2, Smartphone, X } from 'lucide-react';
 
-import { call } from '@/api';
+import { pluginApi } from '@/lib/plugin-api';
 import { useT } from '@/i18n';
 import { LARGE_DIALOG, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 import { svg as qrSvg } from '@/lib/qrcode';
@@ -30,12 +30,12 @@ export function PhoneShareDialog({ projectId, jobId, name, onClose }: {
   const [error, setError] = React.useState('');
   const [copied, setCopied] = React.useState(false);
   const dialog = React.useRef<HTMLDivElement>(null);
-  const base = `plugins/film/projects/${encodeURIComponent(projectId)}/exports/${encodeURIComponent(jobId)}/share`;
+  const base = `projects/${encodeURIComponent(projectId)}/exports/${encodeURIComponent(jobId)}/share`;
 
   React.useEffect(() => {
     let live = true;
     const raf = requestAnimationFrame(() => dialog.current?.focus({ preventScroll: true }));
-    call<ShareInfo>(base, { method: 'POST', json: {} }).then((r) => {
+    pluginApi('film').request<ShareInfo>(base, { method: 'POST', json: {} }).then((r) => {
       if (live) setInfo(r);
     }).catch((e) => {
       if (live) setError(e instanceof Error ? e.message : String(e));
@@ -43,7 +43,7 @@ export function PhoneShareDialog({ projectId, jobId, name, onClose }: {
     const close = () => {
       if (!live) return;
       live = false;
-      void call(base, { method: 'DELETE', json: {} }).catch(() => {});
+      void pluginApi('film').request(base, { method: 'DELETE', json: {} }).catch(() => {});
     };
     return () => { cancelAnimationFrame(raf); close(); };
   }, [base]);

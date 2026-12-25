@@ -6,7 +6,8 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2, Sparkles, X } from 'lucide-react';
 
-import { api, call } from '@/api';
+import { api } from '@/api';
+import { pluginApi } from '@/lib/plugin-api';
 import { useT } from '@/i18n';
 import { buildAutoFilm } from '@/lib/auto-film';
 import { LARGE_DIALOG, LARGE_DIALOG_SURFACE } from './dialog-chrome';
@@ -41,10 +42,11 @@ export function AutoFilmDialog({ open, onDone, onClose }: {
         x('defaultTitle'), x('defaultPoint1'), x('defaultPoint2'), x('defaultPoint3'),
       ]);
       const project = await api.newProject(plan.name);
-      const base = `plugins/film/projects/${encodeURIComponent(project.id)}`;
-      await call(`${base}/film`, { method: 'POST', json: {} });
-      await call(`${base}/transition-pages`, { method: 'POST', json: { name: plan.page.name, html: plan.page.html } });
-      await call(`${base}/edit`, { method: 'POST', json: { base: null, ops: [
+      const film = pluginApi('film');
+      const base = `projects/${encodeURIComponent(project.id)}`;
+      await film.request(`${base}/film`, { method: 'POST', json: {} });
+      await film.request(`${base}/transition-pages`, { method: 'POST', json: { name: plan.page.name, html: plan.page.html } });
+      await film.request(`${base}/edit`, { method: 'POST', json: { base: null, ops: [
         { op: 'stage', w: 1920, h: 1080 },
         { op: 'insert', clip: { src: plan.clip.src, at: plan.clip.at, time: plan.clip.time }, at: plan.clip.at },
       ] } });

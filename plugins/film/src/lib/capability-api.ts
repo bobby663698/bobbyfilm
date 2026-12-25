@@ -5,7 +5,7 @@
  * result is returned to the caller. Nothing here writes a film — a caller that needs an edit hands the returned ops
  * to the ordinary edit route. Kept free of renderer/model/ACP dependencies.
  */
-import { pluginApi } from '@/lib/plugin-api';
+import { pluginApi } from 'bobbyfilm/editor';
 
 export interface CapabilityResult {
   ok: boolean;
