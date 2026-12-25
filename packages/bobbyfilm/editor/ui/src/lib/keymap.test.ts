@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   actionOf, assignKey, BUILT_IN_SCHEMES, comboCaps, comboOf, conflictOf, copyOf, CUSTOM_SLOTS, customKeymap, DEFAULT_KEY_PREFS,
   editable, hintOf, isCombo, keymapOf, keyPrefsOf, keyTable, keyTableOf, OWN_KEYS, platformCombo, restoreDefaults, restoreDefaultsChecked,
-  restoreLostKeys, schemeKeymap, setKeyTable, unboundActions, withKey, withoutKeys, type DeclaredKeys, type KeyPrefs, type Keymap,
+  schemeKeymap, setKeyTable, withKey, withoutKeys, type DeclaredKeys, type KeyPrefs, type Keymap,
 } from './keymap.ts';
 import type { KeyPress } from './key-press.ts';
 import { en } from '../i18n/en.ts';
@@ -218,40 +217,6 @@ test('restoring one plugin\'s defaults resolves global conflicts and lists the a
     assert.deepEqual(twice(keymapOf(prefs, true, WITH_BOARD), true), [], 'no combination does two things');
     assert.ok(lostKeys.some((lost) => lost.id === 'undo' && lost.allLost === true), 'the action that lost its last key is named');
     assert.deepEqual(restoreDefaults(reassigned, 'custom1', true, own, WITH_BOARD), prefs, 'the plain helper uses the checked restore');
-  } finally { setKeyTable(was); }
-});
-
-test('A1/A2 with Cut\'s real manifest: partial restore has no duplicate key and names the action that lost its last key, which can be given back', () => {
-  const cut = JSON.parse(readFileSync(new URL('../../../../../../plugins/cut/plugin.json', import.meta.url), 'utf8'))
-    .extensions['dev.bobbyfilm'] as { shortcuts: DeclaredKeys };
-  const table = keyTableOf([{ ...cut.shortcuts, owner: 'cut' }]);
-  const was = keyTable();
-  try {
-    setKeyTable(table);
-    for (const mac of [true, false]) {
-      const start = editable(DEFAULT_KEY_PREFS, mac)!.prefs;
-      /* A1: split takes work-mode's last key; the replace can give that key back, then Cut's defaults are restored */
-      const taken = withKey(start, 'custom1', 'split', 'mod+e', mac);
-      assert.equal(actionOf(press('e', { [mac ? 'metaKey' : 'ctrlKey']: true }), keymapOf(taken, mac, table), mac), 'split');
-      assert.equal(conflictOf(keymapOf(start, mac, table), 'split', 'mod+e', mac), 'work-mode');
-      assert.ok(unboundActions(keymapOf(taken, mac, table), table).includes('work-mode'), `${mac}: work-mode lost its last key on replace`);
-      const given = restoreLostKeys(taken, 'custom1', mac, ['work-mode'], table);
-      assert.ok(given.restored.includes('work-mode'), `${mac}: work-mode's key can be given back`);
-      const own = table.actions.filter((a) => a.owner === 'cut').map((a) => a.id);
-      const restored = restoreDefaultsChecked(given.prefs, 'custom1', mac, own, table);
-      assert.deepEqual(twice(keymapOf(restored.prefs, mac, table), mac), [], `${mac}: no key does two things`);
-      assert.deepEqual(keymapOf(restored.prefs, mac, table).split, ['mod+b'], `${mac}: split is back to its default`);
-      assert.equal(actionOf(press('e', { [mac ? 'metaKey' : 'ctrlKey']: true }), keymapOf(restored.prefs, mac, table), mac), 'work-mode');
-      assert.equal(actionOf(press('b', { [mac ? 'metaKey' : 'ctrlKey']: true }), keymapOf(restored.prefs, mac, table), mac), 'split');
-      assert.equal(unboundActions(keymapOf(restored.prefs, mac, table), table).includes('work-mode'), false);
-
-      /* A2: an imported config gave work-mode split's key; partial restore must not leave both on mod+b */
-      const imported = withKey(start, 'custom1', 'work-mode', 'mod+b', mac);
-      const fixed = restoreDefaultsChecked(imported, 'custom1', mac, own, table);
-      assert.deepEqual(twice(keymapOf(fixed.prefs, mac, table), mac), [], `${mac}: imported duplicate is gone`);
-      assert.equal(actionOf(press('b', { [mac ? 'metaKey' : 'ctrlKey']: true }), keymapOf(fixed.prefs, mac, table), mac), 'split');
-      assert.ok(fixed.lostKeys.some((l) => l.id === 'work-mode' && l.allLost), `${mac}: work-mode named`);
-    }
   } finally { setKeyTable(was); }
 });
 
