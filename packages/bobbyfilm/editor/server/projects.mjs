@@ -148,6 +148,66 @@ function requireNewProjectFolder(/** @type {string} */ folder) {
   catch (e) { throw new ProjectError(/** @type {Error} */ (e).message, 400); }
 }
 
+/** The marker a library copy of a shipped template keeps in its .bobbyfilm: which template it came from. */
+const TEMPLATE_MARK = 'template.json';
+
+/**
+ * The installation's templates folder when `folder` is one template inside it (`<install>/resources/templates/<id>`,
+ * or `Contents/Resources/templates/<id>` in the Mac app), else null.
+ */
+function installationTemplateRoot(/** @type {string} */ folder) {
+  const install = process.env.BOBBYFILM_INSTALL_DIR;
+  if (!install) return null;
+  for (const root of [join(install, 'resources', 'templates'), join(install, 'Contents', 'Resources', 'templates')]) {
+    const back = relative(resolve(root), folder);
+    const parts = back.split(sep);
+    if (parts.length === 1 && parts[0] && parts[0] !== '..' && parts[0] !== '.') return root;
+  }
+  return null;
+}
+
+/**
+ * A shipped template opened where it is installed is copied into the person's project library first, and that copy is
+ * opened instead: an update replaces the installation's templates, so a chat, history or edit kept beside the shipped
+ * files there would go with them. The copy keeps what the person already had in the template's .bobbyfilm (chats,
+ * history, settings; not its cache or the template's own id) and is marked with the template it came from: opening
+ * the same template again opens that copy rather than making another. A library folder of the same name that is not
+ * this template's copy is left alone (the copy takes the next free name).
+ * @param {string} folder @returns {Promise<string>} the folder to open
+ */
+async function copyTemplateToLibrary(/** @type {string} */ folder) {
+  if (!installationTemplateRoot(folder)) return folder;
+  const template = basename(folder);
+  let name = template;
+  try {
+    const meta = JSON.parse(await readFile(join(folder, 'meta.json'), 'utf8'));
+    if (typeof meta?.name === 'string' && meta.name.trim()) name = meta.name.trim();
+  } catch { /* a template without meta.json keeps its folder's name */ }
+  const library = libraryRoot();
+  requireNewProjectFolder(library);
+  await mkdir(library, { recursive: true });
+  const marked = async (/** @type {string} */ dir) => {
+    try { return JSON.parse(await readFile(join(dir, TOOL_DIR, TEMPLATE_MARK), 'utf8'))?.template === template; }
+    catch { return false; }
+  };
+  const clean = folderName(name);
+  let target = join(library, clean);
+  for (let n = 2; existsSync(target) && !(await marked(target)); n++) target = join(library, `${clean} ${n}`);
+  if (!existsSync(target)) {
+    await cp(folder, target, {
+      recursive: true,
+      filter: (/** @type {string} */ src) => {
+        const rel = relative(folder, src).split(sep);
+        /* a copy gets its own id and makes its cache again */
+        return !(rel[0] === TOOL_DIR && rel.length === 2 && (rel[1] === 'id' || rel[1] === 'cache'));
+      },
+    });
+  }
+  await mkdir(join(target, TOOL_DIR), { recursive: true });
+  await writeFile(join(target, TOOL_DIR, TEMPLATE_MARK), `${JSON.stringify({ template, name: clean, copiedAt: new Date().toISOString() }, null, 2)}\n`);
+  return target;
+}
+
 const newId = () => randomBytes(9).toString('base64url');
 
 /** The folder's project id (`.bobbyfilm/id`), made on first open. A copied folder that brings its original's id gets a new one. */
@@ -185,9 +245,12 @@ async function folderId(/** @type {string} */ folder, /** @type {EditorState} */
  * @param {string} path @param {{ create?: boolean }} [options]
  */
 export async function openProject(path, { create = true } = {}) {
-  const asked = resolve(path);
+  let asked = resolve(path);
   refuse(asked);
   if (existsSync(asked) && !statSync(asked).isDirectory()) throw new ProjectError(`${asked} is a file; a project is a folder`);
+  /* a template opened where it ships is opened as a copy in the person's library: an update replaces the
+     installation's templates (see copyTemplateToLibrary) */
+  asked = await copyTemplateToLibrary(asked);
   if (!create && !existsSync(asked)) throw new ProjectError('That folder does not exist.', 404, 'not-found');
   if (!create && !isProjectFolder(asked)) throw new ProjectError('That folder is not a project yet.', 409, 'not-project');
   if (!isProjectFolder(asked)) requireNewProjectFolder(asked);

@@ -10,7 +10,8 @@
  * their SHA-512 kept beside them (x-amz-meta-sha512); a file already there is left when it has the same bytes and
  * refused when it has others (a version is never rebuilt: release a higher one). desktop/<v>/release.json goes last:
  * it lists every file, and a release without it is not whole. Nobody is offered it until desktop/channels.json names
- * it (the BobbyFilm cloud's `pnpm desktop:publish`, which 127.0.0.1:4510's /download/ reads).
+ * it (the BobbyFilm cloud's `pnpm desktop:publish`, which 127.0.0.1:4510's /download/ reads) or, for the installed
+ * apps' own update checks, `publish-release.mjs <v> --channel beta|stable` copies it to desktop/<platform>/<arch>/.
  *
  * The bucket through its S3 API with the AWS CLI: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (a token for
  * that bucket alone), BOBBYFILM_DOWNLOADS_BUCKET (bobbyfilm-downloads unless set). Nothing here prints them.
@@ -112,6 +113,10 @@ export function bucketOf(env = process.env) {
     put(key, path, { type, sha512 } = {}) {
       aws(['s3', 'cp', path, `s3://${name}/${key}`, '--only-show-errors', '--no-progress',
         ...(type ? ['--content-type', type] : []), ...(sha512 ? ['--metadata', `sha512=${sha512}`] : [])]);
+    },
+    /** a copy of an object already in the bucket, made there (no upload), its metadata kept */
+    copy(from, to) {
+      aws(['s3', 'cp', `s3://${name}/${from}`, `s3://${name}/${to}`, '--only-show-errors', '--no-progress']);
     },
     /** an object's text, or null */
     text(key) {

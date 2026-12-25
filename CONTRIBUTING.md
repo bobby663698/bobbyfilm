@@ -117,8 +117,15 @@ distribute one, read [TRADEMARK.md](TRADEMARK.md): a fork published as its own n
 ## The update feed and product.json
 
 `packages/bobbyfilm/product.json` says where the desktop app looks for updates. It is empty in the repository, so a
-desktop build of your own never looks for them. The official feed is in `product.official.json`; the package npm
-publishes and the official desktop app carry it. Media services are connected with your own keys: in Editor,
+desktop build of your own never looks for them (`pnpm --filter @bobbyfilm/desktop release` is not an official build).
+The official feed is in `product.official.json`; the package npm publishes and the official desktop app carry it.
+It is the downloads bucket's public address for the desktop app, e.g. `https://dl.example.com/desktop`; the
+placeholder `https://<download-domain>/desktop` in the repository is not buildable, and an official build stops
+until a real address is set (or `BOBBYFILM_UPDATES_URL` / `release_win.py --feed=https://…` gives one).
+electron-builder writes each build's feed into `resources/app-update.yml`: `<feed>/win/x64`, `<feed>/mac/arm64`
+(and `mac/x64`, `linux/x64`), each holding `latest.yml` (stable) and `beta.yml` (beta) with the installers beside
+them. `scripts/release_win.py` builds the official app by default (`--no-official` leaves updates off).
+Media services are connected with your own keys: in Editor,
 Settings → Services, or each service's variable in the environment (`ELEVENLABS_API_KEY`, `OPENAI_API_KEY`, …).
 
 ## Releases
@@ -134,7 +141,12 @@ pull request that bumps it and writes the changelogs; merging it publishes `bobb
 only). Then a maintainer pushes the tag `v<version>`: the desktop workflow builds the app, signs and notarizes it, and
 puts the release whole into BobbyFilm's downloads bucket. Nobody gets it until a maintainer publishes it to a channel
 (beta, or stable, possibly to a share of installs first); the website's download links and the apps' update checks
-follow what each channel names.
+follow what each channel names. For the installed apps' own update checks that is
+`node apps/desktop/scripts/publish-release.mjs <version> --channel beta|stable` (with the same R2 credentials
+`upload-release.mjs` uses): it copies the version's files, `.blockmap`s and feed from `desktop/<version>/` to
+`desktop/<platform>/<arch>/` (feed last), which is where `app-update.yml` points. On Windows an update installs
+silently into the folder the app was installed in and opens again; the version it replaced is kept under
+`update-backup/` in the app's data folder and put back if the new one does not reach its window on two launches.
 
 ### Versions
 

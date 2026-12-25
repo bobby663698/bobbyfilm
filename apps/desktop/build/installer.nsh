@@ -8,7 +8,9 @@
 #   the whole folder.
 # - The installer puts this uninstaller in place of the one a previous version registered, before electron-builder
 #   runs it for the update: BobbyFilm 0.4.0 and earlier registered one that deletes the whole folder, and 0.4.1 one
-#   that stops when the folder holds anything else.
+#   that stops when the folder holds anything else. A registered uninstaller that is gone (the folder was copied over
+#   by hand) is dropped from the registry instead: electron-builder would retry running it and wait on a message box
+#   that a silent update never shows.
 
 # BobbyFilm's program files, by their path in the installation folder. A name stays here after a version stops shipping
 # it: this uninstaller removes the versions before it too. scripts/release.mjs fails when a package has a file that
@@ -71,17 +73,22 @@
   !macroend
 
   !macro BobbyFilmSetAsideFolder NAME
-    ${If} $R0 == 0
-      Push "$INSTDIR\${NAME}"
-      Call un.BobbyFilmIsOwnFolder
-      Pop $R1
-      ${If} $R1 == 1
-        CreateDirectory "$PLUGINSDIR\old-install\${NAME}"
-        Push "\${NAME}"
-        Call un.atomicRMDir
-        Pop $R0
+    # On an update the shipped templates are left in place: the new version writes its own files over them, and a
+    # template the person opened there keeps its chats, history and settings (opened again, projects.mjs copies it into
+    # the library, with that data, before using it).
+    !if "${NAME}" != "resources\templates"
+      ${If} $R0 == 0
+        Push "$INSTDIR\${NAME}"
+        Call un.BobbyFilmIsOwnFolder
+        Pop $R1
+        ${If} $R1 == 1
+          CreateDirectory "$PLUGINSDIR\old-install\${NAME}"
+          Push "\${NAME}"
+          Call un.atomicRMDir
+          Pop $R0
+        ${EndIf}
       ${EndIf}
-    ${EndIf}
+    !endif
   !macroend
 
   !macro BobbyFilmDeleteFile NAME
@@ -92,6 +99,23 @@
     Push "$INSTDIR\${NAME}"
     Call un.BobbyFilmIsOwnFolder
     Pop $R1
+    !if "${NAME}" == "resources\templates"
+      ${If} $R1 == 1
+        ${If} ${isUpdated}
+          # an update leaves the templates where they are (see BobbyFilmSetAsideFolder)
+          StrCpy $R1 0
+        ${Else}
+          # an uninstall takes the shipped templates with the program, but leaves them whole when one holds the
+          # person's data (a .bobbyfilm folder: chats, history, settings) for them to keep or open again
+          Push "$INSTDIR\${NAME}"
+          Call un.BobbyFilmTemplatesHoldUserData
+          Pop $R2
+          ${If} $R2 == 1
+            StrCpy $R1 0
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    !endif
     ${If} $R1 == 1
       RMDir /r "$INSTDIR\${NAME}"
     ${EndIf}
@@ -179,10 +203,41 @@
       ${EndIf}
       Exch $0
     FunctionEnd
+
+    # "1" when a template under resources\templates holds the person's data (a .bobbyfilm folder: chats, history,
+    # settings), "0" otherwise. The stack takes the templates folder; "1" or "0" is left on it.
+    Function un.BobbyFilmTemplatesHoldUserData
+      Exch $0
+      Push $1
+      Push $2
+      Push $3
+      StrCpy $3 0
+      FindFirst $1 $2 "$0\*.*"
+      ${Do}
+        ${If} $2 == ""
+          ${ExitDo}
+        ${EndIf}
+        ${If} $2 != "."
+        ${AndIf} $2 != ".."
+        ${AndIf} ${FileExists} "$0\$2\.bobbyfilm\*.*"
+          StrCpy $3 1
+          ${ExitDo}
+        ${EndIf}
+        FindNext $1 $2
+      ${Loop}
+      FindClose $1
+      StrCpy $0 $3
+      Pop $3
+      Pop $2
+      Pop $1
+      Exch $0
+    FunctionEnd
   !else
     # Puts this version's uninstaller where the registered UninstallString (on the stack) says the previous one is.
-    # Leaves "1" on the stack when electron-builder will find this uninstaller there or none at all, and "0" when what
-    # was registered is still there.
+    # Leaves "1" on the stack when electron-builder will find this uninstaller there, and "0" when the registered
+    # record has to go: what was registered is still there, or what it names is gone (the folder was copied over by
+    # hand, or an uninstaller removed itself). electron-builder would otherwise try to run the missing file, fail,
+    # and wait on a message box nobody sees in a silent update (uninstallOldVersion's retry loop).
     SetOverwrite try
     Function BobbyFilmReplaceUninstaller
       Exch $0
@@ -193,27 +248,30 @@
       Pop $0
       StrCpy $1 1
       ${If} $0 != ""
-      ${AndIf} ${FileExists} "$0"
-        StrCpy $1 0
-        # only a file with the uninstaller's own name is ever deleted or written
-        StrLen $2 "\${UNINSTALL_FILENAME}"
-        StrCpy $2 $0 "" -$2
-        ${If} $2 == "\${UNINSTALL_FILENAME}"
-          StrCpy $2 0
-          ${Do}
-            Delete "$0"
-            ${IfNot} ${FileExists} "$0"
-              File "/oname=$0" "${UNINSTALLER_OUT_FILE}"
-              StrCpy $1 1
-              ${ExitDo}
-            ${EndIf}
-            IntOp $2 $2 + 1
-            ${If} $2 > 2
-              ${ExitDo}
-            ${EndIf}
-            # a virus scanner reading the file lets go of it within moments
-            Sleep 300
-          ${Loop}
+        ${If} ${FileExists} "$0"
+          StrCpy $1 0
+          # only a file with the uninstaller's own name is ever deleted or written
+          StrLen $2 "\${UNINSTALL_FILENAME}"
+          StrCpy $2 $0 "" -$2
+          ${If} $2 == "\${UNINSTALL_FILENAME}"
+            StrCpy $2 0
+            ${Do}
+              Delete "$0"
+              ${IfNot} ${FileExists} "$0"
+                File "/oname=$0" "${UNINSTALLER_OUT_FILE}"
+                StrCpy $1 1
+                ${ExitDo}
+              ${EndIf}
+              IntOp $2 $2 + 1
+              ${If} $2 > 2
+                ${ExitDo}
+              ${EndIf}
+              # a virus scanner reading the file lets go of it within moments
+              Sleep 300
+            ${Loop}
+          ${EndIf}
+        ${Else}
+          StrCpy $1 0
         ${EndIf}
       ${EndIf}
       ClearErrors

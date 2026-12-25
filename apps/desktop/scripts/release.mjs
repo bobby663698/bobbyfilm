@@ -5,7 +5,9 @@
  *
  * Which build it is comes from the `bobbyfilm` package's product files: a build of this source uses product.json,
  * empty in the repository (no update feed: the app never looks for updates); `--official` uses product.official.json
- * (the update feed under its `desktop.updates`).
+ * (the update feed under its `desktop.updates`: the download domain's address, e.g. https://dl.example.com/desktop,
+ * which the bucket serves as /desktop/<win|mac>/<arch>/latest.yml; the repository's own is a placeholder until the
+ * domain is set, and an official build without one stops here). BOBBYFILM_UPDATES_URL overrides it for a build.
  *
  *   1. the window's page (shell/: Editor's editor with the chat beside it) and Editor's editor on its own (the
  *      `bobbyfilm` package's UI) are built (the chat's `@bobbyfilm/shared` is bundled into the page);
@@ -48,6 +50,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkSignedNode, fetchNode, nodeEntitlements, nodeSignedByItsMakers } from './bundled-node.mjs';
+import { feedOf, updatesUrl } from './feed.mjs';
 import { extractCli } from './extract-cli.mjs';
 import { programFiles, unlistedProgramFiles } from './installer-files.mjs';
 import { NODE_ENTRIES, nodeProgramFiles, unpackPatterns } from './node-programs.mjs';
@@ -81,9 +84,11 @@ if (preview && official) throw new Error('--preview is never the official build'
 const NAME = preview ? 'bobbyfilm Preview' : 'bobbyfilm';
 const productFile = join(protocol, official ? 'product.official.json' : 'product.json');
 const product = JSON.parse(readFileSync(productFile, 'utf8'));
-const updates = typeof product.desktop?.updates === 'string' ? product.desktop.updates.trim().replace(/\/+$/, '') : '';
+/* BOBBYFILM_UPDATES_URL: the download address this build is made for when it is not the product file's (a fork's
+   own bucket, or a try against a feed on this computer); an official build never goes without one */
+const updates = updatesUrl({ product, file: basename(productFile), official });
 /** Where the packaged app looks for updates (the release's files are uploaded there), or null: it never looks. */
-export const FEED = updates ? `${updates}/${win ? 'win' : 'mac'}/${arch}` : null;
+export const FEED = feedOf(updates, { win, arch });
 const NOTARY_PROFILE = process.env.BOBBYFILM_NOTARY_PROFILE || 'bobbyfilm-notary';
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts });

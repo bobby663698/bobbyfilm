@@ -3,7 +3,9 @@ name: desktop
 # it by hand for an existing tag. Each target is built (the Macs signed and notarized), and the release goes whole into
 # BobbyFilm's downloads bucket (apps/desktop/scripts/upload-release.mjs: desktop/<version>/, each file checked against
 # its feed, never overwritten with other bytes). Nobody is offered it yet: a maintainer publishes it to a channel (beta,
-# or stable with a rollout), and 127.0.0.1:4510/download/ serves what each channel names.
+# or stable with a rollout), and 127.0.0.1:4510/download/ serves what each channel names. For the installed apps' own
+# update checks, `node apps/desktop/scripts/publish-release.mjs <version> --channel beta|stable` copies the release to
+# desktop/<platform>/<arch>/ (latest.yml / beta.yml and the files they list), which is what app-update.yml points at.
 #
 # The secrets are in the `desktop-release` environment (Settings → Environments; deployments limited to v* tags):
 #   BOBBYFILM_SIGN_IDENTITY         the Developer ID Application identity, "Name (TEAMID)"

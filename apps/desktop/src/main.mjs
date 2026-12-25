@@ -52,6 +52,7 @@ import { agentUsage, forgetAgentUsage } from './agent-usage.mjs';
 import { installBobbyfilmCommand } from './bobbyfilm-command.mjs';
 import { nodeRuntime } from './node-runtime.mjs';
 import { startUpdates } from './updates.mjs';
+import { logUpdateEvent, markHealthy, noteLaunch, startRollback } from './update-recovery.mjs';
 import { stepAside } from './update-launch.mjs';
 import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegOnPath, ffmpegUsable } from './ffmpeg-runtime.mjs';
 import { PATH_SEP } from './environment.mjs';
@@ -1322,6 +1323,20 @@ async function editorBusy() {
 async function start() {
   launched('cold start');
   launched('app ready');
+  if (process.platform === 'win32') {
+    /* the launch after an update: the new version running counts until its window is up (desktop:hello below); one
+       that does not get there twice in a row is put back to the version kept before it (update-recovery.mjs) */
+    const recovery = noteLaunch(DATA, { version: app.getVersion() });
+    if (recovery.applied) logUpdateEvent(DATA, { event: 'applied', version: app.getVersion() });
+    else if (recovery.notApplied) logUpdateEvent(DATA, { event: 'not-applied', version: app.getVersion() });
+    if (recovery.rollback) {
+      const started = startRollback({ dir: DATA, backup: recovery.rollback });
+      logUpdateEvent(DATA, { event: 'rollback', version: app.getVersion(), target: recovery.rollback.version, ok: started.ok, error: started.ok ? null : started.error });
+      appLog.flush();
+      app.exit(0);
+      return;
+    }
+  }
   /* updates (updates.mjs): Restart waits while an agent's turn runs or Editor exports, either would be lost */
   updates = startUpdates({
     dataDir: DATA,
@@ -1376,9 +1391,10 @@ async function start() {
       BOBBYFILM_HOME: EDITOR_HOME,
       /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
       BOBBYFILM_USER_DATA: DATA,
-      /* an update replaces the Mac app whole, so nothing of the person's may be kept inside it (locations.mjs). On
-         Windows the installer removes the program's own files only (build/installer.nsh): any folder will do */
-      ...(app.isPackaged && mac ? { BOBBYFILM_INSTALL_DIR: dirname(dirname(process.resourcesPath)) } : {}),
+      /* an update replaces the Mac app whole and the Windows installer replaces the shipped templates, so nothing of
+         the person's is kept inside the installation (locations.mjs; projects.mjs copies a template out of it before
+         opening it) */
+      ...(app.isPackaged ? { BOBBYFILM_INSTALL_DIR: mac ? dirname(dirname(process.resourcesPath)) : dirname(process.execPath) } : {}),
       ...(FLAVOR !== 'release' ? { BOBBYFILM_ACCOUNT_DEVICE: PRODUCT_NAME } : {}),
       ...((IDENTITY.library ?? process.env.BOBBYFILM_LIBRARY) ? { BOBBYFILM_LIBRARY: IDENTITY.library ?? process.env.BOBBYFILM_LIBRARY } : {}),
       /* a flavour with a home of its own still shares the person's library (src/locations.mjs) */
@@ -1534,6 +1550,8 @@ async function start() {
   ipcMain.handle('desktop:take-link', (event) => (fromPage(event) ? links.take() : null));
   ipcMain.handle('desktop:hello', (event) => {
     if (!fromPage(event)) throw new Error('not the window\'s page');
+    /* the page is up: an update that got here took (update-recovery.mjs) */
+    markHealthy(DATA, app.getVersion());
     return { flavor: FLAVOR, version: app.getVersion(), ffmpeg: ffmpegFound, update: updates?.snapshot() ?? null, chatOpen: state.chatOpen, chatWidth: state.chatWidth, chatMin: CHAT_MIN, editorMin: EDITOR_MIN, fullScreen: Boolean((benchOf(event.sender)?.window ?? win)?.isFullScreen()) };
   });
   /* the chat's column as the person left it (the page sizes it; the window keeps it for next time) */

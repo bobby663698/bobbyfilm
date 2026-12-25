@@ -44,9 +44,34 @@ def main():
 
     header = read_header(asar)
     index = dict(walk(header))
+    # a name that is not in the asar yet is added to the header tree (its folder exists: src/ and the like)
+    BLOCK = 4194304
+    new_names = set()
     for name in changes:
-        if name not in index:
-            raise SystemExit(f'{name} is not in the asar')
+        if name in index:
+            continue
+        parts = name.split('/')
+        node = header
+        for part in parts[:-1]:
+            node = node.setdefault('files', {}).setdefault(part, {'files': {}})
+            if 'files' not in node:
+                raise SystemExit(f'{"/".join(parts[:-1])} is a file in the asar, not a folder')
+        data = changes[name].read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        entry = {
+            'size': len(data),
+            'offset': '0',
+            'integrity': {
+                'algorithm': 'SHA256',
+                'hash': digest,
+                'blockSize': BLOCK,
+                'blocks': [hashlib.sha256(data[i:i + BLOCK]).hexdigest() for i in range(0, max(len(data), 1), BLOCK)],
+            },
+        }
+        node.setdefault('files', {})[parts[-1]] = entry
+        index[name] = entry
+        new_names.add(name)
+        print(f'new in the asar: {name}')
 
     unpacked_dir = asar.with_name(asar.name + '.unpacked')
 
@@ -55,10 +80,10 @@ def main():
     json_length = struct.unpack('<I', raw[12:16])[0]
     data_start = 16 + json_length + ((4 - json_length % 4) % 4)
 
-    # the files that are in the asar, in the order they sit in it
+    # the files that are in the asar, in the order they sit in it (new ones are added after them)
     inside = []
     for p, v in index.items():
-        if 'offset' in v and v.get('unpacked') is not True:
+        if 'offset' in v and v.get('unpacked') is not True and p not in new_names:
             inside.append((int(v['offset']), p))
     inside.sort()
 
@@ -95,7 +120,7 @@ def main():
             info['integrity']['blocks'] = [digest] * count
 
     for name, data in contents.items():
-        if name in changes:
+        if name in changes and name not in new_names:
             set_hash(name, data)
     # the unpacked files whose content on the disk is not what the header says
     for name, info in index.items():
@@ -109,11 +134,15 @@ def main():
             set_hash(name, data)
             print(f'  the hash of an unpacked file is now right: {name}')
 
-    # the bytes again, in one order
+    # the bytes again, in one order: the files that were there, then the new ones
     out = bytearray()
     offsets = {}
     at = 0
     for offset, p in inside:
+        offsets[p] = at
+        out += contents[p]
+        at += len(contents[p])
+    for p in sorted(new_names):
         offsets[p] = at
         out += contents[p]
         at += len(contents[p])
@@ -127,7 +156,7 @@ def main():
     length = len(header_json)
     pad = (4 - length % 4) % 4
     padded = header_json + b'\0' * pad
-    size = struct.pack('<I', 4) + struct.pack('<I', length + 8) + struct.pack('<I', length + 4) + struct.pack('<I', length)
+    size = struct.pack('<I', 4) + struct.pack('<I', length + 8 + pad) + struct.pack('<I', length + 4 + pad) + struct.pack('<I', length)
     out_path = asar.with_suffix('.patched.asar')
     with open(out_path, 'wb') as f:
         f.write(size)

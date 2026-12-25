@@ -1,0 +1,17 @@
+/* the chat's own styles over Editor's tokens, unscoped: this page holds nothing but the chat */
+@import 'bobbyfilm/editor-ui/globals.css';
+@source '../src';
+@source '../../node_modules/bobbyfilm/editor/ui/src';
+@import '../src/chat.css';
+
+/* the shell places the column; here it fills the test window */
+#bf-chat {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-panel);
+  color: var(--text);
+}
+#bf-chat-layer { height: 0; background: transparent; }
+#bf-chat:focus, #bf-chat-layer:focus { outline: none; }

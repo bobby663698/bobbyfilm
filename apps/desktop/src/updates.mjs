@@ -12,9 +12,10 @@ import { BrowserWindow, app, autoUpdater as nativeUpdater, dialog, nativeTheme, 
 import electronUpdater from 'electron-updater';
 import { existsSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createUpdateController } from './update-controller.mjs';
+import { createUpdateController, isNewer } from './update-controller.mjs';
+import { backupInstall, logUpdateEvent, writePendingInstall } from './update-recovery.mjs';
 import { clearPendingUpdate, installLanguage, installWords, pendingUpdate, readyToInstall, writePendingUpdate } from './update-launch.mjs';
 import { UPDATE_CHANNELS, readUpdateChannel, useUpdateChannel, writeUpdateChannel } from './update-channel.mjs';
 import { createManualUpdateCheck } from './update-menu.mjs';
@@ -49,6 +50,21 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
   let logged = '';
   /** who else is told of each change (a launch that installs waits on it) */
   const listeners = new Set();
+  /* Windows: before an update is installed, whether from Restart or on quit, the version being replaced is kept and
+     what is being installed noted; the next launch checks the new one got as far as its window and puts the old one
+     back when it did not (update-recovery.mjs). Once per version. */
+  let noted = null;
+  const noteInstall = (to) => {
+    if (noted === to) return;
+    noted = to;
+    const from = app.getVersion();
+    /* Windows: the executable sits in the installation folder itself (resources/app.asar beside it) */
+    const installDir = dirname(process.execPath);
+    const exe = basename(process.execPath);
+    const kept = backupInstall(dataDir, { version: from, installDir, exe });
+    logUpdateEvent(dataDir, { event: 'backup', version: from, target: to, ok: kept.ok, error: kept.ok ? null : kept.error });
+    if (isNewer(to, from)) writePendingInstall(dataDir, { from, to, installDir, exe });
+  };
   const controller = createUpdateController({
     updater: autoUpdater,
     /* Squirrel.Mac's second step: only macOS has one */
@@ -69,9 +85,14 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
     },
     prepareRestart,
     install: async () => {
+      const to = controller.snapshot().availableVersion;
+      if (process.platform === 'win32' && to) noteInstall(to);
       await beforeInstall();
       try {
-        autoUpdater.quitAndInstall();
+        /* Windows: silently (/S), and open again as the new version (--force-run): the assisted installer would
+           otherwise wait on its Finish page for someone to click. macOS installs as it quits either way. */
+        if (process.platform === 'win32') autoUpdater.quitAndInstall(true, true);
+        else autoUpdater.quitAndInstall();
       } catch {
         /* Editor and the agents are already stopped: a plain quit, which installs the update if it can (autoInstallOnAppQuit) */
         app.quit();
@@ -82,6 +103,14 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
   const schedule = scheduleUpdateChecks({ controller });
   const wake = () => schedule.wake();
   powerMonitor.on('resume', wake);
+  /* quitting with an update ready installs it (autoInstallOnAppQuit), which is electron-updater's own path and does
+     not pass through `install` above: noted here, just before that happens (will-quit comes before quit) */
+  const onWillQuit = () => {
+    if (process.platform !== 'win32') return;
+    const state = controller.snapshot();
+    if (state.status === 'ready' && state.availableVersion) noteInstall(state.availableVersion);
+  };
+  app.on('will-quit', onWillQuit);
 
   const showMessage = (options) => {
     const win = getWindow();
@@ -144,6 +173,7 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
     close() {
       schedule.stop();
       powerMonitor.removeListener('resume', wake);
+      app.removeListener('will-quit', onWillQuit);
     },
   };
 }

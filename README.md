@@ -166,9 +166,11 @@ cd apps/desktop/.release/win-x64/out/win-unpacked && ./bobbyfilm.cmd doctor
 `doctor` 应显示 ffmpeg、ffprobe、Browser、Node、Editor 五项全 ✓。
 
 `scripts/release_win.py` 做三件事：清空 `shell/dist` 与 `editor/ui/dist`（避免旧产物）、给 corepack 的
-pnpm 生成 `pnpm.cjs` 入口（Node 22 不允许直接 spawn `.cmd`）、按 `--platform=win --arch=x64` 调
+pnpm 生成 `pnpm.cjs` 入口（Node 22 不允许直接 spawn `.cmd`）、按 `--platform=win --arch=x64 --official` 调
 `apps/desktop/scripts/release.mjs`。品牌取自 `apps/desktop/src/flavor.mjs`（`bobbyfilm` /
-`com.bobbyfilm.desktop`），更新源默认关闭（`packages/bobbyfilm/product.json` 的 `desktop.updates` 为空）。
+`com.bobbyfilm.desktop`）。默认出官方构建：更新源取 `packages/bobbyfilm/product.official.json` 的
+`desktop.updates`（下载域名下的 `/desktop`，布局见 CONTRIBUTING.md），`--feed=https://…` 或环境变量
+`BOBBYFILM_UPDATES_URL` 可临时覆盖；`--no-official` 出不带更新源的本地构建（设置 → 关于里显示更新关闭）。
 
 #### 首次运行：从零到出片
 

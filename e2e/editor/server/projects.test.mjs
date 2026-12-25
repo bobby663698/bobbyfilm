@@ -53,6 +53,45 @@ test('existing projects in an old installation stay accessible while new project
   assert.equal(readFileSync(join(old.path, 'bobbyfilm.html'), 'utf8'), before);
 });
 
+test('a shipped template opened where it is installed is copied into the library first, carrying what the person kept there', async (t) => {
+  const installed = join(scratch, 'BobbyFilm');
+  const template = join(installed, 'resources', 'templates', 'product');
+  mkdirSync(join(template, '.bobbyfilm', 'chat'), { recursive: true });
+  mkdirSync(join(template, '.bobbyfilm', 'cache'), { recursive: true });
+  writeFileSync(join(template, 'meta.json'), JSON.stringify({ name: '产品片', aspect: '16:9' }));
+  writeFileSync(join(template, 'bobbyfilm.html'), '{"stage":{"w":1920,"h":1080},"tracks":[]}');
+  writeFileSync(join(template, '.bobbyfilm', 'id'), 'template-own-id\n');
+  writeFileSync(join(template, '.bobbyfilm', 'chat', 'sessions.json'), '{"version":1,"sessions":[]}');
+  writeFileSync(join(template, '.bobbyfilm', 'cache', 'frame.bin'), 'cache');
+  const prior = process.env.BOBBYFILM_INSTALL_DIR;
+  process.env.BOBBYFILM_INSTALL_DIR = installed;
+  t.after(() => { if (prior === undefined) delete process.env.BOBBYFILM_INSTALL_DIR; else process.env.BOBBYFILM_INSTALL_DIR = prior; });
+
+  const opened = await openProject(template);
+  const copy = realpathSync(join(process.env.BOBBYFILM_LIBRARY, '产品片'));
+  assert.equal(opened.path, copy, 'the template is opened from the person\'s library');
+  assert.equal(readFileSync(join(copy, 'bobbyfilm.html'), 'utf8'), '{"stage":{"w":1920,"h":1080},"tracks":[]}', 'the film comes with the copy');
+  assert.equal(readFileSync(join(copy, '.bobbyfilm', 'chat', 'sessions.json'), 'utf8'), '{"version":1,"sessions":[]}', 'chats kept in the template come along');
+  assert.equal(existsSync(join(copy, '.bobbyfilm', 'cache')), false, 'the cache is made again, not copied');
+  assert.notEqual(readFileSync(join(copy, '.bobbyfilm', 'id'), 'utf8').trim(), 'template-own-id', 'the copy gets its own id');
+  assert.equal(JSON.parse(readFileSync(join(copy, '.bobbyfilm', 'template.json'), 'utf8')).template, 'product', 'the copy remembers the template it came from');
+  assert.equal(readFileSync(join(template, '.bobbyfilm', 'id'), 'utf8'), 'template-own-id\n', 'the template in the installation is not touched');
+  assert.equal(existsSync(join(template, '.bobbyfilm', '.gitignore')), false, 'nothing is written into the installation');
+
+  const again = await openProject(template);
+  assert.equal(again.id, opened.id, 'opening the same template again opens the copy made before');
+  assert.deepEqual(readdirSync(process.env.BOBBYFILM_LIBRARY), ['产品片']);
+
+  /* a folder of the person's own with the template's name is left alone: the copy takes the next free name */
+  const library = join(scratch, 'library-other');
+  mkdirSync(join(library, '产品片'), { recursive: true });
+  writeFileSync(join(library, '产品片', 'bobbyfilm.html'), '{"stage":{"w":640,"h":360},"tracks":[]}');
+  process.env.BOBBYFILM_LIBRARY = library;
+  const next = await openProject(template);
+  assert.equal(next.path, realpathSync(join(library, '产品片 2')));
+  assert.equal(readFileSync(join(library, '产品片', 'bobbyfilm.html'), 'utf8'), '{"stage":{"w":640,"h":360},"tracks":[]}', 'the person\'s own folder is unchanged');
+});
+
 test('a damaged project index recovers the linked project and preserves the damaged index for recovery', async () => {
   const external = await openProject(join(scratch, 'External project'));
   const path = join(process.env.BOBBYFILM_HOME, 'editor.json');

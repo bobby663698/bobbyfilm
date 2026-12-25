@@ -206,3 +206,18 @@
 - 真实启动验收：运行 `F:/新建文件夹/bobbyfilm/bobbyfilm.exe --remote-debugging-port=9222 --no-sandbox`，`/json/version` 报 `bobbyfilm/2.0.1`；`node scripts/verify_release.mjs --install "F:/新建文件夹/bobbyfilm" --pages --cdp http://127.0.0.1:9222` 全 PASS（1 个页面 `http://127.0.0.1:60412/open?...` 已挂载、无社区离线横幅、无裸 i18n 键、无 pageerror）；验收后已 `taskkill` 关闭全部 bobbyfilm 进程。证据日志 `D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/release-v201.log`、`daily-launch.log`。
 - 说明：`/MIR` 同步时移除了日常版 `resources/templates/product/.bobbyfilm/`（模板项目被打开后生成的会话记录与本地历史元数据，属运行期产物）；应用未打开示例项目前不会重建该目录。
 - 仍未做（不冒充完成）：CUT09 真实页面变速 e2e、DS22 真实界面 e2e；`tsc -p editor/server` 基线 2 错。
+
+### v2.0.2 进行中（#262–#267；未 bump 版本、未构建 2.0.2 安装包、未推送）
+- #262 服务端 TS：`packages/bobbyfilm/editor/server/analysis-route.mjs` 两处类型错误已修，`tsc -p editor/server --noEmit` 0 错。
+- #263 CUT09 整片变速真实页面 e2e：新增 `e2e/editor/retime-locked-captions-cut09.test.mjs`，在真实页面验证锁定字幕轨保持原时间、未锁字幕轨随整片变速、读不到字幕轨时中止并提示；通过。
+- #264 DS22 聊天按钮真实交互 e2e：新增 `e2e/editor/chat-send-stop-ds22.test.mjs` 与 `apps/desktop/chat/test-page/`（真实 chat 页面夹具），验证草稿非空时发送与停止同时存在、停止不清草稿、停止后恢复发送语义；通过。
+- #265 升级保护：`apps/desktop/build/installer.nsh` 改为升级/卸载只移除程序文件、保留 `resources/templates` 内用户工程与聊天、记忆、配置以及安装目录里用户自己的文件；残留卸载记录（卸载器已不在）时静默安装不再卡在重试对话框。`release.test.mjs` 夹具「a Windows update or uninstall removes the program and keeps everything else in its folder」与新增「stale uninstall record」均 PASS。
+- #266 在线更新接通（代码完成，真实 feed 待域名与凭据）：`scripts/feed.mjs`（`isFeedUrl`/`updatesUrl`/`feedOf`）、`release.mjs` 写入 `desktop.updates` 的 `win/x64` 与 `mac/<arch>` feed、`product.official.json` 改为占位符 `https://<download-domain>/desktop`、`release_win.py` 默认 `--official` 并要求 `--feed=`/`BOBBYFILM_UPDATES_URL`、`publish-release.mjs` 把产物复制到桶内 `desktop/<platform>/<arch>/<latest|beta>.yml` 与文件（feed 最后上传）、`updates.mjs` Windows 走 `quitAndInstall(true, true)` 静默安装并重启。
+- #267 更新失败恢复与旧版本回退：新增 `apps/desktop/src/update-recovery.mjs`（+12 条单测 PASS）并接入 `updates.mjs`/`main.mjs`：安装前 `backupInstall` 把旧版 `bobbyfilm.exe` + `resources/app.asar` 复制到 `<DATA>/update-backup/<version>/` 并写 `update-install.json`（Electron 把 `.asar` 当目录，拷贝需临时 `process.noAsar = true`，即 `copyAsFile`）；启动时 `noteLaunch` 判定已应用/未安装/需回退（`update-health.json` 连续 2 次未到窗口），`desktop:hello` 到达后 `markHealthy` 清计数；需回退时写 `update-rollback.cmd`（`copy` 到 `.rollback` 临时名 → `move /Y` 就位，失败按秒重试最多 20 次，用 `%SystemRoot%\System32\ping.exe` 计时）并 detached 启动后退出。
+- 端到端证据 `D:/bobbyfilm-accept/next/bf53-r1/evidence/v202/update-e2e/update-e2e-run8.log`（本地 feed `127.0.0.1:8123/desktop/win/x64` 提供 9.9.9 + 真实 2.0.1 安装包，安装目录与注册表临时指向 scratch、结束恢复）：
+  - 阶段 1：`checkForUpdate → available 9.9.9 → ready → restartToUpdate ok → 应用退出码 0 → 静默安装 223s → 安装版重新启动`；`updates.log` 记 `{"event":"backup","version":"2.0.1","target":"9.9.9","ok":true}`；`update-backup/2.0.1/` 含 `app.asar 28,541,925` 与 `bobbyfilm.exe 249,978,368`；`update-install.json` 记录 `from 2.0.1 → to 9.9.9` 与正确的 `installDir`。
+  - 阶段 2：给安装版换上新代码 asar 并重写 exe 完整性，写入保留的 1.9.0 与 `update-health.json {launches:1}` 后启动：4s 后进程退出码 0，随后 `update-health.json`/`update-install.json` 被删、脚本 1017 字节、被回退的应用重新启动且安装版 asar 与保留副本一致；`updates.log` 记 `{"event":"rollback","version":"2.0.1","target":"1.9.0","ok":true}`。
+- 说明与遗留：
+  - 两份 `product*.json` 的 `desktop.updates` 仍是占位符，`check-pack.mjs` 会拒绝构建；真实独立下载域名、Cloudflare R2 凭据尚未提供，2.0.2 正式构建（带真实 feed）未做，版本号未 bump。
+  - e2e 用的 `apps/desktop/.release/win-x64/out/win-unpacked/resources/app.asar` 是用 `scripts/patch-asar.py` 打入新代码并 `fix-asar-integrity.mjs` 重写 exe 完整性的本地补丁产物，不是构建产物；正式构建会重建 `win-unpacked`。
+  - 早期一次 e2e（run4）因安装器按注册表 `InstallLocation` 安装，把同一 v2.0.1 安装包装进了 `F:/新建文件夹/bobbyfilm` 日常版（程序文件被同版本重装，`community-data` 保留）；日常版仍是原版 2.0.1，未含本轮改动。

@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 """Windows 安装包入口：先清产物目录，再跑 electron 打包。
-用法: python scripts/release_win.py
-产物: apps/desktop/.release/x64/out/
-"""
+用法: python scripts/release_win.py [--official | --no-official] [--feed=https://下载域名/desktop] [--with-runtime | --no-runtime]
+产物: apps/desktop/.release/win-x64/out/
+
+默认按官方构建（--official）：更新源取 packages/bobbyfilm/product.official.json 的 desktop.updates，
+或由 --feed= / 环境变量 BOBBYFILM_UPDATES_URL 给出；没有可用更新源会直接报错，不会悄悄打成不能在线更新的包。
+--no-official 用 product.json（更新源为空：设置里在线更新显示为关闭）。"""
 import os
 import shutil
 import subprocess
@@ -10,6 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+OFFICIAL = "--no-official" not in sys.argv
+FEED = next((a.split("=", 1)[1].strip() for a in sys.argv if a.startswith("--feed=") and "=" in a), "")
 
 def ffmpeg_new_enough(exe, minimum=(5, 1)):
     """A local ffmpeg is only usable if `ffmpeg -version` reports at least minimum.
@@ -107,8 +112,16 @@ if pnpm_cjs:
     env["BOBBYFILM_PNPM_CJS"] = str(pnpm_cjs[0])
     print(f"pnpm cjs -> {pnpm_cjs[0]}")
 
+if FEED:
+    env["BOBBYFILM_UPDATES_URL"] = FEED
+    print(f"update feed: {FEED}")
+elif OFFICIAL:
+    print("update feed: from packages/bobbyfilm/product.official.json (or --feed= / BOBBYFILM_UPDATES_URL)")
+else:
+    print("update feed: none (--no-official)")
+
 r = subprocess.run(
-    ["node", "scripts/release.mjs", "--platform=win", "--arch=x64"],
+    ["node", "scripts/release.mjs", "--platform=win", "--arch=x64"] + (["--official"] if OFFICIAL else []),
     cwd=ROOT / "apps/desktop", env=env,
 )
 # CLI（bobbyfilm 包 + bobbyfilm.cmd）由 release.mjs 的 afterPack 调 apps/desktop/scripts/extract-cli.mjs 写入，

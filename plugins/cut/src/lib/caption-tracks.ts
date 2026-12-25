@@ -154,11 +154,15 @@ export async function ensureCaptionTrack(projectId: string, src: string): Promis
   }
   if (entry.loading) await entry.loading;
   const now = entries.get(key);
-  return now && !now.error ? now.vtt : null;
+  /* a file that was never read (missing or unreadable: no text) is not an empty track to retime */
+  return now && !now.error && now.text !== null ? now.vtt : null;
 }
 
-/** The cues of a caption track as held now (null when not read yet): what the inspector edits. */
-export const captionTrackNow = (projectId: string, src: string): Vtt | null => entries.get(keyOf(projectId, src))?.vtt ?? null;
+/** The cues of a caption track as held now (null when not read yet, or its file could not be read): what the inspector edits. */
+export const captionTrackNow = (projectId: string, src: string): Vtt | null => {
+  const entry = entries.get(keyOf(projectId, src));
+  return entry && entry.text !== null ? entry.vtt : null;
+};
 
 /* ── the selection: cues of one caption track ── */
 

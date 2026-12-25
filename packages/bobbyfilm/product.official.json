@@ -1,5 +1,5 @@
 {
   "desktop": {
-    "updates": ""
+    "updates": "https://<download-domain>/desktop"
   }
 }

@@ -42,7 +42,8 @@ async function labelsOf(root) {
 
 /**
  * @param {{ detect?: (root: string, body: any) => Promise<any>,
- *          quality?: (file: string, opts: any) => Promise<any> }} [opts]
+ *          quality?: (file: string, opts: any) => Promise<any>,
+ *          frames?: (file: string, opts: any) => Promise<any[]> }} [opts]
  */
 export function createAnalysisRoute({ detect = clipTool, quality = checkQuality, frames = readFrames } = {}) {
   /** @type {Map<string, ReturnType<typeof createJobStore>>} */
@@ -262,7 +263,7 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality,
         if (!isRecord(entry) || typeof entry.path !== 'string') continue;
         try {
           const asset = await assetIdentity(root, entry.path);
-          const frame = entry.gray ? { gray: new Uint8Array(entry.gray), w: Number(entry.w) || 0, h: Number(entry.h) || 0 }
+          const frame = entry.gray ? { gray: new Uint8Array(/** @type {ArrayLike<number>} */ (entry.gray)), w: Number(entry.w) || 0, h: Number(entry.h) || 0 }
             : (await frames(join(root, asset.rel), { times: [0] }).catch(() => []))[0] ?? null;
           if (!frame) missingFrames += 1;
           assets.push({ assetId: asset.assetId, hash: asset.hash, rel: asset.rel, ...(frame ? { gray: frame.gray, w: frame.w, h: frame.h } : {}) });
