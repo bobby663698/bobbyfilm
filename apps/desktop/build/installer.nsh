@@ -11,6 +11,10 @@
 #   that stops when the folder holds anything else. A registered uninstaller that is gone (the folder was copied over
 #   by hand) is dropped from the registry instead: electron-builder would retry running it and wait on a message box
 #   that a silent update never shows.
+# - On an update the old program files are moved aside inside $INSTDIR (same volume): electron-builder's own
+#   atomicRMDir renames $INSTDIR into the installer's temp folder, which fails when the app is installed on another
+#   drive from %TEMP%, and a failed rename aborts silent updates. The installer removes the set-aside folder once
+#   its own files are in place.
 
 # BobbyFilm's program files, by their path in the installation folder. A name stays here after a version stops shipping
 # it: this uninstaller removes the versions before it too. scripts/release.mjs fails when a package has a file that
@@ -58,14 +62,19 @@
   !insertmacro ${DO} "resources\community"
 !macroend
 
+!ifndef BOBBYFILM_OLD_DIR
+  !define BOBBYFILM_OLD_DIR ".bobbyfilm-old"
+!endif
+
 !ifdef BUILD_UNINSTALLER
-  # Moves a program file out of the way, as electron-builder does for a whole folder before an update: a file that
-  # is still in use stops the update here ($R0 names it), before anything is deleted.
+  # Moves a program file out of the way before an update: a file that is still in use stops the update here ($R0 names
+  # it) before anything is deleted. The stash is inside $INSTDIR so the rename stays on the same volume even when the
+  # app is installed on another drive from %TEMP%.
   !macro BobbyFilmSetAsideFile NAME
     ${If} $R0 == 0
     ${AndIf} ${FileExists} "$INSTDIR\${NAME}"
       ClearErrors
-      Rename "$INSTDIR\${NAME}" "$PLUGINSDIR\old-install\${NAME}"
+      Rename "$INSTDIR\${NAME}" "$INSTDIR\${BOBBYFILM_OLD_DIR}\${NAME}"
       ${If} ${Errors}
         StrCpy $R0 "$INSTDIR\${NAME}"
       ${EndIf}
@@ -82,10 +91,11 @@
         Call un.BobbyFilmIsOwnFolder
         Pop $R1
         ${If} $R1 == 1
-          CreateDirectory "$PLUGINSDIR\old-install\${NAME}"
-          Push "\${NAME}"
-          Call un.atomicRMDir
-          Pop $R0
+          ClearErrors
+          Rename "$INSTDIR\${NAME}" "$INSTDIR\${BOBBYFILM_OLD_DIR}\${NAME}"
+          ${If} ${Errors}
+            StrCpy $R0 "$INSTDIR\${NAME}"
+          ${EndIf}
         ${EndIf}
       ${EndIf}
     !endif
@@ -136,15 +146,16 @@
     InitPluginsDir
     ${If} ${isUpdated}
       StrCpy $R0 0
-      CreateDirectory "$PLUGINSDIR\old-install\resources"
+      CreateDirectory "$INSTDIR\${BOBBYFILM_OLD_DIR}\resources"
+      CreateDirectory "$INSTDIR\${BOBBYFILM_OLD_DIR}\resources\runtime"
       !insertmacro BobbyFilmProgramFiles BobbyFilmSetAsideFile
       !insertmacro BobbyFilmProgramFolders BobbyFilmSetAsideFolder
       ${If} $R0 != 0
         DetailPrint "File is busy, aborting: $R0"
         Push ""
-        Call un.restoreFiles
+        Call un.BobbyFilmRestoreFiles
         Pop $R0
-        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+        Abort `Can't set aside "$R0".`
       ${EndIf}
     ${EndIf}
 
@@ -232,6 +243,40 @@
       Pop $1
       Exch $0
     FunctionEnd
+
+    # Puts the files moved aside back if a set-aside or later removal failed, so an aborted update leaves the old
+    # version working. The stack takes the subpath inside the stash; "0" is left on it.
+    Function un.BobbyFilmRestoreFiles
+      Exch $0
+      Push $1
+      Push $2
+      Push $3
+      StrCpy $3 "$INSTDIR\${BOBBYFILM_OLD_DIR}$0\*.*"
+      FindFirst $1 $2 $3
+      restore_loop:
+        StrCmp $2 "" restore_done
+        StrCmp $2 "." restore_next
+        StrCmp $2 ".." restore_next
+        IfFileExists "$INSTDIR\${BOBBYFILM_OLD_DIR}$0\$2\*.*" restore_dir restore_file
+        restore_dir:
+          CreateDirectory "$INSTDIR$0\$2"
+          Push "$0\$2"
+          Call un.BobbyFilmRestoreFiles
+          Pop $3
+          Goto restore_next
+        restore_file:
+          Rename "$INSTDIR\${BOBBYFILM_OLD_DIR}$0\$2" "$INSTDIR$0\$2"
+        restore_next:
+          FindNext $1 $2
+          Goto restore_loop
+      restore_done:
+        FindClose $1
+        StrCpy $0 0
+        Pop $3
+        Pop $2
+        Pop $1
+        Exch $0
+    FunctionEnd
   !else
     # Puts this version's uninstaller where the registered UninstallString (on the stack) says the previous one is.
     # Leaves "1" on the stack when electron-builder will find this uninstaller there, and "0" when the registered
@@ -286,11 +331,24 @@
     # replaces, for this person and (elevated) for an installation for all users.
     Section "-Keep what is beside BobbyFilm"
       SectionIn RO
+      # a stash left by an interrupted earlier update is not the user's property
+      IfFileExists "$INSTDIR\${BOBBYFILM_OLD_DIR}\*.*" 0 +2
+        RMDir /r "$INSTDIR\${BOBBYFILM_OLD_DIR}"
       Push $0
       !insertmacro BobbyFilmUseThisUninstaller HKCU
       !insertmacro BobbyFilmUseThisUninstaller HKLM
       Pop $0
       ClearErrors
     SectionEnd
+
   !endif
 !macroend
+
+!ifndef BUILD_UNINSTALLER
+  # Once the new files are in place, the old version set aside by the uninstaller is no longer needed.
+  !macro customInstall
+    IfFileExists "$INSTDIR\${BOBBYFILM_OLD_DIR}\*.*" 0 +2
+      RMDir /r "$INSTDIR\${BOBBYFILM_OLD_DIR}"
+    ClearErrors
+  !macroend
+!endif

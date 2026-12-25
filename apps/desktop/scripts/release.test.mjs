@@ -24,6 +24,14 @@ test('the Windows installer keeps the videos under node_modules', () => {
   assert.match(script, /nsis: \{[^}]*preCompressedFileExtensions: null/s);
 });
 
+test('the Windows update sets program files aside on the same volume as the install', () => {
+  /* $PLUGINSDIR is on %TEMP%'s drive; renaming $INSTDIR's files there fails when the app is on another drive */
+  const nsh = readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.ok(!nsh.includes('$PLUGINSDIR\\old-install'), 'must not move program files to $PLUGINSDIR');
+  assert.match(nsh, /Rename "\$INSTDIR\\\$\{NAME\}" "\$INSTDIR\\\$\{BOBBYFILM_OLD_DIR\}\\\$\{NAME\}"/);
+  assert.match(nsh, /!macro customInstall[\s\S]*?RMDir \/r "\$INSTDIR\\\$\{BOBBYFILM_OLD_DIR\}"/);
+});
+
 test('a Windows silent install over a stale uninstall record (its uninstaller is gone) does not wait on it', {
   skip: process.platform !== 'win32', timeout: 240_000,
 }, async () => {
