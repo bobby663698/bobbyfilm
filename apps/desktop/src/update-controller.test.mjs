@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { classifyUpdateError, createUpdateController, isNewer } from './update-controller.mjs';
+import { checkWithDirectFallback, classifyUpdateError, createUpdateController, isNewer } from './update-controller.mjs';
 
 function fixture({ prepareRestart = async () => ({ ok: true }), install, mac = true } = {}) {
   const updater = new EventEmitter();
@@ -153,4 +153,39 @@ test('versions compare by number, not as text', () => {
   assert.equal(isNewer('1.0.0', '1.0.0'), false);
   assert.equal(isNewer('0.9.10', '1.0.0'), false);
   assert.equal(isNewer('1.1.0-beta.1', '1.0.0'), false);
+});
+
+test('a check that times out through the proxy is tried once more without it', async () => {
+  const offline = Object.assign(new Error('net::ERR_CONNECTION_TIMED_OUT'), {});
+  const calls = [];
+  const timeout = new Error('net::ERR_CONNECTION_TIMED_OUT');
+  const ok = await checkWithDirectFallback(async () => {
+    calls.push('try');
+    if (calls.length === 1) throw timeout;
+    return { version: '2.0.2' };
+  }, { direct: async () => calls.push('direct'), system: async () => calls.push('system') });
+  assert.deepEqual(ok, { version: '2.0.2' });
+  assert.deepEqual(calls, ['try', 'direct', 'try']);
+  assert.equal(classifyUpdateError(offline), 'offline');
+
+  /* works through the proxy: nothing changes and it is not tried twice */
+  const once = [];
+  await checkWithDirectFallback(async () => { once.push('try'); return 'fine'; }, { direct: async () => once.push('direct') });
+  assert.deepEqual(once, ['try']);
+
+  /* a missing feed is not a network problem: no second try */
+  const missing = [];
+  await assert.rejects(() => checkWithDirectFallback(async () => {
+    missing.push('try');
+    throw Object.assign(new Error('404'), { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' });
+  }, { direct: async () => missing.push('direct') }));
+  assert.deepEqual(missing, ['try']);
+
+  /* both tries time out: the proxy is put back and the error stands */
+  const back = [];
+  await assert.rejects(() => checkWithDirectFallback(async () => {
+    back.push('try');
+    throw new Error('net::ERR_CONNECTION_TIMED_OUT');
+  }, { direct: async () => back.push('direct'), system: async () => back.push('system') }), /TIMED_OUT/);
+  assert.deepEqual(back, ['try', 'direct', 'try', 'system']);
 });

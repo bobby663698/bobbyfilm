@@ -20,6 +20,26 @@ export function classifyUpdateError(error) {
   return 'failed';
 }
 
+/**
+ * A check that fails as `offline` through the system proxy is tried once more with the proxy left out (`direct`); a
+ * proxy can reach the feed's host and still time out on the host the feed redirects its files to. When the second try
+ * fails too the proxy is put back (`system`) and that error is thrown.
+ */
+export async function checkWithDirectFallback(check, { direct = async () => {}, system = async () => {} } = {}) {
+  try {
+    return await check();
+  } catch (error) {
+    if (classifyUpdateError(error) !== 'offline') throw error;
+    await direct();
+    try {
+      return await check();
+    } catch (again) {
+      await system();
+      throw again;
+    }
+  }
+}
+
 /** Whether `candidate` (x.y.z) is newer than `current`. */
 export function isNewer(candidate, current) {
   if (!/^\d+\.\d+\.\d+$/.test(candidate ?? '')) return false;

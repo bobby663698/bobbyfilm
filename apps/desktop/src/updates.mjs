@@ -8,13 +8,13 @@
  *
  * logs/updates.log has what happened, state and versions only: no URLs, no messages from the feed's host.
  */
-import { BrowserWindow, app, autoUpdater as nativeUpdater, dialog, nativeTheme, powerMonitor } from 'electron';
+import { BrowserWindow, app, autoUpdater as nativeUpdater, dialog, nativeTheme, powerMonitor, session } from 'electron';
 import electronUpdater from 'electron-updater';
 import { existsSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createUpdateController, isNewer } from './update-controller.mjs';
+import { checkWithDirectFallback, createUpdateController, isNewer } from './update-controller.mjs';
 import { backupInstall, logUpdateEvent, writePendingInstall } from './update-recovery.mjs';
 import { clearPendingUpdate, installLanguage, installWords, pendingUpdate, readyToInstall, writePendingUpdate } from './update-launch.mjs';
 import { UPDATE_CHANNELS, readUpdateChannel, useUpdateChannel, writeUpdateChannel } from './update-channel.mjs';
@@ -43,6 +43,14 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
     };
   }
   autoUpdater.logger = null;
+  /* electron-updater asks through its own session, which follows the system proxy; a check the proxy times out on
+     is tried once more without it (checkWithDirectFallback), and the download then goes the same way */
+  const updaterSession = session.fromPartition('electron-updater', { cache: false });
+  const check = autoUpdater.checkForUpdates.bind(autoUpdater);
+  autoUpdater.checkForUpdates = () => checkWithDirectFallback(check, {
+    direct: () => updaterSession.setProxy({ mode: 'direct' }),
+    system: () => updaterSession.setProxy({ mode: 'system' }),
+  });
   let channel = readUpdateChannel(dataDir);
   useUpdateChannel(autoUpdater, channel);
 
