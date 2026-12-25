@@ -592,7 +592,25 @@ export function SliderField({
     if (n != null && (n !== num || mixed)) onCommit(n, () => n);
     setSlide(null);
   };
-  React.useEffect(() => () => { if (keyTimer.current) clearTimeout(keyTimer.current); }, []);
+  /* the latest of what a cancelled or left slide would have to put back: the number it started from, shown again */
+  const latest = React.useRef({ slide, num, onRevert, onPreview });
+  latest.current = { slide, num, onRevert, onPreview };
+  const restore = () => {
+    const cur = latest.current;
+    if (cur.onRevert) cur.onRevert();
+    else if (cur.num !== undefined) { const at = cur.num; cur.onPreview?.(at, () => at); }
+  };
+  /** A slide the system or the person gives up: nothing is written, the number and the picture go back. */
+  const abort = () => {
+    if (keyTimer.current) { clearTimeout(keyTimer.current); keyTimer.current = null; }
+    if (latest.current.slide != null) {
+      setSlide(null);
+      restore();
+    }
+  };
+  /* the pointer capture ended on its own before the release was seen (`pointerup` sets this): a system cancel */
+  const released = React.useRef(true);
+  React.useEffect(() => () => { abort(); }, []);
   const pct = (n: number) => ((n - min) / (max - min || 1)) * 100;
   const from = Math.min(pct(neutral), pct(shown));
   const to = Math.max(pct(neutral), pct(shown));
@@ -620,14 +638,28 @@ export function SliderField({
             setSlide(n);
             onPreview?.(n, () => n);
           }}
-          onPointerUp={() => settle(slide)}
+          onPointerDown={() => {
+            released.current = false;
+            /* a keyboard step still waiting is given up by taking hold of the slider */
+            if (keyTimer.current) { clearTimeout(keyTimer.current); keyTimer.current = null; }
+          }}
+          onPointerUp={() => { released.current = true; settle(latest.current.slide); }}
+          onPointerCancel={abort}
+          onLostPointerCapture={() => { if (!released.current) abort(); }}
           onKeyUp={() => {
             if (keyTimer.current) clearTimeout(keyTimer.current);
-            const n = slide;
+            const n = latest.current.slide;
             keyTimer.current = setTimeout(() => settle(n), 400);
           }}
-          onBlur={() => { if (keyTimer.current) settle(slide); }}
-          onDoubleClick={(event) => { if (event.currentTarget.matches(':disabled')) return; setSlide(null); onCommit(neutral, () => neutral); }}
+          onBlur={() => { if (keyTimer.current) settle(latest.current.slide); }}
+          onDoubleClick={(event) => {
+            if (event.currentTarget.matches(':disabled')) return;
+            /* the reset wins over a keyboard step still waiting: it must not come back 400 ms later */
+            if (keyTimer.current) { clearTimeout(keyTimer.current); keyTimer.current = null; }
+            released.current = true;
+            setSlide(null);
+            onCommit(neutral, () => neutral);
+          }}
           className={`relative h-[26px] w-full cursor-pointer appearance-none bg-transparent
             [&::-webkit-slider-runnable-track]:h-[3px] [&::-webkit-slider-runnable-track]:bg-transparent
             [&::-webkit-slider-thumb]:-mt-[4.5px] [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[var(--bg-panel)] [&::-webkit-slider-thumb]:shadow-[0_0_0_1px_var(--border-strong),0_1px_3px_rgba(0,0,0,0.25)]

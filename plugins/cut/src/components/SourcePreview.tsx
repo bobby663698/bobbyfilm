@@ -24,7 +24,10 @@ import { ViewerBar } from './ViewerBar';
 
 /** A file's in and out marks (its own seconds), kept while Editor is open: back on a file, its marks are there. */
 type Marks = SourceMarks;
+/* Keyed by where the file lives as well as its path: two projects' `assets/demo.mp4` are two files, and Saved's is a
+   third. A mark made on one is never shown on (or placed from) another. */
 const marksByPath = new Map<string, Marks>();
+const marksKey = (scope: string | undefined, path: string) => `${scope ?? ''}\u0000${path}`;
 
 /** What the source's keys and its bar's buttons do. */
 type SourceAction = 'mark-in' | 'mark-out' | 'clear-range' | 'insert-source' | 'overwrite-source' | 'refer';
@@ -34,10 +37,11 @@ type SourceAction = 'mark-in' | 'mark-out' | 'clear-range' | 'insert-source' | '
  * marks go, `,` / `.` put the part marked on the film (by default; lib/keymap), ⌘L puts it in the chat. Not while
  * typing. `act` does the same for its bar's buttons; it says whether it did anything.
  */
-function useSourceKeys(path: string, time: number, duration: number, onPlace: SourcePreviewProps['onPlace'], onRefer?: SourcePreviewProps['onRefer']) {
-  const [marks, setMarksState] = React.useState<Marks>(() => marksByPath.get(path) ?? { in: null, out: null });
-  React.useEffect(() => { setMarksState(marksByPath.get(path) ?? { in: null, out: null }); }, [path]);
-  const setMarks = React.useCallback((next: Marks) => { marksByPath.set(path, next); setMarksState(next); }, [path]);
+function useSourceKeys(path: string, time: number, duration: number, onPlace: SourcePreviewProps['onPlace'], onRefer?: SourcePreviewProps['onRefer'], scope?: string) {
+  const key = marksKey(scope, path);
+  const [marks, setMarksState] = React.useState<Marks>(() => marksByPath.get(key) ?? { in: null, out: null });
+  React.useEffect(() => { setMarksState(marksByPath.get(key) ?? { in: null, out: null }); }, [key]);
+  const setMarks = React.useCallback((next: Marks) => { marksByPath.set(key, next); setMarksState(next); }, [key]);
   const now = React.useRef({ time, duration, marks });
   now.current = { time, duration, marks };
   const act = React.useCallback((action: string | null): boolean => {
@@ -176,6 +180,8 @@ function toggleFullscreen(el: HTMLElement | null) {
 
 export interface SourcePreviewProps {
   file: WorkspaceResource;
+  /** Where this file lives (its project, media space or Saved): with the path it tells two same-named files apart. */
+  scope?: string;
   sources: MediaSources;
   onClose: () => void;
   /** The resource center owns a modal preview; its transport keys remain local to that preview. */
@@ -228,12 +234,13 @@ export function SourcePreview(props: SourcePreviewProps) {
   /* a web page is previewed on its own: its own timeline from 0, driven here through Editor's bridge. Each file is a
      preview of its own (keyed by its path): another one picked starts at 0, paused, with nothing of the last one's
      clock (a frame of its playback could land after a reset and carry its time over) */
+  const key = marksKey(props.scope, props.file.path);
   return props.file.kind === 'mg'
-    ? <PagePreview key={props.file.path} {...props} />
-    : <MediaPreviewPane key={props.file.path} {...props} />;
+    ? <PagePreview key={key} {...props} />
+    : <MediaPreviewPane key={key} {...props} />;
 }
 
-function MediaPreviewPane({ file, sources, onClose, onPlace, onRefer, withinDialog, saved }: SourcePreviewProps) {
+function MediaPreviewPane({ file, scope, sources, onClose, onPlace, onRefer, withinDialog, saved }: SourcePreviewProps) {
   const t = useT();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const mediaRef = React.useRef<HTMLVideoElement & HTMLAudioElement>(null);
@@ -248,7 +255,7 @@ function MediaPreviewPane({ file, sources, onClose, onPlace, onRefer, withinDial
 
   React.useEffect(() => { setPlaying(false); setTime(0); setFailed(false); setDuration((file.durationMs ?? 0) / 1000); }, [file.path, file.durationMs]);
   /* a still has no part to mark: `,` and `.` put it whole, ⌘L names it whole */
-  const { marks, act } = useSourceKeys(file.path, timed ? time : 0, timed ? duration : 0, onPlace, onRefer);
+  const { marks, act } = useSourceKeys(file.path, timed ? time : 0, timed ? duration : 0, onPlace, onRefer, scope);
 
   const toggle = React.useCallback(() => {
     const media = mediaRef.current;
@@ -395,7 +402,7 @@ const CLOCK_PINGS = 5;
  * project's frame grid (plugins/film/server/bridge.js `play`): no message a frame, so a busy editor does not hold the picture.
  * A page clip of Saved plays as the film had it: laid out at its clip's size, with the changes made in it.
  */
-function PagePreview({ file, sources, onClose, onPlace, onRefer, withinDialog, saved }: SourcePreviewProps) {
+function PagePreview({ file, scope, sources, onClose, onPlace, onRefer, withinDialog, saved }: SourcePreviewProps) {
   const t = useT();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const frameRef = React.useRef<HTMLIFrameElement>(null);
@@ -483,7 +490,7 @@ function PagePreview({ file, sources, onClose, onPlace, onRefer, withinDialog, s
   const duration = size ? size.duration || STILL_DROP_MS / 1000 : 0;
   /* a page without a duration has no part to mark: it goes with the length a drop gives it */
   const timedPage = Boolean(size?.duration);
-  const { marks, act } = useSourceKeys(file.path, timedPage ? time : 0, timedPage ? duration : 0, onPlace, onRefer);
+  const { marks, act } = useSourceKeys(file.path, timedPage ? time : 0, timedPage ? duration : 0, onPlace, onRefer, scope);
   const play = React.useCallback(() => {
     if (!size) return;
     const from = time >= duration - 0.05 ? 0 : time;

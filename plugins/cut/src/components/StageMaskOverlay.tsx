@@ -159,9 +159,9 @@ export function StageMaskOverlay({ frame, session }: {
       }}
       onPointerMove={(e) => { if (!drag.current) return; e.stopPropagation(); step(e); }}
       onPointerUp={(e) => { if (!drag.current) return; e.stopPropagation(); step(e); finish(); }}
-      onPointerCancel={(e) => { if (!drag.current) return; e.stopPropagation(); finish(); }}
-      /* the system took the pointer: kept where it last was, as the stage's own gestures are */
-      onLostPointerCapture={(e) => { e.stopPropagation(); if (drag.current) finish(); }}
+      onPointerCancel={(e) => { if (!drag.current) return; e.stopPropagation(); cancel(); }}
+      /* the system took the pointer: the mask goes back to what was saved, as on Esc */
+      onLostPointerCapture={(e) => { if (drag.current) { e.stopPropagation(); cancel(); } }}
       onDoubleClick={(e) => { if ((e.target as HTMLElement | null)?.closest('[data-mask-kind]')) e.stopPropagation(); }}
     >
       <div

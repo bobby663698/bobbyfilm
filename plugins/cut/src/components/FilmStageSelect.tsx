@@ -2759,7 +2759,82 @@ function FilmStageSelectImpl({
     onRegion?.({ box, clipIds: regionClipIds(clips ?? [], box), texts: regionTexts(layers ?? []) });
   };
 
+  /** A gesture the system took away (pointercancel, lost capture): undo what it showed, write nothing. */
+  const abortPointer = () => {
+    if (moveRaf.current) {
+      cancelAnimationFrame(moveRaf.current);
+      moveRaf.current = 0;
+    }
+    if (cropDrag.current) {
+      const d = cropDrag.current;
+      cropDrag.current = null;
+      setDragging(false);
+      setHint(null);
+      const s = cropRef.current;
+      /* the crop goes back to where it was before this drag (its preview is put back with it) */
+      if (s) setCrop({ ...s, rect: d.rect0, pos: d.pos0 });
+      return;
+    }
+    if (regionDraftRef.current) {
+      regionDraftRef.current = null;
+      setRegionDraft(null);
+      return;
+    }
+    if (clipsDrag.current) {
+      clipsDrag.current = null;
+      setGroupTurn(null);
+      setClipsMoved(null);
+      setDragging(false);
+      return;
+    }
+    if (layersPull.current) {
+      const lp = layersPull.current;
+      layersPull.current = null;
+      setLayersTurn(null);
+      setDragging(false);
+      if (lp.moved) multiPaint.push(lp.items.map((it) => ({ ...it, now: it.base })));
+      return;
+    }
+    if (multiDrag.current) {
+      const md = multiDrag.current;
+      multiDrag.current = null;
+      setDragging(false);
+      if (md.moved) multiPaint.push(md.items.map((it) => ({ ...it, now: it.base })));
+      return;
+    }
+    if (layerDrag.current) {
+      const d = layerDrag.current;
+      layerDrag.current = null;
+      if (layerRaf.current) {
+        cancelAnimationFrame(layerRaf.current);
+        layerRaf.current = 0;
+      }
+      layerMoveAt.current = null;
+      setDragging(false);
+      setHint(null);
+      setLiveGuides(NO_GUIDES);
+      if (d.moved) layerPaint.push({ d, handle: d.layer.handle, g: d.base });
+      return;
+    }
+    if (gestureRef.current) {
+      gestureRef.current = null;
+      liveTRef.current = null;
+      liveBoxRef.current = null;
+      setLiveT(null);
+      return;
+    }
+    if (draftRef.current) {
+      draftRef.current = null;
+      setDraft(null);
+      shiftBase.current = null;
+      cycleFrom.current = null;
+      pressedFrom.current = null;
+    }
+  };
+
   const endPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    /* only a release commits: pointercancel and a lost capture give the gesture up, as Esc does */
+    if (e.type !== 'pointerup') { abortPointer(); return; }
     if (moveRaf.current) {
       cancelAnimationFrame(moveRaf.current);
       moveRaf.current = 0;
