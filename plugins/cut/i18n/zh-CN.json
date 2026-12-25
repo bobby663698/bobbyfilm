@@ -911,7 +911,21 @@
     "map.checking": "正在核对版本与导出区间…",
     "linkCheck": "联动检查（把台词/字幕证据对照到素材）",
     "linkDone": "联动检查完成，新增 {n} 条待核对线索。",
-    "linkFailed": "联动检查失败：{e}"
+    "linkFailed": "联动检查失败：{e}",
+    "map.read-failed": "未能读取版本与导出区间的映射，只播放这版成片。",
+    "playFailed": "播放失败，请重试。",
+    "clipPlay": "播放问题区间",
+    "clipPause": "暂停",
+    "clipPrevFrame": "上一帧",
+    "clipNextFrame": "下一帧",
+    "clipLoop": "循环播放",
+    "clipSound": "声音",
+    "clipOn": "开",
+    "clipOff": "关",
+    "linkChecking": "正在核对素材证据…",
+    "linkNotReady": "素材证据资料未就绪（版本、镜头索引或重复扫描不可用），未执行联动检查。",
+    "linkCheckedNone": "已检查素材证据，未新增待核对线索。",
+    "linkSources": "证据来源"
   },
   "reviewCenter": {
     "title": "批量审片中心",
@@ -1641,7 +1655,9 @@
     "reach": "可调范围 {min}×–{max}×，这样每个片段的速度都在 0.1×–100× 之间。",
     "speed": "速度",
     "title": "整片变速",
-    "pages": "页面片段（{n} 个：标题、动效、复合片段）不能变速：时长按比例缩放，但页面自身的动画仍按原速播放，结尾可能被截掉。"
+    "pages": "页面片段（{n} 个：标题、动效、复合片段）不能变速：时长按比例缩放，但页面自身的动画仍按原速播放，结尾可能被截掉。",
+    "captionUnread": "无法读取字幕轨 {src}，已中止变速；字幕未被改动。",
+    "lockedCaptions": "锁定的字幕轨保持原时间（{speed}× 变速后可能与画面错位）。"
   },
   "saved": {
     "add": "保存到{place}",

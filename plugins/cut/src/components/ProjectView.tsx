@@ -88,7 +88,7 @@ import { usePageChanges } from './use-page-changes';
 import { CaptionInspector, type CaptionTrackInfo } from './CaptionInspector';
 import { CaptionStage } from './CaptionStage';
 import { CaptionsMaker } from './CaptionsMaker';
-import { captionSelectionNow, captionTrackNow, configureCaptionTracks, refreshCaptionTracks, setCaptionSelection, useCaptionSelection, useCaptionTracksOf, writeCaptionTrack, writeCaptionTracksWith } from '../lib/caption-tracks';
+import { captionSelectionNow, captionTrackNow, configureCaptionTracks, ensureCaptionTrack, refreshCaptionTracks, setCaptionSelection, useCaptionSelection, useCaptionTracksOf, writeCaptionTrack, writeCaptionTracksWith } from '../lib/caption-tracks';
 import { cueClipId, cueEditOf, cueOf, cueStandIn, isCueClip, withCueBlocks, type KeptCue } from '../lib/caption-blocks';
 
 /** How long a clip graded on the color workbench is on the film, seconds. */
@@ -230,6 +230,9 @@ const AUDIO_METERS_POSITION_KEY = 'bobbyfilm.viewer.audioMetersPosition';
    (shell/workbenches KEEP_CONVERSATIONS), is made again as it is shown again */
 const playheads = new Map<string, number>();
 const PLAYHEADS_MAX = 200;
+
+/** Where a ReviewPanel asked the project to open (a film time in ms): kept across opening another project's page. */
+const reviewLocateKey = (id: string) => `bobbyfilm.reviewLocate:${id}`;
 
 export function ProjectView({ projectId, conversation = null, onProject }: {
   projectId: string;
@@ -2857,18 +2860,25 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     return {
       range: retimeRange(model, facts.speedable),
       lengthAt: (factor: number) => planRetime(model, factor, facts).lengthMs,
-      lockedTracks: (filmRef.current?.tracks ?? []).filter((tr) => tr.locked && tr.clips.length).length,
+      /* CUT09: a caption track has no clips of its own, yet a locked one keeps its original times too */
+      lockedTracks: (filmRef.current?.tracks ?? []).filter((tr) => tr.locked && (tr.clips.length > 0 || Boolean(tr.captions))).length,
+      lockedCaptions: (filmRef.current?.tracks ?? []).some((tr) => tr.locked && Boolean(tr.captions)),
     };
   }, [retimeOpen, editModel, retimeFacts]);
   const retimeFilm = React.useCallback(async (factor: number): Promise<string | null> => {
     const current = filmRef.current;
     if (!current) return t('plugin.cut.timeline.editFail');
     const plan = planRetime(editModel(), factor, retimeFacts());
-    /* the caption tracks' cues are on the film's time: their files, retimed, are written first (put back if refused) */
-    const files = current.tracks.flatMap((tr) => {
-      const vtt = tr.captions && !tr.locked ? captionTrackNow(projectId, tr.captions.src) : null;
-      return vtt && tr.captions ? [{ src: tr.captions.src, next: retimeVtt(vtt, factor) }] : [];
-    });
+    /* the caption tracks' cues are on the film's time: their files, retimed, are written first (put back if refused).
+       CUT09: a track still being read is waited for, and one that cannot be read stops the retime rather than letting
+       its captions stay behind silently. A locked caption track keeps its original times and says so in the preview. */
+    const files: Array<{ src: string; next: ReturnType<typeof retimeVtt> }> = [];
+    for (const tr of current.tracks) {
+      if (!tr.captions || tr.locked) continue;
+      const vtt = captionTrackNow(projectId, tr.captions.src) ?? await ensureCaptionTrack(projectId, tr.captions.src);
+      if (!vtt) return t('plugin.cut.retime.captionUnread').replace('{src}', tr.captions.src);
+      files.push({ src: tr.captions.src, next: retimeVtt(vtt, factor) });
+    }
     const cues = files.length ? await writeCaptionTracksWith(projectId, files) : null;
     if (typeof cues === 'string') return cues;
     /* the film's markers too, made before the film's edit as the caption files are (and put back with them) */
@@ -5995,6 +6005,47 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /* the film's export wherever a workbench of the film is shown (the edit, Screening…); not over the canvas, which
      makes material and has bars of its own */
   const exportAway = keptOver;
+  /* CUT16: a finding's output time mapped back to project time: seek there and mark the clip under the playhead */
+  const locateBlockAt = React.useCallback((ms: number) => {
+    pauseRef.current();
+    seek(ms);
+    const hit = blocksRef.current.find((b) => b.startMs <= ms && ms < b.endMs)
+      ?? blocksRef.current.reduce<TimelineBlock | null>((best, b) => {
+        if (!best) return b;
+        const d = Math.min(Math.abs(b.startMs - ms), Math.abs(b.endMs - ms));
+        const was = Math.min(Math.abs(best.startMs - ms), Math.abs(best.endMs - ms));
+        return d < was ? b : best;
+      }, null);
+    if (hit) {
+      setStageElement(null);
+      setSelectedKeys([hit.clipId ?? hit.id]);
+      setInspectorContent('selection');
+      setInspectorOpen(true);
+    }
+  }, [seek, setSelectedKeys]);
+  const locateFromReview = React.useCallback((id: string, ms: number) => {
+    if (id !== projectId) {
+      try { sessionStorage.setItem(reviewLocateKey(id), String(ms)); } catch { /* opened without the time */ }
+      onProject(id);
+      return;
+    }
+    setReviewCenterOpen(false);
+    locateBlockAt(ms);
+  }, [projectId, onProject, locateBlockAt]);
+  /* a project opened by another project's review panel: go to the time asked for once its blocks are laid out */
+  React.useEffect(() => {
+    if (!loaded) return undefined;
+    let raw: string | null = null;
+    try {
+      raw = sessionStorage.getItem(reviewLocateKey(projectId));
+      if (raw != null) sessionStorage.removeItem(reviewLocateKey(projectId));
+    } catch { /* nothing kept */ }
+    const ms = raw != null ? Number(raw) : NaN;
+    if (!Number.isFinite(ms)) return undefined;
+    const timer = window.setTimeout(() => locateBlockAt(ms), 0);
+    return () => window.clearTimeout(timer);
+  }, [loaded, projectId, locateBlockAt]);
+
   const topBarTools = React.useMemo(() => (<>
     {exportAway ? null : (<>
     <Tooltip label={t('plugin.cut.projectMenu.export')} side="bottom" action="export">
@@ -6006,7 +6057,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       </button>
     </Tooltip>
     </>)}
-    <ExportTray ref={exportTrayRef} projectId={projectId} onError={showError} follows={exportFollows} />
+    <ExportTray ref={exportTrayRef} projectId={projectId} onError={showError} follows={exportFollows} onLocate={locateFromReview} />
   </>), [barDoes, exportAway, exportOpen, exportFollows, projectId, showError, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const stageW = stage.w, stageH = stage.h, filmClips = filmSummary.clips;
   /* what the edit knows of the film, said on the project's card: its length, its picture's size, its rate, its clips */
@@ -6035,7 +6086,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const viewerReady = Boolean(info);
   return (
     <BlockProject.Provider value={blockPlaces}>
-      {reviewCenterOpen ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenterOpen(false)} /> : null}
+      {reviewCenterOpen ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenterOpen(false)} onLocate={locateFromReview} /> : null}
           {/* the panes, each drawn into its block's place, which the shell lays out among the page's panels
               (shell/arrangement) with the seams between them */}
           <>
@@ -6826,6 +6877,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         lengthAt={retimeInfo?.lengthAt ?? (() => totalMs)}
         range={retimeInfo?.range ?? { min: 0.1, max: 100 }}
         lockedTracks={retimeInfo?.lockedTracks ?? 0}
+        lockedCaptions={retimeInfo?.lockedCaptions ?? false}
         onApply={applyRetime}
         onCancel={closeRetime}
       />

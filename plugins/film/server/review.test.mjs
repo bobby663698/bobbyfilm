@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   RULE_VERSION, outputHash, findingId, filmFindings, soundFindings,
   captionFindings, contentFindings, readTextInputs,
-  makeReport, appliesTo, markFinding, collect,
+  makeReport, appliesTo, markFinding, collect, probeRates,
 } from './review.mjs';
 
 const HASH = 'a'.repeat(64);
@@ -249,4 +249,26 @@ test('CUT18: contentFindings does not treat a short common prefix or reversed me
   assert.deepEqual(contentFindings(base, split, { hash: HASH }), [], 'a split line aligns within its time window');
   assert.deepEqual(contentFindings([{ startMs: 1000, text: '' }], [{ startMs: 1000, text: '' }], { hash: HASH }), [],
     'empty strings are not compared');
+});
+
+test('CUT19: probeRates reads the output fps from avg_frame_rate, flags variable frame rate, and keeps a real duration', () => {
+  const info = (num, den, rNum, rDen, duration = '6.000000') => ({
+    format: { duration },
+    streams: [{ codec_type: 'video', avg_frame_rate: `${num}/${den}`, r_frame_rate: `${rNum}/${rDen}` }],
+  });
+  const at25 = probeRates(info(25, 1, 25, 1));
+  assert.equal(at25.fps, 25);
+  assert.equal(at25.variable, false);
+  assert.equal(at25.durationMs, 6000);
+  const ntsc = probeRates(info(30000, 1001, 30000, 1001));
+  assert.ok(Math.abs(ntsc.fps - 30000 / 1001) < 1e-9);
+  assert.equal(ntsc.variable, false);
+  assert.equal(probeRates(info(60, 1, 60, 1)).fps, 60);
+  const variable = probeRates(info(24, 1, 30, 1));
+  assert.equal(variable.fps, 24, 'the average rate is the playback rate');
+  assert.equal(variable.variable, true, 'a nominal rate more than 1% away means variable frame rate');
+  const nearly = probeRates(info(30000, 1001, 30, 1));
+  assert.equal(nearly.variable, false, '0.1% between nominal and average is not variable');
+  assert.equal(probeRates({ format: { duration: '2.5' }, streams: [] }).fps, 0);
+  assert.equal(probeRates({ format: { duration: '2.5' }, streams: [] }).durationMs, 2500);
 });

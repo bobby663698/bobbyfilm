@@ -161,7 +161,7 @@
   - `packages/bobbyfilm` 包全量：1017 tests，989 pass，**10 fail 均为基线既有**（97/100/349/352/649/686/688/939/943/944；见文末补证）；17 skip。原第 11 项 687「kernel's tests are its own」为**本轮新增**（P1-2 的 `keymap.test.ts` 直接读 `plugins/cut/plugin.json`），已迁出内核修复，详见文末。
   - `plugins/cut` 全量：517 tests，492 pass，2 fail（461 EPERM 重跑通过=Windows 文件锁 flaky；484 preview-cue「about:blank 10s 等待」当前两次 1 通 1 败、基线通过=时序 flaky）；23 skip。
   - `plugins/film` lib+src：714 tests，670 pass，28 fail（全部为依赖真实页面渲染环境的既有失败，抽样 compose/metal-timeline 在基线副本同样失败）；16 skip。
-  - `apps/desktop` 全量：704 tests，667 pass，19 fail，1 cancelled，17 skip；失败集中在未改动的 agent/chat/release/菜单类，抽查 `agent-context`、`menu`、`openfilm-models`、`upload-release` 在基线副本同样失败；本轮改动的 memory 测试全部通过。
+  - `apps/desktop` 全量：704 tests，667 pass，19 fail，1 cancelled，17 skip；失败集中在未改动的 agent/chat/release/菜单类，抽查 `agent-context`、`menu`、模型提示词、`upload-release` 在基线副本同样失败；本轮改动的 memory 测试全部通过。
 - 工作区与交付状态：`git status` 干净（截图目录已加入 `.gitignore`，`BOBBYFILM-FULL-REPORT.md`/`DELETE-CANDIDATES.md` 已移出仓库根目录）；**未覆盖 `F:/新建文件夹/bobbyfilm` 日常版**（`app.asar` 时间 2026-12-24 01:00，早于基线提交与本轮）；**未推送、未发布**，本轮 23+ 提交全部在 `dev/v2-first-batch`。
 - 遗留/未验证（明确不冒充完成）：
   - 报告附录中尚未覆盖的 P1/中风险项（CUT03/CUT05–CUT09/CUT11/CUT13–CUT19 中未列明项、DS09 迁移空间预检、DS22 聊天输入/停止按钮分离、DS29 发布最终清单等）未在本轮实现。
@@ -187,4 +187,12 @@
   - CUT03：`SourcePreview` 入出点键按 `scope + path` 区分，组件按同键重建；`ProjectView` 传项目/收藏空间 scope。
   - CUT11：补画面命中绑定查询与项目，改词或新搜索先清空旧命中，失败无可点旧项；已选来源常显于折叠面板之外。
 - 版本 2.0.1 已 bump 并推送 `origin/dev/v2-first-batch`（先变基到远端同内容历史 `5dcf6ab`，快进推送 `5dcf6ab..6fcbc5a`）。
-- 尚未完成：CUT07、CUT09、CUT16、CUT17、CUT19、DS09、DS22、DS29；Windows 安装包/zip 构建、`verify-package` 与覆盖 `F:/新建文件夹/bobbyfilm` 日常版（现仍为 2.0.0）待执行。
+### v2.0.1 本轮补做（CUT07/09/16/17/19、DS09/22/29）
+- CUT07（混选静音）：现有 `data-muted-volume` 行为保留；`plugins/film/server/ops.test.mjs` 新增混选 `volume: 0 / 0.25 / 0.8` 测试，静音只写基础音量且不动 `overrides`，取消静音恢复原各条音量与曲线，轨道 muted/solo 不变；19/19 PASS。
+- CUT09（整片变速与锁定字幕）：`caption-tracks.ts` 新增 `ensureCaptionTrack`（等待读入、读不到返回 null）；`ProjectView.retimeFilm` 对未锁字幕轨逐轨读取/等待，读不到中止变速并给出原因；`retimeInfo` 把有字幕的锁轨计入 `lockedTracks`（`lockedCaptions`），`RetimeFilmDialog` 显示锁定字幕保持原时间的警告；五语新增 `retime.captionUnread`/`retime.lockedCaptions`。既有 `clip-retime.test.ts` 11/11 与 `timeline-caption-tracks.test.mjs` PASS。
+- CUT16/17/19（审片映射、联动证据、真实 fps/时长）：`review.mjs` 新增 `probeRates`（`avg_frame_rate` 为播放帧率，与 `r_frame_rate` 差 >1% 判变帧率），报告 `output: { fps, durationMs, variable }`，`collect` 及声音细查/联动追加的所有 finding 都带 `evidence.fps/durationMs`；`ReviewPanel` 播放器按真实 fps 步进（首帧不越负）、按真实片长循环、`play()` 拒绝显示提示、补全图标 `aria-label`，审片映射包含 `offsetMs` 且读取失败显示 `map.read-failed`；`onLocate` 贯通 `ReviewPanel→ExportTray/ReviewCenter→ProjectView`，“回到时间线”按 `rangeMs[0] + offsetMs` 选中片段/打开检查器，跨项目经 `sessionStorage` 传递；联动检查补齐 `pictureHits`（`shots/search` 按 offset 对齐）、`duplicates`（`/duplicates`）、`captionCues`、`wordHits`，区分 `not-ready`/`checked`（无新增）/`added`/`failed` 并列出证据来源链接。测试：`review.test.mjs` 新增 CUT19 帧率/变帧率/时长用例，12/12 PASS；真实浏览器 `e2e/editor/review-evidence-cut16-19.test.mjs` PASS（真实 25 fps 导出：报告输出与每条 finding 带 fps 25/时长 6000ms；面板 `data-review-clip-fps=25`、控件可读名称、首帧不越负、联动检查离开 checking 达 `checked`、`Back to timeline` 关闭面板并打开检查器）；`review-cut18.test.mjs` 复跑 PASS。
+- DS22（聊天输入与停止分离）：`apps/desktop/chat/src/App.tsx` 将停止按钮固定在任务活动/等待恢复时显示（`data-composer-stop`），草稿非空时同时显示发送按钮（`data-composer-send`），停止不再改变同一按钮的语义也不清草稿；`tsc -p chat` 0 错。
+- DS29（发布清单与作品管理）：`FilmPublishPage` 新增发布前最终清单（成片名/大小、封面时间、附带组成部分、合计文件数与体积），`renderKey` 变化清空旧确认；`MyWorks` 离线显示最后一次服务端回读时间（`useCached` 增返回 `at`），复制链接失败显示错误而非静默；五语新增对应词条。UI typecheck 0。
+- DS09（存储迁移预检与保留原件）：`projects.mjs` `moveLibrary` 新增 `copy` 模式：跨盘/复制前预检目标盘剩余空间（`fitsOnDisk`，未知不阻塞），复制后按 `folderManifest` 逐文件核对清单、大小与 SHA-256，失败清理残片并保留原件；`copy` 模式复制校验后切换、原项目原样保留并返回 `kept`。`server.mjs` 在搬迁/复制前拒绝正在导出/出片/发送社区的忙碌状态（插件 `busy`、媒体生成、社区分享）；`locations/projects` 接受 `copy`。`StorageGroup` 更改项目位置时默认“复制并切换（保留原件）”，另一选项为“移动（旧文件夹进回收站）”，说明文案准确写明同盘改名、跨盘复制校验后回收及拒收留旧盘；`failed` 显示原因。测试：`e2e/editor/server/projects.test.mjs` 新增空间/清单校验/校验和不符清理残片/复制保留原件用例 PASS；真实浏览器 `e2e/editor/storage-copy-switch.test.mjs` PASS（默认复制保留原件、校验清单后切换、再同盘移动重命名旧目录消失）。
+- 验证汇总：`check-i18n.mjs` 五语 4867 词一致、`check-i18n-used.mjs` 缺 0；`tsc -p packages/bobbyfilm/editor/ui`、`tsc -p plugins`、`tsc -p apps/desktop/chat` 均 0 错；`tsc -p packages/bobbyfilm/editor/server` 仅剩基线既有 `analysis-route.mjs` 2 处错误。真实浏览器测试均指向新构建 `D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/dist-v201e`。
+- 尚未完成：`tsc -p editor/server` 基线 2 错未动；CUT09 未单独做真实页面变速 e2e（仅类型/既有单测与代码路径）；DS22 未做真实界面 e2e（仅类型检查与源码核对）；Windows 安装包/zip 构建、`verify-package` 与覆盖 `F:/新建文件夹/bobbyfilm` 日常版待执行。

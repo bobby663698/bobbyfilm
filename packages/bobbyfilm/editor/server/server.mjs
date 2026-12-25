@@ -348,16 +348,23 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
   /** @type {Promise<unknown> | null} */
   let movingStorage = null;
 
-  /** @param {unknown} asked @param {boolean} [move] */
-  async function changeStorage(asked, move = false) {
+  /** @param {unknown} asked @param {boolean} [move] @param {boolean} [copy] */
+  async function changeStorage(asked, move = false, copy = false) {
     if (asked != null && (typeof asked !== 'string' || !isAbsolute(asked))) throw new HttpError(400, 'Choose a folder by its full path.');
     if (movingStorage) throw new HttpError(409, 'The asset library is already moving.');
     const to = typeof asked === 'string' ? resolve(asked) : asked === null ? null : chosenFolder('projectsFolder');
     const change = (async () => {
       await Promise.allSettled(savedRequests);
+      /* moving or copying projects while an export, a render or a chat turn is at work would copy half-written files */
+      if (move || copy) {
+        const busy = await busyInPlugins();
+        if (busy) throw new HttpError(409, `${busy.error}: wait for it to finish before moving projects.`, { code: busy.code });
+        if (making) throw new HttpError(409, 'Media is being made: wait for it to finish before moving projects.');
+        if (sharesRunning()) throw new HttpError(409, 'A work is being sent to the Community: wait for it to finish before moving projects.');
+      }
       /** @type {string | null} */
       let oldSaved = null;
-      const done = await moveLibrary(to, { move, choose: async (folder) => { oldSaved = await chooseStorage(folder); } });
+      const done = await moveLibrary(to, { move, copy, choose: async (folder) => { oldSaved = await chooseStorage(folder); } });
       let savedMove = null;
       if (oldSaved) {
         pages.folderUrl({ id: SAVED_ORIGIN_ID, path: savedRoot() });
@@ -970,8 +977,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (parts[0] === 'locations' && parts.length === 2 && (parts[1] === 'projects' || parts[1] === 'saved')) {
       if (req.method === 'PUT') {
         if (parts[1] === 'saved') return json(res, 200, await changeStorage(undefined));
-        const { path: asked, move } = /** @type {{ path?: unknown, move?: unknown }} */ (await readJson(req) ?? {});
-        return json(res, 200, await changeStorage(asked ?? null, move === true));
+        const { path: asked, move, copy } = /** @type {{ path?: unknown, move?: unknown, copy?: unknown }} */ (await readJson(req) ?? {});
+        return json(res, 200, await changeStorage(asked ?? null, move === true, copy === true));
       }
       if (req.method === 'POST') {
         const folder = parts[1] === 'saved' ? await savedLibrary() : locations().projects.path;

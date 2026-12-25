@@ -911,7 +911,21 @@
     "map.checking": "Checking version and export range…",
     "linkCheck": "Link check (match words/captions to source evidence)",
     "linkDone": "Link check done, {n} hints to verify.",
-    "linkFailed": "Link check failed: {e}"
+    "linkFailed": "Link check failed: {e}",
+    "map.read-failed": "Could not read the version and export-range mapping; only this export is played.",
+    "playFailed": "Playback failed. Try again.",
+    "clipPlay": "Play the problem range",
+    "clipPause": "Pause",
+    "clipPrevFrame": "Previous frame",
+    "clipNextFrame": "Next frame",
+    "clipLoop": "Loop playback",
+    "clipSound": "Sound",
+    "clipOn": "on",
+    "clipOff": "off",
+    "linkChecking": "Checking source evidence…",
+    "linkNotReady": "Source evidence is not ready (version, shot index or duplicate scan unavailable); the link check did not run.",
+    "linkCheckedNone": "Source evidence checked; no new hints to verify.",
+    "linkSources": "Evidence sources"
   },
   "reviewCenter": {
     "title": "Review center",
@@ -1641,7 +1655,9 @@
     "reach": "In reach: {min}× to {max}×, so every clip's speed stays between 0.1× and 100×.",
     "speed": "Speed",
     "title": "Change film speed",
-    "pages": "Pages ({n}: titles, motion graphics, compound clips) have no speed: their length scales, their own animation keeps its pace, so a page's last moments may be cut."
+    "pages": "Pages ({n}: titles, motion graphics, compound clips) have no speed: their length scales, their own animation keeps its pace, so a page's last moments may be cut.",
+    "captionUnread": "Could not read the caption track {src}; the speed change stopped and no captions were changed.",
+    "lockedCaptions": "Locked caption tracks keep their original times (they may drift against the picture at {speed}×)."
   },
   "saved": {
     "add": "Save to {place}",

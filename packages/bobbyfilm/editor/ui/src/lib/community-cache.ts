@@ -91,7 +91,7 @@ export function dropCached(prefix: string): void {
  * (and when `stamp` changes: a share ended). `failed`: the last read did not answer (what was read before stays).
  * `key` null: nothing to read yet.
  */
-export function useCached<T>(key: string | null, load: () => Promise<T>, { fresh = 30_000, persist = false, stamp = 0 }: { fresh?: number; persist?: boolean; stamp?: number } = {}): { value: T | undefined; failed: boolean; reading: boolean; reload: () => void } {
+export function useCached<T>(key: string | null, load: () => Promise<T>, { fresh = 30_000, persist = false, stamp = 0 }: { fresh?: number; persist?: boolean; stamp?: number } = {}): { value: T | undefined; failed: boolean; reading: boolean; at: number | null; reload: () => void } {
   const [, setVersion] = React.useState(0);
   const [failed, setFailed] = React.useState(false);
   const [reading, setReading] = React.useState(false);
@@ -121,5 +121,5 @@ export function useCached<T>(key: string | null, load: () => Promise<T>, { fresh
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the key, its age (dropped: 0), a reload or the stamp asks
   }, [key, asked, stale]);
-  return { value: key ? cached<T>(key) : undefined, failed, reading, reload: () => setAgain((n) => n + 1) };
+  return { value: key ? cached<T>(key) : undefined, failed, reading, at: at > 0 ? at : null, reload: () => setAgain((n) => n + 1) };
 }

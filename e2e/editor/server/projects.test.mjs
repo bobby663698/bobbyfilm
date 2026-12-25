@@ -4,7 +4,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { spawn } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createFolder, createProject, deleteFolder, deleteProject, duplicateProject, forgetProject, listFolders, listProjects, locateProject, markOpened, moveFolder, moveLibrary, moveProjectToFolder, openProject, projectById, renameProject, setOnSidebar, unlistProject, ProjectError } from '../../../packages/bobbyfilm/editor/server/projects.mjs';
+import { createFolder, createProject, deleteFolder, deleteProject, duplicateProject, fitsOnDisk, folderManifest, forgetProject, listFolders, listProjects, locateProject, markOpened, moveFolder, moveLibrary, moveProjectToFolder, openProject, projectById, renameProject, setOnSidebar, unlistProject, ProjectError } from '../../../packages/bobbyfilm/editor/server/projects.mjs';
 import { chooseFolder } from '../../../packages/bobbyfilm/src/locations.mjs';
 
 let scratch;
@@ -488,6 +488,68 @@ test('moving the library across disks: an old folder the trash will not take sta
       if (was === undefined) delete process.env.BOBBYFILM_TRASH_DIR; else process.env.BOBBYFILM_TRASH_DIR = was;
       rmSync(bin, { recursive: true, force: true });
     }
+  } finally {
+    rmSync(into, { recursive: true, force: true });
+  }
+});
+
+test('a copy fits only when the destination has room for all of it; unknown free space never blocks', () => {
+  assert.equal(fitsOnDisk(100, 100), true);
+  assert.equal(fitsOnDisk(101, 100), false);
+  assert.equal(fitsOnDisk(1e15, Number.NaN), true, 'the platform did not say: let the copy decide');
+});
+
+test('copying the library with its projects keeps the originals untouched and switches to checked copies', async () => {
+  const a = await createProject('Copied');
+  writeFileSync(join(a.path, 'take.wav'), 'a take');
+  mkdirSync(join(a.path, '.bobbyfilm', 'cache'), { recursive: true });
+  writeFileSync(join(a.path, '.bobbyfilm', 'cache', 'frame.bin'), Buffer.alloc(2048, 3));
+  const before = await folderManifest(a.path);
+  const done = await moveLibrary(join(scratch, 'CopyLib'), { copy: true, choose: (f) => chooseFolder('projectsFolder', f) });
+  assert.deepEqual([done.moved, done.kept, done.failed, done.left], [1, 1, [], []]);
+  const real = realpathSync(join(scratch, 'CopyLib'));
+  assert.equal((await listProjects()).find((p) => p.id === a.id)?.path, join(real, 'Copied'), 'the project is the copy now');
+  assert.deepEqual(await folderManifest(join(real, 'Copied')), before, 'the copy holds every file alike');
+  assert.deepEqual(await folderManifest(a.path), before, 'the original is untouched');
+});
+
+test('a copy whose checksum differs is removed, and the project stays where it was', async () => {
+  const a = await createProject('Mismatch');
+  writeFileSync(join(a.path, 'take.wav'), 'original take');
+  let calls = 0;
+  const done = await moveLibrary(join(scratch, 'BadCopy'), {
+    copy: true,
+    choose: (f) => chooseFolder('projectsFolder', f),
+    manifest: async (dir) => {
+      const m = await folderManifest(dir);
+      calls++;
+      if (calls === 2) for (const [name, file] of m) m.set(name, { ...file, sha256: '0'.repeat(64) });
+      return m;
+    },
+  });
+  assert.equal(done.kept, 0);
+  assert.equal(done.moved, 0);
+  assert.deepEqual(done.failed.map((f) => f.name), ['Mismatch']);
+  assert.match(done.failed[0].error, /checksum/i);
+  assert.equal(existsSync(join(a.path, 'take.wav')), true, 'the original stays');
+  assert.equal(existsSync(join(scratch, 'BadCopy', 'Mismatch')), false, 'the broken copy is gone');
+  assert.equal((await listProjects()).find((p) => p.id === a.id)?.path, a.path, 'the project is still listed where it was');
+});
+
+test('across disks a project that does not fit stays whole where it was, with no half copy at the destination', { skip: !otherDisk && 'no second disk here (BOBBYFILM_TEST_OTHER_DISK names one)' }, async () => {
+  const a = await createProject('Too big');
+  writeFileSync(join(a.path, 'take.bin'), Buffer.alloc(8192, 7));
+  const id = readFileSync(join(a.path, '.bobbyfilm', 'id'), 'utf8');
+  const into = mkdtempSync(join(otherDisk, 'bf-library-'));
+  try {
+    const done = await moveLibrary(into, { move: true, choose: (f) => chooseFolder('projectsFolder', f), free: async () => 1024 });
+    assert.equal(done.moved, 0);
+    assert.deepEqual(done.failed.map((f) => f.name), ['Too big']);
+    assert.match(done.failed[0].error, /not enough room/i);
+    assert.ok(existsSync(join(a.path, 'take.bin')), 'the original folder is untouched');
+    assert.equal(readFileSync(join(a.path, '.bobbyfilm', 'id'), 'utf8'), id);
+    assert.equal(existsSync(join(into, 'Too big')), false, 'no partial copy in the new library');
+    assert.equal((await listProjects()).find((p) => p.id === a.id)?.path, a.path, 'the project is still listed where it was');
   } finally {
     rmSync(into, { recursive: true, force: true });
   }

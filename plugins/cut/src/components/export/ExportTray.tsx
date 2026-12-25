@@ -42,7 +42,7 @@ export interface ExportTrayHandle {
 /**
  * `onError`: a finished export that could not be opened or shown (its file moved or deleted since), in a sentence.
  */
-export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onError?: (message: string) => void; follows?: readonly string[] }>(function ExportTray({ projectId, onError, follows }, ref) {
+export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onError?: (message: string) => void; follows?: readonly string[]; onLocate?: (projectId: string, ms: number) => void }>(function ExportTray({ projectId, onError, follows, onLocate }, ref) {
   const t = useT();
   const fileAction = (run: Promise<void>) => {
     void run.catch((error) => onError?.(t(error?.code === 'export-open-failed' ? 'plugin.cut.exportTray.openFailed' : 'plugin.cut.exportTray.fileGone')));
@@ -357,6 +357,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         file={reviewJob.file}
         name={reviewJob.name}
         onClose={() => setReviewJob(null)}
+        onLocate={(ms) => onLocate?.(reviewJob.project ?? projectId, ms)}
       />
     ) : null}
     {reviewCenter ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenter(false)} /> : null}

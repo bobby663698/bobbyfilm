@@ -76,7 +76,7 @@ export interface FilmFinding {
     | 'duplicate-exact' | 'duplicate-similar' | 'duplicate-rerecord';
   severity: 'risk' | 'info'; space: 'film' | 'sound' | 'caption' | 'content';
   rangeMs: [number, number];
-  evidence: { detail: string; ms: number; fps?: number; checked?: boolean; human?: string };
+  evidence: { detail: string; ms: number; fps?: number; durationMs?: number; checked?: boolean; human?: string };
   status: 'pending' | 'design' | 'to-fix' | 'watched' | 'listened';
   reviewer: string | null; note?: string; reviewedAt?: number;
   ruleVersion: string; outputHash: string;
@@ -84,6 +84,8 @@ export interface FilmFinding {
 /** P06: a review bound to one file's content hash; human checks never inherit across a re-export. */
 export interface FilmReview {
   outputId: string; outputHash: string; ruleVersion: string; projectRev: string | null;
+  /** CUT19: the exported file's real frame rate and length (ms), measured from the file; absent on older reports */
+  output?: { fps: number; durationMs: number; variable?: boolean };
   findings: FilmFinding[];
   checks: { watched: boolean; listened: boolean; evaluated: boolean; published: boolean };
   createdAt: number;

@@ -365,6 +365,9 @@ export function FilmPublishPage({ projectId }: { projectId: string }) {
     { ok: d.about.trim().length >= 10 && d.about.trim().length <= 300, text: t('publish.checkAbout') },
   ];
   const ready = checks.every((c) => c.ok);
+  /* DS29: a new render is a new submission; the old rights confirmation must be given again */
+  const renderKey = `${render?.name ?? ''}:${render?.bytes ?? 0}:${render?.stale ? 'stale' : 'fresh'}`;
+  React.useEffect(() => { setAgreed(false); }, [renderKey]);
   const name = (film?.shared?.name ?? sharedFilmName(projectId)) || (namesFor([{ title: d.title || 'film', media: 'film' }])[0] ?? 'film');
   const signIn = () => askSignIn('publish', { then: () => { you.read(); setPanel(true); } });
   const publish = () => {
@@ -515,6 +518,15 @@ export function FilmPublishPage({ projectId }: { projectId: string }) {
               <label className={page.field}><span>{t('publish.notes')}</span>
                 <input value={d.notes} onChange={(e) => set({ notes: e.target.value })} placeholder={t('publish.notesHint')} maxLength={500} /></label>
             ) : null}
+            <div className={page.field} data-publish-manifest="">
+              <span>{t('filmPublish.manifest')}</span>
+              <ul className={`${page.checks} text-[11.5px]`}>
+                <li data-publish-manifest-film="" data-ok={render && !render.stale ? true : undefined}>{render && !render.stale ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}{render ? t('filmPublish.manifestFilm').replace('{name}', render.name).replace('{size}', sizeOf(render.bytes, language)) : t('filmPublish.renderNotYet')}</li>
+                <li data-publish-manifest-cover="">{t('filmPublish.manifestCover').replace('{time}', coverAt ? new Date(coverAt).toLocaleString(language) : '—')}</li>
+                <li data-publish-manifest-parts="">{t('filmPublish.manifestParts').replace('{parts}', parts.length ? parts.map((id) => labelOf(id).title).join(' · ') : '—')}</li>
+                <li data-publish-manifest-total="">{t('filmPublish.manifestTotal').replace('{files}', String(chosenTotal.files)).replace('{size}', sizeOf(chosenTotal.bytes, language))}</li>
+              </ul>
+            </div>
             <div className={page.field}><span>{t('articleEditor.checks')}</span>
               <ul className={page.checks}>{checks.map((c) => <li key={c.text} data-ok={c.ok || undefined}>{c.ok ? <Check size={14} aria-hidden /> : <X size={14} aria-hidden />}{c.text}</li>)}</ul></div>
             {you.who && !signedIn ? <button type="button" className={page.signIn} onClick={signIn}>{t('articleEditor.signIn')}</button> : null}

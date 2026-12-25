@@ -23,7 +23,7 @@ export function factorOf(text: string): number | null {
  * what stays (locked tracks); one undo step. Enter applies, Esc backs out.
  */
 export function RetimeFilmDialog({
-  open, lengthMs, lengthAt, range, lockedTracks, onApply, onCancel,
+  open, lengthMs, lengthAt, range, lockedTracks, lockedCaptions, onApply, onCancel,
 }: {
   open: boolean;
   /** How long the film is now (ms). */
@@ -34,6 +34,8 @@ export function RetimeFilmDialog({
   range: { min: number; max: number };
   /** Locked tracks: they stay as they are. */
   lockedTracks: number;
+  /** A locked caption track keeps its original times, so it may drift against the retimed picture. */
+  lockedCaptions?: boolean;
   /** Retimes the film; what comes back says why not. */
   onApply: (factor: number) => Promise<string | null>;
   onCancel: () => void;
@@ -119,6 +121,9 @@ export function RetimeFilmDialog({
             ) : null}
             {lockedTracks ? (
               <p className="text-[11px] leading-[16px] text-[var(--text-faint)]">{t('plugin.cut.retime.locked').replace('{n}', String(lockedTracks))}</p>
+            ) : null}
+            {lockedCaptions ? (
+              <p className="text-[11px] leading-[16px] text-[var(--warn)]" data-retime-locked-captions="">{t('plugin.cut.retime.lockedCaptions').replace('{speed}', changes && factor != null ? String(factor) : '×')}</p>
             ) : null}
             {failed ? <p className="text-[11px] leading-[16px] text-[var(--err)]">{failed}</p> : null}
           </div>

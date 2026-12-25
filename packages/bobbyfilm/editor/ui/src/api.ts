@@ -110,6 +110,8 @@ export interface EditorLocation { path: string; default: string; chosen: boolean
 export interface EditorLocations { projects: EditorLocation; saved: { path: string; target: string; followsProjects: boolean } }
 interface StorageMove {
   moved: number;
+  /** set in copy mode: copies switched to, with the originals kept untouched */
+  kept?: number;
   failed: { name: string; error: string }[];
   left: { name: string; path: string; error: string }[];
   savedMove: { recycled: boolean; from: string } | null;
@@ -156,9 +158,9 @@ export const api = {
     call<{ presets: BeautyPreset[] }>(`beauty-presets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   clearForHint: () => call<{ freed: number; hint: StorageHint }>('storage/hint/clear', { method: 'POST', json: {} }),
   clearStorage: () => call<StorageUsage & { freed: number }>('storage/clear', { method: 'POST', json: {} }),
-  /** move the library to `path` (null: the default); with `move`, its projects go too (those that could not are in `failed`) */
-  /** `failed`: projects that stay where they were; `left`: moved across disks, their old folder left there (the trash would not take it) */
-  moveLibrary: (path: string | null, move: boolean) => call<StorageMove>('locations/projects', { method: 'PUT', json: { path, move } }).then((done) => {
+  /** move the library to `path` (null: the default); with `copy` its projects are copied, checked and switched to with the originals kept, with `move` they are moved (those that could not are in `failed`) */
+  /** `failed`: projects that stay where they were; `left`: moved across disks, their old folder left there (the trash would not take it); `kept`: copied and switched, originals kept */
+  moveLibrary: (path: string | null, mode: 'copy' | 'move' | false) => call<StorageMove>('locations/projects', { method: 'PUT', json: { path, move: mode === 'move', copy: mode === 'copy' } }).then((done) => {
     window.dispatchEvent(new Event(LIBRARY_EVENT));
     return done;
   }),

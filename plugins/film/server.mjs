@@ -921,7 +921,10 @@ export default (editor) => {
       /* 声音细查：缺轨、爆音、剪口突变、处理延时，纯本地。失败不破坏其它维度，只是这一维停在未检查。 */
       try {
         const sound = await reviewSoundDetail(file, { hash, rule: RULE_VERSION });
-        if (sound.findings.length) report.findings.push(...sound.findings);
+        const output = /** @type {{ fps?: number, durationMs?: number } | undefined} */ (/** @type {any} */ (report).output);
+        /* every finding says the real rate and length of the output it is about (CUT19) */
+        report.findings.push(...sound.findings.map((f) => (f && typeof f === 'object' && f.evidence && typeof f.evidence === 'object'
+          ? { ...f, evidence: { ...f.evidence, fps: output?.fps, durationMs: output?.durationMs } } : f)));
       } catch { /* the sound dimension stays unchecked rather than failing the whole review */ }
       const saved = await saveReport(at, report);
       return { report: saved.report, reused: !saved.changed, file };

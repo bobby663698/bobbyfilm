@@ -28,7 +28,7 @@ const fmt = (ms: number | null) => {
   return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`;
 };
 
-export function ReviewCenter({ projectId, onClose }: { projectId: string; onClose: () => void }) {
+export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: string; onClose: () => void; onLocate?: (projectId: string, ms: number) => void }) {
   const t = useT();
   const x = (key: string) => t(`plugin.cut.reviewCenter.${key}`);
   const [rows, setRows] = React.useState<ReviewRow[]>([]);
@@ -178,7 +178,8 @@ export function ReviewCenter({ projectId, onClose }: { projectId: string; onClos
           )}
         </div>
       </div>
-      {open ? <ReviewPanel projectId={open.project ?? projectId} jobId={open.id} file={open.file} name={open.name} onClose={() => setOpen(null)} /> : null}
+      {open ? <ReviewPanel projectId={open.project ?? projectId} jobId={open.id} file={open.file} name={open.name} onClose={() => setOpen(null)}
+        onLocate={(ms) => onLocate?.(open.project ?? projectId, ms)} /> : null}
     </>,
     document.body,
   );

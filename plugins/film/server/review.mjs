@@ -269,11 +269,14 @@ export function contentFindings(confirmed, cues, { hash, rule = RULE_VERSION, pr
 
 /**
  * 一条报告。人工结论 always 从 false 开始：检测成功 != 看过/听过/评价过/获准发布。
- * @param {{ outputId: string, hash: string, projectRev?: string | null, findings: unknown[], rule?: string, at?: number }} input
+ * output: 实际输出的帧率、时长与是否变帧率（CUT19：逐帧步进与末尾循环按这个文件，不用默认 30）。
+ * @param {{ outputId: string, hash: string, projectRev?: string | null, findings: unknown[], rule?: string, at?: number,
+ *          output?: { fps: number, durationMs: number, variable?: boolean } | null }} input
  */
-export function makeReport({ outputId, hash, projectRev = null, findings, rule = RULE_VERSION, at = Date.now() }) {
+export function makeReport({ outputId, hash, projectRev = null, findings, rule = RULE_VERSION, at = Date.now(), output = null }) {
   return {
     outputId, outputHash: hash, ruleVersion: rule, projectRev: projectRev ?? null,
+    ...(output ? { output: { fps: Number(output.fps) > 0 ? Number(output.fps) : 30, durationMs: Math.max(0, Math.round(Number(output.durationMs) || 0)), variable: Boolean(output.variable) } } : {}),
     findings: Array.isArray(findings) ? findings : [],
     checks: { watched: false, listened: false, evaluated: false, published: false },
     createdAt: at,
@@ -391,7 +394,8 @@ export async function collect({ file, outputId, projectRev = null, fps, captions
   } = deps;
   const hash = await outputHash(file);
   const probed = Number(fps) > 0 ? { fps: Number(fps) } : await probe(file, { ffprobe });
-  const rate = probed.fps || 30;
+  const rate = Number(probed.fps) > 0 ? Number(probed.fps) : 30;
+  const duration = Number(durationMs) || Number(probed.durationMs) || 0;
   const [seen, silent] = await Promise.all([
     watch(file, { fps: rate, ffmpeg }),
     silence(file, { ffmpeg }),
@@ -399,18 +403,20 @@ export async function collect({ file, outputId, projectRev = null, fps, captions
   const findings = [
     ...filmFindings(seen, { hash, fps: rate }),
     ...soundFindings(silent, { hash }),
-  ];
+  ].map((f) => (isRecord(f) ? { ...f, evidence: { .../** @type {Record<string, unknown>} */ (f.evidence), fps: rate, durationMs: duration } } : f));
   if (captions) {
-    findings.push(...captionFindings(captions.cues, captions.confirmed, {
-      hash, durationMs: Number(durationMs) || Number(probed.durationMs) || 0,
-    }));
+    findings.push(...captionFindings(captions.cues, captions.confirmed, { hash, durationMs: duration }));
   }
   if (content) {
     findings.push(...contentFindings(content.confirmed, content.cues, {
       hash, projectRev, reportRev: content.reportRev ?? projectRev,
     }));
   }
-  return makeReport({ outputId, hash, projectRev, findings });
+  /* every dimension's finding says the file's real rate and length, and the report keeps them for playback/step */
+  for (const f of findings) if (isRecord(f) && isRecord(f.evidence)) { f.evidence.fps = rate; f.evidence.durationMs = duration; }
+  return makeReport({ outputId, hash, projectRev, findings, output: {
+    fps: rate, durationMs: duration, variable: Boolean(probed.variable),
+  } });
 }
 
 /** 默认画面检测：逐帧看黑帧、闪白、跳变、定格。 */
@@ -433,16 +439,32 @@ async function defaultSilence(file, { ffmpeg = 'ffmpeg' } = {}) {
 /** 默认探测：ffprobe 拿帧率、时长、尺寸、有无音轨。 */
 async function defaultProbe(file, { ffprobe = 'ffprobe' } = {}) {
   const run = spawnSync(ffprobe, ['-v', 'error', '-show_entries',
-    'format=duration:stream=codec_type,width,height,r_frame_rate', '-of', 'json', file],
+    'format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate', '-of', 'json', file],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
   let info;
   try { info = JSON.parse(run.stdout ?? '{}'); } catch { info = {}; }
-  const video = (info.streams ?? []).find((s) => s.codec_type === 'video');
-  const rate = (() => { const [a, b] = String(video?.r_frame_rate ?? '').split('/').map(Number); const r = b ? a / b : a; return r > 0 && r <= 240 ? r : 0; })();
+  return probeRates(info);
+}
+
+/**
+ * CUT19: the real frame rate of an output. `avg_frame_rate` is what a variable-rate file averages to; when it differs
+ * from `r_frame_rate`, the file is variable and stepping follows the average (the closest a fixed step can be).
+ * @param {any} info ffprobe JSON
+ */
+export function probeRates(info) {
+  const video = (Array.isArray(info?.streams) ? info.streams : []).find((s) => s.codec_type === 'video');
+  const parse = (/** @type {unknown} */ raw) => {
+    const [a, b] = String(raw ?? '').split('/').map(Number);
+    const r = b ? a / b : a;
+    return Number.isFinite(r) && r > 0 && r <= 240 ? r : 0;
+  };
+  const nominal = parse(video?.r_frame_rate), average = parse(video?.avg_frame_rate);
+  const fps = average || nominal || 0;
+  const variable = Boolean(nominal && average && Math.abs(nominal - average) / average > 0.01);
   return {
-    fps: rate, durationMs: toMs(info.format?.duration),
+    fps, nominalFps: nominal, variable, durationMs: toMs(info?.format?.duration),
     width: Number(video?.width) || 0, height: Number(video?.height) || 0,
-    hasAudio: (info.streams ?? []).some((s) => s.codec_type === 'audio'),
+    hasAudio: (Array.isArray(info?.streams) ? info.streams : []).some((s) => s.codec_type === 'audio'),
   };
 }
 

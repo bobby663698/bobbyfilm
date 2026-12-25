@@ -140,6 +140,23 @@ export function useCaptionTracksOf(projectId: string, srcs: readonly string[]): 
   return React.useCallback((src: string) => entries.get(keyOf(projectId, src))?.vtt ?? null, [projectId, v]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/**
+ * CUT09: wait for a caption track's file to be read (a read under way or not started yet). Null when the file could
+ * not be read, so a caller about to retime it refuses instead of silently leaving the captions behind.
+ */
+export async function ensureCaptionTrack(projectId: string, src: string): Promise<Vtt | null> {
+  const key = keyOf(projectId, src);
+  let entry = entries.get(key);
+  if (!entry) {
+    entry = { vtt: null, text: null, error: null, loading: null };
+    entries.set(key, entry);
+    entry.loading = load(projectId, src);
+  }
+  if (entry.loading) await entry.loading;
+  const now = entries.get(key);
+  return now && !now.error ? now.vtt : null;
+}
+
 /** The cues of a caption track as held now (null when not read yet): what the inspector edits. */
 export const captionTrackNow = (projectId: string, src: string): Vtt | null => entries.get(keyOf(projectId, src))?.vtt ?? null;
 

@@ -911,7 +911,21 @@
     "map.checking": "Comprobando versión y rango…",
     "linkCheck": "Comprobación de vínculo",
     "linkDone": "Comprobación lista, {n} pistas por verificar.",
-    "linkFailed": "Falló: {e}"
+    "linkFailed": "Falló: {e}",
+    "map.read-failed": "No se pudo leer la correspondencia de versión y rango de exportación; solo se reproduce esta exportación.",
+    "playFailed": "No se pudo reproducir. Inténtalo de nuevo.",
+    "clipPlay": "Reproducir el tramo del problema",
+    "clipPause": "Pausa",
+    "clipPrevFrame": "Fotograma anterior",
+    "clipNextFrame": "Fotograma siguiente",
+    "clipLoop": "Reproducción en bucle",
+    "clipSound": "Sonido",
+    "clipOn": "sí",
+    "clipOff": "no",
+    "linkChecking": "Comprobando la evidencia de origen…",
+    "linkNotReady": "La evidencia de origen no está lista (versión, índice de planos o escaneo de duplicados no disponible); no se ejecutó la comprobación vinculada.",
+    "linkCheckedNone": "Evidencia de origen comprobada; no hay pistas nuevas que revisar.",
+    "linkSources": "Fuentes de evidencia"
   },
   "reviewCenter": {
     "title": "Centro de revisión",
@@ -1641,7 +1655,9 @@
     "reach": "Alcance: de {min}× a {max}×, para que la velocidad de cada clip quede entre 0,1× y 100×.",
     "speed": "Velocidad",
     "title": "Cambiar la velocidad de la película",
-    "pages": "Las páginas ({n}: títulos, gráficos animados, clips compuestos) no tienen velocidad: su duración se escala, pero su propia animación mantiene su ritmo, así que su final puede quedar cortado."
+    "pages": "Las páginas ({n}: títulos, gráficos animados, clips compuestos) no tienen velocidad: su duración se escala, pero su propia animación mantiene su ritmo, así que su final puede quedar cortado.",
+    "captionUnread": "No se pudo leer la pista de subtítulos {src}; el cambio de velocidad se detuvo sin modificar los subtítulos.",
+    "lockedCaptions": "Las pistas de subtítulos bloqueadas conservan sus tiempos originales (pueden desfasarse frente al vídeo a {speed}×)."
   },
   "saved": {
     "add": "Guardar en {place}",

@@ -209,18 +209,20 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
   if (!where) return null;
   const { projects, saved } = where;
 
-  const apply = async ({ which, ...destination }: Move, move = false) => {
+  const apply = async ({ which, ...destination }: Move, how: 'copy' | 'move' = 'copy') => {
     setBusy(which);
     setError(null);
     setProjectNote(null);
     setSavedNote(null);
     try {
-      const done = 'folder' in destination ? await api.moveLibrary(destination.folder, move) : await api.moveSaved();
+      const done = 'folder' in destination ? await api.moveLibrary(destination.folder, how) : await api.moveSaved();
       setTyping(null);
       setWhere(done.locations);
       if (done.locations.saved.path !== saved.path) refreshSaved();
-      if (done.failed.length) setError({ which, text: t('settings.storage.moveFailed').replace('{names}', done.failed.map((f) => f.name).join(', ')) });
-      if (done.moved) {
+      if (done.failed.length) setError({ which, text: t('settings.storage.moveFailed').replace('{names}', done.failed.map((f) => `${f.name}: ${f.error}`).join('; ')) });
+      if (done.kept != null) {
+        setProjectNote(t('settings.storage.copied').replace('{count}', String(done.kept)).replace('{from}', () => projects.path));
+      } else if (done.moved) {
         const moved = t('settings.storage.moved').replace('{count}', String(done.moved));
         /* across disks, an old folder the trash would not take stays on the old disk: said, with where */
         const left = done.left?.length ? ' ' + t('settings.storage.moveLeft').replace('{paths}', () => done.left.map((f) => f.path).join(', ')) : '';
@@ -239,7 +241,7 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
   const keep = (folder: string | null) => {
     const move: Move = { which: 'projects', folder };
     if ((projects.count > 0 || saved.followsProjects) && (folder ?? projects.default) !== projects.path) setAsking(move);
-    else void apply(move);
+    else void apply(move, 'copy');
   };
   const change = async () => {
     const ask = { title: t('settings.storage.projectsPick'), button: t('settings.storage.pickButton'), at: projects.path };
@@ -350,10 +352,10 @@ export function StorageGroup({ titled = true }: { titled?: boolean }) {
         open={!!asking}
         title={t(asksForProjects ? 'settings.storage.moveTitle' : 'settings.storage.savedMove')}
         description={description || undefined}
-        confirmLabel={t(asksForProjects ? 'settings.storage.moveYes' : asking?.which === 'saved' ? 'settings.storage.savedMove' : 'settings.storage.change')}
-        altLabel={asksForProjects ? t('settings.storage.moveNo') : undefined}
-        onConfirm={() => { const a = asking; setAsking(null); if (a) void apply(a, asksForProjects); }}
-        onAlt={() => { const a = asking; setAsking(null); if (a) void apply(a); }}
+        confirmLabel={t(asksForProjects ? 'settings.storage.copyYes' : asking?.which === 'saved' ? 'settings.storage.savedMove' : 'settings.storage.change')}
+        altLabel={asksForProjects ? t('settings.storage.moveYes') : undefined}
+        onConfirm={() => { const a = asking; setAsking(null); if (a) void apply(a, 'copy'); }}
+        onAlt={() => { const a = asking; setAsking(null); if (a) void apply(a, 'move'); }}
         onCancel={() => setAsking(null)}
       />
     </SettingsGroup>

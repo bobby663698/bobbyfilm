@@ -234,6 +234,26 @@ test('unmuting a clip that had no custom volume removes volume rather than forci
   assert.equal(unmuted.tracks[0].clips[0].volume, undefined);
 });
 
+test('CUT07: muting a mixed selection keeps each clip\'s gain and keys; unmuting restores all three', () => {
+  const film = () => ({ stage: { w: 640, h: 360 }, tracks: [{ clips: [
+    { id: 'silent', src: 'assets/a.mp4', at: 0, volume: 0 },
+    { id: 'low', src: 'assets/b.mp4', at: 1, volume: 0.25, overrides: [{ volume: [[0, 0.25], [1, 0.5]] }] },
+    { id: 'high', src: 'assets/c.mp4', at: 2, volume: 0.8, overrides: [{ volume: [[0, 0.5], [2, 0.8]] }] },
+  ] }] });
+  const mute = (f) => applyOps(f, [{ op: 'props', edits: f.tracks[0].clips.map((c) => ({ clip: c.id, prop: 'clipMuted', value: true })) }]);
+  const unmute = (f) => applyOps(f, [{ op: 'props', edits: f.tracks[0].clips.map((c) => ({ clip: c.id, prop: 'clipMuted', value: false })) }]);
+  const muted = mute(film());
+  assert.ok(muted.tracks[0].clips.every((c) => c.volume === 0), 'every picked clip is silent while muted');
+  assert.deepEqual(muted.tracks[0].clips.map((c) => c.overrides), film().tracks[0].clips.map((c) => c.overrides), 'volume curves are untouched by mute');
+  const back = unmute(muted);
+  assert.deepEqual(back.tracks[0].clips.map((c) => c.volume ?? 1), [1, 0.25, 0.8], 'each gain comes back: silent default, 0.25, 0.8');
+  assert.deepEqual(back.tracks[0].clips.map((c) => c.overrides), film().tracks[0].clips.map((c) => c.overrides), 'curves survive the round trip');
+  /* track mute and solo flags are not fields of the clips and stay as they were */
+  const withFlags = film(); withFlags.tracks[0].muted = true; withFlags.tracks[0].solo = true;
+  const after = unmute(mute(withFlags));
+  assert.equal(after.tracks[0].muted, true); assert.equal(after.tracks[0].solo, true);
+});
+
 test('a manual volume change after muting is not overwritten by unmuting', () => {
   const film = () => ({ stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'a', src: 'assets/a.mp4', at: 0, volume: 0.25 }] }] });
   const muted = applyOps(film(), [{ op: 'props', edits: [{ clip: 'a', prop: 'clipMuted', value: true }] }]);

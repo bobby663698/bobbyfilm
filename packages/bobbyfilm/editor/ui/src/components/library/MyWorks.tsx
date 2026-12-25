@@ -95,10 +95,10 @@ export function readDrafts(): Draft[] {
  * under it (when older than half a minute, after a share ended: `stamp`, or asked: `reload`). Shared by 作品管理 and
  * the creator editor's other sections, so going between them reads nothing again.
  */
-export function useMyWorks(stamp = 0): { read: { signedIn: boolean; works: Work[] } | 'failed' | null; reload: () => void } {
+export function useMyWorks(stamp = 0): { read: { signedIn: boolean; works: Work[] } | 'failed' | null; reload: () => void; at: number | null } {
   const me = useMyName();
-  const { value, failed, reload } = useCached(`works:mine:${me ?? ''}`, worksApi.mine, { persist: true, stamp });
-  return { read: value ?? (failed ? 'failed' : null), reload };
+  const { value, failed, at, reload } = useCached(`works:mine:${me ?? ''}`, worksApi.mine, { persist: true, stamp });
+  return { read: value ?? (failed ? 'failed' : null), reload, at };
 }
 
 export function MyWorksPage({ stamp, focus, look, ownSkills, onShareSkill, onFocus, onTitle }: {
@@ -117,7 +117,13 @@ export function MyWorksPage({ stamp, focus, look, ownSkills, onShareSkill, onFoc
 }) {
   const t = useT();
   const language = useLanguage();
-  const { read, reload } = useMyWorks(stamp);
+  const { read, reload, at } = useMyWorks(stamp);
+  const [online, setOnline] = React.useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  React.useEffect(() => {
+    const up = () => setOnline(true), down = () => setOnline(false);
+    window.addEventListener('online', up); window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, []);
   const [state, setState] = React.useState<State>('all');
   const [kind, setKind] = React.useState<Kind>('all');
   const [query, setQuery] = React.useState('');
@@ -181,6 +187,11 @@ export function MyWorksPage({ stamp, focus, look, ownSkills, onShareSkill, onFoc
           </button>
         ))}
       </div>
+      {!online && at ? (
+        <p data-works-last-read="offline" role="status" className="mb-2 text-[12px] text-[var(--text-muted)]">
+          {t('works.offlineLastRead').replace('{time}', new Date(at).toLocaleString(language))}
+        </p>
+      ) : null}
       {bare ? <BareKind kind={kind} /> : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -357,7 +368,7 @@ function WorkRow({ work: given, look, when, chosen, onChoose, onOpen, onDelete, 
   const items: ContextMenuEntry[] = [
     ...(again.can ? [{ id: 'again', label: work.state === 'changes' ? t('works.fix') : t('works.shareAgain'), icon: <RefreshCw size={15} />, onSelect: () => { void again.start().catch((e) => setProblem(e instanceof Error ? e.message : String(e))); } }] : []),
     ...(look.onView && listed ? [{ id: 'view', label: t('works.open'), icon: <ArrowUpRight size={15} />, onSelect: look.onView }] : []),
-    { id: 'link', label: t('works.copyLink'), icon: <Copy size={15} />, onSelect: () => { void navigator.clipboard.writeText(again.link).catch(() => {}); } },
+    { id: 'link', label: t('works.copyLink'), icon: <Copy size={15} />, onSelect: () => { setProblem(null); void navigator.clipboard.writeText(again.link).then(() => {}, () => setProblem(t('works.copyFailed'))); } },
     { id: 'gap', separator: true },
     { id: 'delete', label: `${t('works.delete')}…`, icon: <Trash2 size={15} />, danger: true, onSelect: onDelete },
   ];
@@ -586,7 +597,7 @@ function WorkPage({ work, look, when, ownSkills, onShareSkill, onBack, onDeleted
                   <div><dt>{t('editor.infoUpdated')}</dt><dd>{when(work.at)}</dd></div>
                   {work.items ? <div><dt>{t('editor.infoItems')}</dt><dd className="tabular-nums">{work.items.toLocaleString()}</dd></div> : null}
                   <div><dt>{t('editor.infoLink')}</dt><dd><button type="button" className={editor.linkCopy} title={again.link}
-                    onClick={() => { void navigator.clipboard.writeText(again.link).then(() => toast.show(t('works.copied')), () => {}); }}>
+                    onClick={() => { void navigator.clipboard.writeText(again.link).then(() => toast.show(t('works.copied')), () => toast.showError(t('works.copyFailed'))); }}>
                     <span>{again.link.replace(/^https:\/\//, '')}</span><Copy size={13} aria-hidden /></button></dd></div>
                 </dl>
               </Card>
@@ -620,7 +631,7 @@ function WorkPage({ work, look, when, ownSkills, onShareSkill, onBack, onDeleted
       </div>
       {menu ? (
         <ContextMenu x={menu.x} y={menu.y} items={[
-          { id: 'link', label: t('works.copyLink'), icon: <Copy size={15} />, onSelect: () => { void navigator.clipboard.writeText(again.link).then(() => toast.show(t('works.copied')), () => {}); } },
+          { id: 'link', label: t('works.copyLink'), icon: <Copy size={15} />, onSelect: () => { void navigator.clipboard.writeText(again.link).then(() => toast.show(t('works.copied')), () => toast.showError(t('works.copyFailed'))); } },
           { id: 'gap', separator: true },
           { id: 'delete', label: `${t('works.delete')}…`, icon: <Trash2 size={15} />, danger: true, onSelect: () => setDeleting(true) },
         ]} onClose={() => setMenu(null)} />

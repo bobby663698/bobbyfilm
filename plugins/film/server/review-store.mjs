@@ -84,7 +84,11 @@ export async function appendFindings(root, outputId, hash, rule, extra) {
   if (index < 0) throw Object.assign(new Error('no report for this file yet'), { code: 'NO_REPORT' });
   const report = list[index];
   const existing = new Set((Array.isArray(report.findings) ? report.findings : []).map((f) => f?.findingId));
-  const add = (Array.isArray(extra) ? extra : []).filter(isRecord).filter((f) => !existing.has(f.findingId));
+  const output = isRecord(report.output) ? report.output : null;
+  /* appended hints carry the same real rate and length as the rest of the report (CUT19) */
+  const add = (Array.isArray(extra) ? extra : []).filter(isRecord).filter((f) => !existing.has(f.findingId))
+    .map((f) => (output && isRecord(f.evidence)
+      ? { ...f, evidence: { ...f.evidence, fps: f.evidence.fps ?? output.fps, durationMs: f.evidence.durationMs ?? output.durationMs } } : f));
   const updated = { ...report, findings: [...(Array.isArray(report.findings) ? report.findings : []), ...add] };
   const next = [...list];
   next[index] = updated;

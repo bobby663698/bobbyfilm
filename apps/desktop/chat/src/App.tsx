@@ -474,9 +474,9 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   const followUpFilled = followUp.trim().length > 0;
   const latestDraft = React.useRef(followUp);
   latestDraft.current = followUp;
-  /* the composer's button stops the turn while it runs, until something is written to send */
+  /* DS22: while a turn runs the composer keeps a stop button of its own; a draft never turns that button into send */
   const resumeWaiting = Boolean(asset && resumeRequests.current.has(asset.id));
-  const stopping = (active || resumeWaiting) && !followUpFilled;
+  const stopping = active || resumeWaiting;
   /** skills named with the Skills button or `/` (each pill turns into the skill's name, its SKILL.md after the message) */
   const [skillRefs, setSkillRefs] = React.useState<PromptReference[]>([]);
   const composerPills = React.useMemo(
@@ -1323,7 +1323,8 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     && !followUpFilled);
   const canContinue = continuing && chatRestored && online && Boolean(running.has(sessionId) || asset?.unsent
     || !nativeRecovery || shownSessionItem?.agentSessions?.[agent]);
-  const sendLabel = t(stopping ? 'composer.stopTask' : continuing ? 'composer.continueTask' : 'project.sendFollowUp');
+  const stopLabel = t('composer.stopTask');
+  const sendLabel = t(continuing ? 'composer.continueTask' : 'project.sendFollowUp');
   const canSend = followUpFilled && chatRestored && online;
   const continueTask = () => {
     if (!asset || !canContinue || resumeRequests.current.has(asset.id)) return;
@@ -1660,18 +1661,35 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
               mentions={{ providers: mentionProviders, label: t('mention.menu'), onMention: loadMentionFiles }}
             />
           </div>
-          <Tooltip label={sendLabel} shortcut={stopping ? 'Esc' : continuing ? undefined : 'Enter'}>
-            <button
-              type="button"
-              onClick={stopping ? () => { if (asset) stopTurn(asset.id); } : continuing ? continueTask : submitFollowUp}
-              disabled={!stopping && (continuing ? !canContinue : !canSend)}
-              data-composer-action
-              className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:text-[var(--text-faint)] disabled:hover:bg-transparent"
-              aria-label={sendLabel}
-            >
-              {stopping ? <Square size={11} fill="currentColor" /> : continuing ? <Play size={13} fill="currentColor" /> : <CornerDownLeft size={14} />}
-            </button>
-          </Tooltip>
+          {stopping ? (
+            <Tooltip label={stopLabel} shortcut="Esc">
+              <button
+                type="button"
+                onClick={() => { if (asset) stopTurn(asset.id); }}
+                data-composer-action
+                data-composer-stop=""
+                className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+                aria-label={stopLabel}
+              >
+                <Square size={11} fill="currentColor" />
+              </button>
+            </Tooltip>
+          ) : null}
+          {!stopping || followUpFilled ? (
+            <Tooltip label={sendLabel} shortcut={continuing ? undefined : 'Enter'}>
+              <button
+                type="button"
+                onClick={continuing ? continueTask : submitFollowUp}
+                disabled={continuing ? !canContinue : !canSend}
+                data-composer-action
+                data-composer-send=""
+                className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:text-[var(--text-faint)] disabled:hover:bg-transparent"
+                aria-label={sendLabel}
+              >
+                {continuing ? <Play size={13} fill="currentColor" /> : <CornerDownLeft size={14} />}
+              </button>
+            </Tooltip>
+          ) : null}
         </div>
       </div>
       <div className="flex items-center gap-0.5 px-0.5">

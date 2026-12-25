@@ -20,9 +20,9 @@
  */
 import { moveToTrash } from './trash.mjs';
 import { recycle } from './recycle-bin.mjs';
-import { createHmac, randomBytes } from 'node:crypto';
-import { constants, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { constants, createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PROJECT_DIR, isProjectFolder, outerProject, projectMarks, settleEarlierDir } from '../../src/project-folder.mjs';
@@ -663,16 +663,104 @@ export async function forgetProject(/** @type {string} */ id) {
   });
 }
 
+/** SHA-256 of a file, read in stream (a project may hold big media). @param {string} path @returns {Promise<string>} */
+function fileSha256(path) {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(path);
+    stream.on('error', reject);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
 /**
- * Move the library: from now on new projects go to `to` (null: the default), and with `move`, the projects in the old
- * library go with it, each folder whole (to "Name 2" when the new library already has a "Name"). Across disks a project
- * is copied, then its old folder goes to the Trash. Anything else in the old folder stays. A project that cannot move
- * stays where it is, in the list, and is named in `failed`. Across disks a project is copied whole and the old folder
- * sent to the trash; an old folder the trash will not take (the Recycle Bin refusing one bigger than it holds, a
- * trash on another disk) stays on the old disk and is named in `left`: the project has moved, the copy being whole.
- * @param {string | null} to @param {{ move?: boolean, choose: (folder: string | null) => void | Promise<void> }} options
+ * What a project folder holds, for checking a copy: each file's relative path → its size and SHA-256, hidden parts
+ * included (the project's own `.bobbyfilm/` too). Links and special files are not part of it.
+ * @param {string} dir
+ * @returns {Promise<Map<string, { size: number, sha256: string }>>}
  */
-export async function moveLibrary(to, { move = false, choose }) {
+export async function folderManifest(dir) {
+  /** @type {Map<string, { size: number, sha256: string }>} */
+  const out = new Map();
+  const walk = async (/** @type {string} */ rel) => {
+    const at = rel ? join(dir, rel) : dir;
+    for (const e of await readdir(at, { withFileTypes: true })) {
+      const name = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) await walk(name);
+      else if (e.isFile()) {
+        const info = await stat(join(dir, name));
+        out.set(name, { size: info.size, sha256: await fileSha256(join(dir, name)) });
+      }
+    }
+  };
+  await walk('');
+  return out;
+}
+
+/** Total bytes of a manifest. @param {Map<string, { size: number }>} manifest */
+const manifestBytes = (manifest) => [...manifest.values()].reduce((n, file) => n + file.size, 0);
+
+/** Free bytes on the volume holding `dir`; NaN when the platform does not say. */
+async function freeBytes(/** @type {string} */ dir) {
+  try {
+    const s = await statfs(dir);
+    return Number.isFinite(s.bavail) ? s.bavail * s.bsize : NaN;
+  } catch { return NaN; }
+}
+
+/** Whether `needed` bytes fit in `free` bytes: unknown free space never blocks a copy. @param {number} needed @param {number} free */
+export function fitsOnDisk(needed, free) {
+  return !Number.isFinite(free) || needed <= free;
+}
+
+/**
+ * Copy project folder `folder` to `target` for good: it has to fit on the destination's disk before a byte is written,
+ * and the copy is checked against the original (every file present, same size and checksum) before anyone switches to
+ * it. On any failure the partial copy goes and the original stays untouched.
+ * @param {string} folder @param {string} target @param {string} into
+ * @param {{ free: (dir: string) => Promise<number>, manifest: (dir: string) => Promise<Map<string, { size: number, sha256: string }>> }} o
+ */
+async function copyChecked(folder, target, into, { free, manifest }) {
+  const before = await manifest(folder);
+  const needed = manifestBytes(before);
+  const room = await free(into);
+  if (!fitsOnDisk(needed, room)) throw new Error(`not enough room at the destination: it needs ${needed} bytes, ${Number.isFinite(room) ? room : '?'} free`);
+  try {
+    await cp(folder, target, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
+    const after = await manifest(target);
+    if (after.size !== before.size) throw new Error(`the copy is not whole: ${after.size} files of ${before.size}`);
+    for (const [name, file] of before) {
+      const copy = after.get(name);
+      if (!copy) throw new Error(`the copy is missing ${name}`);
+      if (copy.size !== file.size) throw new Error(`the copy of ${name} is not whole: ${copy.size} of ${file.size} bytes`);
+      if (copy.sha256 !== file.sha256) throw new Error(`the copy of ${name} differs from the original (checksum)`);
+    }
+  } catch (e) {
+    /* half a copy is no project: it goes (never to the trash, which could keep a broken copy around), the original stays */
+    await rm(target, { recursive: true, force: true }).catch(() => {});
+    throw e;
+  }
+}
+
+/**
+ * Move the library: from now on new projects go to `to` (null: the default), and with `move` or `copy`, the projects
+ * in the old library go with it, each folder whole (to "Name 2" when the new library already has a "Name").
+ * `copy`: every project is copied to the new library, checked (file list, sizes, checksums; and the destination's free
+ * space before the first byte), switched to, and the original folder is kept untouched where it was (`kept` says how
+ * many). `move`: on the same disk the folder is renamed; across disks it is copied and checked the same way, then the
+ * old folder goes to the Trash (an old folder the trash will not take stays on the old disk, named in `left`, the project
+ * moved to the checked copy). When a copy does not fit or fails its check, the project stays where it was, untouched,
+ * and is named in `failed` with the reason. Anything else in the old folder stays.
+ * @param {string | null} to
+ * @param {{
+ *   move?: boolean, copy?: boolean,
+ *   choose: (folder: string | null) => void | Promise<void>,
+ *   free?: (dir: string) => Promise<number>,
+ *   manifest?: (dir: string) => Promise<Map<string, { size: number, sha256: string }>>,
+ * }} options
+ */
+export async function moveLibrary(to, { move = false, copy = false, choose, free = freeBytes, manifest = folderManifest }) {
   const from = libraryRoot();
   const previousSaved = savedRoot();
   await choose(to);
@@ -682,7 +770,7 @@ export async function moveLibrary(to, { move = false, choose }) {
   /** @type {{ name: string, path: string, error: string }[]} */
   const left = [];
   let moved = 0;
-  if (!move || !relative(from, into) || sameFolder(from, into) || !existsSync(from)) return { moved, failed, left };
+  if ((!move && !copy) || !relative(from, into) || sameFolder(from, into) || !existsSync(from)) return { moved, failed, left };
   await mkdir(into, { recursive: true });
   return exclusive(async () => {
     const state = await readState();
@@ -691,20 +779,18 @@ export async function moveLibrary(to, { move = false, choose }) {
       let target = join(into, basename(folder));
       for (let n = 2; existsSync(target); n++) target = join(into, `${basename(folder)} ${n}`);
       try {
-        try {
-          await rename(folder, target);
-        } catch (e) {
-          if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EXDEV') throw e;
+        if (copy) {
+          await copyChecked(folder, target, into, { free, manifest });
+        } else {
           try {
-            await cp(folder, target, { recursive: true, errorOnExist: true, force: false, preserveTimestamps: true });
-          } catch (copying) {
-            /* half a copy is no project: it goes, the original stays */
-            if (existsSync(target)) await moveToTrash(target).catch(() => {});
-            throw copying;
+            await rename(folder, target);
+          } catch (e) {
+            if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EXDEV') throw e;
+            await copyChecked(folder, target, into, { free, manifest });
+            /* the copy checked whole, the project is moved; an old folder the trash refuses stays, and is said */
+            try { await moveToTrash(folder); }
+            catch (e) { left.push({ name: basename(folder), path: folder, error: /** @type {Error} */ (e).message }); }
           }
-          /* the copy whole, the project is moved; an old folder the trash refuses stays, and is said */
-          try { await moveToTrash(folder); }
-          catch (e) { left.push({ name: basename(folder), path: folder, error: /** @type {Error} */ (e).message }); }
         }
       } catch (e) {
         failed.push({ name: basename(folder), error: /** @type {Error} */ (e).message });
@@ -716,6 +802,6 @@ export async function moveLibrary(to, { move = false, choose }) {
       for (const r of state.recent) if (r.path === folder || r.path === was) r.path = real;
     }
     await writeState(state);
-    return { moved, failed, left };
+    return { moved, ...(copy ? { kept: moved } : {}), failed, left };
   });
 }
