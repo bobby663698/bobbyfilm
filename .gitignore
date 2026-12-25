@@ -47,3 +47,6 @@ verify_features.py
 verify_app.py
 scripts/verify_delivery.py
 scripts/verify-upgrade.mjs
+
+# screenshots written by the real-browser verification runs
+e2e/screenshots/
