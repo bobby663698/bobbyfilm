@@ -178,3 +178,13 @@
   - `base-film-sample.log`：`compose`/`video-fill`/`video-steady`/`metal-captions` 48 tests，33 pass，**12 fail 与当前同名**（`window.film … did not appear`、steadied 4.76→4.77、fill/ink 等待类），确认为缺少页面运行环境的既有失败。
   - `preview-cue.test.mjs`（cut 484）单独连跑 3 次 3/3 PASS，连同桌面/包测试并行时偶发超时，定为时序 flaky；461 为 Windows 文件锁 EPERM，重跑通过。
 - 证据目录：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/`（新增 `base-pkg-sample.log`、`base-desktop-sample.log`、`base-film-sample.log`）。
+
+### v2.0.1 进行中（`429172b` → 变基后 `866b126`；版本 `6fcbc5a`）
+- 插件边界清零（`329dab9`→`5bcf178`）：`pluginApi` 增 `request(path, init)`；四个内核组件改调 `pluginApi('film')`；Film 插件从 `bobbyfilm/editor` 引入 `pluginApi`。
+- 本轮补做附录项（`429172b`→`866b126`）：
+  - CUT05：画布 `pointercancel`/丢失捕获统一走 `abortPointer`，撤销预览零写入；蒙版叠加层同样改 `cancel()`；e2e `plugins/cut/test/stage-cancel.test.mjs` 2/2 PASS（dist-v201c 构建）。
+  - CUT06：`SliderField` 增加中止/卸载恢复与双击清除待提交计时器。
+  - CUT03：`SourcePreview` 入出点键按 `scope + path` 区分，组件按同键重建；`ProjectView` 传项目/收藏空间 scope。
+  - CUT11：补画面命中绑定查询与项目，改词或新搜索先清空旧命中，失败无可点旧项；已选来源常显于折叠面板之外。
+- 版本 2.0.1 已 bump 并推送 `origin/dev/v2-first-batch`（先变基到远端同内容历史 `5dcf6ab`，快进推送 `5dcf6ab..6fcbc5a`）。
+- 尚未完成：CUT07、CUT09、CUT16、CUT17、CUT19、DS09、DS22、DS29；Windows 安装包/zip 构建、`verify-package` 与覆盖 `F:/新建文件夹/bobbyfilm` 日常版（现仍为 2.0.0）待执行。
