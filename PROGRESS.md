@@ -158,7 +158,7 @@
 - 单元与服务测试（携带 ffmpeg PATH）：
   - 服务端 + 记忆：843 tests，827 pass，**4 fail 全部为基线既有**（`community-stats` 112、`derived-ahead` 115、`skill-catalog` 289/292；已在 `dd9e3bb` 基线副本 `D:/bobbyfilm-accept/wt-base` 复现同样失败：112 期望本地 4510 而实现走 `openfilm.dev`，289/292 期望空 Discover 但仓库自带 14 个 bundled 技能）；11 skip，1 cancelled = `exports.test.mjs` 文件级 600s 超时被中断。
   - `exports.test.mjs` 单独重跑：85 tests，80 pass，2 fail，2 skip，1 cancelled（文件本身耗时超过 10 分钟）；fail 13「渲染进程永不持续」单跑通过（资源竞争 flaky）；fail 18「manual draft concurrency 3 !== 4」在基线副本同样 `3 !== 4`（基线既有）。
-  - `packages/bobbyfilm` 包全量：1017 tests，989 pass，**11 fail 均为基线既有**（97/100/349/352/649/686/687/688/939/943/944；逐项在基线副本复现：社区统计、视频探测事实、内置技能列表、workspace-dock presets、plugin-boundary 4 项）；17 skip。
+  - `packages/bobbyfilm` 包全量：1017 tests，989 pass，**10 fail 均为基线既有**（97/100/349/352/649/686/688/939/943/944；见文末补证）；17 skip。原第 11 项 687「kernel's tests are its own」为**本轮新增**（P1-2 的 `keymap.test.ts` 直接读 `plugins/cut/plugin.json`），已迁出内核修复，详见文末。
   - `plugins/cut` 全量：517 tests，492 pass，2 fail（461 EPERM 重跑通过=Windows 文件锁 flaky；484 preview-cue「about:blank 10s 等待」当前两次 1 通 1 败、基线通过=时序 flaky）；23 skip。
   - `plugins/film` lib+src：714 tests，670 pass，28 fail（全部为依赖真实页面渲染环境的既有失败，抽样 compose/metal-timeline 在基线副本同样失败）；16 skip。
   - `apps/desktop` 全量：704 tests，667 pass，19 fail，1 cancelled，17 skip；失败集中在未改动的 agent/chat/release/菜单类，抽查 `agent-context`、`menu`、`openfilm-models`、`upload-release` 在基线副本同样失败；本轮改动的 memory 测试全部通过。
@@ -167,3 +167,14 @@
   - 报告附录中尚未覆盖的 P1/中风险项（CUT03/CUT05–CUT09/CUT11/CUT13–CUT19 中未列明项、DS09 迁移空间预检、DS22 聊天输入/停止按钮分离、DS29 发布最终清单等）未在本轮实现。
   - 基线既有测试失败与环境 flaky（见上）；`e2e/editor` 有 9 个跳过项（`no ffmpeg` 类）。
   - Mac 真机行为（触控板手势、⌘M 与系统最小化竞争、中文输入法选词）仍需实机复核。
+
+### 终检后复核：插件边界新增失败修复 + 基线复现补证（`621a7cf`）
+- 发现：重跑终检日志时发现 `packages/bobbyfilm` 的 plugin-boundary 测试第 2 项 `testsReachPlugins` 为 `["editor/ui/src/lib/keymap.test.ts"]`，而 `dd9e3bb` 基线为 `[]`。该用例由本分支 P1-2 引入，在测试里用相对路径读取 `plugins/cut/plugin.json`，属本轮真实新增失败，不是基线既有。
+- 修复 `621a7cf`：内核 `keymap.test.ts` 删除读取 Cut 清单的 A1/A2 用例（保留 BOARD 装置对 restore/冲突逻辑的覆盖），清理因此无用的 `readFileSync`/`restoreLostKeys`/`unboundActions` 导入；在 `plugins/cut/test/keymap-manifest.test.mjs` 新增 3 条插件侧测试，仅经公共名 `bobbyfilm/editor`（`keyTableOf`/`schemeKeymap`/`actionOf`/`conflictOf`/`platformCombo`）校验 Cut 真实清单：表合并与 owner、三方案两平台无重复键、Split 默认 mod+B 与 mod+E 冲突归 `work-mode`。
+- 验证：`keymap.test.ts` 13/13 PASS；`plugins/cut/test/keymap-manifest.test.mjs` 3/3 PASS；`scripts/plugin-boundary.test.mjs` 的 `testsReachPlugins` 已回 `[]`（剩余 2 fail 为基线既有的 4 处内核文件命名插件路径、film 插件按路径引 `editor/ui/src/lib/plugin-api.ts`）；`tsc -p editor/ui` 0 错。
+- 基线补证（新建 `dd9e3bb` 工作树 `D:/bobbyfilm-accept/wt-scan`，依赖用目录联接，验证后已解除并移除，真实仓库依赖完好）：
+  - `base-pkg-sample.log`：`community-stats`、`derived-ahead`、`skill-catalog`、`workspace-dock`、`plugins-catalog`、`plugins` 6 个文件 55 tests，47 pass，**8 fail 与当前同名**（覆盖 97/100/349/352/649/939/943/944）。
+  - `base-desktop-sample.log`：10 个桌面端测试文件 92 tests，73 pass，**19 fail 与当前全量日志同名逐项一致**（release 上传、agent 上下文/技能/过期清理、模型提示词、chat 音频、Ctrl+Q 菜单、不可达重试、云端模型、Editor ready 导出）。
+  - `base-film-sample.log`：`compose`/`video-fill`/`video-steady`/`metal-captions` 48 tests，33 pass，**12 fail 与当前同名**（`window.film … did not appear`、steadied 4.76→4.77、fill/ink 等待类），确认为缺少页面运行环境的既有失败。
+  - `preview-cue.test.mjs`（cut 484）单独连跑 3 次 3/3 PASS，连同桌面/包测试并行时偶发超时，定为时序 flaky；461 为 Windows 文件锁 EPERM，重跑通过。
+- 证据目录：`D:/bobbyfilm-accept/next/bf53-r1/evidence/v201/`（新增 `base-pkg-sample.log`、`base-desktop-sample.log`、`base-film-sample.log`）。
