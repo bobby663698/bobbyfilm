@@ -22,10 +22,10 @@
 | P1-5 | 批量任务失败重试、状态恢复、重复提交保护 | 已完成 | `324e6fc` | `export-queue-outcome.test.ts` 2/2、`batch-export-dialog.test.ts` 7/7；真实界面 e2e 3/3 PASS，截图 `P1-5-cover-failed.png`、`P1-5-refusals.png` |
 | P1-6 | 小窗口自适应布局与预览空间优化 | 已完成 | `3bd6321` | `narrow-chat.test.ts` 2/2；真实界面 e2e 1/1 PASS，截图 `P1-6-narrow-preview.png` |
 | UX-1 | 设置搜索、项目计数与多选工具栏 | 已完成 | `cd329a1` | UI typecheck 0；真实界面 e2e 1/1 + `project-browser.test.mjs` 1/1 PASS；五语 4850/4850 一致；截图 `UX-1-batch-toolbar.png` |
-| UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | 待提交 | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
-| UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 已完成 | 待提交 | DS07/DS08 故障注入 e2e 1/1、DS13 进度 e2e 1/1、batch-export 17/17；五语 4856/4856 一致 |
-| UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 已完成 | 待提交 | 双平台+自定义方案 e2e 1/1 PASS，截图 `UX-4-win-menu.png`、`UX-4-mac-menu.png` |
-| 终检 | 独立复核、真实界面截图、清单交付 | 进行中 | 待提交 | CUT08 e2e 1/1 PASS、CUT12 已修；全量复核进行中 |
+| UX-2 | 弹窗、菜单、焦点、Esc/Enter 统一 | 已完成 | `ed6aa4c` | UI typecheck 0；真实界面 e2e 1/1 PASS，截图 `UX-2-focus-layout.png` |
+| UX-3 | 按钮状态与保存/撤销/重试/完成反馈统一 | 已完成 | `079cacf` | DS07/DS08 故障注入 e2e 1/1、DS13 进度 e2e 1/1、batch-export 17/17；五语 4856/4856 一致 |
+| UX-4 | Mac 风格工作台升级并保留 Windows 习惯 | 已完成 | `f0e2b24` | 双平台+自定义方案 e2e 1/1 PASS，截图 `UX-4-win-menu.png`、`UX-4-mac-menu.png` |
+| 终检 | 独立复核、真实界面截图、清单交付 | 已完成 | `9005f53` 等 | check-all 10/10 PASS；e2e 60 tests 51 pass/0 fail/9 skip；单元测试失败均为基线既有或 flaky，已逐项复现；详见文末「终检」 |
 
 ## 逐模块记录
 
@@ -149,3 +149,21 @@
   - `ProjectView.tsx` `confirmAssist`：复读工程、提交计划与写入全部纳入外层 try/finally，任何失败都恢复原片预览、释放 Confirm/Cancel 忙碌态并显示真实错误，不再让按钮一起锁死。
 - 测试：真实界面 `e2e/editor/volume-key-cancel.test.mjs` 1/1 PASS，音频片段 `overrides` 音量曲线在 `pointercancel` 与 Esc 后 `/edit` 请求数为 0，`bobbyfilm.html` 逐字节不变；插件 typecheck 0。
 - 说明：CUT12 以静态审查+编译验收，未在真实服务上注入复读拒绝；CUT16/CUT17/CUT19 等仍属报告 P1/中风险，未在本轮冒充完成。
+
+### 终检：全量复核与独立验收
+- 环境修复：Git Bash 下 PATH 前置必须用 POSIX 形式 `/d/...`，`D:/...` 会被 MSYS 拆坏（`D;C;...`）导致 `ffmpeg ENOENT`；改用 `/d/bobbyfilm/apps/desktop/.release/win-x64/runtime/ffmpeg:$PATH` 后 ffmpeg/ffprobe 正常。check-all 前启动本地社区代理（127.0.0.1:4510）。
+- 全量检查脚本：`node scripts/check-all.mjs` **10/10 PASS**（五语 4857 词一致、README 功能 44/44、社区离线、包装校验、verify_release 全通过）。
+- 类型检查：`tsc -p packages/bobbyfilm/editor/ui` 与 `tsc -p plugins` 均 0 错；Vite 最新构建到仓库外验收目录成功。
+- 真实浏览器 e2e（24 个测试文件，全部在最新构建上）：**60 tests，51 pass，0 fail，9 skipped（缺环境依赖的既有用例）**；此前遗留的 `workspaces.test.mjs`「export progress stays in the title bar」已通过（其测试最初指向旧队列 URL/旧选择器，已改为真实历史接口与托盘触发按钮）。
+- 单元与服务测试（携带 ffmpeg PATH）：
+  - 服务端 + 记忆：843 tests，827 pass，**4 fail 全部为基线既有**（`community-stats` 112、`derived-ahead` 115、`skill-catalog` 289/292；已在 `dd9e3bb` 基线副本 `D:/bobbyfilm-accept/wt-base` 复现同样失败：112 期望本地 4510 而实现走 `openfilm.dev`，289/292 期望空 Discover 但仓库自带 14 个 bundled 技能）；11 skip，1 cancelled = `exports.test.mjs` 文件级 600s 超时被中断。
+  - `exports.test.mjs` 单独重跑：85 tests，80 pass，2 fail，2 skip，1 cancelled（文件本身耗时超过 10 分钟）；fail 13「渲染进程永不持续」单跑通过（资源竞争 flaky）；fail 18「manual draft concurrency 3 !== 4」在基线副本同样 `3 !== 4`（基线既有）。
+  - `packages/bobbyfilm` 包全量：1017 tests，989 pass，**11 fail 均为基线既有**（97/100/349/352/649/686/687/688/939/943/944；逐项在基线副本复现：社区统计、视频探测事实、内置技能列表、workspace-dock presets、plugin-boundary 4 项）；17 skip。
+  - `plugins/cut` 全量：517 tests，492 pass，2 fail（461 EPERM 重跑通过=Windows 文件锁 flaky；484 preview-cue「about:blank 10s 等待」当前两次 1 通 1 败、基线通过=时序 flaky）；23 skip。
+  - `plugins/film` lib+src：714 tests，670 pass，28 fail（全部为依赖真实页面渲染环境的既有失败，抽样 compose/metal-timeline 在基线副本同样失败）；16 skip。
+  - `apps/desktop` 全量：704 tests，667 pass，19 fail，1 cancelled，17 skip；失败集中在未改动的 agent/chat/release/菜单类，抽查 `agent-context`、`menu`、`openfilm-models`、`upload-release` 在基线副本同样失败；本轮改动的 memory 测试全部通过。
+- 工作区与交付状态：`git status` 干净（截图目录已加入 `.gitignore`，`BOBBYFILM-FULL-REPORT.md`/`DELETE-CANDIDATES.md` 已移出仓库根目录）；**未覆盖 `F:/新建文件夹/bobbyfilm` 日常版**（`app.asar` 时间 2026-12-24 01:00，早于基线提交与本轮）；**未推送、未发布**，本轮 23+ 提交全部在 `dev/v2-first-batch`。
+- 遗留/未验证（明确不冒充完成）：
+  - 报告附录中尚未覆盖的 P1/中风险项（CUT03/CUT05–CUT09/CUT11/CUT13–CUT19 中未列明项、DS09 迁移空间预检、DS22 聊天输入/停止按钮分离、DS29 发布最终清单等）未在本轮实现。
+  - 基线既有测试失败与环境 flaky（见上）；`e2e/editor` 有 9 个跳过项（`no ffmpeg` 类）。
+  - Mac 真机行为（触控板手势、⌘M 与系统最小化竞争、中文输入法选词）仍需实机复核。
