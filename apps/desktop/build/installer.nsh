@@ -151,11 +151,18 @@
       !insertmacro BobbyFilmProgramFiles BobbyFilmSetAsideFile
       !insertmacro BobbyFilmProgramFolders BobbyFilmSetAsideFolder
       ${If} $R0 != 0
-        DetailPrint "File is busy, aborting: $R0"
+        StrCpy $R1 "$R0"
+        DetailPrint "File is busy, aborting: $R1"
+        ClearErrors
+        FileOpen $R2 "$TEMP\bobbyfilm-update.log" a
+        ${IfNot} ${Errors}
+          FileWrite $R2 "Can't set aside: $R1$\r$\n"
+          FileClose $R2
+        ${EndIf}
         Push ""
         Call un.BobbyFilmRestoreFiles
         Pop $R0
-        Abort `Can't set aside "$R0".`
+        Abort `Can't set aside "$R1".`
       ${EndIf}
     ${EndIf}
 

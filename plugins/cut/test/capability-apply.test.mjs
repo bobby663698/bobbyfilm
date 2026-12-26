@@ -39,6 +39,8 @@ test('功能面板：12 项可应用到当前工程并真改影片，其余只�
     await page.goto(`${editor.origin}/projects/${project.id}?key=${editor.key}`);
     const entry = page.locator('[data-capability-toolbox-button]');
     await entry.waitFor({ state: 'visible' });
+    /* capabilities only apply to the editor's selected clip: never a guess at the first one */
+    await page.locator('[data-block-id]').first().click();
     await entry.click();
     const panel = page.locator('[data-capability-toolbox]');
     await panel.waitFor({ state: 'visible' });
@@ -58,6 +60,7 @@ test('功能面板：12 项可应用到当前工程并真改影片，其余只�
     await undo.click();
     await undo.waitFor({ state: 'detached' });
     assert.doesNotMatch(await readFile(join(root, 'bobbyfilm.html'), 'utf8'), /speed="1\.5"/, '撤销真的把影片退回去了');
+    await panel.getByRole('button', { name: '开始', exact: true }).click();
     await apply.click();
     await panel.getByText(/已应用到当前工程/).waitFor({ state: 'visible' });
 

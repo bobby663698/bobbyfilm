@@ -96,6 +96,8 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
   const [applying, setApplying] = React.useState(false);
   const [undoSnapshot, setUndoSnapshot] = React.useState<CapabilityUndo | null>(null);
   const previewOf = React.useRef<{ rev: string; targetId: string } | null>(null);
+  /* the rev our own apply just produced: loading the clips changes rev and must not wipe its own undo snapshot */
+  const ownApplyRev = React.useRef<string | null>(null);
   const sectionRef = React.useRef<HTMLElement | null>(null);
   const [narrow, setNarrow] = React.useState(false);
 
@@ -133,6 +135,10 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
 
   /* A change of selection, project or film version invalidates any preview and undo snapshot still on screen. */
   React.useEffect(() => {
+    if (ownApplyRev.current && ownApplyRev.current === rev) {
+      ownApplyRev.current = null;
+      return;
+    }
     setResult(undefined);
     setUndoSnapshot(null);
     previewOf.current = null;
@@ -194,6 +200,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
     const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
       ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
     setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    ownApplyRev.current = typeof (r.value as { rev?: unknown })?.rev === 'string' ? (r.value as { rev: string }).rev : null;
     loadClips();
     onResult?.(chosen.name, r.value);
   };

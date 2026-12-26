@@ -7,7 +7,7 @@
  * reads the repository's own (src/plugins-dir.mjs). Tests, their fixtures, dev scripts, tsconfigs and node_modules are
  * left out; the workbenches' sources go along (small, and what a person reading the package looks for).
  */
-import { cpSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, renameSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +15,9 @@ const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(PACKAGE, '..', '..', 'plugins');
 const BUNDLED = join(PACKAGE, 'plugins');
 
-rmSync(BUNDLED, { recursive: true, force: true });
+/* Move the old copy aside rather than removing thousands of files in one go (release.mjs does the same for its
+   stage and output): slow on Windows, and a single bulk delete can be stopped by a safety guard. */
+if (existsSync(BUNDLED)) renameSync(BUNDLED, `${BUNDLED}.old-${Date.now()}`);
 if (!process.argv.includes('--clean')) {
   if (!existsSync(SOURCE)) throw new Error(`no plugins to bundle at ${SOURCE}`);
   cpSync(SOURCE, BUNDLED, {

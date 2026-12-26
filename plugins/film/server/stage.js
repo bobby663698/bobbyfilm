@@ -1796,6 +1796,8 @@
       return (hooks()?.captions?.() ?? []).map(({ el, ...cue }) => ({ ...cue, box: rect(el), text: rect(el.querySelector('.cue-text') ?? el) }));
     },
     vision({ id }) { return hooks()?.vision?.(id) ?? { phase: 'idle' }; },
+    /* where a video clip's processed copy (its grade, its steadying) stands: making, ready, or failed */
+    processed({ id }) { return hooks()?.processed?.(id) ?? null; },
     visionPreview(args) { hooks()?.visionPreview?.(args); },
     async visionClear() { await hooks()?.visionClear?.(); return true; },
     visionRetry({ id }) { hooks()?.visionRetry?.(id); },

@@ -18,38 +18,38 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "2.0.3",
+  "version": "2.0.4",
   "date": "2026-12-26",
   "notes": {
     "zh-CN": [
-      { "kind": "new", "text": "8 套内置场景模板已复制进「我的项目」库，打开项目即可直接套用，不再只留在安装目录里。" },
-      { "kind": "improved", "text": "离线社区缓存会在启动时自动重建，社区技能与插件在断网时也能正常浏览。" },
-      { "kind": "improved", "text": "发版流水线改为直接发布到 GitHub Releases，今后打标签就会自动构建并上架，无需额外对象存储。" },
-      { "kind": "fixed", "text": "修复右键菜单标题影响菜单项顺序、项目改名时的会话桥接、卸载清理与升级备份目录判定，以及搜索索引等待时序等问题。" }
+      { "kind": "fixed", "text": "修复防抖（画面稳定）副本生成后预览不播放、检查器不显示进度的问题。" },
+      { "kind": "fixed", "text": "修复预览调色副本地址参数不一致，调色后的画面能立即在预览中生效。" },
+      { "kind": "fixed", "text": "修复点击功能面板时时间线选中被清空、应用功能后无法撤销的问题。" },
+      { "kind": "fixed", "text": "升级安装器在文件被占用时现在会把具体路径写入诊断日志，便于定位失败原因。" }
     ],
     "en": [
-      { "kind": "new", "text": "The 8 built-in scene templates are now seeded into your Projects library, ready to open directly instead of only living in the install folder." },
-      { "kind": "improved", "text": "The offline community cache rebuilds automatically on launch, so community skills and plugins stay browsable without a connection." },
-      { "kind": "improved", "text": "Release automation now publishes Windows builds straight to GitHub Releases on every version tag, with no separate object storage required." },
-      { "kind": "fixed", "text": "Fixed context-menu heading rows shifting menu order, project-rename session bridging, uninstaller cleanup of the upgrade backup, and search-index timing." }
+      { "kind": "fixed", "text": "Fixed the steadied-copy preview: the inspector now reports progress and the preview plays the stabilized copy." },
+      { "kind": "fixed", "text": "Fixed a graded-copy URL mismatch so color grades take effect in the preview right away." },
+      { "kind": "fixed", "text": "Fixed the capability panel clearing the timeline selection and losing the undo snapshot right after applying." },
+      { "kind": "fixed", "text": "The updater installer now logs the exact busy file path to a diagnostic log when an upgrade is blocked." }
     ],
     "ja": [
-      { "kind": "new", "text": "内蔵の8種類のシーンテンプレートが「プロジェクト」ライブラリにコピーされ、インストールフォルダーから探さずに直接開けます。" },
-      { "kind": "improved", "text": "オフラインのコミュニティキャッシュが起動時に自動再構築され、通信がなくてもスキルやプラグインを閲覧できます。" },
-      { "kind": "improved", "text": "リリース自動化がGitHub Releasesへ直接公開するようになり、タグを打つだけでWindows版がビルド・公開されます。" },
-      { "kind": "fixed", "text": "右クリックメニューの見出しによる項目順のずれ、プロジェクト名変更時のセッション連携、アンインストール時のバックアップ削除、検索インデックスの待機順序を修正しました。" }
+      { "kind": "fixed", "text": "手ブレ補正コピーの生成後、インスペクターに進捗が表示されプレビューで再生されない問題を修正しました。" },
+      { "kind": "fixed", "text": "プレビューのグレードコピーURLの不一致を修正し、色補正がすぐに反映されるようにしました。" },
+      { "kind": "fixed", "text": "機能パネルを開くとタイムラインの選択が解除され、適用直後に元に戻せなくなる問題を修正しました。" },
+      { "kind": "fixed", "text": "アップデート時にファイルが使用中でブロックされた場合、対象パスを診断ログへ記録するようにしました。" }
     ],
     "ko": [
-      { "kind": "new", "text": "내장 장면 템플릿 8종이 프로젝트 라이브러리에 복사되어 설치 폴더에서 찾지 않고 바로 열 수 있습니다." },
-      { "kind": "improved", "text": "오프라인 커뮤니티 캐시가 실행 시 자동으로 다시 만들어져 연결 없이도 스킬과 플러그인을 볼 수 있습니다." },
-      { "kind": "improved", "text": "릴리스 자동화가 GitHub Releases에 직접 게시하므로 태그만 푸시하면 Windows 빌드가 자동으로 배포됩니다." },
-      { "kind": "fixed", "text": "우클릭 메뉴 제목 행으로 항목 순서가 바뀌던 문제, 프로젝트 이름 변경 시 세션 연동, 제거 프로그램의 백업 정리, 검색 인덱스 대기 순서를 수정했습니다." }
+      { "kind": "fixed", "text": "흔들림 보정 복사본 생성 후 인스펙터 진행률이 표시되지 않고 미리보기에서 재생되지 않던 문제를 수정했습니다." },
+      { "kind": "fixed", "text": "미리보기 색보정 복사본 URL 불일치를 수정해 적용한 색보정이 즉시 반영되도록 했습니다." },
+      { "kind": "fixed", "text": "기능 패널을 열 때 타임라인 선택이 해제되고 적용 직후 실행 취소가 불가능해지던 문제를 수정했습니다." },
+      { "kind": "fixed", "text": "업데이트 설치 중 파일이 사용 중일 때 해당 경로를 진단 로그에 기록하도록 개선했습니다." }
     ],
     "es": [
-      { "kind": "new", "text": "Las 8 plantillas de escena integradas ya se copian en tu biblioteca de proyectos y se abren directamente sin buscarlas en la carpeta de instalación." },
-      { "kind": "improved", "text": "La caché sin conexión de la comunidad se reconstruye al iniciar, para que puedas consultar habilidades y complementos sin internet." },
-      { "kind": "improved", "text": "La publicación automática sube ahora los builds de Windows directamente a GitHub Releases al etiquetar una versión, sin almacenamiento externo." },
-      { "kind": "fixed", "text": "Se corrigió el orden de las entradas por el encabezado del menú contextual, el puente de sesiones al renombrar proyectos, la limpieza de la copia de seguridad al desinstalar y el tiempo de espera del índice de búsqueda." }
+      { "kind": "fixed", "text": "Se corrigió la vista previa de la copia estabilizada: el inspector muestra el progreso y la vista previa la reproduce." },
+      { "kind": "fixed", "text": "Se corrigió la diferencia en la URL de la copia con color para que los ajustes se apliquen de inmediato en la vista previa." },
+      { "kind": "fixed", "text": "Se corrigió que el panel de capacidades borrara la selección de la línea de tiempo e impidiera deshacer justo después de aplicar." },
+      { "kind": "fixed", "text": "El instalador de actualizaciones registra ahora la ruta exacta del archivo ocupado en un registro de diagnóstico." }
     ]
   }
 };

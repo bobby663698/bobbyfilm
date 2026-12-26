@@ -44,7 +44,10 @@ export function pageSource({ editorOrigin, policy }) {
   /** @type {Map<string, { copy: string | null, expires: NodeJS.Timeout }>} */
   const loads = new Map();
   /** @param {string} root @param {string} file @param {string} source @param {URLSearchParams | undefined} query */
-  const loadKey = (root, file, source, query) => query?.has('of-load') && !query.has('of-grade')
+  /* the preview asks for a graded copy as `?bf-grade=`, the render as `?of-grade=`; both name the same key */
+  const hasGrade = (query) => Boolean(query?.has('of-grade') || query?.has('bf-grade'));
+  const gradeKey = (query) => query?.get('of-grade') ?? query?.get('bf-grade') ?? '';
+  const loadKey = (root, file, source, query) => query?.has('of-load') && !hasGrade(query)
     ? JSON.stringify([root, file, source, query.toString()]) : '';
   return {
     files: (root) => folderFiles(root, {
@@ -56,7 +59,7 @@ export function pageSource({ editorOrigin, policy }) {
       ...(isProjectFolder(root) ? { noFilm: NO_ASSETS } : {}),
       headers: policy(),
       prepare: (file, query, source) => {
-        if ((process.platform === 'darwin' || process.platform === 'win32') && !query?.has('of-grade') && clipKind(file) === 'video' && !loads.has(loadKey(root, file, source, query))) {
+        if ((process.platform === 'darwin' || process.platform === 'win32') && !hasGrade(query) && clipKind(file) === 'video' && !loads.has(loadKey(root, file, source, query))) {
           return preparePreviewMatrix(source, root);
         }
       },
@@ -75,7 +78,7 @@ export function pageSource({ editorOrigin, policy }) {
           loads.set(load, hit);
           return hit.copy;
         }
-        const graded = gradedCopy(root, query?.get('of-grade') ?? '');
+        const graded = gradedCopy(root, gradeKey(query));
         if (graded) return graded;
         const { proxies } = readPrefs();
         const rel = relative(root, file).split(sep).join('/');
@@ -94,7 +97,8 @@ export function pageSource({ editorOrigin, policy }) {
         return copy;
       },
       /* a video graded by LUTs: its graded copy begun in the project's cache, the preview playing it as it is meanwhile */
-      grade: (/** @type {string} */ file, /** @type {string[]} */ luts, /** @type {[number, number] | null} */ time) => gradeSoon(file, luts, root, time),
+      grade: (/** @type {string} */ file, /** @type {string[]} */ luts, /** @type {[number, number] | null} */ time, /** @type {{ strength: number, crop: boolean } | null} */ steady = null) =>
+        gradeSoon(file, luts, root, time, steady),
     }),
     /* a stretch of the film rendered for the preview to play in its place (preview-cache.mjs): its cache, not the
        project's files */
