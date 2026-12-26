@@ -494,19 +494,16 @@ async function waveform(s, from, to, whole = true) {
 
 /**
  * A frame as small as its cell on the sheet (CELL_WIDTH wide, alpha kept): the sheet is one HTML string given to the
- * browser, and the full frames of a 4K stage (5 to 11 MB each as PNG) pass the 100 MB a page can be given. Through files,
- * not a pipe, and given up on after 30 s: the frame as it is when ffmpeg cannot.
+ * browser, and the full frames of a 4K stage (5 to 11 MB each as PNG) pass the 100 MB a page can be given. Through
+ * stdin/stdout, given up on after 30 s: the frame as it is when ffmpeg cannot.
  * @param {Buffer} png @param {string} dir
  */
 function cellPicture(png, dir) {
-  const stem = join(dir, `.cell-${process.pid}-${hash(png)}`);
   try {
-    writeFileSync(`${stem}-in.png`, png);
-    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', `${stem}-in.png`, '-vf', `scale=${CELL_WIDTH}:-1,format=rgb24|rgba`, '-frames:v', '1', `${stem}.png`],
-      { timeout: 30_000, windowsHide: true });
-    return r.status === 0 ? readFileSync(`${stem}.png`) : png;
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', `scale=${CELL_WIDTH}:-1,format=rgb24|rgba`, '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'],
+      { input: png, maxBuffer: 64 * 1024 * 1024, timeout: 30_000, windowsHide: true });
+    return r.status === 0 && r.stdout?.length ? r.stdout : png;
   } catch { return png; }
-  finally { rmSync(`${stem}-in.png`, { force: true }); rmSync(`${stem}.png`, { force: true }); }
 }
 
 /**
@@ -521,15 +518,13 @@ export function framePicture(png, dir) {
   const alpha = png[25] === 4 || png[25] === 6;
   if (alpha && Math.max(png.readUInt32BE(16), png.readUInt32BE(20)) <= FRAME_EDGE) return { data: png, ext: 'png' };
   const ext = alpha ? 'png' : 'jpg';
-  const stem = join(dir, `.frame-${process.pid}-${hash(png)}`);
   try {
-    writeFileSync(`${stem}-in.png`, png);
     const fit = `scale=w='min(${FRAME_EDGE},iw)':h='min(${FRAME_EDGE},ih)':force_original_aspect_ratio=decrease:flags=lanczos`;
-    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', `${stem}-in.png`, '-vf', `${fit},format=${alpha ? 'rgba' : 'yuvj444p'}`,
-      ...(alpha ? [] : ['-q:v', '2']), '-frames:v', '1', '-update', '1', `${stem}.${ext}`], { timeout: 30_000, windowsHide: true });
-    return r.status === 0 ? { data: readFileSync(`${stem}.${ext}`), ext } : { data: png, ext: 'png' };
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-vf', `${fit},format=${alpha ? 'rgba' : 'yuvj444p'}`,
+      ...(alpha ? [] : ['-q:v', '2']), '-frames:v', '1', '-f', 'image2pipe', '-vcodec', alpha ? 'png' : 'mjpeg', 'pipe:1'],
+      { input: png, maxBuffer: 64 * 1024 * 1024, timeout: 30_000, windowsHide: true });
+    return r.status === 0 && r.stdout?.length ? { data: r.stdout, ext } : { data: png, ext: 'png' };
   } catch { return { data: png, ext: 'png' }; }
-  finally { rmSync(`${stem}-in.png`, { force: true }); rmSync(`${stem}.${ext}`, { force: true }); }
 }
 
 async function sheet(browser, shots, meta, from, to, wave, marks, label = 'sound mix') {

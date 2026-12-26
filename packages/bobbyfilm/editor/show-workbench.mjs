@@ -11,9 +11,17 @@ export async function showWorkbench(page, name, { dispatch = false } = {}) {
   const shown = page.locator(`[data-work-mode="${name}"]`);
   if (await shown.count()) return;
   const press = (/** @type {import('playwright-core').Locator} */ el) => (dispatch ? el.dispatchEvent('click') : el.click());
-  await press(page.locator('[data-work-mode]'));
   const row = page.locator(`[data-mode-option="${name}"]`);
-  await Promise.race([row.waitFor(), shown.waitFor()]);
+  /* the button can be painted before its click handler is attached; press again until the menu or mode appears */
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await press(page.locator('[data-work-mode]'));
+    try {
+      await Promise.race([row.waitFor({ timeout: 6_000 }), shown.waitFor({ timeout: 6_000 })]);
+      break;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+  }
   if (await row.count()) await press(row);
-  await shown.waitFor();
+  await shown.waitFor({ timeout: 45_000 });
 }

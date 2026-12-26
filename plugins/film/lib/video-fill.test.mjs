@@ -63,8 +63,8 @@ test('a fill is drawn under its clip, in its bars alone, and goes when it is tak
   });
   const page = await browser.newPage();
   await page.goto(`${site.url}/bobbyfilm.html`);
-  await page.waitForFunction(() => window.bobby?.ready);
-  await page.evaluate(() => window.bobby.frame(0.5));
+  await page.evaluate(() => window.film.ready);
+  await page.evaluate(() => window.film.frame(0.5));
   const seen = await page.evaluate(async () => {
     const { fillBars } = await import(new URL('__film/video-fill.mjs', location.href).href);
     const canvas = /** @type {HTMLCanvasElement | null} */ (document.querySelector('canvas[data-film-fill="tall"]'));

@@ -130,6 +130,8 @@ test('CUT14: a failed cover does not close the export window or re-encode the vi
     await page.getByRole('button', { name: 'Export', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Export' });
     await dialog.waitFor();
+    /* the covers load asynchronously; wait for them so the main cover is ticked before exporting */
+    await dialog.locator('[data-export-cover-tick]').first().waitFor();
     await dialog.getByRole('button', { name: 'Export', exact: true }).last().click();
     await dialog.locator('[data-export-retry-cover]').waitFor();
     assert.equal(coverCalls, 1);

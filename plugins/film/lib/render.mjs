@@ -245,7 +245,8 @@ async function renderPass(args, opts, requestSurface) {
   };
   const swap = (/** @type {string} */ file, /** @type {URLSearchParams | undefined} */ query, /** @type {string} */ source = file, /** @type {string | undefined} */ referer = undefined) => {
     if (clipKind(file) === 'video') videos.add(file);
-    const gradedCopy = graded.get(query?.get('of-grade') ?? '');
+    const cppKey = query?.get('bf-grade') ?? query?.get('of-grade') ?? '';
+    const gradedCopy = graded.get(cppKey);
     if (gradedCopy) return gradedCopy;
     /* a copy of the parts the film plays of a long video (to seek in it, or to show it as it is) goes to the film
        alone: a page in it that plays the same file may play another part, which the copy does not have (one that does
@@ -980,8 +981,9 @@ async function renderPass(args, opts, requestSurface) {
       const preparing = ahead?.file(file);
       if (preparing) return preparing;
       const original = pageOriginals?.has(file);
-      if (original ? fromFilm(referer) || graded.has(query?.get('of-grade') ?? '') || unshown.has(file)
-        : examined.has(file) || query?.has('of-grade') || clipKind(file) !== 'video') return;
+      const gradeKey = query?.get('bf-grade') ?? query?.get('of-grade') ?? '';
+      if (original ? fromFilm(referer) || graded.has(gradeKey) || unshown.has(file)
+        : examined.has(file) || Boolean(gradeKey) || clipKind(file) !== 'video') return;
       const running = pending.get(file);
       if (running) return running;
       const job = queue.then(async () => {

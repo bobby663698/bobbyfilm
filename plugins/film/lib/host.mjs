@@ -298,7 +298,7 @@ export function folderFiles(root, { inject = PAGE_INJECT, timelineInject = injec
       else {
         // The URL names the original even when Chromium is reading its transparent
         // WebM copy. Borrow only the packet grid of a matching full-length copy.
-        const copy = process.platform === 'darwin' && swap && !query?.has('of-original') && !query?.has('of-grade')
+        const copy = process.platform === 'darwin' && swap && !query?.has('of-original') && !(query?.has('bf-grade') || query?.has('of-grade'))
           ? swap(file, new URLSearchParams(), file, req.headers.referer) : null;
         const cached = copy && (copy.startsWith(join(root, '.bobbyfilm', 'cache', 'seek') + sep)
           || copy.startsWith(join(root, '.bobbyfilm', 'cache', 'proxies') + sep));

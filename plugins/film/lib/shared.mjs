@@ -150,10 +150,11 @@ export async function open(target, opts = {}) {
     skipMissingAudio: opts.skipMissingAudio,
     pictureOnly: opts.pictureOnly,
     prepare: (file, query, source) => opts.prepare?.(file, query, source)
-      ?? (!query?.has('of-grade') ? matrix?.preparePreviewMatrix(source, loc.root) : undefined),
+      ?? (!(query?.has('bf-grade') || query?.has('of-grade')) ? matrix?.preparePreviewMatrix(source, loc.root) : undefined),
     onSource: opts.onSource,
-    swap: (file, query, source, referer) => opts.swap?.(file, query, source, referer) ?? graded.get(query?.get('of-grade') ?? '') ?? copies.get(file)
-      ?? (source && !query?.has('of-grade') ? matrix?.readyPreviewMatrix(source, loc.root) : null) ?? null,
+    swap: (file, query, source, referer) => opts.swap?.(file, query, source, referer)
+      ?? graded.get(query?.get('bf-grade') ?? query?.get('of-grade') ?? '') ?? copies.get(file)
+      ?? (source && !(query?.has('bf-grade') || query?.has('of-grade')) ? matrix?.readyPreviewMatrix(source, loc.root) : null) ?? null,
     missed: opts.missed,
     grade: opts.grade ?? ((file, luts, time, steady) => {
       const range = keyOf?.range(time) ?? null, key = keyOf?.key(file, luts, false, range, steady ?? null);
