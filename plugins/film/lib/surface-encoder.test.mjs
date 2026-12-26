@@ -64,7 +64,7 @@ test('each painted page carries its own frame number through AVC seams and an un
     <style>body{margin:0;display:flex}div{flex:1;height:360px}</style><body>
     <script>${extra}
       const stripes = Array.from({length:6}, () => document.body.appendChild(document.createElement('div')));
-      window.bobby = { width:640,height:360,duration:2.002,draw(t){
+      window.film = { width:640,height:360,duration:2.002,frame(t){
         const frame = Math.round(t*30000/1001);
         stripes.forEach((el,i) => el.style.background = frame & (1<<i) ? '#eee' : '#111');
       }};
@@ -139,7 +139,7 @@ test('automatic surface decoding retains every B-frame, repeats and cuts and rec
     writeFileSync(join(root, 'bobbyfilm.html'), timeline);
     writeFileSync(join(root, 'top.html'), '<!doctype html><body><div style="position:absolute;width:10px;height:8px;background:#888"></div>'
       + '<script>' + (fault ? 'parent.VideoDecoder=undefined;' : '')
-      + 'window.bobby={width:640,height:360,duration:4,draw(t){document.querySelector("div").style.left=(t*90)+"px"}}</script>');
+      + 'window.film={width:640,height:360,duration:4,frame(t){document.querySelector("div").style.left=(t*90)+"px"}}</script>');
     const out = join(root, scenario + '.mp4');
     const result = await render([root], { out, timeline, fps: 30, workers: 1, silent: true, onProgress() {} });
     if (scenario === 'auto' && result.encoder !== 'h264_webcodecs' && process.env.BOBBYFILM_REQUIRE_SURFACE !== '1')

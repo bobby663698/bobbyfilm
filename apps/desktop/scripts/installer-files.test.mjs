@@ -35,7 +35,12 @@ test('the installer script names BobbyFilm\'s program files, and a packaged file
 test('the uninstaller deletes folders whole only where they are BobbyFilm\'s own, and asks for no other program', () => {
   /* the installation folder, resources and resources\runtime may hold a person's files: never `RMDir /r` on them */
   const recursive = nsh.split(/\r?\n/).filter((line) => /^\s*RMDir\s+\/r\b/.test(line)).map((line) => line.trim());
-  assert.deepEqual(recursive, ['RMDir /r "$INSTDIR\\${NAME}"']);
+  assert.deepEqual(recursive, [
+    'RMDir /r "$INSTDIR\\${NAME}"',
+    // the stash of the previous version set aside by the upgrade guard, removed once install succeeded
+    'RMDir /r "$INSTDIR\\${BOBBYFILM_OLD_DIR}"',
+    'RMDir /r "$INSTDIR\\${BOBBYFILM_OLD_DIR}"',
+  ]);
   /* a check that needs PowerShell stops the installation where a policy or a virus scanner blocks it */
   assert.doesNotMatch(nsh, /powershell|nsExec/i);
   assert.doesNotMatch(nsh, /MessageBox|\bQuit\b/);

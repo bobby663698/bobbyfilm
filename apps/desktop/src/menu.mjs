@@ -100,6 +100,7 @@ export function applicationMenuTemplate({ productName, packaged, language = 'en'
         { type: 'separator' },
         { label: say('closeTab'), accelerator: 'CmdOrCtrl+W', click: () => tabs.close() },
         { label: say('reopenClosedTab'), accelerator: 'CmdOrCtrl+Shift+T', click: () => tabs.reopen() },
+        ...(!mac ? [{ type: 'separator' }, { role: 'quit', label: say('quit'), accelerator: 'Ctrl+Q' }] : []),
       ],
     },
     { label: say('edit'), submenu: editItems },

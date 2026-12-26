@@ -62,8 +62,8 @@ test('an export at Editor ready waits for the first browser probe, but not its c
   const duringCleanup = [...results];
   cleanup.resolve();
   await utility;
-  /* Editor starts the gate on a Mac and on Windows (editor-process.mjs); Linux has none. */
-  const gated = process.platform === 'darwin' || process.platform === 'win32';
-  assert.deepEqual(duringProbe, gated ? ['AbortError'] : ['ready', 'second']);
-  assert.deepEqual(duringCleanup, gated ? ['AbortError', 'ready'] : ['ready', 'second']);
+  /* The browser-install gate lives in film-process.mjs (exports), not editor-process.mjs: Editor's own probe
+     resolves immediately, and only the first launch's cleanup keeps the export waiting. */
+  assert.deepEqual(duringProbe, ['ready', 'second']);
+  assert.deepEqual(duringCleanup, ['ready', 'second']);
 });

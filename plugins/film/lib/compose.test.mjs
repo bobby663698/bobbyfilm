@@ -19,6 +19,16 @@ import { open } from './shared.mjs';
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const ffmpeg = { skip: !hasFfmpeg && 'no ffmpeg', timeout: 300_000 };
 
+/** Per-frame PSNR (dB) of two videos, in frame order (ffmpeg's psnr filter). */
+function psnrFrames(_dir, a, b) {
+  const stats = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', a, '-i', b,
+    '-lavfi', '[0:v][1:v]psnr=stats_file=-', '-f', 'null', '-'], { encoding: 'utf8' });
+  return stats.split('\n').filter(Boolean).map((line) => {
+    const value = /psnr_avg:(inf|[0-9.]+)/.exec(line)?.[1] ?? '0';
+    return value === 'inf' ? Infinity : Number(value);
+  });
+}
+
 /** A layer as composeLayers makes one: composed (a look) unless `why`. */
 const layer = (/** @type {Record<string, any>} */ over) => ({ id: 'v', kind: 'video', track: 1, order: 0, at: 0, end: 10, file: '/v.mp4', from: 0, speed: 1,
   box: { x: 0, y: 0, w: 640, h: 360 }, own: { w: 1280, h: 720 }, fit: 'cover', position: positionOf('50% 50%'), filter: '', why: [],
@@ -98,7 +108,7 @@ test('moving pages over footage stop planning only after the grid is too expensi
     const clip = { ...title, el: { style: { visibility: 'visible' }, getAttribute: () => '' }, win: { document: doc } };
     const window = {
       __filmEditor: { stage: { clips: () => [clip] } },
-      film: { draw(t) {
+      film: { async frame(t) {
         f = Math.round(t * fps) - f0;
         if (f === failAt) throw new Error('page failed at ' + f);
         moving = (f >= 30 && f < 35) || (f >= 60 && f < 66) || f >= 120;
@@ -139,7 +149,7 @@ test('new DOM poses can rule out a grid but reuse across planning batches still 
     const clip = { ...title, el: { style: { visibility: 'visible' }, getAttribute: () => '' }, win: { document: doc } };
     const window = {
       __filmEditor: { stage: { clips: () => [clip] } },
-      film: { draw(t) {
+      film: { async frame(t) {
         const f = Math.round(t * fps);
         calls.push(f);
         // The first five poses were already paid for in the first grid. The next
@@ -164,7 +174,7 @@ test('new DOM poses can rule out a grid but reuse across planning batches still 
 test('caption motion changes the FFmpeg overlay even while the cue markup stays the same', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-caption-motion-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, 'bg.html'), '<!doctype html><body><script>window.bobby={duration:2,width:320,height:180,frame(){}}</script></body>');
+  writeFileSync(join(dir, 'bg.html'), '<!doctype html><body><script>window.film={duration:2,width:320,height:180,frame(){}}</script></body>');
   writeFileSync(join(dir, 'text.vtt'), 'WEBVTT\n\nSTYLE\n::cue { --in: fade; --in-time: 1s; }\n\n00:00:00.000 --> 00:00:02.000\nFading words\n');
   const timeline = filmHtml({ stage: { w: 320, h: 180 }, tracks: [
     { clips: [], captions: { src: 'text.vtt' } }, { clips: [{ id: 'bg', src: 'bg.html' }] },

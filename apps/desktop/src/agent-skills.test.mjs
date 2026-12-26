@@ -13,6 +13,8 @@ const { allowProjectSkill, listSkills } = await import(pathToFileURL(createRequi
 /* which skills are off is read from Editor's prefs.json: a scratch home, never the person's */
 process.env.BOBBYFILM_HOME = mkdtempSync(join(tmpdir(), 'bf-agent-skills-home-'));
 delete process.env.BOBBYFILM_SHARED_HOME;
+/* this fixture lists only its own skills; the bundled skills are tested in packages/bobbyfilm/src/skills.test.mjs */
+process.env.BOBBYFILM_BUNDLED_SKILLS ||= mkdtempSync(join(tmpdir(), 'bf-agent-skills-no-bundled-'));
 
 const skill = (dir, name, description = `${name} skill`) => {
   mkdirSync(dir, { recursive: true });

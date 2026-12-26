@@ -22,6 +22,18 @@ const call = async (route, root, method, rest, body) => {
   return res;
 };
 const settle = () => new Promise((r) => setTimeout(r, 40));
+/* Index jobs are marked done before their index is registered in the catalog; wait for both instead of
+   assuming a fixed 40 ms is enough on a slower disk. */
+const waitJobs = async (route, root, expected = 2) => {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const jobs = (await call(route, root, 'GET', 'analysis')).body.jobs;
+    const cat = JSON.parse(await readFile(join(root, '.bobbyfilm', 'analysis-catalog.json'), 'utf8').catch(() => '{"entries":[]}'));
+    if (!jobs.some((/** @type {{ status: string }} */ j) => j.status === 'running') && cat.entries.length >= expected) return;
+    if (Date.now() > deadline) throw new Error('analysis jobs did not finish');
+    await settle();
+  }
+};
 const detect = async () => ({ times: [0, 2, 4, 6], duration: 8, detected: true });
 
 async function seed(root, route) {
@@ -32,7 +44,7 @@ async function seed(root, route) {
   ], cut: true });
   const words = await call(route, root, 'POST', 'analysis', { path: 'bag.mp4', kind: 'speech' });
   const shots = await call(route, root, 'POST', 'analysis', { path: 'bag.mp4', kind: 'shots', most: 24 });
-  await settle();
+  await waitJobs(route, root);
   return { words, shots };
 }
 
@@ -62,7 +74,7 @@ test('B02: restarted route keeps jobs (ready awaited once); a half-done job is i
     const id = started.body.job.id;
     const before = await call(route, root, 'GET', 'analysis');
     assert.equal(before.body.jobs.length, 1, 'the job is visible immediately');
-    await settle();
+    await waitJobs(route, root, 1);
 
     /* a fresh route instance simulates an app restart: the first request must await ready() before listing */
     const reopened = createAnalysisRoute({ detect });
@@ -221,7 +233,7 @@ test('A03: a quick item label binds the sampled source interval, not a fixed sec
     const route = createAnalysisRoute({ detect: async () => ({ times: [0, 2, 4, 6], duration: 8, detected: true }) });
     await writeFile(join(root, 'detail.mp4'), Buffer.from('detail bytes'));
     const started = await call(route, root, 'POST', 'analysis', { path: 'detail.mp4', kind: 'shots', most: 24 });
-    await settle();
+    await waitJobs(route, root, 1);
     const assetId = started.body.job.cacheKey ? (await readFile(join(root, '.bobbyfilm', 'analysis-cache', started.body.job.cacheKey.replace(/[^a-f0-9]/gi, '').slice(0, 64) + '.json'), 'utf8').then(JSON.parse)).assetId : null;
     assert.ok(assetId);
     /* shot #2 is [4000, 6000) from the detector's times [0,2,4,6]. */

@@ -42,7 +42,7 @@ const manifest = (files, prefix = 'skills/demo/') => Object.entries(files).filte
 
 function isolated(t) {
   const root = mkdtempSync(join(tmpdir(), 'bf-catalog-reliable-'));
-  const env = { BOBBYFILM_HOME: join(root, 'home'), BOBBYFILM_SHARED_HOME: join(root, 'home'), BOBBYFILM_LIBRARY: join(root, 'Projects'), BOBBYFILM_SKILLS: join(root, 'mine'), BOBBYFILM_SKILLS_INDEX: join(root, 'index.json') };
+  const env = { BOBBYFILM_HOME: join(root, 'home'), BOBBYFILM_SHARED_HOME: join(root, 'home'), BOBBYFILM_LIBRARY: join(root, 'Projects'), BOBBYFILM_SKILLS: join(root, 'mine'), BOBBYFILM_SKILLS_INDEX: join(root, 'index.json'), BOBBYFILM_BUNDLED_SKILLS: join(root, 'bundled') };
   const before = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => { for (const [key, value] of Object.entries(before)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
@@ -121,11 +121,11 @@ test('a file whose response body stalls is aborted, cleaned up and never treated
 
 test('Discover: the index read as it is now, each skill installed at its commit, an update said and made, one taken away still there', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'bf-catalog-'));
-  const keys = ['BOBBYFILM_SHARED_HOME', 'BOBBYFILM_HOME', 'BOBBYFILM_SKILLS_INDEX', 'BOBBYFILM_TRASH_DIR', 'BOBBYFILM_SKILLS', 'BOBBYFILM_OFFICIAL_SKILLS'];
+  const keys = ['BOBBYFILM_SHARED_HOME', 'BOBBYFILM_HOME', 'BOBBYFILM_SKILLS_INDEX', 'BOBBYFILM_TRASH_DIR', 'BOBBYFILM_SKILLS', 'BOBBYFILM_OFFICIAL_SKILLS', 'BOBBYFILM_BUNDLED_SKILLS'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of keys) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; } });
   Object.assign(process.env, { BOBBYFILM_SHARED_HOME: join(root, 'home'), BOBBYFILM_HOME: join(root, 'home'), BOBBYFILM_SKILLS_INDEX: join(root, 'index.json'),
-    BOBBYFILM_TRASH_DIR: join(root, 'trash'), BOBBYFILM_SKILLS: join(root, 'mine') });
+    BOBBYFILM_TRASH_DIR: join(root, 'trash'), BOBBYFILM_SKILLS: join(root, 'mine'), BOBBYFILM_BUNDLED_SKILLS: join(root, 'bundled') });
   delete process.env.BOBBYFILM_OFFICIAL_SKILLS;
   mkdirSync(join(root, 'trash'));
   const gh = await github({ [A]: skill('1.0.0', 'First.'), [B]: skill('1.1.0', 'Second.') });

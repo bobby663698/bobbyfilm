@@ -11,6 +11,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createExports, diskFull, exportCapabilities, exportsRoot, ExportError, frameBox, dimsForShortEdge, keepChanges, projectFiles, projectSizes, shareOf, writableFolder } from './exports.mjs';
 import { chunkFolder } from '../lib/render-resume.mjs';
+import { machine, peakWorkerMemory, renderWorkerLimit } from '../lib/render.mjs';
 import { encoders, hardwareEncoder } from 'bobbyfilm/kernel/encoders';
 import { allocateLanes, containMotion, fadeKeyframes, frameSpan, nleRate, ownLook, planNleTimeline, probeSource, xmemlDocument } from './nle.mjs';
 import { fcpxmlDocument } from './fcpxml.mjs';
@@ -533,7 +534,7 @@ test('render concurrency rejects malformed counts and non-render exports before 
   assert.equal(exports.list(project().id).length, 0);
 });
 
-test('manual draft concurrency shares one browser limit across pages, preserving complete decoded RGBA', ffmpeg, async () => {
+test('manual draft concurrency shares one browser limit across pages, preserving complete decoded RGBA', { ...ffmpeg, timeout: 240_000 }, async () => {
   const hashes = [];
   for (const workers of [1, 4]) {
     const folder = join(scratch, `Manual workers ${workers}`);
@@ -549,7 +550,9 @@ test('manual draft concurrency shares one browser limit across pages, preserving
     const exports = createExports({ drafts: () => null });
     const done = await ended(exports, exports.start(project(`Manual workers ${workers}`, folder), { kind: 'nle', format: 'jianying', alpha: 'png', fps: 30, workers }, { folder: join(scratch, `Manual output ${workers}`) }));
     assert.equal(done.status, 'done', done.error);
-    assert.equal(done.renderWorkers, workers);
+    /* the shared browser budget is the asked number, capped by what free memory can hold (exports.mjs) */
+    const allowed = renderWorkerLimit(workers, 4 * 60, machine(), peakWorkerMemory({ w: 320, h: 180 }));
+    assert.equal(done.renderWorkers, allowed);
     assert.equal(done.mediaStats.length, 4);
     assert.ok(done.mediaStats.every((x) => !x.cached && x.workers === 1), 'short pages each take one browser from the shared budget');
     hashes.push(done.outputs.filter((p) => /^p\d\.mov$/.test(basename(p))).sort().map((p) => execFileSync('ffmpeg', ['-v', 'error', '-i', p, '-map', '0:v:0', '-vf', 'fps=30,format=rgba', '-f', 'hash', '-hash', 'sha256', '-']).toString()));

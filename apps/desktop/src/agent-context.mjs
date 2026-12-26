@@ -247,10 +247,25 @@ export function replyLanguageNote(blocks) {
   return language ? `<${REPLY_LANGUAGE_TAG}>${REPLY_LANGUAGE[language]}</${REPLY_LANGUAGE_TAG}>` : '';
 }
 
-/** What `bobbyfilm/skills` gives the catalogue with. */
+/** The skills an agent is given now, and the person's skills folder (agents.mjs contextNow). */
 export async function catalogueLib() {
-  const { CATALOGUE_HEAD, asRun, catalogueLines, mineLine } = await skillsLib();
-  return { catalogueLines: (/** @type {CatalogueSkill[]} */ skills) => catalogueLines(skills), head: CATALOGUE_HEAD, asRun, mineLine };
+  const { offeredSkills, mySkillsDir } = await skillsLib();
+  return {
+    skills: offeredSkills().given.map((/** @type {any} */ s) => ({ name: s.as ?? s.name, after: s.after ?? [], description: s.description ?? '' })),
+    mine: mySkillsDir(),
+  };
+}
+
+const CATALOGUE_HEAD = 'Skills (`bobbyfilm skill <name>…` prints them, several at once):';
+/** @param {readonly CatalogueSkill[]} skills */
+const catalogueLines = (skills) => skills.map((s) => `- \`${s.name}\`${s.after?.length ? ` (after ${s.after.map((a) => `\`${a}\``).join(', ')})` : ''}: ${s.description}`);
+/** @param {string} mine */
+const mineLine = (mine) => `The person's skills folder, where a skill they ask you to make goes (a folder of its own, for every project; one they want kept with this film alone goes in the project's \`skills/\`): ${mine}`;
+
+/** The catalogue's wording for the context text (wholeContext / contextNote). */
+export async function contextLib() {
+  const { asRun } = await skillsLib();
+  return { catalogueLines, head: CATALOGUE_HEAD, asRun, mineLine };
 }
 
 /** A told record read back, checked: null when it is not one. @param {unknown} raw @returns {Told | null} */

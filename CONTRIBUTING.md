@@ -141,10 +141,10 @@ Each line in the changelog links its pull request and thanks its author.
 
 All the packages share one version. When changesets reach `main`, the release workflow opens a "Version packages"
 pull request that bumps it and writes the changelogs; merging it publishes `bobbyfilm` to npm (with provenance, from CI
-only). Then a maintainer pushes the tag `v<version>`: the desktop workflow builds the app, signs and notarizes it, and
-puts the release whole into BobbyFilm's downloads bucket. Nobody gets it until a maintainer publishes it to a channel
-(beta, or stable, possibly to a share of installs first); the website's download links and the apps' update checks
-follow what each channel names. With the feed on GitHub Releases that step is
+only). Then a maintainer pushes the tag `v<version>`: the desktop workflow builds the official Windows installer on
+`windows-latest` and publishes it to the tag's GitHub Release with `publish-github.mjs` (the automatic
+`GITHUB_TOKEN` with `contents: write` is all it needs — no R2 credentials or download domain). For a local build,
+the same step is
 `node apps/desktop/scripts/publish-github.mjs <version> [--zip <portable zip>] [--sums <SHA256SUMS.txt>] [--notes <file>]`
 (token from `GITHUB_TOKEN` or git's stored github.com sign-in): it checks the build against `latest.yml`, makes a draft
 release for `v<version>`, uploads the installer, its `.blockmap`, the zip and then `latest.yml` and `beta.yml` (the same

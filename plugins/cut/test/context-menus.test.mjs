@@ -47,7 +47,9 @@ test('a click only selects; a right click gives the whole menu, Reference first,
     const menu = () => page.evaluate(() => {
       const el = document.querySelector('[role="menu"]');
       /* a checked row ends in the menu's tick (Lucide's check icon), written here as ✓ before its words */
-      return el ? [...el.children].map((row) => (row.getAttribute('role') === 'menuitem' ? `${row.id.replace(/^ctxmenu-/, '')}|${row.querySelector('svg.lucide-check') ? '✓' : ''}${row.textContent}` : '-')) : null;
+      /* the optional heading (object name + shortcut hint) is chrome, not a menu row */
+      return el ? [...el.children].filter((row) => !row.hasAttribute('data-context-menu-heading'))
+        .map((row) => (row.getAttribute('role') === 'menuitem' ? `${row.id.replace(/^ctxmenu-/, '')}|${row.querySelector('svg.lucide-check') ? '✓' : ''}${row.textContent}` : '-')) : null;
     });
     const until = async (check, what) => {
       for (let i = 0; i < 50; i += 1) { if (await check()) return; await page.waitForTimeout(100); }

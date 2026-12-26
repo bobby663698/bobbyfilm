@@ -91,10 +91,10 @@ test('title motion, page cuts and timed words each invalidate the combined pictu
   const { dir, put, edit } = fixture(t);
   const title = '<style>body{margin:0}div{width:50px;height:20px;background:#08f;animation:enter .25s linear both}'
     + '@keyframes enter{from{opacity:0}to{opacity:1}}</style><div></div>'
-    + '<script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>';
+    + '<script>window.film={width:320,height:180,duration:1,frame(){}}</script>';
   put('title.html', title);
   put('badge.html', '<style>body{margin:0}div{width:12px;height:12px;background:red}</style><div></div>'
-    + '<script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>');
+    + '<script>window.film={width:320,height:180,duration:1,frame(){}}</script>');
   const pages = { clips: [
     { id: 'title', src: 'title.html', time: [0, .75] },
     { id: 'badge', src: 'badge.html', at: .8, time: [0, .125] },
@@ -182,7 +182,7 @@ test('a scripted title between captioned cuts sends only its own frames to the b
   if (!await holdsQuality('h264_videotoolbox')) return t.skip('no hardware H.264 quality mode');
   const { dir, put, edit } = fixture(t);
   put('mark.html', '<div style="background:blue;width:40px;height:40px"></div>'
-    + '<script>window.bobby={width:320,height:180,duration:1,draw(t){document.querySelector("div").style.opacity=t<.1?1:.5}}</script>');
+    + '<script>window.film={width:320,height:180,duration:1,frame(t){document.querySelector("div").style.opacity=t<.1?1:.5}}</script>');
   const timeline = edit([caption, { clips: [{ id: 'mark', src: 'mark.html', at: .375, time: [0, .25] }] }, video]);
   const routes = [];
   const result = await render([dir], { timeline, out: join(dir, 'mixed.mp4'), fps: 8, silent: true, workers: 1,
@@ -235,7 +235,7 @@ test('Windows overlaps the next transparent title with encoding without dropping
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=gray:s=320x180:r=24:d=4',
       '-vf', 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'long.mp4')]);
     put('title.html', '<style>div{animation:fade 4s both;color:red}@keyframes fade{from{opacity:0}to{opacity:1}}</style>'
-      + '<div>hello</div><script>window.bobby={width:320,height:180,duration:4,frame(){}}</script>');
+      + '<div>hello</div><script>window.film={width:320,height:180,duration:4,frame(){}}</script>');
     const timeline = edit([{ clips: [{ id: 'title', src: 'title.html', time: [0, 4] }] },
       { clips: [{ id: 'base', src: 'long.mp4', time: [0, 4] }] }]);
     const format = mp4ChipDelivery('h264_nvenc', 2e6, { gop: 32, quality: 'high' });
@@ -256,7 +256,7 @@ test('Windows NVENC rerenders original WebGPU layers only if the finished qualit
     if (!await holdsQuality('h264_nvenc', { w: 320, h: 180 })) return t.skip('no NVENC quality mode');
     const { dir, put, edit } = fixture(t);
     put('title.html', '<style>div{animation:fade .25s both;color:red}@keyframes fade{from{opacity:0}to{opacity:1}}</style>'
-      + '<div>hello</div><script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>');
+      + '<div>hello</div><script>window.film={width:320,height:180,duration:1,frame(){}}</script>');
     const timeline = edit([caption, { clips: [{ id: 'title', src: 'title.html', time: [0, 1] }] }, video]);
     const format = mp4ChipDelivery('h264_nvenc', 2e6, { gop: 32, quality: 'high' });
     const run = async (bits, name) => {
@@ -280,7 +280,7 @@ test('whole-film CSS overlays keep the title delay, animation and caption ticks 
   const { dir, put, edit } = fixture(t);
   put('title.html', '<style>body{margin:0}div{width:50px;height:20px;background:#08f;animation:enter .25s linear .125s both}'
     + '@keyframes enter{from{opacity:.25}to{opacity:1}}</style><div></div>'
-    + '<script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>');
+    + '<script>window.film={width:320,height:180,duration:1,frame(){}}</script>');
   edit([caption, { clips: [{ id: 'title', src: 'title.html', time: [0, 1] }] }, video]);
   const probe = await open(dir, { launch: { args: ['--disable-threaded-animation'] } });
   t.after(() => probe.close());
@@ -311,7 +311,7 @@ test('whole-film CSS overlays keep the title delay, animation and caption ticks 
 test('whole-film planning rejects an unsafe title even between two eligible video spans', { skip: !canPlan }, async t => {
   const { dir, put, edit } = fixture(t);
   const title = '<style>div{animation:enter .25s linear both}@keyframes enter{from{opacity:0}to{opacity:1}}</style>'
-    + '<div>Title</div><script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>';
+    + '<div>Title</div><script>window.film={width:320,height:180,duration:1,frame(){}}</script>';
   put('title.html', title);
   const timeline = edit([{ clips: [{ id: 'title', src: 'title.html', at: .25, time: [0, .5] }] }, video]);
   const probe = await open(dir, { timeline });
@@ -323,7 +323,7 @@ test('whole-film planning rejects an unsafe title even between two eligible vide
   assert.equal(await planMetal({ ...context, windowsIndex: unavailable }, true), null);
   // A frozen edit can still reference a page that changed on disk after the metadata pass.
   for (const unsafe of [
-    title.replace('frame(){}', 'draw(t){document.body.style.opacity=String(t)}'),
+    title.replace('frame(){}', 'frame(t){document.body.style.opacity=String(t)}'),
     title.replace('<div>', '<canvas></canvas><div>'),
     title.replace('div{animation:', 'div{transition:opacity .1s;animation:'),
   ]) {

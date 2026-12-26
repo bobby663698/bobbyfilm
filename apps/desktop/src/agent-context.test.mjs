@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { bringIn } from 'bobbyfilm/kernel/server/files';
 import { systemPrompt } from 'bobbyfilm/system-prompt';
-import { CONTEXT, NOTE, agentGuidance, catalogueLib, compactedBy, contextFor, contextNote, guidanceText, linkedMedia, projectInstructions, replyLanguageNote, toldOf, toldStore, wholeContext } from './agent-context.mjs';
+import { CONTEXT, NOTE, agentGuidance, catalogueLib, compactedBy, contextFor, contextLib, contextNote, guidanceText, linkedMedia, projectInstructions, replyLanguageNote, toldOf, toldStore, wholeContext } from './agent-context.mjs';
 
-const lib = await catalogueLib();
+const lib = await contextLib();
 const skill = (name, description = `What ${name} is for.`, after = []) => ({ name, after, description });
 const film = skill('bobbyfilm/film', 'How a film is made: read first for any video work.');
 const cut = skill('bobbyfilm/cut', 'Cutting footage on the timeline.', ['bobbyfilm/film']);
@@ -124,7 +124,8 @@ test('the guidance is BobbyFilm\'s system prompt in the app; by its whole path f
   assert.equal(agentGuidance(null, lib.asRun), systemPrompt('app'));
   const run = '/Applications/BobbyFilm.app/bin/bobbyfilm';
   const told = agentGuidance(run, lib.asRun);
-  assert.ok(told.includes(`\`${run} skill <name>…\``) && !told.includes('`bobbyfilm skill'), 'its commands by that path');
+  assert.ok(told.startsWith(systemPrompt('app').replace(/`bobbyfilm/g, `\`${run}`)), 'its commands by that path');
+  assert.ok(!told.slice(0, systemPrompt('app').length + 100).includes('`bobbyfilm '), 'no bare command in the prompt');
   assert.match(told, /is this app's own `bobbyfilm`: run every BobbyFilm command by that path/);
   assert.match(guidanceText('Be brief.'), /^<bobbyfilm_instructions>\nBe brief\.\n<\/bobbyfilm_instructions>$/);
 });
@@ -220,4 +221,12 @@ test('the language to answer in, said in it, when the person writes in one Bobby
   assert.equal(note('给 intro 加上 fade in 和 fade out'), '', 'half English: none');
   assert.equal(note('```js\nconst 片子 = 1;\n```'), '', 'code is not said');
   assert.equal(replyLanguageNote([{ type: 'image', data: '' }]), '');
+});
+
+test('catalogueLib gives the agent its given skills and the person\'s skills folder, as contextNow expects', async () => {
+  const { skills, mine } = await catalogueLib();
+  assert.ok(Array.isArray(skills) && skills.length > 0);
+  assert.ok(skills.every((s) => typeof s.name === 'string' && Array.isArray(s.after) && typeof s.description === 'string'));
+  assert.equal(typeof mine, 'string');
+  assert.ok(mine.length > 0);
 });

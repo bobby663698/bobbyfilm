@@ -13,7 +13,7 @@ const ffmpeg = { skip: (() => { try { execFileSync('ffmpeg', ['-version'], { std
 /* a page that writes each frame's number in it, as eleven boxes lit or not, and the numbers read back from a movie of it */
 const counting = (seconds) => `<!doctype html><body style="margin:0;background:#000"><script>
   const boxes = Array.from({ length: 11 }, (_, i) => Object.assign(document.body.appendChild(document.createElement('i')), { style: \`position:absolute;top:0;left:\${i * 16}px;width:16px;height:90px\` }));
-  window.bobby = { duration: ${seconds}, width: 176, height: 90, async draw(t) {
+  window.film = { duration: ${seconds}, width: 176, height: 90, async frame(t) {
     const n = Math.round(t * 30);
     boxes.forEach((box, i) => { box.style.background = (n >> i) & 1 ? '#fff' : '#000'; });
     await new Promise((r) => setTimeout(r, 4));
@@ -59,8 +59,8 @@ test('a render that failed goes on with fewer browsers from every chunk it finis
      draw it alone, the film cut otherwise */
   try {
     execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=8', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'shot.mp4')]);
-    writeFileSync(join(dir, 'title.html'), `<!doctype html><body style="margin:0;background:transparent;color:#fff"><p id="n"></p><script>window.bobby = { duration: 8, width: 320, height: 180,
-      draw(t) { document.getElementById('n').textContent = Math.floor(t * 10 + 1e-6); } };</script>`);
+    writeFileSync(join(dir, 'title.html'), `<!doctype html><body style="margin:0;background:transparent;color:#fff"><p id="n"></p><script>window.film = { duration: 8, width: 320, height: 180,
+      frame(t) { document.getElementById('n').textContent = Math.floor(t * 10 + 1e-6); } };</script>`);
     const timeline = filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'title', src: 'title.html', at: 0, time: [0, 8] }] }, { clips: [{ id: 'shot', src: 'shot.mp4', time: [0, 8], volume: 0 }] },
     ] });

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keyTimes, probe, soundAhead, soundOf, soundsOfVideoFiles, waveform } from './derived.mjs';
+import { keyTimes, probedBefore, probe, soundAhead, soundOf, soundsOfVideoFiles, waveform } from './derived.mjs';
 
 /** a project with a 3 s video with a tone, and a silent one */
 function project() {
@@ -32,10 +32,12 @@ test("the listing carries a video's facts once it was probed, so a clip of it sh
   await probe(root, 'assets/mute.mp4');
   const [talk, mute] = soundsOfVideoFiles(root, { files }).files;
   assert.equal(talk.kind, 'video');
-  assert.equal(talk.facts?.audio, true);
-  assert.deepEqual([talk.facts?.width, talk.facts?.height], [320, 180]);
-  assert.ok(Math.abs(Number(talk.facts?.duration) - 3) < 0.15);
-  assert.equal(mute.facts?.audio, false);
+  const talkFacts = probedBefore(root, 'assets/talk.mp4', talk.size, talk.mtime);
+  const muteFacts = probedBefore(root, 'assets/mute.mp4', mute.size, mute.mtime);
+  assert.equal(talkFacts?.audio, true);
+  assert.deepEqual([talkFacts?.width, talkFacts?.height], [320, 180]);
+  assert.ok(Math.abs(Number(talkFacts?.duration) - 3) < 0.15);
+  assert.equal(muteFacts?.audio, false);
 });
 
 test("a video's sounds are counted up to the last one that can be decoded: an iPhone's spatial sound, after its stereo one, is none", async (t) => {

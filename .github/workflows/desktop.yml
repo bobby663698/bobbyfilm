@@ -1,21 +1,14 @@
 name: desktop
-# The official desktop app (CONTRIBUTING.md, Releases): push the tag v<version> (the version every package has), or run
-# it by hand for an existing tag. Each target is built (the Macs signed and notarized), and the release goes whole into
-# BobbyFilm's downloads bucket (apps/desktop/scripts/upload-release.mjs: desktop/<version>/, each file checked against
-# its feed, never overwritten with other bytes). Nobody is offered it yet: a maintainer publishes it to a channel (beta,
-# or stable with a rollout), and 127.0.0.1:4510/download/ serves what each channel names. For the installed apps' own
-# update checks, `node apps/desktop/scripts/publish-release.mjs <version> --channel beta|stable` copies the release to
-# desktop/<platform>/<arch>/ (latest.yml / beta.yml and the files they list), which is what app-update.yml points at.
+# The official Windows desktop app (CONTRIBUTING.md, Releases): push the tag v<version> (the version every package
+# has), or run this by hand for an existing tag. The Windows installer and its update feed (latest.yml) are built and
+# uploaded to the GitHub Release of that tag with apps/desktop/scripts/publish-github.mjs, which is the feed
+# product.official.json points at:
+#   https://github.com/bobby663698/bobbyfilm/releases/latest/download
+# The release is made as a draft, every file goes in (the feeds last), and only then is it published:
+# releases/latest never names a file that is not there yet. A published version is never rebuilt.
 #
-# The secrets are in the `desktop-release` environment (Settings → Environments; deployments limited to v* tags):
-#   BOBBYFILM_SIGN_IDENTITY         the Developer ID Application identity, "Name (TEAMID)"
-#   APPLE_TEAM_ID                  its team
-#   MACOS_CERTIFICATE_P12_BASE64   that certificate with its private key, exported as .p12, base64
-#   MACOS_CERTIFICATE_PASSWORD     the .p12's password
-#   APPLE_API_KEY_BASE64           an App Store Connect API key (.p8, base64) for notarization
-#   APPLE_API_KEY_ID, APPLE_API_ISSUER_ID   its key id and issuer id
-#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY   a Cloudflare R2 token for the downloads bucket alone
-#                                  (Object Read & Write on bobbyfilm-downloads)
+# The secret is in the `desktop-release` environment (Settings -> Environments; deployments limited to v* tags):
+#   GITHUB_TOKEN   automatic, contents: write on the repository (no R2 account or download domain needed)
 on:
   push:
     tags: ['v*']
@@ -26,7 +19,7 @@ on:
         required: true
         type: string
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: desktop-release
   cancel-in-progress: false
@@ -38,7 +31,6 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
-      signing: ${{ steps.plan.outputs.signing }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,7 +38,6 @@ jobs:
       - id: plan
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-          SIGN_IDENTITY: ${{ secrets.BOBBYFILM_SIGN_IDENTITY }}
         run: |
           VERSION="${TAG#v}"
           PACKAGE="$(node -p "require('./apps/desktop/package.json').version")"
@@ -54,29 +45,12 @@ jobs:
             echo "::error::$TAG does not match apps/desktop/package.json ($PACKAGE)"
             exit 1
           fi
-          # without the signing secrets there is no official build here: a maintainer builds it on a Mac (CONTRIBUTING.md)
-          if [ -z "$SIGN_IDENTITY" ]; then
-            echo "::notice::The desktop-release secrets are not set: the installers for $TAG are built and uploaded by hand"
-            SIGNING=false
-          else
-            SIGNING=true
-          fi
-          { echo "tag=$TAG"; echo "version=$VERSION"; echo "signing=$SIGNING"; } >> "$GITHUB_OUTPUT"
+          { echo "tag=$TAG"; echo "version=$VERSION"; } >> "$GITHUB_OUTPUT"
 
-  build:
+  release:
     needs: plan
-    if: needs.plan.outputs.signing == 'true'
-    name: build (${{ matrix.target }})
-    runs-on: macos-15
+    runs-on: windows-latest
     environment: desktop-release
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - { target: mac-arm64, args: --arch=arm64, out: arm64, sign: true }
-          - { target: mac-x64, args: --arch=x64, out: x64, sign: true }
-          # NSIS, built on macOS as scripts/release.mjs expects; not code-signed yet
-          - { target: win-x64, args: --platform=win --arch=x64, out: win-x64, sign: false }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,113 +62,29 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # the Intel app is built on an Apple chip: release.mjs runs its signed Node under Rosetta to check that it starts
-      # (bobbyfilm/bobbyfilm#549)
-      - name: Rosetta, to run the Intel build's Node
-        if: matrix.target == 'mac-x64'
-        run: /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null || sudo softwareupdate --install-rosetta --agree-to-license
-
-      - name: Signing and notarization credentials, in a keychain of this run
-        if: matrix.sign
-        env:
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-        run: |
-          KEYCHAIN="$RUNNER_TEMP/bobbyfilm-signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          # the Developer ID Application certificate and its private key
-          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          rm -f "$RUNNER_TEMP/certificate.p12"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          # this keychain first, and the default: codesign finds the identity, notarytool the profile
-          # shellcheck disable=SC2046 # the keychains already listed, one word each
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          security default-keychain -d user -s "$KEYCHAIN"
-          # notarytool's credentials (an App Store Connect API key) as the keychain profile release.mjs names
-          echo "$APPLE_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
-          xcrun notarytool store-credentials bobbyfilm-notary --key "$RUNNER_TEMP/AuthKey.p8" \
-            --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --keychain "$KEYCHAIN"
-          rm -f "$RUNNER_TEMP/AuthKey.p8"
-          echo "APPLE_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-
-      - name: Build (npm run release -- --official ${{ matrix.args }})
+      - name: Build the official Windows installer (npm run release -- --official --platform=win --arch=x64)
         working-directory: apps/desktop
         env:
-          BOBBYFILM_SIGN_IDENTITY: ${{ matrix.sign && secrets.BOBBYFILM_SIGN_IDENTITY || '' }}
-          APPLE_TEAM_ID: ${{ matrix.sign && secrets.APPLE_TEAM_ID || '' }}
-          BOBBYFILM_NOTARY_PROFILE: bobbyfilm-notary
-          SIGN: ${{ matrix.sign }}
-        run: |
-          # an official Mac build is signed and notarized, or not made
-          if [ "$SIGN" = "true" ] && { [ -z "$BOBBYFILM_SIGN_IDENTITY" ] || [ -z "$APPLE_TEAM_ID" ]; }; then
-            echo "::error::BOBBYFILM_SIGN_IDENTITY and APPLE_TEAM_ID are not set in the desktop-release environment"
-            exit 1
-          fi
-          npm run release -- --official ${{ matrix.args }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run release -- --official --platform=win --arch=x64
 
-      - name: Remove the keychain
-        if: always() && matrix.sign
-        run: security delete-keychain "$RUNNER_TEMP/bobbyfilm-signing.keychain-db" || true
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.target }}
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            apps/desktop/.release/${{ matrix.out }}/out/*.dmg
-            apps/desktop/.release/${{ matrix.out }}/out/*.zip
-            apps/desktop/.release/${{ matrix.out }}/out/*.exe
-            apps/desktop/.release/${{ matrix.out }}/out/*.blockmap
-            apps/desktop/.release/${{ matrix.out }}/out/latest*.yml
-
-  downloads:
-    needs: [plan, build]
-    runs-on: ubuntu-latest
-    environment: desktop-release
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.tag }}
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          path: artifacts
-      - name: The release, gathered as it is kept
-        run: |
-          mkdir release
-          for dir in artifacts/desktop-*; do
-            target="${dir#artifacts/desktop-}"
-            for f in "$dir"/*; do
-              case "$f" in
-                # each target has its own feed: latest-mac.yml becomes latest-mac-arm64.yml, latest.yml latest-win-x64.yml
-                */latest-mac.yml) cp "$f" "release/latest-mac-${target#mac-}.yml" ;;
-                */latest.yml) cp "$f" "release/latest-${target}.yml" ;;
-                *) cp "$f" release/ ;;
-              esac
-            done
-          done
-          ls -l release
-      - name: Into the downloads bucket (desktop/${{ needs.plan.outputs.version }}/)
+      - name: Check the build against its feed
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ]; then
-            echo "::error::R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are not set in the desktop-release environment"
-            exit 1
-          fi
-          node apps/desktop/scripts/upload-release.mjs release --version "$VERSION" --commit "$GITHUB_SHA"
-          echo "::notice::BobbyFilm $VERSION is in the downloads bucket; nobody is offered it until it is published to a channel"
+          node -e "
+            const { checkBuild } = await import('./apps/desktop/scripts/publish-github.mjs');
+            await checkBuild('apps/desktop/.release/win-x64/out', process.env.VERSION);
+          " --input-type=module
+          $setup = Get-ChildItem apps/desktop/.release/win-x64/out/*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path apps/desktop/.release/win-x64/out/SHA256SUMS.txt -Value \"$hash  $($setup.Name)\" -Encoding utf8
+
+      - name: Publish the GitHub Release (installer, blockmap, SHA256SUMS.txt, latest.yml, beta.yml)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          node apps/desktop/scripts/publish-github.mjs "$VERSION" --sums apps/desktop/.release/win-x64/out/SHA256SUMS.txt --target "$GITHUB_SHA"
+          echo "::notice::BobbyFilm $VERSION is published at https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/latest.yml"

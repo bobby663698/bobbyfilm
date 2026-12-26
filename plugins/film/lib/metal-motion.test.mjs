@@ -12,7 +12,7 @@ const title = (animation = entrance, script = '', markup = '') =>
   '<!doctype html><style>body{margin:0}div{height:24px;width:40px;background:#c40;animation:' + animation + '}'
   + '@keyframes enter{from{opacity:0;transform:translateX(0px)}to{opacity:1;transform:translateX(60px)}}'
   + '@keyframes exit{from{opacity:1}to{opacity:0}}</style><div></div>' + markup
-  + '<script>window.bobby={width:160,height:90,duration:4,draw(t){' + script + '}}</script>';
+  + '<script>window.film={width:160,height:90,duration:4,frame(t){' + script + '}}</script>';
 
 async function setup(t, { keyframes, tracks = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bf-metal-motion-'));

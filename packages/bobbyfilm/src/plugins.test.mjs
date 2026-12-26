@@ -13,6 +13,8 @@ import { readBlocks } from './plugin-blocks.mjs';
 
 const home = () => mkdtempSync(join(tmpdir(), 'bf-plugins-'));
 const where = (h) => ({ home: h, mine: join(h, 'mine'), official: join(h, 'official') });
+/* this file checks the skills the built-in plugins bring; the bundled skills are checked in skills.test.mjs */
+process.env.BOBBYFILM_BUNDLED_SKILLS ||= mkdtempSync(join(tmpdir(), 'bf-plugins-no-bundled-'));
 
 test('the cut, the canvas and the browser come with BobbyFilm and are on until the person says; the choice is kept by plugin', () => {
   const h = home();

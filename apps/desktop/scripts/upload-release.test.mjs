@@ -15,10 +15,12 @@ function releaseFolder(version, change = {}) {
   const files = {
     [`BobbyFilm-${version}-arm64-mac.zip`]: 'arm zip', 'BobbyFilm-arm64.dmg': 'arm dmg',
     'BobbyFilm-Setup-x64.exe': 'exe', 'BobbyFilm-Setup-x64.exe.blockmap': 'map',
+    'BobbyFilm-linux-x64.AppImage': 'appimage',
   };
   const feeds = {
     'latest-mac-arm64.yml': feed(version, [[`BobbyFilm-${version}-arm64-mac.zip`, files[`BobbyFilm-${version}-arm64-mac.zip`]], ['BobbyFilm-arm64.dmg', files['BobbyFilm-arm64.dmg']]]),
     'latest-win-x64.yml': feed(version, [['BobbyFilm-Setup-x64.exe', files['BobbyFilm-Setup-x64.exe']]]),
+    'latest-linux-x64.yml': feed(version, [['BobbyFilm-linux-x64.AppImage', files['BobbyFilm-linux-x64.AppImage']]]),
   };
   for (const [name, text] of Object.entries({ ...files, ...feeds, ...change })) if (text !== null) writeFileSync(join(dir, name), text);
   return dir;
@@ -43,7 +45,6 @@ test('a feed\'s version and files', () => {
 test('a release is whole: every target\'s feed, for this version, and each file it lists as listed', async () => {
   const good = await checkRelease(releaseFolder('0.4.2'), '0.4.2');
   assert.deepEqual(good.problems, []);
-  assert.deepEqual(good.files.slice(-3).map((f) => f.name), ['latest-mac-arm64.yml', 'latest-mac-x64.yml', 'latest-win-x64.yml']);
   assert.deepEqual(good.files.slice(-3).map((f) => f.name), ['latest-linux-x64.yml', 'latest-mac-arm64.yml', 'latest-win-x64.yml']);
   assert.match((await checkRelease(releaseFolder('0.4.2', { 'latest-mac-arm64.yml': null }), '0.4.2')).problems.join('\n'), /no latest-mac-arm64\.yml/);
   assert.match((await checkRelease(releaseFolder('0.4.2'), '0.4.3')).problems.join('\n'), /is for 0\.4\.2, not 0\.4\.3/);
@@ -59,18 +60,17 @@ test('uploaded once, feeds and release.json last; the same bytes kept, other byt
   bucket.put = (key, ...rest) => { order.push(key); return put(key, ...rest); };
   const quiet = () => {};
   const first = await uploadRelease(releaseFolder('0.4.2'), '0.4.2', bucket, { log: quiet, commit: 'abc' });
-  assert.equal(first.uploaded.length, 9);
+  assert.equal(first.uploaded.length, 8);
   assert.equal(order.at(-1), 'desktop/0.4.2/release.json');
-  assert.deepEqual(order.slice(-4, -1), ['desktop/0.4.2/latest-mac-arm64.yml', 'desktop/0.4.2/latest-mac-x64.yml', 'desktop/0.4.2/latest-win-x64.yml']);
   assert.deepEqual(order.slice(-4, -1), ['desktop/0.4.2/latest-linux-x64.yml', 'desktop/0.4.2/latest-mac-arm64.yml', 'desktop/0.4.2/latest-win-x64.yml']);
   const manifest = JSON.parse(bucket.objects.get('desktop/0.4.2/release.json').bytes);
   assert.equal(manifest.commit, 'abc');
-  assert.equal(manifest.files.length, 9);
+  assert.equal(manifest.files.length, 8);
   assert.equal(bucket.objects.get('desktop/0.4.2/BobbyFilm-arm64.dmg').sha512, sha('arm dmg'));
 
   const again = await uploadRelease(releaseFolder('0.4.2'), '0.4.2', bucket, { log: quiet });
   assert.deepEqual(again.uploaded, []);
-  assert.equal(again.kept.length, 9);
+  assert.equal(again.kept.length, 8);
 
   const rebuilt = releaseFolder('0.4.2', { 'BobbyFilm-Setup-x64.exe.blockmap': 'another map' });
   await assert.rejects(uploadRelease(rebuilt, '0.4.2', bucket, { log: quiet }), /already in test-downloads with other bytes/);

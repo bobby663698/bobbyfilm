@@ -110,7 +110,7 @@ for (const mode of ['tiles', 'steps', 'gradient']) {
       const card = '<!doctype html><style>body{margin:0;background:transparent;overflow:hidden}'
         + 'article{margin:12px;width:56px;height:64px;background:#f1ad45;animation:move .59s ' + timing
         + ' .15s infinite alternate-reverse both}@keyframes move{from{transform:translateX(0)}to{transform:translateX(106px)}}</style>'
-        + '<article></article><script>window.bobby={' + size + ',duration:2,draw(t){}}</script>';
+        + '<article></article><script>window.film={' + size + ',duration:2,frame(t){}}</script>';
       writeFileSync(join(root, 'bobbyfilm.html'), timeline);
       writeFileSync(join(root, 'card.html'), card);
       const movie = compose => render([root], { timeline, compose, out: join(root, compose ? 'candidate.mp4' : 'reference.mp4'),

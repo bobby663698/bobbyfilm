@@ -77,7 +77,7 @@ test('a CSS title holds across Metal workers while the original video keeps play
     writeFileSync(join(dir, 'title.html'), '<!doctype html><style>body{margin:0}div{background:white;width:112px;height:48px;'
       + 'animation:enter .5s linear both}@keyframes enter{from{opacity:0;transform:translateX(-32px)}'
       + 'to{opacity:1;transform:translateX(0px)}}</style><div></div>'
-      + '<script>window.bobby={width:320,height:180,duration:3,draw(t){}}</script>');
+      + '<script>window.film={width:320,height:180,duration:3,frame(t){}}</script>');
     const timeline = filmHtml({ stage: { w: 320, h: 180 }, tracks: [
       { clips: [{ id: 'title', src: 'title.html', time: [0, 3] }] },
       { clips: [{ id: 'base', src: 'shot.mp4', time: [0, 3] }] },
@@ -174,7 +174,7 @@ test('Mac delivery preserves cuts, masks, static overlays and the original clock
         '-colorspace', 'bt709', '-color_trc', 'bt709', join(dir, 'shot.mp4')]);
       const overlay = join(dir, 'mark.html');
       writeFileSync(overlay, '<style>body{margin:0}div{width:40px;height:40px;background:white}</style><div></div>' +
-        '<script>window.bobby={width:320,height:180,duration:1,frame(){}}</script>');
+        '<script>window.film={width:320,height:180,duration:1,frame(){}}</script>');
       const timeline = filmHtml({ stage: { w: 320, h: 180 }, tracks: [
         { clips: [{ id: 'mark', src: 'mark.html', time: [0, 1] }] },
         { clips: [{ id: 'top', src: 'shot.mp4', time: [0.5, 1], style: 'object-fit: cover; clip-path: circle(40px at 50% 50%)' }] },
@@ -222,7 +222,7 @@ test('Mac delivery preserves cuts, masks, static overlays and the original clock
       // This mark is invisible only in the middle of the edit. Matching first
       // and last pictures alone would incorrectly freeze it onto every frame.
       writeFileSync(overlay, '<style>div{position:absolute;inset:0;background:white}</style><div></div>' +
-        '<script>window.bobby={width:320,height:180,duration:1,draw(t){document.styleSheets[0].cssRules[0].style.opacity=t>.1&&t<.4?0:1}}</script>');
+        '<script>window.film={width:320,height:180,duration:1,frame(t){document.styleSheets[0].cssRules[0].style.opacity=t>.1&&t<.4?0:1}}</script>');
       routes.length = 0;
       const moving = join(dir, 'moving.mp4');
       await render([dir], { ...options, out: moving });

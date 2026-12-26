@@ -30,6 +30,8 @@ put('board', { order: 2, on: true, workbench: 'board', kept: true, requires: ['t
 put('grade', { order: 3, workbench: 'grade', view: 'cutter', requires: ['reel'], about: 'the grade of the reel, a view of the cutter' }, { grade: ['reel'] });
 put('mixer', { order: 4, soon: true, workbench: 'mixer', about: 'the mixer, not made yet' });
 process.env.BOBBYFILM_PLUGINS = catalog;
+/* these tests use their own catalog of three plugin skills; the bundled skills are tested in skills.test.mjs */
+process.env.BOBBYFILM_BUNDLED_SKILLS ||= mkdtempSync(join(tmpdir(), 'bf-plugins-no-bundled-'));
 
 const { PLUGINS, pluginStates, pluginsOffLine, removePlugin, setPluginOn, workbenchesOn } = await import('./plugins.mjs');
 const { offeredSkills, promptSkills } = await import('./skills.mjs');

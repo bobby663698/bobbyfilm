@@ -168,7 +168,7 @@ export function createBobbyFilmAgent({ dataDir, readAccount, signIn, cancelSignI
     /* signed out of this account, another signed in: an account signed in here besides stays (editor/server/accounts.mjs) */
     switchAccount: () => action(async () => { closeSessions(); await cancelSignIn(); await signOut(); await signIn({ add: true }); }),
     async harness() {
-      await refresh();
+      await refresh({ fresh: true });
       if (!account?.key || needsSignIn) throw Object.assign(new Error('Sign in to BobbyFilm in Settings → Agents or Services.'), { code: 'sign-in' });
       if (!visibleModels().length) throw new Error(error || 'The BobbyFilm agent has no visible models available.');
       return { home: join(dataDir, 'agents', 'bobbyfilm', 'pi'), models: visibleModels(), model: firstModel(), env: { BOBBYFILM_ACCOUNT_KEY: account.key } };

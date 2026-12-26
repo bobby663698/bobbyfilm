@@ -611,7 +611,7 @@ export function createRoster(deps) {
       const format = BYOK_FORMATS[config?.format];
       if (!format) return { ok: false, error: 'Choose the API format.', code: 'no-format' };
       const baseUrl = String(config.baseUrl || format.baseUrl).trim().replace(/\/+$/, '');
-      if (!keyAddress(baseUrl)) return { ok: false, error: 'The address has to start with https:// (or http:// for one on this computer or your local network).', code: 'address' };
+      if (!keyAddress(baseUrl)) return { ok: false, error: 'The address has to start with https:// (or http:// for one on this computer).', code: 'address' };
       const model = String(config.model ?? '').trim();
       if (!model) return { ok: false, error: 'Name the model.', code: 'no-model' };
       const models = choices.byok?.models ?? [];

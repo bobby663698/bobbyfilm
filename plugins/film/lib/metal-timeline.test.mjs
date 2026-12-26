@@ -17,7 +17,7 @@ test('only a single plain empty frame script gets the static page hint', async t
   const dir = mkdtempSync(join(tmpdir(), 'bobbyfilm-page-hint-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'page.html');
-  const frame = '<script>window.bobby={frame(){}}';
+  const frame = '<script>window.film={frame(){}}';
   writeFileSync(path, frame + '</SCRIPT>');
   assert.equal(await pageBehavior(path), 'static');
   writeFileSync(path, frame + '</script\t\n bar>');
@@ -108,7 +108,7 @@ test('a long movie routes one unsupported effect through the browser and resumes
         const blue = i >= 241 && i < 247;
         assert.ok(frames[k + (blue ? 2 : 0)] > 210 && frames[k + (blue ? 0 : 2)] < 40, 'wrong color at frame ' + i);
       }
-      writeFileSync(join(dir, 'title.html'), '<style>body{background:white}</style><script>window.bobby={width:320,height:180,duration:2,frame(){}}</script>');
+      writeFileSync(join(dir, 'title.html'), '<style>body{background:white}</style><script>window.film={width:320,height:180,duration:2,frame(){}}</script>');
       const pages = [{ clips: [{ id: 'title', src: 'title.html', time: [0, 2] }] }];
       assert.equal(pageFilm(filmHtml({ stage, tracks: pages })), true);
       const title = await movie('title', pages);

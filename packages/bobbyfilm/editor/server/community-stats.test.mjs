@@ -9,7 +9,7 @@ test('usage counts: read and kept well formed; an install sends the uid alone; o
   countInstall('bobbyfilm/replicate', { fetch: async (url, init) => { sent.push([String(url), init.body]); return new Response(null, { status: 204 }); } });
   countInstall('../etc', { fetch: async () => { sent.push('no'); return new Response(null); } });
   await new Promise((done) => setTimeout(done, 10));
-  assert.deepEqual(sent, [['http://127.0.0.1:4510/v1/community/installs', '{"uid":"bobbyfilm/replicate"}']]);
+  assert.deepEqual(sent, [[process.env.BOBBYFILM_COMMUNITY_INSTALLS || 'https://openfilm.dev/v1/community/installs', '{"uid":"bobbyfilm/replicate"}']]);
   process.env.BOBBYFILM_NO_STATS = '1';
   try { countInstall('a/b', { fetch: async () => { sent.push('off'); return new Response(null); } }); assert.deepEqual(await communityStats(), {}); }
   finally { delete process.env.BOBBYFILM_NO_STATS; }

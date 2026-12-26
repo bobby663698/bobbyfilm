@@ -10,7 +10,7 @@ const apiSource = readFileSync(new URL('../../../packages/bobbyfilm/editor/ui/sr
 
 // Run the real bridge and API together; only their native, DOM and network boundaries are replaced.
 function loadSource(context, source) {
-  const js = ts.transpileModule(source.replace(/^import .*;\n/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const js = ts.transpileModule(source.replace(/\r\n/g, '\n').replace(/^import .*;\n/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   vm.runInContext(js.replace(/^export /gm, '').replace(/^\{\s*\};?$/gm, ''), context);
 }
 function harness() {
