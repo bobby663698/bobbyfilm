@@ -18,38 +18,38 @@ export interface ReleaseNote { kind: NoteKind; text: string }
 export interface ReleaseNotes { version: string; date: string; notes: Record<Language, ReleaseNote[]> }
 
 export const RELEASE: ReleaseNotes = {
-  "version": "2.0.4",
+  "version": "2.0.5",
   "date": "2026-12-26",
   "notes": {
     "zh-CN": [
-      { "kind": "fixed", "text": "修复防抖（画面稳定）副本生成后预览不播放、检查器不显示进度的问题。" },
-      { "kind": "fixed", "text": "修复预览调色副本地址参数不一致，调色后的画面能立即在预览中生效。" },
-      { "kind": "fixed", "text": "修复点击功能面板时时间线选中被清空、应用功能后无法撤销的问题。" },
-      { "kind": "fixed", "text": "升级安装器在文件被占用时现在会把具体路径写入诊断日志，便于定位失败原因。" }
+      { "kind": "fixed", "text": "修复导出时调色与防抖副本的查询参数识别，稳像后的片段现在能稳定导出。" },
+      { "kind": "fixed", "text": "修复逐帧缩略图生成对ffmpeg管道的依赖，帧预览不再因大图或临时文件失败。" },
+      { "kind": "fixed", "text": "修复导出封面失败重试时封面列表尚未加载就点击导出的问题。" },
+      { "kind": "fixed", "text": "改进工作台模式切换与预览等待时序，减少慢机器上的等待失败。" }
     ],
     "en": [
-      { "kind": "fixed", "text": "Fixed the steadied-copy preview: the inspector now reports progress and the preview plays the stabilized copy." },
-      { "kind": "fixed", "text": "Fixed a graded-copy URL mismatch so color grades take effect in the preview right away." },
-      { "kind": "fixed", "text": "Fixed the capability panel clearing the timeline selection and losing the undo snapshot right after applying." },
-      { "kind": "fixed", "text": "The updater installer now logs the exact busy file path to a diagnostic log when an upgrade is blocked." }
+      { "kind": "fixed", "text": "Fixed graded and steadied-copy query handling during export, so stabilized clips export steadily." },
+      { "kind": "fixed", "text": "Fixed frame thumbnail generation to use ffmpeg pipes instead of temporary files, avoiding failures on large frames." },
+      { "kind": "fixed", "text": "Fixed cover-failure retry clicking Export before the cover list had finished loading." },
+      { "kind": "fixed", "text": "Improved workbench mode switching and preview readiness timing on slower machines." }
     ],
     "ja": [
-      { "kind": "fixed", "text": "手ブレ補正コピーの生成後、インスペクターに進捗が表示されプレビューで再生されない問題を修正しました。" },
-      { "kind": "fixed", "text": "プレビューのグレードコピーURLの不一致を修正し、色補正がすぐに反映されるようにしました。" },
-      { "kind": "fixed", "text": "機能パネルを開くとタイムラインの選択が解除され、適用直後に元に戻せなくなる問題を修正しました。" },
-      { "kind": "fixed", "text": "アップデート時にファイルが使用中でブロックされた場合、対象パスを診断ログへ記録するようにしました。" }
+      { "kind": "fixed", "text": "書き出し時のグレード・手ブレ補正コピーのクエリ判定を修正し、補正したクリップが安定して書き出されるようにしました。" },
+      { "kind": "fixed", "text": "フレームサムネイル生成をffmpegパイプ方式に変更し、大きなフレームや一時ファイルによる失敗を防ぎました。" },
+      { "kind": "fixed", "text": "カバー失敗の再試行で、カバー一覧の読み込み前に書き出しを押してしまう問題を修正しました。" },
+      { "kind": "fixed", "text": "作業台モード切替とプレビュー待機のタイミングを改善し、低速環境での待機失敗を減らしました。" }
     ],
     "ko": [
-      { "kind": "fixed", "text": "흔들림 보정 복사본 생성 후 인스펙터 진행률이 표시되지 않고 미리보기에서 재생되지 않던 문제를 수정했습니다." },
-      { "kind": "fixed", "text": "미리보기 색보정 복사본 URL 불일치를 수정해 적용한 색보정이 즉시 반영되도록 했습니다." },
-      { "kind": "fixed", "text": "기능 패널을 열 때 타임라인 선택이 해제되고 적용 직후 실행 취소가 불가능해지던 문제를 수정했습니다." },
-      { "kind": "fixed", "text": "업데이트 설치 중 파일이 사용 중일 때 해당 경로를 진단 로그에 기록하도록 개선했습니다." }
+      { "kind": "fixed", "text": "내보내기 시 색보정·흔들림 보정 복사본 쿼리 처리를 수정해 보정된 클립이 안정적으로 내보내지도록 했습니다." },
+      { "kind": "fixed", "text": "프레임 썸네일 생성을 ffmpeg 파이프 방식으로 바꿔 큰 프레임이나 임시 파일로 인한 실패를 방지했습니다." },
+      { "kind": "fixed", "text": "커버 실패 재시도 시 커버 목록이 로드되기 전에 내보내기를 누르던 문제를 수정했습니다." },
+      { "kind": "fixed", "text": "작업대 모드 전환과 미리보기 대기 타이밍을 개선해 느린 환경에서의 대기 실패를 줄였습니다." }
     ],
     "es": [
-      { "kind": "fixed", "text": "Se corrigió la vista previa de la copia estabilizada: el inspector muestra el progreso y la vista previa la reproduce." },
-      { "kind": "fixed", "text": "Se corrigió la diferencia en la URL de la copia con color para que los ajustes se apliquen de inmediato en la vista previa." },
-      { "kind": "fixed", "text": "Se corrigió que el panel de capacidades borrara la selección de la línea de tiempo e impidiera deshacer justo después de aplicar." },
-      { "kind": "fixed", "text": "El instalador de actualizaciones registra ahora la ruta exacta del archivo ocupado en un registro de diagnóstico." }
+      { "kind": "fixed", "text": "Se corrigió el manejo de las copias con color y estabilización al exportar, para que los clips estabilizados se exporten sin fallos." },
+      { "kind": "fixed", "text": "Se cambió la generación de miniaturas de fotogramas a tuberías de ffmpeg, evitando fallos con imágenes grandes o archivos temporales." },
+      { "kind": "fixed", "text": "Se corrigió el reintento de portada al pulsar Exportar antes de que cargara la lista de portadas." },
+      { "kind": "fixed", "text": "Se mejoraron el cambio de modo del espacio de trabajo y la espera de la vista previa en equipos lentos." }
     ]
   }
 };
