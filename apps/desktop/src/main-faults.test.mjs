@@ -34,6 +34,23 @@ test('uninstalling stops recording', () => {
   assert.equal(count, 0);
 });
 
+test('a repeating fault is recorded once in a time window', () => {
+  const target = new EventEmitter();
+  let time = 1000, count = 0;
+  const uninstall = installMainFaultHandlers({
+    log: () => { count += 1; }, problem: () => {}, now: () => time, throttleMs: 10_000,
+  }, target);
+  target.emit('uncaughtException', new Error('same'));
+  target.emit('uncaughtException', new Error('same'));
+  assert.equal(count, 1);
+  time += 10_000;
+  target.emit('uncaughtException', new Error('same'));
+  assert.equal(count, 2);
+  target.emit('uncaughtException', new Error('different'));
+  assert.equal(count, 3);
+  uninstall();
+});
+
 test('a failing log or problem recorder does not mask the fault', () => {
   const target = new EventEmitter();
   let problemCalls = 0;
