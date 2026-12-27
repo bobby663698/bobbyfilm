@@ -12,18 +12,23 @@ export const ProjectFolderContext = React.createContext<string | null>(null);
 
 /** The project's file-serving URL. */
 export async function readEditorProject(projectId: string): Promise<string | null> {
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), READ_WAIT_MS);
-  try {
-    const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { signal: stop.signal });
-    if (!res.ok) return null;
-    const { folder } = await res.json() as { folder?: string };
-    return typeof folder === 'string' ? folder : null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  /* the page can open before Editor's API answers (a cold start, or Vite optimizing dependencies): try once more */
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), READ_WAIT_MS);
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { signal: stop.signal });
+      if (res.ok) {
+        const { folder } = await res.json() as { folder?: string };
+        if (typeof folder === 'string') return folder;
+      }
+    } catch {
+      /* try once more */
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 /**

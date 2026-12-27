@@ -75,7 +75,8 @@ test('chat audio uses Editor file URLs: playback, ranges, large files and projec
     page.on('request', req => { if (new URL(req.url()).pathname.endsWith('.wav')) mediaRequests.push(req.url()); });
     /* a cold Vite run optimizes the shell's dependencies before it can answer the first page */
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/markdown-audio`, { timeout: 60_000 });
-    await page.waitForFunction(() => window.audioFolder);
+    /* a cold Vite run may optimize dependencies while the first page is loading */
+    await page.waitForFunction(() => window.audioFolder, null, { timeout: 30_000 });
     assert.equal(await page.evaluate(() => window.audioFolder), folder, 'the real project API supplies the folder');
     await page.getByRole('button', { name: 'Voice A', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '声音 A.wav' });
