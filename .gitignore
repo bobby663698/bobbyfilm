@@ -50,3 +50,6 @@ scripts/verify-upgrade.mjs
 
 # screenshots written by the real-browser verification runs
 e2e/screenshots/
+
+# copies moved aside by release.mjs / bundle-plugins.mjs instead of bulk-deleted on Windows
+*.old-*/
