@@ -5917,7 +5917,11 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     setInspectorContent('make-captions');
     setInspectorOpen(true);
   };
-  /* the capability toolbox: the film plugin's pure decisions, reachable from the player bar. It writes nothing. */
+  /* the capability toolbox: the film plugin's pure decisions, a developer self-check hidden from the player bar. */
+  const devCapabilities = React.useState(() => {
+    try { return localStorage.getItem('bobbyfilm.devCapabilities') === '1'; }
+    catch { return false; }
+  })[0];
   const toolboxOpen = inspectorOpen && inspectorContent === 'capabilities';
   const toggleCapabilities = () => {
     if (toolboxOpen) { setInspectorContent('selection'); return; }
@@ -6391,14 +6395,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                     onFullscreen={toggleFullscreen}
                     extra={<>
                       <ViewerZoomButton store={viewerZoom} />
-                      <button type="button" data-capability-toolbox-button="" aria-pressed={toolboxOpen}
+                      {devCapabilities ? <button type="button" data-capability-toolbox-button="" aria-pressed={toolboxOpen}
                         title={t('plugin.cut.capability.label')}
                         aria-label={t('plugin.cut.capability.label')}
                         onClick={toggleCapabilities}
                         className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
                         <Wrench size={13} />
                         <span>{t('plugin.cut.capability.label')}</span>
-                      </button>
+                      </button> : null}
                       <button type="button" data-review-center-button="" aria-pressed={reviewCenterOpen}
                         title={t('plugin.cut.reviewCenter.title')}
                         aria-label={t('plugin.cut.reviewCenter.title')}
