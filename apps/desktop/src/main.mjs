@@ -1377,17 +1377,16 @@ async function start() {
      is not answering, start the bundled one. Without this the person had to launch it by hand after every reboot,
      and the editor showed "现在读不到社区的插件和技能" until they did. The service dies with this process. */
   const communityAddress = applyCommunityUrl();
-  try {
-    const service = await ensureCommunityService({ address: communityAddress, node: appNode, log });
+  /* The window does not wait for the Community service to answer: it comes up beside the window, and the watcher
+     below starts it again if it dies. Waiting for it here held the first visible frame back by up to 2 s. */
+  void ensureCommunityService({ address: communityAddress, node: appNode, log }).then((service) => {
     communityChild = service.child ?? null;
-  } catch (error) { log(`community: could not start: ${error?.message ?? error}\n`); }
+  }).catch((error) => { log(`community: could not start: ${error?.message ?? error}\n`); });
   /* the service is watched while the app runs: one that died is started again, so the community panels do not stay
      empty until the app is restarted */
   communityWatch = watchCommunityService({ address: communityAddress, node: appNode, log }, { isAlive: () => !quitting });
 
-  const env = childEnvironment({
-    shell: await shellEnvReady,
-    extra: {
+  const childExtra = {
       BOBBYFILM_HOME: EDITOR_HOME,
       /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
       BOBBYFILM_USER_DATA: DATA,
@@ -1411,9 +1410,11 @@ async function start() {
       /* the Node the installed app brings, for the Node programs Editor starts: the app itself never runs as Node
          (node-runtime.mjs). From source none is named, and Electron runs as Node */
       ...(appNode.env.ELECTRON_RUN_AS_NODE ? {} : { BOBBYFILM_NODE: appNode.command }),
-    },
-  });
-
+  };
+  /* The login shell's environment is still being read. Build the child env now with the ordinary environment so the
+     window can be set up without waiting; the shell's variables are merged in once it answers, just before Editor
+     starts (down below, after the window is shown). */
+  const env = childEnvironment({ extra: childExtra });
 
   /* what the installer brings (scripts/release.mjs): ffmpeg and ffprobe, first on the PATH of Editor and of the
      agents' `bobbyfilm` command, and the headless browser Editor and `bobbyfilm` draw pages in. A build without them
@@ -1423,9 +1424,7 @@ async function start() {
   const ownFfmpeg = runtime && ffmpegUsable(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
   const needFfmpeg = !ownFfmpeg && !ffmpegOnPath(env.PATH) && ffmpegDownloadable();
   const ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
-  if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
   const browsers = runtime && existsSync(join(runtime, 'ms-playwright')) ? { PLAYWRIGHT_BROWSERS_PATH: join(runtime, 'ms-playwright') } : {};
-  Object.assign(env, browsers);
 
   const display = screen.getPrimaryDisplay().workArea;
   const width = Math.min(1480, display.width);
@@ -2196,6 +2195,11 @@ async function start() {
   win.show();
   launched('window visible');
   launched('window shown');
+  /* Now the shell environment is due: merge it into the child env before Editor and the agents inherit it, with the
+     app's ffmpeg and browser settings still ahead of it. */
+  Object.assign(env, childEnvironment({ shell: await shellEnvReady, extra: childExtra }));
+  if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
+  Object.assign(env, browsers);
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
   if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {
