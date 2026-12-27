@@ -47,7 +47,8 @@
  * clip's film as media), `close`, `repoint` and `written` (a file moved, files written for the person), `pages`
  * (what it serves of the projects on their origin), and `history` and `watch` (history.mjs, watch.mjs).
  */
-import { existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { access, mkdir, readdir, rename, rmdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
