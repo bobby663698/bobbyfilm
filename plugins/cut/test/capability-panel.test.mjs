@@ -27,6 +27,7 @@ test('功能面板：播放器条有带文字入口，五语显示功能名，�
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript(() => {
       if (!localStorage.getItem('bobbyfilm.language')) localStorage.setItem('bobbyfilm.language', 'en');
+      localStorage.setItem('bobbyfilm.devCapabilities', '1');
       localStorage.setItem('bobbyfilm.workspace.current.v3', JSON.stringify({ version: 3, arrangements: { cut: { mode: 'cut', tree: null, assets: true, chat: true, libraryDock: 'chat', chatSide: 'left', assetsWidth: 320, libraryHeight: 280, chatWidth: 420, blocks: { timeline: { open: true, edge: 'bottom', size: 440 } } } } }));
     });
     await page.goto(`${editor.origin}/projects/${project.id}?key=${editor.key}`);

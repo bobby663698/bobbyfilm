@@ -34,6 +34,7 @@ test('功能面板：12 项可应用到当前工程并真改影片，其余只�
     page.on('dialog', (d) => void d.accept());
     await page.addInitScript(() => {
       if (!localStorage.getItem('bobbyfilm.language')) localStorage.setItem('bobbyfilm.language', 'zh-CN');
+      localStorage.setItem('bobbyfilm.devCapabilities', '1');
       localStorage.setItem('bobbyfilm.workspace.current.v3', JSON.stringify({ version: 3, arrangements: { cut: { mode: 'cut', tree: null, assets: true, chat: true, libraryDock: 'chat', chatSide: 'left', assetsWidth: 320, libraryHeight: 280, chatWidth: 420, blocks: { timeline: { open: true, edge: 'bottom', size: 440 } } } } }));
     });
     await page.goto(`${editor.origin}/projects/${project.id}?key=${editor.key}`);

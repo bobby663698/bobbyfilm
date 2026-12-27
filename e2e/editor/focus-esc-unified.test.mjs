@@ -33,6 +33,7 @@ test('Enter opens and Esc closes one layer at a time, returning focus to the ent
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
       if (!localStorage.getItem('bobbyfilm.language')) localStorage.setItem('bobbyfilm.language', 'en');
+      localStorage.setItem('bobbyfilm.devCapabilities', '1');
       window.openAccountSettings = () => window.dispatchEvent(new CustomEvent('bobbyfilm-test-open-settings'));
       const state = { open: true, preferredWidth: 420, side: 'left', libraryDock: 'left', assets: { open: false, bottom: 120 } };
       const listeners = new Set();
