@@ -37,6 +37,7 @@ import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
 import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
 import { registerMemoryIpc } from './memory-ipc.mjs';
 import { logFile } from './log-file.mjs';
+import { installMainFaultHandlers } from './main-faults.mjs';
 import { forkConversation } from './conversation-fork.mjs';
 import { navigationSessions } from './session-navigation.mjs';
 import { readPreferences, registerChatIpc, writePreferences } from './chat-ipc.mjs';
@@ -151,6 +152,10 @@ const launched = (step) => {
 const editorProblem = (step, what, code) => {
   recordProblem({ area: 'editor', step, what, code, version: app.getVersion() }, { file: EDITOR_PROBLEMS });
 };
+installMainFaultHandlers({
+  log: timedLog,
+  problem: (step, what, code) => editorProblem(step, what, code),
+});
 
 /* `bobbyfilm://` links (deep-links.mjs): a page of bobbyfilm.dev opens the app on what it names. The installed BobbyFilm
    registers as the app that opens them; every other app of this repository its own scheme (schemeOf: BobbyFilm Dev
