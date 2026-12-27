@@ -69,7 +69,10 @@ export function logFile(file, { wait = LOG_WAIT, most = LOG_MOST, max = LOG_MAX 
   return {
     /** @param {string} text */
     write(text) {
-      const line = String(text);
+      const text0 = String(text);
+      if (!text0) return;
+      /* callers pass a line with or without its trailing newline: end every entry with one so the next never joins it */
+      const line = text0.replace(/\n*$/, '\n');
       waiting.push(line);
       waitingBytes += line.length;
       if (waitingBytes >= most) flush();

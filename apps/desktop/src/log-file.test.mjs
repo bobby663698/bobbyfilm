@@ -34,7 +34,7 @@ test('the log goes on from what it had; flush writes what waits at once, and so 
   log.flush();
   assert.equal(read(file), 'before\nlaunch: ready\n');
   log.write('x'.repeat(150));
-  assert.equal(read(file).length, 'before\nlaunch: ready\n'.length + 150, 'more than may wait: written without waiting');
+  assert.equal(read(file).length, 'before\nlaunch: ready\n'.length + 151, 'more than may wait: written without waiting');
   log.write('the last line\n');
   log.close();
   assert.ok(read(file).endsWith('the last line\n'), 'closing writes what waited');
@@ -52,6 +52,17 @@ test('a log larger than it may be starts again, the one before kept beside it on
   assert.ok(before.length <= 1000 && before.length > 0);
   assert.ok(now.startsWith('020 ') && now.endsWith(`024 ${'x'.repeat(95)}\n`), 'the newest in the log');
   assert.ok(before.startsWith('010 ') && before.endsWith(`019 ${'x'.repeat(95)}\n`), 'the ten before in the one before; older ones gone');
+});
+
+test('every entry ends with one newline, whether or not the caller gave it', (t) => {
+  const file = join(folder(t), 'editor.log');
+  const log = logFile(file, { wait: 60_000 });
+  log.write('community: service on 127.0.0.1:4510');
+  log.write('launch: window shown +1009 ms\n');
+  log.write('stack\nline\n\n');
+  log.write('');
+  log.close();
+  assert.equal(read(file), 'community: service on 127.0.0.1:4510\nlaunch: window shown +1009 ms\nstack\nline\n');
 });
 
 test('a log that cannot be written says nothing and stops nothing', (t) => {
