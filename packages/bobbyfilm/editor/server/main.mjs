@@ -62,6 +62,15 @@ const stop = async () => {
   await editor?.close();
   process.exit(0);
 };
+/* A supervisor killed outright (SIGKILL, a crash) cannot stop this worker: without it, the worker would keep the
+   port as an orphan. Leave on our own when the supervisor is gone, releasing the port for the next Editor. */
+const supervisorPid = Number(process.env.BOBBYFILM_EDITOR_SUPERVISOR);
+if (Number.isInteger(supervisorPid) && supervisorPid > 0) {
+  const watchSupervisor = setInterval(() => {
+    try { process.kill(supervisorPid, 0); } catch { clearInterval(watchSupervisor); void stop(); }
+  }, 2000);
+  watchSupervisor.unref();
+}
 /* the port is taken (by something else: the CLI asks run.json for a running Editor first) or reserved (Windows keeps
    ranges for Hyper-V and WSL, and refuses them with EACCES): any free one does, the CLI finds it through run.json */
 const taken = (/** @type {unknown} */ e) => ['EADDRINUSE', 'EACCES'].includes(/** @type {NodeJS.ErrnoException} */ (e).code ?? '');
@@ -117,7 +126,20 @@ async function supervise() {
       setTimeout(() => start(true), 1000);
     });
   };
-  const stop = (/** @type {NodeJS.Signals} */ signal) => { stopping = true; if (child?.exitCode === null) child.kill(signal); else process.exit(0); };
+  const stop = (/** @type {NodeJS.Signals} */ signal) => {
+    stopping = true;
+    if (child?.exitCode === null) {
+      /* On Windows, kill the worker's whole tree: stopping the worker alone leaves its plugin hosts and browsers
+         behind, and they can hold the port the next Editor needs. */
+      if (process.platform === 'win32' && child.pid) {
+        spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+          .once('error', () => child?.kill(signal))
+          .once('exit', () => process.exit(0));
+        return;
+      }
+      child.kill(signal);
+    } else process.exit(0);
+  };
   process.on('SIGINT', () => stop('SIGINT'));
   process.on('SIGTERM', () => stop('SIGTERM'));
   start(false);

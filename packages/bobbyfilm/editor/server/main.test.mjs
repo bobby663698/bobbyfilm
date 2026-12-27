@@ -69,3 +69,31 @@ test('a Editor that ends unexpectedly is started again on the same address; one 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('a worker whose supervisor was killed leaves and frees the port', { timeout: 60_000 }, async () => {
+  const home = mkdtempSync(join(tmpdir(), 'bf-main-orphan-'));
+  const port = await freePort();
+  const supervisor = spawn(process.execPath, [MAIN], {
+    env: { ...process.env, BOBBYFILM_HOME: home, BOBBYFILM_EDITOR_PORT: String(port), BOBBYFILM_NO_UPDATE_CHECK: '1', BOBBYFILM_NO_BROWSER: '1' },
+    stdio: 'ignore',
+  });
+  try {
+    const run = await until(home, (r) => r.supervisor === supervisor.pid);
+    const worker = run.pid;
+    supervisor.kill('SIGKILL');
+    let gone = false;
+    for (let i = 0; i < 40 && !gone; i += 1) {
+      try { process.kill(worker, 0); } catch { gone = true; }
+      if (!gone) await sleep(250);
+    }
+    assert.ok(gone, 'the worker left on its own after its supervisor died');
+    const free = await new Promise((done) => {
+      const s = createServer().once('error', () => done(false)).listen(port, '127.0.0.1', () => s.close(() => done(true)));
+    });
+    assert.ok(free, 'the port is free for the next Editor');
+  } finally {
+    if (supervisor.exitCode === null) supervisor.kill('SIGKILL');
+    try { process.kill(JSON.parse(readFileSync(join(home, 'run.json'), 'utf8')).pid, 'SIGKILL'); } catch { /* gone */ }
+    rmSync(home, { recursive: true, force: true });
+  }
+});
