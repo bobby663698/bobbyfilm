@@ -6531,7 +6531,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   style={{ containerType: 'size', ...(timelineMetersShown ? { right: AUDIO_METERS_WIDTH } : {}) }}>
                   {/* the project's timelines as tabs, once there is more than one (TimelineTabs) */}
                   {timelines.tabs}
-                  <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
+                  {devCapabilities && <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
                     <button type="button" data-speech-bar-toggle="" aria-expanded={speechBarOpen}
                       title={speechText('selectHint')}
                       onClick={() => setSpeechBarOpen((on) => !on)}
@@ -6721,7 +6721,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                       {assistText(assistState.status === 'applied' ? 'resumeApplied' : 'resumeCancelled')}
                       {typeof assistState.rev === 'string' && assistState.rev !== film.rev ? ` ${assistText('changed')}` : ''}
                     </div>}
-                  </div>
+                  </div>}
                   <Timeline
                     toolbarLead={timelines.plus}
                     keepMainOnResize={own.places.timeline?.size != null || own.free != null}
