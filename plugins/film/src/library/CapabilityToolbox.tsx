@@ -104,7 +104,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
   React.useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setNarrow(el.clientWidth < 360);
+    const measure = () => setNarrow(el.clientWidth < 520);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -221,7 +221,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
   };
 
   return (
-    <section ref={sectionRef} data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 text-sm">
+    <section ref={sectionRef} data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 px-1 text-sm">
       <header className="flex items-center justify-between">
         <strong className="font-medium">{x('title')}</strong>
         <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs text-[var(--text-faint)]">{CAPABILITY_CATALOG.length}</span>
@@ -243,7 +243,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
             {groups.length === 0 ? <p className="p-1 text-xs text-[var(--text-faint)]">{x('noMatch')}</p> : null}
             {groups.map((g) => (
               <div key={g.groupKey} className="mb-1">
-                <div className="px-1 py-0.5 text-xs text-[var(--text-faint)]">{word(`group.${g.groupKey}`, g.group)}</div>
+                <div className="mt-1 border-b border-[var(--border)] px-1 py-0.5 text-xs font-medium text-[var(--text-muted)]">{word(`group.${g.groupKey}`, g.group)}</div>
                 {g.items.map((m) => (
                   <button type="button" key={m.name} title={m.name} aria-pressed={chosen?.name === m.name}
                     onClick={() => pick(m)}
@@ -296,7 +296,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
               </> : <div className="mb-1 text-xs text-[var(--text-faint)]">{word('previewOnly', '仅判定演示，不会改动工程。')}</div>}
               {humanizeResult(result)}
             </div> : null}
-          </> : <p className="text-xs text-[var(--text-faint)]">{x('pick')}</p>}
+          </> : <p className="flex h-full items-center justify-center text-center text-xs text-[var(--text-faint)]">{x('pick')}</p>}
         </div>
       </div>
     </section>
