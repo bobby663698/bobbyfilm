@@ -951,6 +951,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /* what the inspector shows: the selection, the cues picked ('captions'), captions being made ('make-captions', the
      timeline's 字幕), or a file of the media */
   const [inspectorContent, setInspectorContent] = React.useState<'selection' | 'captions' | 'make-captions' | 'capabilities' | WorkspaceResource>('selection');
+  const [speechBarOpen, setSpeechBarOpen] = React.useState(false);
   /* the film plugin's toolbox of pure capabilities: listed, called with a JSON input, result shown. It writes nothing. */
   const CapabilityToolboxPart = usePart('capability.toolbox');
   const subs = useFilmSubtitles(projectId);
@@ -6527,7 +6528,12 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   {/* the project's timelines as tabs, once there is more than one (TimelineTabs) */}
                   {timelines.tabs}
                   <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
-                    <div className="flex flex-wrap items-center gap-1">
+                    <button type="button" data-speech-bar-toggle="" aria-expanded={speechBarOpen}
+                      onClick={() => setSpeechBarOpen((on) => !on)}
+                      className="inline-flex items-center rounded px-2 py-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
+                      {speechBarOpen ? '▾' : '▸'} {speechText('bar')}
+                    </button>
+                    {speechBarOpen && <div className="mt-0.5 flex flex-wrap items-center gap-1">
                       <button type="button" className="inline-flex items-center rounded px-2 py-1 font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={speechBusy}
                         onClick={() => speechFromTranscript()}>{speechText('find')}</button>
                       <button type="button" className="inline-flex items-center rounded px-2 py-1 hover:bg-[var(--bg-hover)] disabled:opacity-50" disabled={assistBusy}
@@ -6541,7 +6547,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                           onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void importSpeech(file); }} />
                       </label>
                       <span className="text-[var(--text-muted)]">{speechText('selectHint')}</span>
-                    </div>
+                    </div>}
                     {speechTranscribe?.project === projectId && <div className="mt-1 rounded border border-[var(--border)] p-2" role="region" aria-label={speechText('transcribeTitle')}>
                       <div className="font-medium">{speechText('transcribeTitle')}</div>
                       <p className="mt-0.5 text-[var(--text-muted)]">{speechText('transcribeAsk').replace('{files}', speechTranscribe.names.join('、'))}</p>

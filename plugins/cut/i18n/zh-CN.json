@@ -2216,6 +2216,7 @@
     "writingFor": "对话{title} · 已改 {time}"
   },
   "speechReview": {
+    "bar": "口播精剪",
     "import": "导入口播时间词稿（JSON）",
     "title": "口播删减建议",
     "single": "请在单片段粗剪工程中选中口播原片。",

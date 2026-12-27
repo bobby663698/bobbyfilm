@@ -2216,6 +2216,7 @@
     "writingFor": "会話{title} · 経過 {time}"
   },
   "speechReview": {
+    "bar": "音声編集",
     "import": "発話の単語原稿を読み込む（JSON）",
     "title": "発話の削除候補",
     "single": "単一片のラフ編集工程で発話素材を選択してください。",

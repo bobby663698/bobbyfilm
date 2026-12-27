@@ -76,13 +76,15 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
   return (
     <div className="mb-1 rounded border border-[var(--border)] px-2 py-1 text-xs" data-memory-bar="1">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen(!open)} aria-label={t('memory.title')} data-memory-open="1">
-          {t('memory.title')} {preview?.entries.length ?? 0} {t('memory.count')} · {target || t('memory.noAgent')}
+        <button type="button" onClick={() => setOpen(!open)} aria-label={t('memory.title')} data-memory-open="1"
+          title={target || t('memory.noAgent')}
+          className="inline-flex items-center rounded px-1 hover:bg-[var(--bg-hover)]">
+          {open ? '▾' : '▸'} {t('memory.title')} {preview?.entries.length ?? 0} {t('memory.count')}
         </button>
-        <label className="flex items-center gap-1">
+        {open && <label className="flex items-center gap-1">
           <input type="checkbox" checked={enabled} data-memory-enabled="1" onChange={(e) => act(bridge.setEnabled(e.target.checked))} />
           {t('memory.enable')}
-        </label>
+        </label>}
         {error && <span role="alert" className="text-[var(--danger)]">{error}</span>}
       </div>
       {open && (
