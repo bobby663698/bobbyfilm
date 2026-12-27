@@ -551,26 +551,28 @@ function FilmPanel({
       </Section>
       {rate ? (
         <Section id="film-rate" title={t('plugin.cut.inspector.frameRate')}>
-          <MenuSelect
-            label={t('plugin.cut.inspector.frameRate')}
-            value={String(rate.fps)}
-            groups={[{ choices: FRAME_RATES.map((r) => ({ value: String(r), label: `${r} fps` })) }]}
-            onPick={(v) => rate.onChange(Number(v))}
-          />
-          <p className="text-[10.5px] leading-[15px] text-[var(--text-faint)]">{t(rate.fromFootage ? 'plugin.cut.inspector.frameRateFootage' : 'plugin.cut.inspector.frameRateNote')}</p>
+          <div title={t(rate.fromFootage ? 'plugin.cut.inspector.frameRateFootage' : 'plugin.cut.inspector.frameRateNote')}>
+            <MenuSelect
+              label={t('plugin.cut.inspector.frameRate')}
+              value={String(rate.fps)}
+              groups={[{ choices: FRAME_RATES.map((r) => ({ value: String(r), label: `${r} fps` })) }]}
+              onPick={(v) => rate.onChange(Number(v))}
+            />
+          </div>
         </Section>
       ) : null}
       {exportMotionBlur ? (
         <Section id="export-motion-blur" title={t('plugin.cut.inspector.exportMotionBlur')}>
-          <InspectorToggle label={t('plugin.cut.inspector.motionBlurEnabled')} on={sampling.enabled} disabled={Boolean(savingSampling)}
-            onChange={(enabled) => saveSampling({ ...sampling, enabled })} />
-          {sampling.enabled ? <>
-            <NumField word label={t('plugin.cut.inspector.motionSamples')} value={sampling.samples} min={2} max={64} disabled={Boolean(savingSampling)}
-              onCommit={(samples) => saveSampling({ ...sampling, samples: Math.round(samples) })} />
-            <NumField word label={t('plugin.cut.inspector.motionShutter')} value={sampling.shutter} min={0} max={1} step={0.05} disabled={Boolean(savingSampling)}
-              onCommit={(shutter) => saveSampling({ ...sampling, shutter })} />
-          </> : null}
-          <p className="text-[10.5px] leading-[15px] text-[var(--text-faint)]">{t('plugin.cut.inspector.exportMotionBlurNote')}</p>
+          <div title={t('plugin.cut.inspector.exportMotionBlurNote')}>
+            <InspectorToggle label={t('plugin.cut.inspector.motionBlurEnabled')} on={sampling.enabled} disabled={Boolean(savingSampling)}
+              onChange={(enabled) => saveSampling({ ...sampling, enabled })} />
+            {sampling.enabled ? <>
+              <NumField word label={t('plugin.cut.inspector.motionSamples')} value={sampling.samples} min={2} max={64} disabled={Boolean(savingSampling)}
+                onCommit={(samples) => saveSampling({ ...sampling, samples: Math.round(samples) })} />
+              <NumField word label={t('plugin.cut.inspector.motionShutter')} value={sampling.shutter} min={0} max={1} step={0.05} disabled={Boolean(savingSampling)}
+                onCommit={(shutter) => saveSampling({ ...sampling, shutter })} />
+            </> : null}
+          </div>
         </Section>
       ) : null}
       {film ? (
@@ -1301,11 +1303,9 @@ function TextSection({
           }
         }}
         rows={Math.min(6, Math.max(2, raw.split('\n').length))}
+        title={t('plugin.cut.inspector.editOnCanvas')}
         className={`w-full resize-none rounded-[5px] bg-[var(--bg-field)] px-2 py-1.5 text-[11.5px] leading-[1.5] text-[var(--text)] outline-none ring-1 ring-inset ring-transparent transition hover:ring-[var(--border)] focus:bg-[var(--bg-panel)] focus:ring-[1.5px] focus:ring-[var(--accent)] ${saving ? 'opacity-60' : ''}`}
       />
-      <p className="text-[10.5px] leading-[15px] text-[var(--text-faint)]">
-        {t('plugin.cut.inspector.editOnCanvas')}
-      </p>
     </Section>
   );
 }

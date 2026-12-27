@@ -6533,6 +6533,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                   {timelines.tabs}
                   <div className="shrink-0 border-b border-[var(--border)] px-3 py-1 text-xs">
                     <button type="button" data-speech-bar-toggle="" aria-expanded={speechBarOpen}
+                      title={speechText('selectHint')}
                       onClick={() => setSpeechBarOpen((on) => !on)}
                       className="inline-flex items-center rounded px-2 py-0.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">
                       {speechBarOpen ? '▾' : '▸'} {speechText('bar')}
