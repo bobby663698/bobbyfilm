@@ -2216,6 +2216,7 @@
     "writingFor": "Conversación {title} · desde hace {time}"
   },
   "speechReview": {
+    "bar": "Edición de voz",
     "import": "Importar guion de palabras de la voz (JSON)",
     "title": "Sugerencias de recorte de voz",
     "single": "Selecciona el clip de voz original en un proyecto de corte de un solo clip.",

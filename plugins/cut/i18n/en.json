@@ -2216,6 +2216,7 @@
     "writingFor": "Conversation {title} · for {time}"
   },
   "speechReview": {
+    "bar": "Speech edit",
     "import": "Import timed words (JSON)",
     "title": "Speech cuts",
     "single": "Select the original clip in a single-clip rough cut.",
