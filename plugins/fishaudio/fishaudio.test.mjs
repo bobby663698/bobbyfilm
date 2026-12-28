@@ -90,7 +90,7 @@ test('a request the plan has no room for yet (429) is sent again: Fish Audio sta
 test('voices: the person\'s own first, then the library\'s; searched, narrowed by language and gender; clones of recordings never listed', async () => {
   const own = [
     { _id: 'mine-1', title: 'My narrator', description: '', tags: ['male'], languages: ['en'] },
-    { _id: 'clone-1', title: 'bobbyfilm-0123456789abcdef0123456789abcdef', description: 'OpenFilm voice sample', tags: [], languages: [] },
+    { _id: 'clone-1', title: 'bobbyfilm-0123456789abcdef0123456789abcdef', description: 'BobbyFilm voice sample', tags: [], languages: [] },
   ];
   const library = [
     { _id: 'lib-1', title: 'Sarah', description: 'An engaged speaker. ', tags: ['female', 'young', 'narration'], languages: ['en'] },

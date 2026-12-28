@@ -78,8 +78,11 @@ test('look, audio, product and delivery checks respect guardrails and evidence b
   const audio = planHostAudio({ spans: [[0.2, 3.4], [4.1, 8.0]], duration: 10 }, { fadeOutSec: 0.9 });
   assert.deepEqual(audio.tracks, ['voice', 'music', 'sfx']);
   assert.equal(audio.speechSpans, 2);
-  assert.ok(audio.music.duckingKeys.length >= 2);
+  assert.ok(audio.music.duckingKeys.length >= 6, 'two speech spans must produce ducking keyframes');
+  assert.ok(audio.music.duckingKeys.some((k) => k[1] < 1), 'music must actually duck during speech');
   assert.equal(audio.music.fadeOutSec, 0.9);
+  const objects = planHostAudio({ spans: [{ from: 0.2, to: 3.4 }, { from: 4.1, to: 8.0 }], duration: 10 });
+  assert.deepEqual(objects.music.duckingKeys, audio.music.duckingKeys);
 
   const products = planProductInsert({
     transcript: '看这个五金和包扣',

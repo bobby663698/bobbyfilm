@@ -34,7 +34,7 @@ let version;
 /** How BobbyFilm names itself to a public place that asks every program to say who it is. */
 export const programHeaders = () => {
   version ??= /** @type {string} */ (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version);
-  return { 'user-agent': `BobbyFilm/${version} (https://openfilm.dev; https://github.com/openfilm/openfilm)` };
+  return { 'user-agent': `BobbyFilm/${version}` };
 };
 
 /** A service between two of its own processes (a release restarting it), or a gateway before it that lost it a moment. */

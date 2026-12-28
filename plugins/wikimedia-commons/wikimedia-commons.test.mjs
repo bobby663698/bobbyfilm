@@ -70,7 +70,7 @@ test('pictures: the free ones first, each with its title, author and licence; th
   const search = seen.find(api).url.searchParams;
   assert.equal(search.get('gsrsearch'), 'castle snow ruin filetype:bitmap|drawing haslicense:unrestricted|attribution', 'nothing of the words is read as a sign of the search\'s own');
   assert.deepEqual([search.get('gsrnamespace'), search.get('iiurlwidth'), search.get('formatversion')], ['6', '1920', '2']);
-  assert.ok(seen.length === 3 && seen.every((c) => /^BobbyFilm\/\d+\.\d+\.\d+\S* \(https:\/\/openfilm\.dev;/.test(c.headers['user-agent'])), 'the files are asked for by name too');
+  assert.ok(seen.length === 3 && seen.every((c) => /^BobbyFilm\/\d+\.\d+\.\d+\S*$/.test(c.headers['user-agent'])), 'the files are asked for by name too');
   assert.deepEqual(result.receipt.images.map((i) => [i.src, i.credit, i.license, i.page]), [
     ['assets/image/castle.jpg', '“Castle gate”, public domain, on Wikimedia Commons', 'Public domain', 'https://commons.wikimedia.org/wiki/File:Castle_gate.jpg'],
     ['assets/image/castle_2.jpg', '“Castle in snow” by Ann & Bo from Lübeck, CC BY 4.0, on Wikimedia Commons', 'https://creativecommons.org/licenses/by/4.0', 'https://commons.wikimedia.org/wiki/File:Castle_in_snow.jpg'],

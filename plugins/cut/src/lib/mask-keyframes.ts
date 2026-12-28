@@ -94,3 +94,31 @@ export function maskKeyframesFromTrack(base: Mask, samples: readonly TrackSample
   }
   return keys;
 }
+
+/**
+ * Update a clip's `attrs` when the inspector writes a mask at film time `t`. Returns the new attrs object, or null
+ * when nothing changed. Removing the mask clears the whole keyframe payload so the runtime stops applying it.
+ */
+export function maskKeyframeAttrs(
+  attrs: Record<string, string> | undefined,
+  t: number,
+  maskImage: string | null | undefined,
+  maskComposite: string | null | undefined,
+): Record<string, string> | null {
+  if (!maskImage) {
+    if (!attrs?.[MASK_KEYFRAMES_ATTR]) return null;
+    const next = { ...attrs };
+    delete next[MASK_KEYFRAMES_ATTR];
+    return next;
+  }
+  const next = { ...(attrs ?? {}) };
+  let changed = false;
+  const el: KeyframeElement = {
+    getAttribute: (name) => next[name] ?? null,
+    setAttribute: (name, value) => { if (next[name] !== value) { next[name] = value; changed = true; } },
+    removeAttribute: (name) => { if (name in next) { delete next[name]; changed = true; } },
+  };
+  const keys = readMaskKeyframes(el).filter((k) => Math.abs(k.t - t) > 0.03);
+  writeMaskKeyframes(el, [...keys, { t: Math.round(t * 1000) / 1000, maskImage, ...(maskComposite ? { maskComposite } : {}) }]);
+  return changed ? next : null;
+}

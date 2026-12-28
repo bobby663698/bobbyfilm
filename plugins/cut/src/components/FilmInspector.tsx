@@ -49,6 +49,7 @@ import {
 import { makeLook, type Look, type LookRead, type LookSet } from '../lib/look';
 import type { MaskSession } from '../lib/stage-mask';
 import type { MaskShape } from '../lib/clip-mask';
+import { maskKeyframeAttrs } from '../lib/mask-keyframes.ts';
 import type { FadeMs } from '../lib/clip-fade';
 import { PictureInput, PropertiesSection, type PropsHost } from './PropertiesSection';
 import { TextInspector } from './TextInspector';
@@ -303,7 +304,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   /** A clip's animation: how it comes in, goes out, moves while shown (ClipMotionSection); null when it takes none. */
   motionSection?: (block: TimelineBlock) => React.ReactNode;
   /** A clip's own CSS and `class` in bobbyfilm.html and how it looks now (see clip-look): its look sections read them. */
-  clipLookOf?: (clipLoc: string) => { css: string; look: ClipLook | null; cls?: string } | null;
+  clipLookOf?: (clipLoc: string) => { css: string; look: ClipLook | null; cls?: string; attrs?: Record<string, string> } | null;
   /** Shows a clip in CSS not kept yet while a look value is dragged (null: its own again). */
   onPreviewLook?: (clipLoc: string, css: string | null) => void;
   /** A video clip's color, its files read, shown and written (lib/color-files): its color sections are given it. */
@@ -1422,7 +1423,7 @@ function isPicture(b: TimelineBlock): boolean {
   return (b.kind === 'mg' || b.kind === 'video') && b.loc != null && parseFilmDocLoc(b.loc) != null;
 }
 
-type ClipTarget = { loc: string; css: string; look: ClipLook | null };
+type ClipTarget = { loc: string; css: string; look: ClipLook | null; attrs?: Record<string, string> };
 
 /** A clip's CSS property: its own `style`'s, else what the film's CSS gives it (its classes), as the player measured. */
 function clipRead(tg: ClipTarget): LookRead {
@@ -1451,9 +1452,15 @@ function clipsLook(
   targets: readonly ClipTarget[],
   commit: (edits: ClipEdit[]) => void,
   onPreviewLook?: (clipLoc: string, css: string | null) => void,
+  maskKeyframe?: (set: LookSet) => ClipEdit | null,
 ): Look {
   return makeLook(targets, clipRead, {
-    commit: (sets) => commit(sets.map(([tg, set]) => ({ loc: tg.loc, prop: 'style', value: clipCss(tg, set) || null }))),
+    commit: (sets) => commit(sets.flatMap(([tg, set]) => {
+      const edits: ClipEdit[] = [{ loc: tg.loc, prop: 'style', value: clipCss(tg, set) || null }];
+      const extra = maskKeyframe?.(set);
+      if (extra) edits.push(extra);
+      return edits;
+    })),
     preview: (sets) => { for (const [tg, set] of sets) onPreviewLook?.(tg.loc, clipCss(tg, set)); },
     revert: () => { for (const tg of targets) onPreviewLook?.(tg.loc, null); },
   });
@@ -1498,7 +1505,7 @@ function ClipPanel({
   onPreviewClip?: (clipLoc: string, patch: Partial<MgTransform> | null) => void;
   onAnimate?: (clipId: string) => void;
   pageChangesOf?: (clipLoc: string) => PageChanges | null;
-  clipLookOf?: (clipLoc: string) => { css: string; look: ClipLook | null; cls?: string } | null;
+  clipLookOf?: (clipLoc: string) => { css: string; look: ClipLook | null; cls?: string; attrs?: Record<string, string> } | null;
   onPreviewLook?: (clipLoc: string, css: string | null) => void;
   onStartCrop?: () => void;
   onEditMask?: (session: MaskSession | null) => void;
@@ -1528,18 +1535,22 @@ function ClipPanel({
   const picture = isPicture(block);
   const own = block.size ?? null;
   const geo = geometry ?? (own ? computedGeometry(block, own, stage) : null);
+  /* the playhead while paused (it is not followed frame by frame as the film plays): where its keyframes' values are read */
+  const headMs = React.useSyncExternalStore(playhead?.store.subscribe ?? NO_STORE.subscribe, () => (playhead?.store.get() ?? NO_STORE.get()).ms, () => 0);
   const lookOf = picture && clipLookOf && loc ? clipLookOf(loc) : null;
   /* a filter on a track of its own grades what is under it (FilterLayerSection): no look of its own */
-  const target: ClipTarget | null = lookOf && loc && !isFilterLayer(block.src) ? { loc, css: lookOf.css, look: lookOf.look } : null;
-  const look = target ? clipsLook([target], commit, onPreviewLook) : null;
+  const target: ClipTarget | null = lookOf && loc && !isFilterLayer(block.src) ? { loc, css: lookOf.css, look: lookOf.look, attrs: lookOf.attrs } : null;
+  const look = target ? clipsLook([target], commit, onPreviewLook, (set) => {
+    if (!('mask-image' in set)) return null;
+    const attrs = maskKeyframeAttrs(lookOf?.attrs, headMs / 1000, set['mask-image'] ?? null, set['mask-composite']);
+    return attrs && loc ? { loc, prop: 'attrs', value: attrs } : null;
+  }) : null;
   /* the same host while the same clip is in hand: the section reads the page again when its overrides change */
   const propsHost = React.useMemo(
     () => (block.kind === 'mg' && docLoc && propsHostOf ? propsHostOf(block) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [propsHostOf, block.clipId, block.kind, docLoc],
   );
-  /* the playhead while paused (it is not followed frame by frame as the film plays): where its keyframes' values are read */
-  const headMs = React.useSyncExternalStore(playhead?.store.subscribe ?? NO_STORE.subscribe, () => (playhead?.store.get() ?? NO_STORE.get()).ms, () => 0);
   /* its keyframes (position, size, rotation, opacity), each a diamond beside its own field: they move it on top of
      its own box, its own opacity */
   const keys = ((): { k: TransformKeys; base: StaticTransform } | null => {

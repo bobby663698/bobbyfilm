@@ -55,7 +55,7 @@ test('old films: only those their collection marks public domain, each its best 
   assert.equal(result.receipt.clips[0].license, 'https://creativecommons.org/licenses/publicdomain/');
   assert.match(result.receipt.notes[0], /whole old films, not single shots/);
   /* the search, the records and the films, all asked for by name */
-  assert.deepEqual([...new Set(names)].map((n) => /^BobbyFilm\/\d+\.\d+\.\d+\S* \(https:\/\/openfilm\.dev;/.test(n)), [true]);
+  assert.deepEqual([...new Set(names)].map((n) => /^BobbyFilm\/\d+\.\d+\.\d+\S*$/.test(n)), [true]);
   await result.cleanup();
 });
 

@@ -194,7 +194,7 @@ function streamError(event) {
 }
 
 /**
- * The voices it can speak in, each as `openfilm media get voice` gives it: { voiceId, name, language, gender,
+ * The voices it can speak in, each as `bobbyfilm media get voice` gives it: { voiceId, name, language, gender,
  * description }. The person's own come first (made in Fish Audio's app), then its public library, the most liked
  * first. Both are searched by the prompt, then narrowed by language and gender: a voice's tags say "male" or "female".
  * The recordings' clones (`isSampleVoice`) are left out. They are spoken by sending the recording again, and on an

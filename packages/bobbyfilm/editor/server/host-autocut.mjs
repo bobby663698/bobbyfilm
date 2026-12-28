@@ -237,7 +237,11 @@ export function planHostLook(reference, opts = {}) {
  * @param {{ spans?: any[], duration?: number }} input @param {any} [opts]
  */
 export function planHostAudio(input, opts = {}) {
-  const spans = (Array.isArray(input?.spans) ? input.spans : []).filter((s) => Array.isArray(s) && s.length >= 2 && num(s[0]) >= 0 && num(s[1]) > num(s[0])).map((s) => [num(s[0]), num(s[1])]);
+  const spans = (Array.isArray(input?.spans) ? input.spans : []).map((s) => {
+    if (Array.isArray(s) && s.length >= 2) return { from: num(s[0]), to: num(s[1]) };
+    if (isRecord(s)) return { from: num(s.from), to: num(s.to) };
+    return null;
+  }).filter((s) => s && Number.isFinite(s.from) && Number.isFinite(s.to) && s.from >= 0 && s.to > s.from);
   const ducking = planDuckingKeys(spans, { duration: num(input?.duration) || undefined });
   return {
     ok: true,
@@ -245,7 +249,7 @@ export function planHostAudio(input, opts = {}) {
     voice: { denoise: 'afftdn=nf=-25', deesser: true, farMicCompensation: opts.farMic === true },
     music: { duckingKeys: ducking.keys || [], fadeOutSec: clamp(num(opts.fadeOutSec) || 0.8, 0.2, 3) },
     sync: { processingLatencyMs: 0, checkSeams: true, checkLastSentence: true },
-    speechSpans: spans.length,
+    speechSpans: ducking.speechSpans.length,
   };
 }
 
