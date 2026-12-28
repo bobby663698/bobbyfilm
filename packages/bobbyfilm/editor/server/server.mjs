@@ -29,6 +29,8 @@ import { mediaReferences } from '../../src/media-links.mjs';
 import { MediaError, frame, loudness, playableSound, playsAsIs, poster, probe, soundsOfVideoFiles, strip, stripPicture, waveform } from './derived.mjs';
 import { HistoryError, checkoutVersion, copyVersion, deleteVersions, discardChanges, log, recoverVersions, restoreLost, saveVersion, status as historyStatus, versionFilesChanged } from './history.mjs';
 import { keepTurn, turnsKept, undoTurn } from './history-turns.mjs';
+import { readDeletedVersions } from './history-deleted.mjs';
+import { cleanCache, cleanupScope } from './cache-scope.mjs';
 import { createAutoVersions } from './auto-versions.mjs';
 import { createHistoryPreviews } from './history-previews.mjs';
 import { ownHost, servable, startPages } from './pages.mjs';
@@ -1789,6 +1791,16 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         const [state, { versions, more, deletedCount }] = await Promise.all([historyStatus(project.path, { onProgress: onProgress('load') }), log(project.path, { limit, deleted: url.searchParams.get('deleted') === '1', includeDeletedCount: true })]);
         return json(res, 200, { status: state, versions, more, deletedCount });
       }
+      if (history[0] === 'cache-scope' && history.length === 1) {
+        if (req.method === 'GET') {
+          const deleted = await readDeletedVersions(join(project.path, TOOL_DIR, 'history'));
+          return json(res, 200, await cleanupScope(project.path, { deleted }));
+        }
+        if (req.method === 'POST') {
+          const { paths } = /** @type {{ paths?: string[] }} */ (await readJson(req)) ?? {};
+          return json(res, 200, await cleanCache(project.path, paths));
+        }
+      }
       if (history[0] === 'versions' && history.length === 2 && req.method === 'GET') return json(res, 200, { files: await versionFilesChanged(project.path, history[1]) });
       if (history[0] === 'versions' && history.length === 3 && history[2] === 'preview' && req.method === 'GET') {
         const snapshot = await historyPreviews.get(project.path, history[1]);
@@ -1823,9 +1835,9 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         return json(res, 200, { ...done, ...(await openedByPlugins(project.path, { folder: pages.folderUrl(project) })) });
       }
       if (history[0] === 'checkout' && req.method === 'POST') {
-        const { commit: target, discard } = /** @type {{ commit?: string, discard?: boolean }} */ (await readJson(req));
+        const { commit: target, discard, keepCurrent } = /** @type {{ commit?: string, discard?: boolean, keepCurrent?: boolean }} */ (await readJson(req));
         for (const hooks of await historyHooks()) hooks.replaced?.(project.path, null);
-        const done = await checkoutVersion(project.path, String(target ?? ''), { discard: discard === true, onProgress: onProgress('checkout') });
+        const done = await checkoutVersion(project.path, String(target ?? ''), { discard: discard === true, keepCurrent: keepCurrent === true, onProgress: onProgress('checkout') });
         folderMoved(project.path);
         /* `missing`: media of that version history no longer has (left as it is in the folder); `kept`: files the
            trash would not take (left where they are, the version checked out around them) */

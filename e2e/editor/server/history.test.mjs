@@ -409,7 +409,7 @@ test('a project moved or renamed keeps its history: every call names the folder 
   writeFileSync(join(root, 'bobbyfilm.html'), film(page('title.html'), page('end.html', 3)));
   await saveVersion(root, { message: 'Moved' });
   assert.deepEqual((await versions(root)).map((v) => v.name), ['Moved', 'First cut']);
-  assert.deepEqual(tracked(root), ['end.html', 'bobbyfilm.html', 'title.html']);
+  assert.deepEqual(tracked(root), ['bobbyfilm.html', 'end.html', 'title.html']);
 });
 
 test('a version an earlier edition made shows the name the person gave it', async () => {

@@ -197,6 +197,14 @@ if (localBrowsers && existsSync(localBrowsers)) {
 }
 const node = skipNode ? '' : await fetchNode(join(runtime, 'node'), { platform, arch });
 if (!win && !skipNode && !nodeSignedByItsMakers(node)) throw new Error(`${node} is not the Node the Node.js Foundation signed.`);
+/* Portable git for version history on a computer with no git installed (portable-git.mjs). */
+const skipGit = skip.has('git');
+if (win && !skipGit) {
+  const { findPortableGit, bundlePortableGit } = await import(pathToFileURL(join(desktop, 'scripts/portable-git.mjs')).href);
+  const gitDir = findPortableGit();
+  if (gitDir) console.log(`portable git: ${bundlePortableGit(runtime, gitDir)}`);
+  else console.warn('No portable git found on this build machine: set BOBBYFILM_GIT_DIR to bundle one.');
+}
 /* what that Node runs, which it reads only outside the archive */
 const unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
 

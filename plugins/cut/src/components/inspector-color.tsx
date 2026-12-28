@@ -15,7 +15,7 @@
  * where it is.
  */
 import * as React from 'react';
-import { CopyCheck, Minus, RotateCcw, Upload } from 'lucide-react';
+import { CopyCheck, Eye, Minus, RotateCcw, Upload } from 'lucide-react';
 import { useLanguage, useLibraryIndex, type useT } from 'bobbyfilm/editor/react';
 import { nameOf } from 'bobbyfilm/editor';
 import {
@@ -38,6 +38,8 @@ const PAGES: readonly Page[] = ['basic', 'hsl', 'curves', 'wheels'];
 const UNIT: Partial<Record<AdjustKey, string>> = { exposure: ' EV' };
 
 /** The groups the sliders are shown in, as an editing app's adjust panel has them: color, light, effects. */
+/** The three quick-color sliders: they write the same Adjust keys as the full panel. */
+const QUICK: readonly AdjustKey[] = ['exposure', 'contrast', 'saturation'];
 const GROUPS: readonly { id: 'color' | 'light' | 'effects'; keys: readonly AdjustKey[] }[] = [
   { id: 'color', keys: ['temperature', 'tint', 'saturation', 'vibrance'] },
   { id: 'light', keys: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance'] },
@@ -122,6 +124,13 @@ export function ClipColorSection({ clips, host, t }: { clips: readonly ColorClip
         onPreview={(_, apply) => show(at(apply))} onCommit={(_, apply) => { void write(at(apply)); }} onRevert={revert} />
     );
   };
+  /* quick color shares the same Adjust keys and the same files as the full panel; hold to compare with the plain picture */
+  const quickWrite = (key: AdjustKey, apply: FieldApply) => {
+    const r = ADJUST_RANGE[key];
+    return adjustWrite(clips, text, (now: Adjust) => ({ [key]: Math.min(r.max, Math.max(r.min, Math.round(apply(now[key]) / r.step) * r.step)) }), STANDARD);
+  };
+  const quickZero = (keys: readonly AdjustKey[]) => adjustWrite(clips, text, () => Object.fromEntries(keys.map((k) => [k, 0])), STANDARD);
+  const quickTouched = values.some((v) => QUICK.some((k) => v[k] !== 0));
 
   /* ── basic: the library's filter, when they all wear the same one ── */
   const filters = React.useMemo(() => (index?.items ?? []).filter((i) => i.grade), [index]);
@@ -208,6 +217,33 @@ export function ClipColorSection({ clips, host, t }: { clips: readonly ColorClip
 
       {page === 'basic' ? (
         <>
+          <div className="flex flex-col gap-1.5 border-t border-[var(--border)] pt-2" data-quick-color="">
+            <div className="flex items-center justify-between gap-1">
+              <SubLabel>{t('plugin.cut.inspector.quickColor')}</SubLabel>
+              <div className="flex items-center gap-1">
+                <button type="button" data-quick-color-compare="" title={t('plugin.cut.inspector.quickCompare')}
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); show(quickZero(QUICK)); }}
+                  onPointerUp={revert} onPointerCancel={revert} onPointerLeave={revert}
+                  className="flex h-[22px] items-center gap-1 rounded-[5px] bg-[var(--bg-field)] px-1.5 text-[10px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
+                  <Eye size={11} />{t('plugin.cut.inspector.quickCompare')}
+                </button>
+                <SectionAction label={t('plugin.cut.inspector.quickResetAll')} disabled={!ready || !quickTouched}
+                  onClick={() => { void write(quickZero(QUICK)); }}><RotateCcw size={11} /></SectionAction>
+              </div>
+            </div>
+            {QUICK.map((key) => (
+              <div key={key} className="flex items-center gap-1" data-quick-color-key={key}>
+                <div className="min-w-0 flex-1">
+                  <SliderField label={t(`plugin.cut.inspector.colorKeys.${key}`)} value={ready ? common((c) => clipAdjust(c, text)[key]) : undefined}
+                    min={ADJUST_RANGE[key].min} max={ADJUST_RANGE[key].max} step={ADJUST_RANGE[key].step} neutral={0} unit={UNIT[key] ?? ''} disabled={!ready}
+                    onPreview={(_, apply) => show(quickWrite(key, apply))} onCommit={(_, apply) => { void write(quickWrite(key, apply)); }} onRevert={revert} />
+                </div>
+                <SectionAction label={t('plugin.cut.inspector.quickResetOne')} disabled={!ready || values.every((v) => v[key] === 0)}
+                  onClick={() => { void write(quickZero([key])); }}><RotateCcw size={10} /></SectionAction>
+              </div>
+            ))}
+          </div>
+
           <SubLabel aside={worn ? (
             <SectionAction label={t('plugin.cut.inspector.filterRemove')} onClick={() => { void write(filterOf('', 1)); }}><Minus size={12} /></SectionAction>
           ) : null}>{t('plugin.cut.inspector.filter')}</SubLabel>
@@ -236,12 +272,15 @@ export function ClipColorSection({ clips, host, t }: { clips: readonly ColorClip
             }} />
           </div>
 
-          {GROUPS.map((g) => (
-            <div key={g.id} className="flex flex-col gap-2 border-t border-[var(--border)] pt-1.5">
-              <SubLabel>{t(`plugin.cut.inspector.colorGroups.${g.id}`)}</SubLabel>
-              {g.keys.map(slider)}
-            </div>
-          ))}
+          {GROUPS.map((g) => {
+            const keys = g.keys.filter((k) => !QUICK.includes(k));
+            return keys.length ? (
+              <div key={g.id} className="flex flex-col gap-2 border-t border-[var(--border)] pt-1.5">
+                <SubLabel>{t(`plugin.cut.inspector.colorGroups.${g.id}`)}</SubLabel>
+                {keys.map(slider)}
+              </div>
+            ) : null;
+          })}
         </>
       ) : null}
 

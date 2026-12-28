@@ -21,6 +21,7 @@ import { SKILL_FILE, holdsSkills } from '../../src/skills.mjs';
 import { FetchError } from './fetch-error.mjs';
 import { downloadFiles, listFiles, resolveCommit } from './fetch-github.mjs';
 import { errorText } from './http.mjs';
+import { gitBinary } from './history-store.mjs';
 
 export { FetchError };
 
@@ -127,7 +128,7 @@ function git(args, { cwd, signal, onLine, input } = {}) {
   return new Promise((done, fail) => {
     /* stopped before it began: git never runs */
     if (signal?.aborted) { fail(new Error('stopped')); return; }
-    const child = spawn('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', ...args], {
+    const child = spawn(gitBinary(), ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never', ...args], {
       cwd,
       windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_PROGRESS_DELAY: '0' },

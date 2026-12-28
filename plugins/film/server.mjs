@@ -67,6 +67,7 @@ import {
   COVER_FRAME_W, CoverError, HttpError, exportsRoot, keepAside, listProjects, openProject, projectById, readCover, reveal, servable, setCover, trashFile,
 } from 'bobbyfilm/plugin-server';
 import { recentExports, rememberExport } from './server/export-history.mjs';
+import { screeningRoute } from './server/screening.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
 import { commitOnce } from './server/assist-plan.mjs';
@@ -817,6 +818,8 @@ export default (editor) => {
     ...answered('caption-tracks', ['GET', 'PUT', 'POST'], (req, res, at, rest, url) => captionTrackRoutes(req, res, at, rest, url, { translate })),
     /* the page under a dip to white, kept once (transition-pages.mjs) */
     ...answered('transition-pages', ['POST'], (req, res, at, rest) => transitionPageRoutes(req, res, at, rest)),
+    /* screening records, notes and revision sheet (screening.mjs), shared with the independent screening window */
+    ...answered('screening', ['GET', 'POST'], (req, res, at, rest) => screeningRoute(req, res, at, rest, editor.readJson)),
     /* renders of the stretches the preview played late, asked for when not made yet: each one's name and state, at
        the proxies' size */
     ...Object.fromEntries(['GET', 'POST'].map((method) => [`${method} /projects/:project/preview-cache`,

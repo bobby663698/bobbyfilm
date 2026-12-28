@@ -1391,6 +1391,11 @@ async function start() {
      empty until the app is restarted */
   communityWatch = watchCommunityService({ address: communityAddress, node: appNode, log }, { isAlive: () => !quitting });
 
+  /* Portable git shipped inside the installer (release.mjs): version history works on a computer with no git
+     installed, and the `bobbyfilm` command uses the same program. */
+  const ownGit = app.isPackaged && existsSync(join(process.resourcesPath, 'runtime', 'git', 'cmd', 'git.exe'))
+    ? join(process.resourcesPath, 'runtime', 'git', 'cmd', 'git.exe') : null;
+
   const childExtra = {
       BOBBYFILM_HOME: EDITOR_HOME,
       /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
@@ -1399,6 +1404,7 @@ async function start() {
          the person's is kept inside the installation (locations.mjs; projects.mjs copies a template out of it before
          opening it) */
       ...(app.isPackaged ? { BOBBYFILM_INSTALL_DIR: mac ? dirname(dirname(process.resourcesPath)) : dirname(process.execPath) } : {}),
+      ...(ownGit ? { BOBBYFILM_GIT: ownGit } : {}),
       ...(FLAVOR !== 'release' ? { BOBBYFILM_ACCOUNT_DEVICE: PRODUCT_NAME } : {}),
       ...((IDENTITY.library ?? process.env.BOBBYFILM_LIBRARY) ? { BOBBYFILM_LIBRARY: IDENTITY.library ?? process.env.BOBBYFILM_LIBRARY } : {}),
       /* a flavour with a home of its own still shares the person's library (src/locations.mjs) */
@@ -1979,6 +1985,7 @@ async function start() {
        that has none of its own: the person's own ffmpeg and browsers are what the agent's commands use */
     binDir: installBobbyfilmCommand(DATA, { ffmpeg: ffmpegHere, env: {
       ...browsers,
+      ...(ownGit ? { BOBBYFILM_GIT: ownGit } : {}),
       ...(env.BOBBYFILM_INSTALL_DIR ? { BOBBYFILM_INSTALL_DIR: env.BOBBYFILM_INSTALL_DIR } : {}),
     } }),
     fallbackDir: ffmpegHere,
@@ -2210,6 +2217,7 @@ async function start() {
   Object.assign(env, childEnvironment({ shell: await shellEnvReady, extra: childExtra }));
   if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
   Object.assign(env, browsers);
+  if (ownGit) env.BOBBYFILM_GIT = ownGit;
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
   if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {
