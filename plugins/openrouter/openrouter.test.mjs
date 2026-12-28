@@ -281,7 +281,7 @@ test('HappyWan makes 2 to 45 s, 21:9 too, between a first and a last frame, from
   const model = 'alibaba/happywan';
   assert.deepEqual(videoModelSpec(model, true), {
     ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'], seconds: [2, 45], refs: 50, frames: true, voice: 10, clip: 10,
-    sizes: ['480p', '720p', '1080p'], defaultResolution: '720p',
+    sizes: ['480p', '720p', '1080p'],
   });
   const frame = new Uint8Array([1, 2, 3]);
   reply = clip(1);
@@ -317,7 +317,7 @@ test('Muse Video 2 makes 4 to 30 s at 720p with its own sound, from up to 20 pic
   const model = 'meta/muse-video-2';
   assert.deepEqual(videoModelSpec(model, true), {
     ratios: ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9'], seconds: [4, 30], refs: 20, frames: false, voice: 5, clip: 5,
-    sizes: ['720p'], defaultResolution: '720p',
+    sizes: ['720p'],
   });
   /* with your own key, no clip or recording: OpenRouter takes them from a web address only */
   assert.deepEqual([videoModelSpec(model).clip, videoModelSpec(model).voice], [undefined, undefined]);
