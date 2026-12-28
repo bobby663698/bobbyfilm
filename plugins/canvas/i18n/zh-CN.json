@@ -15,6 +15,7 @@
         "video": "替换视频"
       },
       "reveal": "在素材库中显示",
+      "savedToLibrary": "存入素材库",
       "split": "宫格切分",
       "splitAuto": "自动识别格线",
       "splitAutoAbout": "按图里找到的分隔线切开",

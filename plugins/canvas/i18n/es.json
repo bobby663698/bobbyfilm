@@ -15,6 +15,7 @@
         "video": "Reemplazar video"
       },
       "reveal": "Mostrar en Recursos",
+      "savedToLibrary": "Guardar en Recursos",
       "split": "Dividir cuadrícula",
       "splitAuto": "Detectar la cuadrícula",
       "splitAutoAbout": "Corta por las líneas que encuentra en la imagen",

@@ -23,7 +23,7 @@ import {
   type Connection, type Edge, type FinalConnectionState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Clapperboard, Download, FolderSearch, LayoutTemplate, Maximize2, MousePointerClick, Play, Plus, Replace, Scissors, Sparkles, Square, Upload, UserRound } from 'lucide-react';
+import { Bookmark, Clapperboard, Download, FolderSearch, LayoutTemplate, Maximize2, MousePointerClick, Play, Plus, Replace, Scissors, Sparkles, Square, Upload, UserRound } from 'lucide-react';
 import { useLanguage, useLibraryVoices, useProviders, useT, useThemeChanges } from 'bobbyfilm/editor/react';
 import { agentWriteStream, ApiError, inApp, isComputerFileDrag, keyOf, makeMedia, project, readResourceDragData, RESOURCE_DRAG_TYPE, resourceKindOf, WRITING_ATTACHMENT_LIMIT, writingModel, type ClipToolAsk, type ImportProgress, type MediaSources, type ProjectFile as WorkspaceResource } from 'bobbyfilm/editor';
 import type { NodeRef } from '../lib/node-reference';
@@ -52,6 +52,7 @@ import { CLIP_TOOLS, clipModels, isOwn, type ClipTool, type ClipToolKey } from '
 import { cameraOf, cameraText, picksAnything } from '../lib/canvas-camera';
 import { RedrawEditor, type RedrawJob, type RedrawStart } from './redraw';
 import { EXPAND_ASK, ExpandEditor, expandName, expandPlan, framedPicture, type Expanded } from './expand';
+import { readViewport, writeViewport } from '../lib/canvas-viewport';
 import { CropEditor } from './crop';
 import { AdjustEditor } from './adjust';
 import { LightPanel } from './light';
@@ -443,9 +444,12 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           if (editVersion.current === version && !fresh) saved.current = canvasKey(fromFlow(fitted,now.current.edges));
           return fitted;
         });
-        /* An empty board has nothing to fit. Populated boards wait for the actual measured fit, not a timer. */
+        /* An empty board has nothing to fit. A board whose view was kept comes back to that exact pan and zoom;
+           a first-time board is fitted to what is on it, and that view is kept as soon as it settles. */
         const seen = () => { if (live) setFitted(true); };
-        if (!doc.nodes.length) seen();
+        const kept = readViewport(globalThis.localStorage, projectId, boardId);
+        if (kept) void flow.setViewport(kept, { duration: 0 }).then(seen, seen);
+        else if (!doc.nodes.length) seen();
         else void flow.fitView({ padding: 0.2, maxZoom: 1 }).then(seen, seen);
       }));
     }, (e: unknown) => {
@@ -2095,6 +2099,26 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     });
   }, [nodes, edges]);
 
+  /* A canvas file or a generated result kept in the person's assets (A10): one POST makes one library entry,
+     and what is on the board stays where it is. */
+  const saveToLibrary = async (file: { path: string; name: string; durationMs?: number }) => {
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/saved`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ files: [{ path: file.path, name: file.name, ...(file.durationMs ? { durationMs: file.durationMs } : {}) }] }),
+      });
+      const body = await res.json().catch(() => ({})) as { paths?: string[]; error?: string };
+      if (!res.ok || !body.paths?.length) throw new Error(body.error ?? `HTTP ${res.status}`);
+      onNotice(t('plugin.canvas.canvas.actions.savedToLibrary'));
+    } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
+  };
+  const pickedFile = () => {
+    const one = now.current.nodes.find((n) => n.selected) ?? now.current.nodes[0];
+    if (!one || (one.type !== 'file' && one.type !== 'make')) return null;
+    const path = (one.data as { path?: string }).path;
+    return path ? board.fileOf(path) : null;
+  };
+
   /* ── right clicks ── */
   const nodeMenu = (event: React.MouseEvent, node: BoardNode) => {
     event.preventDefault();
@@ -2114,6 +2138,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       ...(file ? [
         { id: 'view', label: t('plugin.canvas.canvas.actions.view'), icon: <Maximize2 size={15} />, onSelect: () => setViewing(file.path) },
         { id: 'download', label: t('plugin.canvas.canvas.actions.download'), icon: <Download size={15} />, onSelect: () => { const a = document.createElement('a'); a.href = sources.file(file); a.download = file.name; a.click(); } },
+        { id: 'saveToLibrary', label: t('plugin.canvas.canvas.actions.savedToLibrary'), icon: <Bookmark size={15} />, onSelect: () => { void saveToLibrary(file); } },
       ] : []),
       /* a picture onto the clipboard, to paste anywhere */
       ...(file?.kind === 'image' && typeof ClipboardItem !== 'undefined' ? [{ id: 'clip', label: t('plugin.canvas.canvas.toClipboard'), onSelect: () => {
@@ -2162,6 +2187,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       { id: 'all', label: t('plugin.canvas.canvas.selectAll'), shortcut: `${MOD}A`, onSelect: selectAll },
       { id: 's', separator: true },
       { id: 'fit', label: t('plugin.canvas.canvas.fit'), shortcut: '⇧1', onSelect: () => { void flow.fitView({ padding: 0.2, maxZoom: 1, duration: 200 }); } },
+      ...(() => { const file = pickedFile(); return file ? [{ id: 'saveToLibrary', label: t('plugin.canvas.canvas.actions.savedToLibrary'), icon: <Bookmark size={15} />, onSelect: () => { void saveToLibrary(file); } }] : []; })(),
     ] });
   };
   const edgeMenu = (event: React.MouseEvent, edge: Edge) => {
@@ -2225,6 +2251,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
             if (changes.some((change) => change.type === 'dimensions' && change.resizing === false)) setNodes(fitGroups);
           }}
           onEdgesChange={onEdgesChange}
+          /* every pan, zoom and fit is kept by board, so switching away and back keeps the eye where it was */
+          onMoveEnd={(_event, viewport) => writeViewport(globalThis.localStorage, projectId, boardId, viewport)}
           onNodeDragStart={willChange}
           onNodeDragStop={(_event, _node, moved) => setNodes((list) => fitGroups(raiseCards(list, moved)))}
           onSelectionDragStart={willChange}
