@@ -8,6 +8,7 @@
  * fade, speed, time and at. Pure decisions (EQ, chroma key, scopes, nested, word highlight) stay preview-only.
  */
 import { clipKind, EFFECTS } from '../lib/film-doc.mjs';
+import { speedCurveAt, shapeAt, SPEED_CURVE_MIN, SPEED_CURVE_MAX, SPEED_CURVE_SHAPES } from '../lib/speed-curve.mjs';
 
 export const APPLYABLE = Object.freeze([
   'edit.trimMove',
@@ -131,8 +132,12 @@ export function planApply(value, name, input) {
 
   if (name === 'edit.speedCurve') {
     const clip = pick(value, body);
+    const shape = typeof body.shape === 'string' && SPEED_CURVE_SHAPES.some((s) => s === body.shape) ? body.shape : 'linear';
     let speed = body.speed;
-    if (!isNum(speed) && Array.isArray(body.points) && body.points.length) {
+    if (!isNum(speed) && isNum(body.from) && isNum(body.to)) {
+      /* the six named shapes (06): speed at the playhead fraction t of the clip, 0.1×–10× */
+      speed = speedCurveAt({ from: body.from, to: body.to, shape }, clamp(isNum(body.t) ? body.t : 0.5, 0, 1));
+    } else if (!isNum(speed) && Array.isArray(body.points) && body.points.length) {
       const pts = body.points.filter((p) => isNum(p?.t) && isNum(p?.speed)).sort((a, b) => a.t - b.t);
       const t = isNum(body.t) ? body.t : 0;
       if (!pts.length) throw new ApplyError('变速曲线没有可用的关键点。');
@@ -141,13 +146,13 @@ export function planApply(value, name, input) {
           for (let i = 1; i < pts.length; i++) {
             if (t < pts[i].t) {
               const f = (t - pts[i - 1].t) / (pts[i].t - pts[i - 1].t);
-              return pts[i - 1].speed + (pts[i].speed - pts[i - 1].speed) * f;
+              return pts[i - 1].speed + (pts[i].speed - pts[i - 1].speed) * shapeAt(shape, f);
             }
           }
           return pts.at(-1).speed;
         })();
     }
-    if (!isNum(speed) || speed < 0.25 || speed > 8) throw new ApplyError('速度要在 0.25 倍到 8 倍之间。');
+    if (!isNum(speed) || speed < SPEED_CURVE_MIN - 1e-9 || speed > SPEED_CURVE_MAX + 1e-9) throw new ApplyError('速度要在 0.1 倍到 10 倍之间。');
     return edits([prop(clip.id, 'speed', round(speed, 3))]);
   }
 

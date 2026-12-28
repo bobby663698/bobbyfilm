@@ -130,3 +130,16 @@ test('planApply changes only the selected instance of a duplicated source, and r
   assert.equal(next.tracks[0].clips[0].speed, undefined);
   assert.equal(next.tracks[0].clips[1].speed, 2);
 });
+
+test('edit.speedCurve accepts 0.1–10 and all six named shapes', () => {
+  const v = { stage: { w: 640, h: 360 }, tracks: [{ clips: [{ id: 'a1', src: 'assets/a.mp4', at: 0, time: [0, 5] }] }] };
+  for (const shape of ['linear', 'easeIn', 'easeOut', 'easeInOut', 'S', 'hold']) {
+    const ops = planApply(v, 'edit.speedCurve', { clipId: 'a1', from: 0.1, to: 10, shape, t: 0.5 });
+    const s = ops[0].edits[0].value;
+    assert.ok(s >= 0.1 && s <= 10, `${shape}: ${s}`);
+  }
+  assert.equal(planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 0.1 })[0].edits[0].value, 0.1);
+  assert.equal(planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 10 })[0].edits[0].value, 10);
+  assert.throws(() => planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 0.05 }), /0\.1 倍到 10 倍/);
+  assert.throws(() => planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 11 }), /0\.1 倍到 10 倍/);
+});
