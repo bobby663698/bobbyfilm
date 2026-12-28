@@ -1,0 +1,177 @@
+// @ts-check
+/**
+ * Screening (第 4 批 12): one project's screening records shared between the editor and the independent screening
+ * window. Five internal states map to three quick filters; notes keep their author, source version and result;
+ * a revision sheet is made from the selected entries; original/modified comparison only exists when two versions
+ * really are present; incremental export only redoes outputs whose version changed or that are broken, and a queued
+ * job stays pinned to the version it was queued with.
+ */
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
+
+const FILE = '.bobbyfilm/screening.json';
+export const SCREEN_STATES = /** @type {const} */ (['pending', 'needsFix', 'fixing', 'recheck', 'approved']);
+export const SCREEN_FILTERS = /** @type {const} */ (['todo', 'working', 'done']);
+/** Three quick filters → the five internal states. */
+export const FILTER_STATES = /** @type {Record<string, readonly string[]>} */ ({
+  todo: ['pending', 'needsFix'],
+  working: ['fixing', 'recheck'],
+  done: ['approved'],
+});
+const LABELS = /** @type {Record<string, string>} */ ({
+  pending: '待审核', needsFix: '需返修', fixing: '返修中', recheck: '待复查', approved: '已通过',
+  todo: '待处理', working: '处理中', done: '已完成',
+});
+
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (/** @type {unknown} */ v) => typeof v === 'string' ? v.trim() : '';
+const ms = (/** @type {unknown} */ v) => Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0;
+
+/** Resolve a quick filter or an exact state; anything else means all states. */
+export function resolveFilter(value) {
+  const key = text(value).toLowerCase();
+  if (key in FILTER_STATES) return { filter: key, states: [...FILTER_STATES[key]], label: LABELS[key] };
+  if (SCREEN_STATES.includes(/** @type {any} */ (key))) return { filter: key, states: [key], label: LABELS[key] };
+  return { filter: 'all', states: [...SCREEN_STATES], label: '全部' };
+}
+
+/** Filter items by a quick filter or state; keep order and never mutate the input. */
+export function filterItems(items, filter) {
+  const { states } = resolveFilter(filter);
+  return (Array.isArray(items) ? items : []).filter((item) => states.includes(String(item?.state ?? 'pending')));
+}
+
+/** Add or update a note: author, source version and result are kept with the item. */
+export function upsertNote(store, input) {
+  const id = text(input?.id) || `note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const state = SCREEN_STATES.includes(/** @type {any} */ (input?.state)) ? input.state : 'needsFix';
+  const note = {
+    id,
+    itemId: text(input?.itemId) || id,
+    author: text(input?.author) || '审片人',
+    sourceVersion: text(input?.sourceVersion) || text(input?.version) || null,
+    state,
+    result: text(input?.result) || null,
+    note: text(input?.note),
+    at: Number.isFinite(Number(input?.at)) ? Number(input.at) : Date.now(),
+    frameMs: ms(input?.frameMs),
+    rangeMs: Array.isArray(input?.rangeMs) && input.rangeMs.length === 2 ? [ms(input.rangeMs[0]), ms(input.rangeMs[1])] : null,
+  };
+  const list = Array.isArray(store?.notes) ? store.notes.filter((n) => n?.id !== id) : [];
+  list.push(note);
+  return { ...(isRecord(store) ? store : {}), notes: list };
+}
+
+/** One readable revision sheet from the selected notes, with version, author, time and result. */
+export function revisionSheet(store, ids = null) {
+  const wanted = Array.isArray(ids) && ids.length ? new Set(ids.map(String)) : null;
+  const notes = (Array.isArray(store?.notes) ? store.notes : [])
+    .filter((n) => isRecord(n) && (!wanted || wanted.has(String(n.itemId)) || wanted.has(String(n.id))));
+  const lines = ['返修单', `生成时间：${new Date().toISOString()}`, `条目数：${notes.length}`, ''];
+  notes.forEach((n, i) => {
+    lines.push(`${i + 1}. [${LABELS[n.state] ?? n.state}] ${n.itemId}  ${n.rangeMs ? `${(n.rangeMs[0] / 1000).toFixed(2)}s–${(n.rangeMs[1] / 1000).toFixed(2)}s` : `${(n.frameMs / 1000).toFixed(2)}s`}`);
+    lines.push(`   来源版本：${n.sourceVersion ?? '未记录'}　作者：${n.author}　处理结果：${n.result ?? '未处理'}`);
+    if (n.note) lines.push(`   意见：${n.note}`);
+  });
+  return lines.join('\n') + '\n';
+}
+
+/** Original/modified comparison exists only when two distinct versions are present; duration changes are mapped proportionally. */
+export function compareVersions(original, modified) {
+  const a = isRecord(original) ? original : null;
+  const b = isRecord(modified) ? modified : null;
+  if (!a || !b || !text(a.id) || !text(b.id) || text(a.id) === text(b.id)) {
+    return { canCompare: false, reason: 'single-version', original: a, modified: b };
+  }
+  const ad = ms(a.durationMs), bd = ms(b.durationMs);
+  return {
+    canCompare: true,
+    original: a,
+    modified: b,
+    mapPosition: (/** @type {number} */ atMs) => {
+      if (!ad || !bd || ad === bd) return ms(atMs);
+      return Math.min(bd, Math.round(ms(atMs) * bd / ad));
+    },
+  };
+}
+
+/** Choose which outputs need to be redone: changed version, broken output, or no output yet. */
+export function incrementalTargets(targets, made = []) {
+  const done = new Map((Array.isArray(made) ? made : []).filter(isRecord).map((m) => [String(m.id ?? m.targetId), m]));
+  const out = [];
+  const seen = new Set();
+  for (const t of (Array.isArray(targets) ? targets : []).filter(isRecord)) {
+    const id = String(t.id ?? t.targetId ?? '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const prev = done.get(id);
+    const version = text(t.version) || text(t.versionHash) || '';
+    const broken = prev && (prev.status === 'failed' || prev.status === 'broken' || prev.missing === true);
+    if (!prev || broken || (version && prev.version !== version)) out.push({ id, version, reason: !prev ? 'new' : broken ? 'broken' : 'changed' });
+  }
+  return out;
+}
+
+/** Pin a queued job to its version at queue time, so later edits cannot change what it exports. */
+export function pinQueueVersion(job, currentVersion) {
+  return { ...(isRecord(job) ? job : {}), queuedVersion: text(job?.queuedVersion) || text(currentVersion) || null };
+}
+
+/** Read the project's screening store. */
+export async function readScreening(root) {
+  try {
+    const raw = JSON.parse(await readFile(join(root, FILE), 'utf8'));
+    return isRecord(raw) ? { filter: 'all', notes: [], ...raw } : { filter: 'all', notes: [] };
+  } catch { return { filter: 'all', notes: [] }; }
+}
+
+/** Write the project's screening store atomically. */
+export async function writeScreening(root, store) {
+  const file = join(root, FILE);
+  await mkdir(join(root, '.bobbyfilm'), { recursive: true });
+  await writeAtomic(file, JSON.stringify(store, null, 2) + '\n');
+  return store;
+}
+
+/**
+ * Screening route: GET reads the store (with optional `?filter=`), POST saves a note or asks for the revision sheet.
+ * @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res
+ * @param {string} root @param {string} rest @param {(req: import('node:http').IncomingMessage) => Promise<any>} readJson
+ */
+export async function screeningRoute(req, res, root, rest, readJson) {
+  if (rest !== 'screening' && !rest.startsWith('screening/')) return false;
+  const send = (status, data) => {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(data));
+  };
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+  const store = await readScreening(root);
+  if (req.method === 'GET') {
+    const filter = url.searchParams.get('filter') ?? store.filter;
+    send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter) });
+    return true;
+  }
+  if (req.method === 'POST') {
+    const body = await readJson(req) ?? {};
+    if (body.action === 'sheet') {
+      send(200, { ok: true, sheet: revisionSheet(store, body.ids) });
+      return true;
+    }
+    if (body.action === 'filter') {
+      store.filter = text(body.filter) || 'all';
+      await writeScreening(root, store);
+      send(200, { ok: true, filter: store.filter, visible: filterItems(store.items ?? [], store.filter) });
+      return true;
+    }
+    if (body.note) {
+      const next = upsertNote(store, body.note);
+      await writeScreening(root, next);
+      send(200, { ok: true, note: next.notes.at(-1) });
+      return true;
+    }
+  }
+  send(400, { ok: false, error: 'unknown screening action' });
+  return true;
+}
