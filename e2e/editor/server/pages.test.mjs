@@ -89,9 +89,9 @@ test('the film\'s page source plays a clip of a long video from the proxy of the
         await res.arrayBuffer();
         return Number(res.headers.get('content-range')?.split('/')[1]);
       };
-      assert.equal(await served('?bf-time=100.5,101.5'), statSync(proxy).size, 'a part the proxy holds');
-      assert.equal(await served('?bf-time=200,201'), statSync(footage).size, 'one it does not: the file');
-      assert.equal(await served('?bf-time=101,104'), statSync(footage).size, 'one that runs past it: the file');
+      assert.equal(await served('?of-time=100.5,101.5'), statSync(proxy).size, 'a part the proxy holds');
+      assert.equal(await served('?of-time=200,201'), statSync(footage).size, 'one it does not: the file');
+      assert.equal(await served('?of-time=101,104'), statSync(footage).size, 'one that runs past it: the file');
       assert.equal(await served(''), statSync(footage).size, 'no part said: the file (no proxy of all of it)');
     } finally {
       await pages.close();

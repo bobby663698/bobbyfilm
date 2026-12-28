@@ -567,7 +567,8 @@ test('bobbyfilm get: what can be got here, connected, partly or not at all; wron
       '  --yes              the person already agreed to what it spends',
       '',
       ...(one ? [] : [...library(width), 'From a connected service:']),
-      ...lines(verbs.map((verb) => ({ verb, ...VERBS[verb] })), width),
+      /* opt-in options are hidden from help until a provider declares takes for them (get.mjs shownOptions) */
+      ...lines(verbs.map((verb) => ({ verb, ...VERBS[verb], options: Object.fromEntries(Object.entries(VERBS[verb].options).filter(([, o]) => !o.optIn)) })), width),
     ];
   };
   const media = Object.keys(VERBS).filter((verb) => !WEB_VERBS.includes(verb) && made(verb));
@@ -590,16 +591,13 @@ test('bobbyfilm get: what can be got here, connected, partly or not at all; wron
     const withWeb = spawnSync(process.execPath, [bin, 'get'], { cwd: scratch, env: { ...env, BOBBYFILM_GET_WEB: '1' }, encoding: 'utf8' });
     assert.equal(withWeb.stdout, `${[...listing(Object.keys(VERBS).filter(made)), '', services()].join('\n')}\n`);
 
-    /* nothing connected: no verbs, what to do instead */
+    /* nothing connected: the offline local transcriber stays usable, the other kinds say which service makes them */
     rmSync(providersFile());
     const nothing = get(scratch);
     assert.equal(nothing.status, 0, nothing.stderr);
-    assert.equal(nothing.stdout, `${library(Math.max(...free.map((v) => v.verb.length))).join('\n')}\n`
-      + 'Nothing is connected for media here: each kind works only once the person connects a service that makes it (below). '
-      + 'Until then, take what BobbyFilm\'s own library has (its verbs are free and need nothing connected), make sound and pictures in code, '
-      + 'or use a service the person has a key for (with its API docs), and save them under assets/. '
-      + `\`bobbyfilm get <what> --help\` shows what one kind takes (${media.join(', ')}).\n\n${services()}\n`);
-    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Editor, the BobbyFilm logo at the top left opens Settings/);
+    assert.equal(nothing.stdout, `${[...listing(['asr']), '',
+      `Not connected here: ${media.filter((v) => v !== 'asr').map(unconnected).join(', ')}. ${CONNECT_ONE}`, '', services()].join('\n')}\n`);
+    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), Volcengine \(video, images\), .*, Xiaomi MiMo \(voice-over, transcripts\)\. In Editor, the BobbyFilm logo at the top left opens Settings/);
 
     /* partly: what is connected, then one line for the rest with the services that make each, then the services there
        are; never who makes what is connected */
@@ -641,16 +639,21 @@ test('bobbyfilm get: what can be got here, connected, partly or not at all; wron
   } finally {
     if (existsSync(join(process.env.BOBBYFILM_HOME, 'run.json'))) {
       const run = JSON.parse(readFileSync(join(process.env.BOBBYFILM_HOME, 'run.json'), 'utf8'));
-      await fetch(`${run.origin}/api/quit`, { method: 'POST', headers: { 'x-editor-key': run.key } });
+      await fetch(`${run.origin}/api/quit`, { method: 'POST', headers: { 'x-editor-key': run.key } }).catch(() => {});
     }
   }
 });
 
-test('nothing connected: no verbs, and a note naming only what the services make', async () => {
+test('nothing connected: only the offline local transcriber, and a note naming only what the services make', async () => {
   rmSync(providersFile());
   const { verbs, note } = await catalog();
-  assert.deepEqual(verbs, []);
-  assert.match(note, new RegExp(`\\(${Object.keys(VERBS).filter((v) => !WEB_VERBS.includes(v) && made(v)).join(', ')}\\)`));
+  /* local asr works with the bundled offline model, with no account or key connected */
+  assert.deepEqual(verbs.map((v) => v.verb), ['asr']);
+  /* asr is served offline here, so it is not listed among the kinds waiting for a connected service;
+     each remaining kind names the services that make it rather than one combined list */
+  for (const verb of Object.keys(VERBS).filter((v) => !WEB_VERBS.includes(v) && made(v) && v !== 'asr')) {
+    assert.match(note, new RegExp(`\\b${verb}\\s+\\(`));
+  }
   assert.doesNotMatch(note, /account/i);
   /* one kind: which services make it, and where the person connects one */
   assert.equal((await catalog('video')).note, `Not connected here: ${unconnected('video')}. ${CONNECT_ONE}`);

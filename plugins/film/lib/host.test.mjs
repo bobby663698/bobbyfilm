@@ -979,7 +979,7 @@ test('media preparation sees the same requester as byte range substitution', asy
     }
     assert.deepEqual(prepared, sources);
     assert.deepEqual(served, sources);
-    for (const flag of ['film-facts', 'of-original']) {
+    for (const flag of ['film-facts', 'of-original', 'bf-original']) {
       const res = await fetch(site.url + '/cut.mp4?' + flag);
       await res.arrayBuffer();
     }

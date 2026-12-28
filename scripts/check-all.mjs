@@ -47,7 +47,8 @@ for (const [name, [bin, args]] of CHECKS) {
 }
 
 if (FULL) {
-  const r = spawnSync('node', ['--experimental-strip-types', 'scripts/verify_release.mjs', '--pages'], {
+  const r = spawnSync('node', ['--experimental-strip-types', 'scripts/verify_release.mjs', '--pages',
+    ...(process.env.BOBBYFILM_INSTALL ? ['--install', process.env.BOBBYFILM_INSTALL] : [])], {
     cwd: ROOT, encoding: 'utf8', timeout: 600_000,
   });
   const ok = r.status === 0;
