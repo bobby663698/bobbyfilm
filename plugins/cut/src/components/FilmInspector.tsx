@@ -37,6 +37,7 @@ import {
 } from './inspector-fields';
 import { SPEED_STOPS, canChangeSpeed, exactSpeed, lengthAtSpeed, roundSpeed, sliderKeyPosition, speedAtPosition, speedPosition } from '../lib/clip-speed';
 import { GroupKeyNav, PropKeyNav, transformModel, withoutProps, type StaticTransform, type TransformKeys } from './KeyframesSection';
+import { SpeedRampSection, type SpeedRampValue } from './SpeedRampSection';
 import { VolumeKeysSection, type PlayheadHost } from './VolumeKeysField';
 import type { VolumeKeys } from '../lib/clip-volume';
 import { staticTransform, transformEdits } from '../lib/clip-transform';
@@ -115,6 +116,14 @@ export interface ManySpeed {
   onCommit: (speed: number) => Promise<string | null>;
 }
 
+/** One clip's six-shape speed curve (lib/speed-ramp), offered in the inspector's Speed section. */
+export interface SpeedRampTarget {
+  /** Source length in ms; null when the selected clip has no source to ramp. */
+  sourceMs: number | null;
+  /** Writes the ramp; what comes back says why not (null: written). */
+  onApply: (ramp: SpeedRampValue) => Promise<string | null>;
+}
+
 /** Several layers' overrides written at once (one write, one undo step). */
 export type LayerEdit = { element: StageElement; patch: OverrideGeometry | null };
 
@@ -169,6 +178,7 @@ export const FilmInspector = React.memo(function FilmInspector({
   mainTrack,
   speedFloorOf,
   manySpeedOf,
+  speedRampOf,
   onRetimeFilm,
   onEditClips,
   width,
@@ -241,6 +251,8 @@ export const FilmInspector = React.memo(function FilmInspector({
   speedFloorOf?: (block: TimelineBlock) => number;
   /** Several clips' speed, set on all of them at once; null when none of them takes one. */
   manySpeedOf?: (blocks: readonly TimelineBlock[]) => ManySpeed | null;
+  /** One clip's speed curve (06); null when the selection is not one speedable clip. */
+  speedRampOf?: (blocks: readonly TimelineBlock[]) => SpeedRampTarget | null;
   /** Opens the whole film's speed (nothing selected): Change film speed. */
   onRetimeFilm?: () => void;
   /** Writes clip properties, through the same queue as dragging on the timeline. Resolves to an error when refused. */
@@ -414,6 +426,7 @@ export const FilmInspector = React.memo(function FilmInspector({
           <MultiClipPanel
             blocks={many}
             {...(manySpeedOf ? { manySpeedOf } : {})}
+            {...(speedRampOf ? { speedRampOf } : {})}
             onEdit={onEditClips}
             stage={stageSize}
             {...(fades ? { fades } : {})}
@@ -2330,10 +2343,12 @@ function placedOf(block: TimelineBlock, stage: { w: number; h: number }): Placed
  * "Mixed" where they differ.
  */
 function MultiClipPanel({
-  blocks, manySpeedOf, onEdit, stage, clipLookOf, onPreviewLook, fades, templateSection, colorHost,
+  blocks, manySpeedOf, speedRampOf, onEdit, stage, clipLookOf, onPreviewLook, fades, templateSection, colorHost,
 }: {
   /** Their speed, set on all of them at once (FilmInspector manySpeedOf). */
   manySpeedOf?: (blocks: readonly TimelineBlock[]) => ManySpeed | null;
+  /** One clip's speed curve (FilmInspector speedRampOf). */
+  speedRampOf?: (blocks: readonly TimelineBlock[]) => SpeedRampTarget | null;
   colorHost?: ColorHost;
   fades?: ReadonlyMap<string, FadeMs>;
   templateSection?: (blocks: readonly TimelineBlock[]) => React.ReactNode;
@@ -2368,6 +2383,7 @@ function MultiClipPanel({
   const volume = volumeAll && blocks.every((b) => linearVolumeOf(b) === linearVolumeOf(blocks[0]!)) ? linearVolumeOf(blocks[0]!) : MIXED;
   /* the magnet and linkage decide what follows the clips: worked out again when they are switched */
   const { magnet, linkage } = useTimelinePrefs();
+  const ramp = React.useMemo(() => speedRampOf?.(blocks) ?? null, [speedRampOf, blocks]);
   const speeds = React.useMemo(
     () => (onEdit && manySpeedOf ? manySpeedOf(blocks) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read through readTimelinePrefs by manySpeedOf
@@ -2487,6 +2503,7 @@ function MultiClipPanel({
           ) : null}
         </Section>
       ) : null}
+      {ramp && blocks.length === 1 ? <SpeedRampSection t={t} sourceMs={ramp.sourceMs} onApply={ramp.onApply} /> : null}
       {onEdit && blocks.every((b) => b.clipId && b.loc && parseFilmDocLoc(b.loc) != null) ? <FadeSection t={t} blocks={blocks} fades={fades} commit={commit} /> : null}
       {look ? (
         <>

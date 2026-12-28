@@ -1128,7 +1128,8 @@
     "stepUnmuted": "Unmuted {track}",
     "stepVoiceChanged": "Change the voice of {clip}",
     "stepVolume": "Volume",
-    "undo": "Undo"
+    "undo": "Undo",
+    "stepSpeedCurve": "Applied a speed curve"
   },
   "host": {
     "rangeDrag": "Drag into the chat · I and O set the ends · X clears",
@@ -1535,7 +1536,19 @@
       "w800": "Extra Bold",
       "w900": "Black"
     },
-    "keyAll": "Add keyframes for position, size and rotation at the playhead"
+    "keyAll": "Add keyframes for position, size and rotation at the playhead",
+    "speedCurve": "Speed curve",
+    "speedCurveFrom": "Start speed",
+    "speedCurveTo": "End speed",
+    "speedCurveShape_linear": "Linear",
+    "speedCurveShape_easeIn": "Ease in",
+    "speedCurveShape_easeOut": "Ease out",
+    "speedCurveShape_easeInOut": "Ease in/out",
+    "speedCurveShape_S": "S curve",
+    "speedCurveShape_hold": "Hold",
+    "speedCurveApply": "Apply curve",
+    "speedCurveDuration": "Length after ramp: {time}",
+    "speedCurveRange": "Range 0.1×–10×; only the selected clip changes"
   },
   "layers": {
     "collapse": "Collapse",

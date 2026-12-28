@@ -1128,7 +1128,8 @@
     "stepUnmuted": "{track} のミュートを解除",
     "stepVoiceChanged": "{clip} の声を変える",
     "stepVolume": "音量",
-    "undo": "取り消す"
+    "undo": "取り消す",
+    "stepSpeedCurve": "速度カーブを適用しました"
   },
   "host": {
     "rangeDrag": "チャットへドラッグ · I と O で両端を設定 · X で解除",
@@ -1535,7 +1536,19 @@
       "w800": "Extra Bold",
       "w900": "Black"
     },
-    "keyAll": "再生ヘッドに位置・サイズ・回転のキーフレームを追加"
+    "keyAll": "再生ヘッドに位置・サイズ・回転のキーフレームを追加",
+    "speedCurve": "速度カーブ",
+    "speedCurveFrom": "開始速度",
+    "speedCurveTo": "終了速度",
+    "speedCurveShape_linear": "線形",
+    "speedCurveShape_easeIn": "イージーイン",
+    "speedCurveShape_easeOut": "イージーアウト",
+    "speedCurveShape_easeInOut": "イージーインアウト",
+    "speedCurveShape_S": "S カーブ",
+    "speedCurveShape_hold": "ホールド",
+    "speedCurveApply": "カーブを適用",
+    "speedCurveDuration": "変更後の長さ：{time}",
+    "speedCurveRange": "範囲 0.1×–10×。選択したクリップのみ変更します"
   },
   "layers": {
     "collapse": "折りたたむ",
