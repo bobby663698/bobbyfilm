@@ -230,3 +230,13 @@
 - 发布：标签 `v2.0.2` 指向 `6f36b7b1dc6a535a2fe5e34621a2d2af0a9dd243`，`main` 与 `dev/v2-first-batch` 同指该提交（经 GitHub API 推送，git push 受本机代理影响）；GitHub Release `v2.0.2` 已发布（6 个资产），`releases/latest/download/latest.yml` 返回 2.0.2 且与本地构建一致。
 - 覆盖 F 盘日常版：`F:/新建文件夹/bobbyfilm` 静默安装 EXIT=0，`app.asar` 28,543,261 字节、`bobbyfilm.exe` 249,978,368 字节、`Uninstall bobbyfilm.exe` 存在、`resources/templates` 8 项、`app-update.yml` 指向 GitHub feed；注册表 `InstallLocation` 与卸载字符串均指向 F 盘。实测 `check-installed-v202c.log`：启动 2.0.2 后 `checkForUpdate()` 返回 `status: current`，线上检查更新链路通。运行期缓存 `resources/community-data` 在早期 C 盘满时的失败升级中丢失，离线社区数据 `resources/community/` 完整，缓存会自动重建。
 - 说明：#266 在线更新完成（GitHub 方案，不再阻塞于 R2/域名）；#267 回退链路完成（run8 证据）；P2 Mac 风格 UI 优化见 #257。本机 C 盘临时目录搬移目录 `D:/bobbyfilm-build-tmp/c-temp-hold` 可随时删除。
+
+### V2 第 0 批 · OpenFilm 0.6.0 差异核对与基线保护（2026-12-28）
+- 上游基线：Release `v0.6.0`（published 2026-12-26T13:14:27Z，tag commit `2407c6a23380218858031daca49f53d9bbd66928`，compare `v0.5.8...v0.6.0`）。
+- 差异清单：`docs/OPENFILM-0.6.0-DIFF.md`（59 项：已具备 6、部分具备 15、待接入 13、待核 21、外部依赖 1、平台不适用 2）；扫描脚本 `D:/bobbyfilm-build-tmp/phase0-scan.mjs`、`phase0-scan2.mjs`，原始输出 `phase0-scan.json`、`phase0-scan2.json`。
+- 交接包：`docs/OPENFILM-0.6.0-HANDOFF.md`（基线、接口、字段示例、可复现实例、测试副本、基线数据、请 Codex 核对事项）。
+- 回滚锚点更新：`D:/bobbyfilm-build-tmp/verified-backup/anchor.json` 保留两份（`verified`=4523ec5，安装包 `ca0da5da…`；`current`=13895b9，安装包 `bobbyfilm-Setup-x64.v2.0.5-phase1.exe`，sha256 `f60318c2…`，574,423,758 B）。
+- 独立测试副本：`E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/{1208,1212,1223,mashup}`（60 条，4.9 GB，各带字幕），输出目录 `E:/AI剪辑/bobbyfilm-v2-phase0/out/`。
+- 基线实测（当前安装版，热启动）：window visible +1040 ms、main interactive +2977 ms、5 进程 / 1 窗口、4747+4510 监听、总 WorkingSet 815.7 MB、句柄 2995。
+- C 盘处理：核对时剩 3.87 GB（低于 4 GiB 色彩归一化阈值），已将 2363 个 `bf-*` 测试临时目录、`bobbyfilm-desktop-updater`（548 MB）、`update-backup`（266 MB）与 21 个 fixture/stale 更新残留移入 `D:/bobbyfilm-build-tmp/c-quarantine/`（可逆，未删除）；C 盘回到 5.01 GB。
+- 说明：第 0 批无产品代码改动，不重新打包、不重复装机；本轮只新增两份文档与进度记录。
