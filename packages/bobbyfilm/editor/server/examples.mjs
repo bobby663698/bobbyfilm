@@ -68,7 +68,7 @@ let savedRaw = /** @type {unknown} */ (null);
  *   `contents`: what one shared so holds, as its page says before it is copied (the parts it was shared with, the edit
  *   always; how many files; how large)
  * @typedef {{ id: string, title: Record<string, string>, text: Record<string, string>, image: string | null,
- *   link: string | null, from: string, until: string | null }} News
+ *   link: string | null, from: string, until: string | null, activity?: Record<string, Record<string, string>> }} News
  * @typedef {{ kind: 'skill' | 'example' | 'pack' | 'asset', id: string }} FeaturedItem
  *   `id` as BobbyFilm knows the thing: a skill's `owner/name`, an example's id here, a pack's `by/slug`, an asset's
  *   `category/slug`
@@ -190,6 +190,7 @@ export function readExamples(raw) {
       /* when it was first listed, its tags, the language of its words and what is spoken in it, the models it was made with */
       ...(typeof entry.at === 'string' && Number.isFinite(Date.parse(entry.at)) ? { at: new Date(entry.at).toISOString() } : {}),
       ...(tagsOf(entry.tags).length ? { tags: tagsOf(entry.tags) } : {}),
+      ...(typeof entry.license === 'string' && /^[\w.+-]{1,40}$/.test(entry.license) ? { license: entry.license } : {}),
       ...(typeof entry.language === 'string' && LANGUAGE.test(entry.language) ? { language: entry.language } : {}),
       ...(typeof entry.spoken === 'string' && (entry.spoken === 'none' || LANGUAGE.test(entry.spoken)) ? { spoken: entry.spoken } : {}),
       /* the models it was made with, as its author or a reviewer named them */
@@ -261,10 +262,24 @@ const words = (v, max) => {
   return out.en ? out : null;
 };
 
+/** The real activity details a news entry carries (reward, eligibility, participation, closing, judging), by language. */
+const ACTIVITY_KEYS = ['reward', 'body', 'join', 'tag', 'prizes', 'closes', 'judging'];
+/** @param {unknown} raw */
+function activityOf(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  /** @type {Record<string, Record<string, string>>} */
+  const out = {};
+  for (const key of ACTIVITY_KEYS) {
+    const said = words(/** @type {Record<string, unknown>} */ (raw)[key], key === 'body' ? 4000 : 400);
+    if (said) out[key] = said;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * The news an index lists, newest first, those whose days are now (`today`, YYYY-MM-DD, by this computer's clock): a
- * title, a line, a picture (an https address) and where it leads (an https address,
- * or `bobbyfilm://community/<line>`). Entries that are not well formed are left out.
+ * title, a line, a picture (an https address), where it leads (an https address,
+ * or `bobbyfilm://community/<line>`), and any real activity details it names. Entries that are not well formed are left out.
  * @param {unknown} raw @param {string} [today]
  * @returns {News[]}
  */
@@ -280,7 +295,8 @@ export function readNews(raw, today = new Date().toLocaleDateString('sv')) {
     if (entry.from > today || (until && until < today)) continue;
     const image = typeof entry.image === 'string' && /^https:\/\/\S+$/.test(entry.image) ? entry.image : null;
     const link = typeof entry.link === 'string' && (/^https:\/\/\S+$/.test(entry.link) || /^bobbyfilm:\/\/community\/[a-z]+$/.test(entry.link)) ? entry.link : null;
-    out.push({ id: entry.id, title, text: words(entry.text, 140) ?? {}, image, link, from: entry.from, until });
+    const activity = activityOf(entry.activity);
+    out.push({ id: entry.id, title, text: words(entry.text, 140) ?? {}, image, link, from: entry.from, until, ...(activity ? { activity } : {}) });
   }
   return out.sort((a, b) => b.from.localeCompare(a.from));
 }

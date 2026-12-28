@@ -21,7 +21,7 @@ export interface FilmPlayback { master: string; preview?: string; frames?: FilmF
  * tags, the language of its words and what is spoken in it (`none`: no words).
  */
 export type FilmExample = Example & {
-  contents?: FilmContents; playback?: FilmPlayback; tags?: string[]; language?: string; spoken?: string;
+  contents?: FilmContents; playback?: FilmPlayback; tags?: string[]; language?: string; spoken?: string; license?: string;
   /** the models it was made with, as its author or a reviewer named them (lib/film-models) */
   models?: string[];
   /** what it loads from other sites as it plays (three.js from cdn.jsdelivr.net), as BobbyFilm found sharing it */

@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {addComment, reportEntry, communityProfile, communityService, entryComments, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, publicProfile, readPublicProfile, removeComment, saveCommunityProfile, setLike, setSave, shareJob, shareable, slugOf, socialCounts, socialMine, startShare, shareables, keepTutorialPicture, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, myWorks, setAvatar, removeAvatar, countedBody, put, readPublicProfiles, sendViews, socialChanged} from './community-share.mjs';
+import {addComment, reportEntry, communityProfile, communityService, entryComments, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, publicProfile, readPublicProfile, removeComment, saveCommunityProfile, setLike, setSave, shareJob, shareable, slugOf, socialCounts, socialMine, startShare, shareables, keepTutorialPicture, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, myWorks, setAvatar, removeAvatar, countedBody, put, readPublicProfiles, sendViews, socialChanged, checkShareCeiling, SHARE_VIDEO_MAX_BYTES, SHARE_ATTACHMENT_MAX_BYTES} from './community-share.mjs';
 import { personsSay } from './server.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -653,4 +653,14 @@ test('a file whose upload is cut off half way, then answered at once with an err
   /* what fetch still read of the tries it gave up on, after: not counted either */
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(sent, size);
+});
+
+test('C16: a shared video and any other attachment each have their own 4 GB ceiling', () => {
+  assert.equal(SHARE_VIDEO_MAX_BYTES, 4 * 1024 ** 3);
+  assert.equal(SHARE_ATTACHMENT_MAX_BYTES, 4 * 1024 ** 3);
+  assert.equal(checkShareCeiling({ bytes: 4 * 1024 ** 3, media: 'video' }).ok, true);
+  assert.equal(checkShareCeiling({ bytes: 4 * 1024 ** 3, media: 'image' }).ok, true);
+  assert.equal(checkShareCeiling({ bytes: 4 * 1024 ** 3 + 1, media: 'video', title: 'Clip' }).code, 'too-big-video');
+  assert.equal(checkShareCeiling({ bytes: 4 * 1024 ** 3 + 1, media: 'image', title: 'Poster' }).code, 'too-big-attachment');
+  assert.equal(checkShareCeiling({ bytes: undefined, media: 'video' }).ok, true);
 });

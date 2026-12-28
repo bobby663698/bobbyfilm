@@ -175,6 +175,8 @@ export type ExampleSegment = { title: string; from: number; to: number };
 export type Example = {
   id: string; title: string; description: string; poster: string | null; video: string | null; duration: number | null; url: string;
   category: string | null; segments: ExampleSegment[]; at?: string;
+  /** the Community's own tags, models, spoken language and licence, as listed in its index */
+  tags?: string[]; models?: string[]; spoken?: string; license?: string;
   /** its publisher in the Community (`bobbyfilm`: BobbyFilm's own) */
   owner?: string;
   /** someone shared it from BobbyFilm: `owner` is their name in the Community, not a GitHub login */
@@ -187,6 +189,8 @@ export type News = {
   id: string; title: Record<string, string>; text: Record<string, string>; image: string | null;
   /** an https address, or `bobbyfilm://community/<line>` */
   link: string | null; from: string; until: string | null;
+  /** the real activity details the service listed (reward, eligibility, participation, closing), by language */
+  activity?: Record<string, Record<string, string>>;
 };
 
 export class SourceError extends Error {

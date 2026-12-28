@@ -84,6 +84,8 @@ import { packPublishPaths } from '@/lib/community-share';
 import { useBobbyFilmAccount, useProviders } from '@/lib/providers';
 import { profilesSeen, useMyName, useOwnProfileSeen, usePublicMaker } from '@/lib/community-profiles';
 import { recheckCommunityService, useCommunityService } from '@/lib/community-service';
+import { refreshCommunity } from '@/lib/community-live';
+import { useCommunitySync } from '@/lib/community-sync';
 import { exampleEntry, packEntry, skillEntry, useSocial } from '@/lib/community-social';
 import { compactCount, MakerPicture, MediaGallery, MediaStage, PluginPoster, QuietLink, ShareRow, SideBlock, SideRows, WorkButton, WorkCount, WorkMaker, WorkMore, WorkPage, WorkSocial } from './WorkPage';
 import { workUrl } from '@/lib/work-links';
@@ -162,6 +164,8 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   onWorkTitle?: (title: string | null) => void;
 }) {
   const t = useT();
+  /* when the Community directory was last successfully synced, separate from when its last check failed */
+  const sync = useCommunitySync();
   /* drawn as the desktop sidebar's page (components/CommunityFrame): its first page and its own places are laid out
      as a community of makers' work is (library/CommunityHome) */
   const inPage = useInSidePage();
@@ -553,8 +557,10 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   /* Discover: the catalog, as cards. bobbyfilm's workbenches are here too, to turn on; what is installed or on stays,
      said so */
   const read = seenCatalog();
-  const note = discover === 'partial' ? t('assetDrawer.discoverPartial') : discover === 'failed'
-    ? (read ? t('assetDrawer.discoverOffline').replace('{when}', new Date(read).toLocaleString()) : t('assetDrawer.discoverNever'))
+  const lastSync = sync.lastSuccessAt ?? read;
+  const offline = discover === 'failed' || Boolean(sync.error);
+  const note = discover === 'partial' ? t('assetDrawer.discoverPartial')
+    : offline ? (lastSync ? t('assetDrawer.syncOffline').replace('{when}', new Date(lastSync).toLocaleString()) : t('assetDrawer.syncOfflineNever'))
     : null;
   const waiting = discover === 'reading' && !offered.length && !q;
   /* The author and the source warning for plugins from added catalogs. */
@@ -650,9 +656,9 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   const status = (
     <>
       {note ? (
-        <div role="status" className="mb-6 flex items-start gap-3 rounded-[14px] bg-[var(--bg-field)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+        <div role="status" data-community-sync={sync.error ? 'offline' : 'ok'} className="mb-6 flex items-start gap-3 rounded-[14px] bg-[var(--bg-field)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
           <p className="min-w-0 flex-1">{note}</p>
-          <SettingsButton onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} />{t('assetDrawer.discoverRetry')}</SettingsButton>
+          <SettingsButton onClick={() => { void refreshCommunity(); setRetry((n) => n + 1); }}><RefreshCw size={14} />{t('assetDrawer.discoverRetry')}</SettingsButton>
         </div>
       ) : null}
       {error ? <p role="alert" className="mb-4 text-[13.5px] text-[var(--warn)]">{error}</p> : null}

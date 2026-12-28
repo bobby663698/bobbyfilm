@@ -82,6 +82,7 @@ import { createPluginServers } from './plugin-servers.mjs';
 import { communityStats, countInstall } from './community-stats.mjs';
 import { FeedError, readFeed } from './community-feed.mjs';
 import { searchCommunity } from './community-search.mjs';
+import { checkCommunityRefresh } from './community-refresh.mjs';
 import { addComment, keepCommentPicture, communityProfile, communityService, entryComments, likedComments, setCommentLike, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, readPublicProfile, removeComment, reportEntry, setLike, setSave, socialCounts, socialMine, saveCommunityProfile, shareJob, shareables, sharesRunning, README, startCodeShare, startShare, withdrawSubmission, deleteWork, communityTutorial, keepTutorialPicture, keepTutorialPictureFrom, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, tutorialAgain, articleAgain, myWorks, setAvatar, removeAvatar, workWords, setWorkWords } from './community-share.mjs';
 import { fetchHostedProject, hostedAddress, parseHosted } from './fetch-hosted.mjs';
 import { picture, tutorialCover, tutorialPictureKey, withFilmPictures, withTutorialPictures } from './community-pictures.mjs';
@@ -1352,6 +1353,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     }
     /* whether the service here has the Community at all (community-share.mjs communityService) */
     if (parts[0] === 'community' && parts[1] === 'service' && parts.length === 2 && req.method === 'GET') return json(res, 200, await communityService());
+    /* an automatic or manual check of the Community's index (community-refresh.mjs): a revision only on a real answer */
+    if (parts[0] === 'community' && parts[1] === 'refresh' && parts.length === 2 && req.method === 'GET') return json(res, 200, await checkCommunityRefresh());
     if (parts[0] === 'community' && parts[1] === 'search' && parts.length === 2 && req.method === 'GET') {
       const query = url.searchParams.get('q') ?? '';
       if (query.length > 120) throw new HttpError(400, 'Expected a search term of at most 120 characters.');
