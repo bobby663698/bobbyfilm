@@ -15,6 +15,7 @@
         "video": "동영상 교체"
       },
       "reveal": "소재에서 보기",
+      "savedToLibrary": "소재에 저장",
       "split": "그리드 분할",
       "splitAuto": "격자 자동 인식",
       "splitAutoAbout": "그림에서 찾은 구분선을 따라 자르기",

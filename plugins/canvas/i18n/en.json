@@ -15,6 +15,7 @@
         "video": "Replace video"
       },
       "reveal": "Show in Assets",
+      "savedToLibrary": "Save to Assets",
       "split": "Split grid",
       "splitAuto": "Find the grid",
       "splitAutoAbout": "Cut along the lines found in the picture",

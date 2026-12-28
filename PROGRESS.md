@@ -312,3 +312,11 @@
 - P1 `home` 声明：`packages/bobbyfilm/src/plugins.mjs` 新增 `homeOf` / `homeEntries`，解析 `extensions["dev.bobbyfilm"].home`（`{ label, url }`、字符串 https 地址或 `{ plugin }`，拒绝非 https 与即将上线插件）；链路 `main.mjs` `desktop:plugins:home` → `preload.cjs` `pluginsHome` → `shell/bridge.ts` → `chat/app-bridge.ts` → `HomeChat.tsx`，仅主动声明的插件在首页显示入口，未声明项不增加冗余入口（当前 145 项均未声明，首页无新增入口）。
 - 测试：`plugins.test.mjs` 更新为按 31+114 清单断言 145 个连接器发现、全为关闭、stdio 类型、五语标题/摘要与分类有效，新增 P1 home 解析用例（合法/非法协议/soon/未声明）；`plugins.test.mjs` / `plugin-manifest.test.mjs` / `connectors.test.mjs` / `chat-studio-mode.test.mjs` 共 36/36；`tsc` editor/ui、chat、shell 0 错；`check-imports`（2751/528）、`check-i18n`（4880 词五语一致）通过。
 - 未覆盖 / 注意：145 项均无真实账号授权与真实工具调用；装机后按 `docs/CONNECTORS-0.6.0-CHECK.md` 逐项补测发现→授权→只读调用→失败恢复，并核对设置页列表、搜索、启用/停用、OAuth 跳转、密钥粘贴与 jianying 本机应用缺失提示。
+
+### V2 第 1 批 · 画布视角持久化、A8 极宽画幅与 A10 存入素材库（2026-12-28）
+- 视角持久化：新增 `plugins/canvas/src/lib/canvas-viewport.ts`（`readViewport`/`writeViewport`/`clearViewport`，按项目+板存 `bobbyfilm.canvas.view.v1`，仅存 `{x,y,zoom}`，不写板文档、不改 `rev`，最多 200 板按时间淘汰，非法值与损坏 JSON 忽略）。`CanvasView.tsx` 加载板时优先 `flow.setViewport(kept)` 恢复原视角，无记录才 `fitView`；`ReactFlow onMoveEnd` 实时按板保存平移/缩放/适配。缩放状态生成新节点、切走再回来保留视角、连线与用户修改；生成节点不抢视野（仅 agent 新增才定位）。
+- A8（10 倍长短边比）：`packages/bobbyfilm/editor/ui/src/lib/make.ts` 新增 `MAX_ASPECT = 10`、`clampAspect`、`frameRatio` 对 ≥10:1 / ≤1:10 的极宽/极高画幅保持自身形状（超界夹到 10:1 / 1:10），`ratioOf` 也先夹到界内再按模型 `spec.ratios` 吸附；`plugins/film/server/exports.mjs` 的 `dimsForShortEdge` 在 4096 上界内保持 10:1 / 1:10 比例（10800×1080→4096×410，1080×10800→410×4096）。
+- A10（画布素材/生成结果存入素材库）：`CanvasView.tsx` 新增 `saveToLibrary(file)` 调 `POST /api/projects/:id/saved` 的 `files` 入口，把画布文件与生成结果存入 `saved/` 并提示成功/失败；节点右键菜单与画布命令菜单各加「存入素材库」入口（选中 file/make 节点时可用），五语 `plugin.canvas.canvas.actions.savedToLibrary` 同步。
+- 分镜进入时间线：核对 `board.sendToFilm`（cut 节点右键送入剪辑）、`onAddToFilm`（file 节点加入剪辑）与 `plugins/canvas/src/index.tsx` 的 `addTo('cut', paths, {show:true})` 均已接通。
+- 测试：`canvas-viewport.test.ts` 2/2（按项目/板独立保存读取、非法值忽略与损坏恢复）；`make.test.ts` 1/1（10:1/1:10 与超界夹取、模型比例限制）；`exports.test.mjs` 的 delivery frame 用例 1/1（10:1 与 1:10 导出比例）；`tsc -p editor/ui` 与 `tsc -p plugins` 0 错；`check-i18n plugins/canvas/i18n` 五语一致。
+- 未覆盖 / 注意：装机后按验收在缩放态生成节点、切板/切走再回来核对视角/连线/用户修改；右键与命令各存一次并核对素材库出现与可再用；10:1 与 1:10 项目创建、保存、重开、导出全链路实测；Windows 菜单与实际快捷键（实际大小、引用、连线）逐项核对。

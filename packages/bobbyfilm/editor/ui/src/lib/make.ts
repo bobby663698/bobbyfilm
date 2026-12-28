@@ -61,6 +61,16 @@ export interface ModelSpec {
 export const MAKE_MEDIA: Record<MakeKind, 'image' | 'video' | 'audio'> = { image: 'image', video: 'video', sfx: 'audio', music: 'audio', tts: 'audio' };
 export const IMAGE_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3'] as const;
 export const VIDEO_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'] as const;
+/** The longest-to-shortest side an extreme frame may have (A8). */
+export const MAX_ASPECT = 10;
+/** Keep a `W:H` shape inside A8's 10:1 limit, keeping which side is long. */
+export function clampAspect(ratio: string): string {
+  const [w, h] = ratio.split(':').map(Number);
+  if (!w || !h || w <= 0 || h <= 0) return ratio;
+  if (w / h >= MAX_ASPECT) return `${MAX_ASPECT}:1`;
+  if (h / w >= MAX_ASPECT) return `1:${MAX_ASPECT}`;
+  return ratio;
+}
 /** how long what is made may be, in seconds, and how long it is unless asked */
 export const MAKE_SECONDS: Partial<Record<MakeKind, { min: number; max: number; default: number }>> = {
   video: { min: 4, max: 30, default: 5 }, sfx: { min: 0.5, max: 22, default: 3 }, music: { min: 3, max: 300, default: 30 },
@@ -91,11 +101,13 @@ export function lengthOf(kind: MakeKind, asked: number | undefined, spec?: Model
 /** A clip made from a picture is its shape unless asked otherwise: the nearest the model makes (or the usual ones) to it. */
 export function frameRatio(w: number | undefined, h: number | undefined, spec?: ModelSpec): string | undefined {
   if (!w || !h) return undefined;
+  /* A8: an extreme frame keeps its own shape up to the 10:1 limit, rather than snapping to a usual ratio */
+  if (w / h >= MAX_ASPECT || h / w >= MAX_ASPECT) return clampAspect(`${w}:${h}`);
   return ratioOf(`${w}:${h}`, { ...spec, ratios: spec?.ratios?.length ? spec.ratios : [...VIDEO_RATIOS] });
 }
 
 export function ratioOf(asked: string | undefined, spec?: ModelSpec): string {
-  const want = asked ?? '16:9';
+  const want = clampAspect(asked ?? '16:9');
   const ratios = spec?.ratios;
   if (!ratios?.length || ratios.includes(want)) return want;
   const [w, h] = want.split(':').map(Number);

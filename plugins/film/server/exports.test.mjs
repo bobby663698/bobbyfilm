@@ -682,6 +682,9 @@ test('the delivery frame: the same box as the editor, the short side asked, neve
   assert.deepEqual(dimsForShortEdge(wide, 2160), { w: 3840, h: 2160 });
   /* a frame drawn as a page (subtitles over it) keeps that shape */
   assert.deepEqual(dimsForShortEdge(frameBox(wide, 'native', 'contain'), 1080), { w: 1920, h: 1080 });
+  /* A8: 10:1 and 1:10 (the longest-to-shortest side limit) keep their shape on export, long side capped at 4096 */
+  assert.deepEqual(dimsForShortEdge({ w: 10800, h: 1080 }, 1080), { w: 4096, h: 410 });
+  assert.deepEqual(dimsForShortEdge({ w: 1080, h: 10800 }, 1080), { w: 410, h: 4096 });
 });
 
 test('a film in another frame is fitted with bars, or fills it and is cropped', ffmpeg, async () => {

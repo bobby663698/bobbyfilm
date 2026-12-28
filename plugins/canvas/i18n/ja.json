@@ -15,6 +15,7 @@
         "video": "動画を置き換え"
       },
       "reveal": "素材に表示",
+      "savedToLibrary": "素材に保存",
       "split": "グリッド分割",
       "splitAuto": "グリッドを自動検出",
       "splitAutoAbout": "画像の中の区切り線に沿って切る",
