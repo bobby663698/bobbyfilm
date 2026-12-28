@@ -64,7 +64,8 @@ if tmp_drive:
     print(f"build temp -> {build_tmp}")
 # GitHub 上的 builder 二进制（nsis / winCodeSign）在国内直连会超时，走镜像
 env["ELECTRON_BUILDER_BINARIES_MIRROR"] = "https://npmmirror.com/mirrors/electron-builder-binaries/"
-env["ELECTRON_MIRROR"] = "https://npmmirror.com/mirrors/electron/"
+# npmmirror 的 electron 二进制会间歇 502；华为云镜像稳定，且本地缓存可命中
+env["ELECTRON_MIRROR"] = "https://mirrors.huaweicloud.com/electron/"
 # 默认跳过 ffmpeg 与 headless 浏览器（GitHub 直连慢），node 走 npmmirror 拉进来给 CLI 用
 if "--with-runtime" in sys.argv:
     pass

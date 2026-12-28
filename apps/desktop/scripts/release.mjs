@@ -97,6 +97,11 @@ const NOTARY_PROFILE = process.env.BOBBYFILM_NOTARY_PROFILE || 'bobbyfilm-notary
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts });
 const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
 
+/* BOBBYFILM_RESUME_BUILD=1: keep the stage made by an earlier run and go straight to electron-builder. */
+const resume = process.env.BOBBYFILM_RESUME_BUILD === '1';
+const runtime = join(work, 'runtime');
+let unpacked = [];
+if (!resume) {
 /* 1. the window's page, and Editor's editor for the package */
 /* The output folder is cleared before the build (release_win.py), so the build does not clear it again: emptying a
    folder is the one thing a build must not do on its own (it removes what is there when it fails). */
@@ -161,7 +166,6 @@ if (offLock.length) {
 cpSync(productFile, join(stage, 'node_modules/bobbyfilm/product.json'));
 
 /* 2b. ffmpeg, the headless browser and Node, for the platform and chip built for */
-const runtime = join(work, 'runtime');
 mkdirSync(runtime, { recursive: true });
 /* BOBBYFILM_SKIP_RUNTIME: pack the app without ffmpeg, the headless browser and Node (they are fetched once later,
    or dropped in by hand); the window opens either way and says what is missing */
@@ -206,7 +210,10 @@ if (win && !skipGit) {
   else console.warn('No portable git found on this build machine: set BOBBYFILM_GIT_DIR to bundle one.');
 }
 /* what that Node runs, which it reads only outside the archive */
-const unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
+  unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
+} else {
+  unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
+}
 
 /* 3. the app */
 const builder = require('electron-builder');
