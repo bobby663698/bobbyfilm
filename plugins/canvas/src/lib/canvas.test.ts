@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, undo, withVersion,
+  canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, undo, withVersion,
 } from './canvas.ts';
 
 test('a first-frame model with mixed references can send a lone reference video from canvas', () => {
@@ -231,4 +231,20 @@ test('a receipt is read past the lines a service says while it works', () => {
 test('a node read back keeps the style, the camera move and the camera picked for it', () => {
   const doc = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, make: 'image', prompt: '', opts: { ratio: '1:1', style: 'anime', effect: 'orbit', camera: 'film35|auto|18|2_8' } }], edges: [] });
   assert.deepEqual(doc.nodes[0]!.opts, { ratio: '1:1', style: 'anime', effect: 'orbit', camera: 'film35|auto|18|2_8' });
+});
+
+test("a board changed elsewhere since it was read merges three ways: the window's own move stays, the agent's note is kept", () => {
+  const base = { nodes: [{ id: 'first', x: 0, y: 0, text: 'note' }], edges: [] };
+  const ours = { nodes: [{ id: 'first', x: 150, y: 0, text: 'note' }], edges: [] };
+  const theirs = { nodes: [{ id: 'first', x: 100, y: 0, text: 'note' }, { id: 'current', x: 300, y: 0, text: 'from the agent' }], edges: [] };
+  const merged = mergeCanvasDocs(readCanvasDoc(base), readCanvasDoc(ours), readCanvasDoc(theirs));
+  assert.deepEqual(merged.nodes.map((n) => [n.id, n.x]), [['first', 150], ['current', 300]]);
+  /* the same merge with nothing done here keeps what is there as it is */
+  const onlyTheirs = mergeCanvasDocs(readCanvasDoc(base), readCanvasDoc(base), readCanvasDoc(theirs));
+  assert.deepEqual(onlyTheirs.nodes.map((n) => [n.id, n.x]), [['first', 100], ['current', 300]]);
+  /* a note the agent took away stays away; a note the person took away stays away */
+  const removedByTheirs = mergeCanvasDocs(readCanvasDoc(base), readCanvasDoc(base), readCanvasDoc({ nodes: [], edges: [] }));
+  assert.deepEqual(removedByTheirs.nodes, []);
+  const removedByOurs = mergeCanvasDocs(readCanvasDoc(base), readCanvasDoc({ nodes: [], edges: [] }), readCanvasDoc(theirs));
+  assert.deepEqual(removedByOurs.nodes.map((n) => n.id), ['current']);
 });

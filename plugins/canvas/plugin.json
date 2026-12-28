@@ -274,7 +274,7 @@
             "ko": "캔버스 읽기",
             "es": "Leer el lienzo"
           },
-          "description": "The project's canvas, the board beside the film where the person lays out notes, the project's files and nodes that make a picture, a clip or a sound, wired into each other, as JSON, with its rev (hand it back as base when taking steps): nodes (id, x, y; a note's text, a file's path, a group's name and color, a making node's make, prompt, model, opts, versions and the one shown, path) and wires (from, to, order: what goes into a node, in that order). Nothing on it is in the film until it is put on the timeline.",
+          "description": "The project's canvas, the board beside the film where the person lays out notes, the project's files and nodes that make a picture, a clip or a sound, wired into each other, as JSON, with its rev and board (hand them back as base and board when taking steps): nodes (id, x, y; a note's text, a file's path, a group's name and color, a making node's make, prompt, model, opts, versions and the one shown, path) and wires (from, to, order: what goes into a node, in that order). Nothing on it is in the film until it is put on the timeline.",
           "effects": "read",
           "default": true,
           "input": {
@@ -310,10 +310,16 @@
                 }
               },
               "base": {
-                "description": "The board's rev as read (canvas read gives it): the steps are laid on the board only if it is still at that rev. If the person changed the board meanwhile, nothing is written: the board is read again and the steps are laid on it as it is now, so their changes stay. Omit when the steps do not depend on the board as it was.",
+                "description": "The board's rev as read (canvas read gives it, with the board's id in front: main:…): the steps are laid on the board only if it is still at that rev. If the person changed the board meanwhile, nothing is written: the board is read again and the steps are laid on it as it is now, so their changes stay. The board it names is the board the steps go to, even if the person has switched to another one meanwhile.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64
+              },
+              "board": {
+                "description": "The board to take the steps on (a canvas id, as canvas read gives it): the one that was read, not the one the person may have switched to since. Omit to use the board `base` was read from, else the one shown in Editor.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
               }
             },
             "required": [
