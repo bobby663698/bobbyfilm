@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, undo, withVersion,
+  canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, mergeCanvasDocsDetailed, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
 } from './canvas.ts';
 
 test('a first-frame model with mixed references can send a lone reference video from canvas', () => {
@@ -247,4 +247,65 @@ test("a board changed elsewhere since it was read merges three ways: the window'
   assert.deepEqual(removedByTheirs.nodes, []);
   const removedByOurs = mergeCanvasDocs(readCanvasDoc(base), readCanvasDoc({ nodes: [], edges: [] }), readCanvasDoc(theirs));
   assert.deepEqual(removedByOurs.nodes.map((n) => n.id), ['current']);
+});
+
+test('a move here and a rewritten title there both stay, whichever side is this window; the same field changed both ways is reported', () => {
+  const base = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const moved = readCanvasDoc({ nodes: [{ id: 'a', x: 75, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const retitled = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'new title' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  for (const [ours, theirs] of [[moved, retitled], [retitled, moved]] as const) {
+    const merged = mergeCanvasDocsDetailed(base, ours, theirs);
+    assert.deepEqual(merged.conflicts, []);
+    assert.deepEqual([merged.doc.nodes[0]!.x, merged.doc.nodes[0]!.text], [75, 'new title']);
+  }
+  /* both changed the same text differently: kept as ours, reported */
+  const oursText = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'our title' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const theirsText = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'remote title' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const clashed = mergeCanvasDocsDetailed(base, oursText, theirsText);
+  assert.equal(clashed.doc.nodes[0]!.text, 'our title');
+  assert.deepEqual(clashed.conflicts, [{ type: 'node', id: 'a', kind: 'both-changed', fields: ['text'] }]);
+  /* where the card is moves as one: a move here and a resize there is a collision, not a mix */
+  const resized = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, w: 500, h: 300, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const geo = mergeCanvasDocsDetailed(base, moved, resized);
+  assert.deepEqual(geo.conflicts, [{ type: 'node', id: 'a', kind: 'both-changed', fields: ['x', 'w', 'h'] }]);
+  assert.equal(geo.doc.nodes[0]!.x, 75);
+});
+
+test('one side changed a card the other removed: reported, and picking a side settles it both ways', () => {
+  const base = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const theirsDeleted = readCanvasDoc({ nodes: [{ id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const oursMoved = readCanvasDoc({ nodes: [{ id: 'a', x: 75, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  /* theirs deleted, ours moved: ours stays in the merged board, the deletion is reported */
+  const kept = mergeCanvasDocsDetailed(base, oursMoved, theirsDeleted);
+  assert.deepEqual(kept.conflicts, [{ type: 'node', id: 'a', kind: 'deleted-there', fields: [] }]);
+  assert.deepEqual(kept.doc.nodes.map((n) => [n.id, n.x]), [['a', 75], ['b', 100]]);
+  /* picking theirs removes it */
+  assert.deepEqual(resolveMergeConflicts(kept.doc, theirsDeleted, kept.conflicts, 'theirs').nodes.map((n) => n.id), ['b']);
+  /* picking ours keeps the move */
+  assert.deepEqual(resolveMergeConflicts(kept.doc, theirsDeleted, kept.conflicts, 'mine').nodes.map((n) => [n.id, n.x]), [['a', 75], ['b', 100]]);
+  /* ours deleted, theirs moved: gone in the merged board, reported; picking theirs brings it back moved */
+  const gone = mergeCanvasDocsDetailed(base, theirsDeleted, oursMoved);
+  assert.deepEqual(gone.conflicts, [{ type: 'node', id: 'a', kind: 'deleted-here', fields: [] }]);
+  assert.deepEqual(gone.doc.nodes.map((n) => n.id), ['b']);
+  assert.deepEqual(resolveMergeConflicts(gone.doc, oursMoved, gone.conflicts, 'theirs').nodes.map((n) => [n.id, n.x]), [['b', 100], ['a', 75]]);
+  assert.deepEqual(resolveMergeConflicts(gone.doc, oursMoved, gone.conflicts, 'mine').nodes.map((n) => n.id), ['b']);
+  /* neither changed it: the removal stays, nothing reported */
+  const plainGone = mergeCanvasDocsDetailed(base, theirsDeleted, base);
+  assert.deepEqual(plainGone.conflicts, []);
+  assert.deepEqual(plainGone.doc.nodes.map((n) => n.id), ['b']);
+});
+
+test('different cards edited separately and a whole card converted on one side still merge without conflict', () => {
+  const base = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const ours = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }, { id: 'c', x: 300, y: 0, text: 'C' }], edges: [] });
+  const theirs = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B changed' }], edges: [] });
+  const merged = mergeCanvasDocsDetailed(base, ours, theirs);
+  assert.deepEqual(merged.conflicts, []);
+  assert.deepEqual(merged.doc.nodes.map((n) => [n.id, n.text]), [['a', 'A'], ['b', 'B changed'], ['c', 'C']]);
+  /* ours turned a note into a file card, theirs left it alone: theirs' kind is unchanged, ours stands */
+  const converted = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, path: 'assets/a.png' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const kindMerged = mergeCanvasDocsDetailed(base, converted, base);
+  assert.deepEqual(kindMerged.conflicts, []);
+  assert.equal(kindMerged.doc.nodes[0]!.path, 'assets/a.png');
+  assert.equal(kindMerged.doc.nodes[0]!.text, undefined);
 });

@@ -310,7 +310,7 @@
                 }
               },
               "base": {
-                "description": "The board's rev as read (canvas read gives it, with the board's id in front: main:…): the steps are laid on the board only if it is still at that rev. If the person changed the board meanwhile, nothing is written: the board is read again and the steps are laid on it as it is now, so their changes stay. The board it names is the board the steps go to, even if the person has switched to another one meanwhile.",
+                "description": "The board's rev as read (canvas read gives it, with the board's id in front: main:…): the steps are laid on the board only if it is still at that rev. If the person changed the board meanwhile, nothing is written: only steps that add new plain notes or files (no id already on the board, no position or other field) are laid on the board as it is now, once, so their changes stay; any step that changes, removes or depends on what was there stops with a conflict, to be planned again after reading the board. The board it names is the board the steps go to, even if the person has switched to another one meanwhile.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64

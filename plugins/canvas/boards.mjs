@@ -13,7 +13,8 @@
  * from the group's corner; one an agent put there names it (`by`). A cut (`cut`) is the order what is wired into it
  * goes onto the timeline in. An edge goes from one node to another, `order` its place among those into that node.
  *
- *   GET projects/<p>/boards/main                  → { nodes, edges, name?, rev }
+ *   GET projects/<p>/boards/main                  → { nodes, edges, name?, rev } (`?show=1`: the person has this board
+ *                                                   in front of them; a read without it, for data, leaves what they see)
  *   PUT projects/<p>/boards/main { nodes, edges, base? } → { nodes, edges, name?, rev }: the whole board, as kept (the
  *                                                   board in Editor writes it); `base`: the rev it was read as, and if the
  *                                                   board is no longer at it, nothing is written and `{ stale: true, canvas, rev }`
@@ -262,15 +263,23 @@ const shown = new Map();
 
 /**
  * A project's `canvas[/<board>]` and `canvases[/<board>]`. True when it was this route.
- * @param {import('bobbyfilm/plugin-server').Req} req @param {import('bobbyfilm/plugin-server').Res} res @param {string} root @param {string} rest
+ * `url`: the request's address; `GET …?show=1` is the person opening or switching to a board, the one read to show.
+ * @param {import('bobbyfilm/plugin-server').Req} req @param {import('bobbyfilm/plugin-server').Res} res @param {string} root @param {string} rest @param {URL} [url]
  */
-export async function canvasRoute(req, res, root, rest) {
+export async function canvasRoute(req, res, root, rest, url) {
   const [head, id, more] = rest.split('/');
   if ((head !== 'canvas' && head !== 'canvases') || more !== undefined) return false;
   if (head === 'canvas') {
     const board = id === undefined ? MAIN_BOARD : decodeURIComponent(id);
     if (!(await isBoard(root, board))) throw new HttpError(404, 'no such canvas');
-    if (req.method === 'GET') { const canvas = await readCanvas(root, board); shown.set(root, board); json(res, 200, { ...canvas, rev: revOf(canvas, board) }); return true; }
+    if (req.method === 'GET') {
+      const canvas = await readCanvas(root, board);
+      /* only the person looking at a board says it is the one shown: a background read (a making node's result, an
+         agent's check, another window) must not change which board an agent's steps without one go to */
+      if (url?.searchParams?.get('show') === '1') shown.set(root, board);
+      json(res, 200, { ...canvas, rev: revOf(canvas, board) });
+      return true;
+    }
     if (req.method === 'PUT') {
       /* `base`: the revision this write was made over. Changed since (an agent's steps, another window): nothing is
          written, and the board as it is now comes back (`stale`) for the caller to merge its changes into. */

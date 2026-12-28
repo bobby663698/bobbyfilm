@@ -169,37 +169,169 @@ export function canvasKey(doc: CanvasDoc): string {
   return JSON.stringify(doc);
 }
 
+/** A node's fields that move together: where and how big a card is, and who put it there. */
+const NODE_UNITS: ReadonlyArray<readonly string[]> = [['x', 'y', 'w', 'h'], ['by']];
+/** A node's kind, as the board reads it: nodes of different kinds on the two sides are not merged field by field. */
+const kindOfNode = (n: CanvasNode): string => (n.group != null ? 'group' : n.cut ? 'cut' : n.make ? `make:${n.make}` : n.path != null ? 'file' : 'note');
+const sameValue = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+
+/**
+ * What merging a board changed here and elsewhere could not settle on its own: the same thing changed differently on
+ * both sides, or one side changed a node the other removed. The merged board keeps this window's side for it (nothing
+ * the person did is dropped); the caller shows these for the person to pick which side stays.
+ */
+export interface MergeConflict {
+  type: 'node' | 'edge';
+  id: string;
+  kind: 'both-changed' | 'deleted-there' | 'deleted-here';
+  /** the fields both sides changed differently (none for a removal) */
+  fields: string[];
+}
+
+/** A three-way merge of a board, and what it could not settle (none: the merge is complete). */
+export interface MergeResult { doc: CanvasDoc; conflicts: MergeConflict[] }
+
+/**
+ * One item's fields merged three ways (`was` → `mine`, `was` → `other`): a field (or a unit of fields) only one side
+ * changed is that side's; changed differently on both, ours stays and the field is given back as a collision.
+ */
+function mergeFields<T extends { id: string }>(was: T, mine: T, other: T, units: ReadonlyArray<readonly string[]>): { item: T; fields: string[] } {
+  const [w, m, o] = [was, mine, other] as unknown as Array<Record<string, unknown>>;
+  const out: Record<string, unknown> = { ...o };
+  const keys = [...new Set([...Object.keys(w), ...Object.keys(m), ...Object.keys(o)])].filter((key) => key !== 'id');
+  const seen = new Set<string>();
+  const fields: string[] = [];
+  const take = (unit: readonly string[], from: Record<string, unknown>) => {
+    for (const key of unit) { if (Object.hasOwn(from, key)) out[key] = from[key]; else delete out[key]; }
+  };
+  for (const key of keys) {
+    if (seen.has(key)) continue;
+    const unit = units.find((u) => u.includes(key)) ?? [key];
+    for (const k of unit) seen.add(k);
+    const sameUnit = (a: Record<string, unknown>, b: Record<string, unknown>) => unit.every((k) => sameValue(a[k], b[k]));
+    if (sameUnit(m, w)) continue; /* ours untouched: theirs, already in out */
+    if (sameUnit(o, w) || sameUnit(m, o)) { take(unit, m); continue; }
+    const collided = unit.filter((k) => !sameValue(m[k], w[k]) || !sameValue(o[k], w[k]));
+    fields.push(...(collided.length ? collided : [unit[0]!]));
+    take(unit, m);
+  }
+  return { item: out as unknown as T, fields };
+}
+
+/**
+ * Nodes (or wires) merged by id: one side added, changed or removed an item the other left alone is that side's;
+ * both changed it differently (or one changed it and the other removed it) keeps ours in the merged board and is
+ * recorded in `conflicts`. Ours in our order, then those only theirs added.
+ */
+function mergeItems<T extends { id: string }>(
+  type: 'node' | 'edge', was: readonly T[], mine: readonly T[], other: readonly T[], units: ReadonlyArray<readonly string[]>,
+  kindOf: (item: T) => string, conflicts: MergeConflict[],
+): T[] {
+  const [W, M, O] = [was, mine, other].map((list) => new Map(list.map((item) => [item.id, item])));
+  const out: T[] = [];
+  for (const id of [...M!.keys(), ...[...O!.keys()].filter((one) => !M!.has(one))]) {
+    const w = W!.get(id), m = M!.get(id), o = O!.get(id);
+    if (m && o) {
+      if (!w) {
+        /* both added it: the same one, or a collision */
+        if (sameValue(m, o)) { out.push(m); continue; }
+        conflicts.push({ type, id, kind: 'both-changed', fields: ['*'] });
+        out.push(m);
+        continue;
+      }
+      const [km, ko, kw] = [kindOf(m), kindOf(o), kindOf(w)];
+      if (km !== ko) {
+        if (km === kw) { out.push(o); continue; } /* ours kept its kind, theirs changed it */
+        if (ko === kw) { out.push(m); continue; } /* theirs kept its kind, ours changed it */
+        conflicts.push({ type, id, kind: 'both-changed', fields: ['kind'] });
+        out.push(m);
+        continue;
+      }
+      const { item, fields } = mergeFields(w, m, o, units);
+      if (fields.length) conflicts.push({ type, id, kind: 'both-changed', fields });
+      out.push(item);
+      continue;
+    }
+    if (m) {
+      /* only ours has it: ours added it, or theirs removed it */
+      if (!w) { out.push(m); continue; }
+      if (sameValue(m, w)) continue; /* ours untouched: theirs removed it */
+      conflicts.push({ type, id, kind: 'deleted-there', fields: [] });
+      out.push(m);
+      continue;
+    }
+    if (o) {
+      /* only theirs has it: theirs added it, or ours removed it */
+      if (!w) { out.push(o); continue; }
+      if (sameValue(o, w)) continue; /* theirs untouched: ours removed it */
+      conflicts.push({ type, id, kind: 'deleted-here', fields: [] });
+      continue; /* ours (the removal) stays until the person picks theirs */
+    }
+    /* neither has it: both removed it */
+  }
+  return out;
+}
+
 /**
  * A board changed here (`ours`) and elsewhere since (`theirs`: an agent's steps, another window), both from `base`,
- * merged three ways as the history merges a board (board-merge.mjs mergeBoard): each node and wire by its id, as a
- * whole. One only one side changed (added, moved, rewritten, removed) is that side's; one both changed differently is
- * ours, the person's, so nothing they did in the meantime is undone. Nodes in our order, then those only theirs has; a
- * node whose group is gone is in none, a wire whose node is gone goes.
+ * merged three ways field by field: where a card is and how big, its words, its file, its group, its versions each
+ * merge on their own, so a move here and a rewritten title there both stay. What both changed differently, or one
+ * changed while the other removed it, stays ours in the board and is given back in `conflicts` for the person to
+ * settle (resolveMergeConflicts). Nodes in our order, then those only theirs has; a node whose group is gone is in
+ * none, a wire whose node is gone goes.
  */
-export function mergeCanvasDocs(base: CanvasDoc, ours: CanvasDoc, theirs: CanvasDoc): CanvasDoc {
+export function mergeCanvasDocsDetailed(base: CanvasDoc, ours: CanvasDoc, theirs: CanvasDoc): MergeResult {
   /* compared as the board reads them, so a node written alike on both sides is alike */
   const [b, o, t] = [base, ours, theirs].map((doc) => readCanvasDoc(JSON.parse(canvasKey(doc))));
-  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
-  const pick = <T,>(was: T | undefined, mine: T | undefined, other: T | undefined): T | undefined => {
-    if (same(mine, was)) return other;
-    if (same(other, was) || same(mine, other)) return mine;
-    return mine;
+  const conflicts: MergeConflict[] = [];
+  const nodes = mergeItems('node', b!.nodes, o!.nodes, t!.nodes, NODE_UNITS, kindOfNode, conflicts);
+  const groups = new Set(nodes.filter((n) => n.group != null).map((n) => n.id));
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = mergeItems('edge', b!.edges, o!.edges, t!.edges, [], () => 'edge', conflicts).filter((e) => ids.has(e.from) && ids.has(e.to));
+  return {
+    doc: {
+      nodes: nodes.map((n) => (n.parent && !groups.has(n.parent) ? (({ parent: _gone, ...rest }) => rest)(n) : n)),
+      edges,
+    },
+    conflicts,
   };
-  const merge = <T extends { id: string }>(was: readonly T[], mine: readonly T[], other: readonly T[]): T[] => {
-    const [B, O, T] = [was, mine, other].map((list) => new Map(list.map((item) => [item.id, item])));
-    const out: T[] = [];
-    for (const id of new Set([...O!.keys(), ...T!.keys(), ...B!.keys()])) {
-      const v = pick(B!.get(id), O!.get(id), T!.get(id));
-      if (v !== undefined) out.push(v);
-    }
-    return out;
-  };
-  const nodes = merge(b!.nodes, o!.nodes, t!.nodes);
-  const groups = new Set(nodes.filter((n) => 'group' in n).map((n) => n.id));
+}
+
+/** The merged board, as it is kept: see mergeCanvasDocsDetailed (conflicts kept as ours). */
+export function mergeCanvasDocs(base: CanvasDoc, ours: CanvasDoc, theirs: CanvasDoc): CanvasDoc {
+  return mergeCanvasDocsDetailed(base, ours, theirs).doc;
+}
+
+/**
+ * The merged board once the person picked a side for what collided: `mine` keeps this window's side (the merged
+ * board as it is, which already keeps it); `theirs` takes the board as it is elsewhere for each collided node or
+ * wire (its version, or its removal). Groups and wires left without what they belong to go, as in a merge.
+ */
+export function resolveMergeConflicts(doc: CanvasDoc, theirs: CanvasDoc, conflicts: readonly MergeConflict[], side: 'mine' | 'theirs'): CanvasDoc {
+  if (side === 'mine') return doc;
+  const other = readCanvasDoc(JSON.parse(canvasKey(theirs)));
+  const nodes: CanvasNode[] = [];
+  const useNode = (id: string) => other.nodes.find((n) => n.id === id);
+  const picked = new Map(conflicts.filter((c) => c.type === 'node').map((c) => [c.id, useNode(c.id)]));
+  for (const n of doc.nodes) {
+    if (!picked.has(n.id)) { nodes.push(n); continue; }
+    const t = picked.get(n.id);
+    if (t) nodes.push(t);
+  }
+  for (const [id, t] of picked) { if (t && !doc.nodes.some((n) => n.id === id)) nodes.push(t); }
+  const edges: CanvasEdge[] = [];
+  const pickedEdges = new Map(conflicts.filter((c) => c.type === 'edge').map((c) => [c.id, other.edges.find((e) => e.id === c.id)]));
+  for (const e of doc.edges) {
+    if (!pickedEdges.has(e.id)) { edges.push(e); continue; }
+    const t = pickedEdges.get(e.id);
+    if (t) edges.push(t);
+  }
+  for (const [id, t] of pickedEdges) { if (t && !doc.edges.some((e) => e.id === id)) edges.push(t); }
+  const groups = new Set(nodes.filter((n) => n.group != null).map((n) => n.id));
   const ids = new Set(nodes.map((n) => n.id));
   return {
     nodes: nodes.map((n) => (n.parent && !groups.has(n.parent) ? (({ parent: _gone, ...rest }) => rest)(n) : n)),
-    edges: merge(b!.edges, o!.edges, t!.edges).filter((e) => ids.has(e.from) && ids.has(e.to)),
+    edges: edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
   };
 }
 

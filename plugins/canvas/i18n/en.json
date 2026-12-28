@@ -861,6 +861,16 @@
     "removeWire": "Remove connection",
     "resizeCard": "Drag to resize the card",
     "saveFailed": "The canvas could not be saved: {error}",
+    "conflict": {
+      "title": "Changed elsewhere too",
+      "body": "The canvas was changed in another window or by the AI in the same place as your edit. Your edit is still here; choose which side stays, then it is saved.",
+      "mine": "Keep my edits",
+      "theirs": "Use the latest",
+      "wire": "Connection",
+      "both-changed": "Changed on both sides",
+      "deleted-there": "You changed it; it was deleted elsewhere",
+      "deleted-here": "You deleted it; it was changed elsewhere"
+    },
     "selectAll": "Select all",
     "side": {
       "in": "Add a reference: drag out a wire, or click to choose",
