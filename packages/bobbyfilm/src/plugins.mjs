@@ -108,12 +108,28 @@ export function placingOf(raw) {
   return out;
 }
 
+/** A start entry a plugin declares for the home (P1), or nothing when it declares none or an unsafe address. */
+const homeOf = (/** @type {any} */ raw) => {
+  const v = raw?.home;
+  if (!v || soonOf(raw)) return undefined;
+  const obj = typeof v === 'string' ? { url: v } : (v && typeof v === 'object' ? v : null);
+  if (!obj) return undefined;
+  let url = typeof obj.url === 'string' ? obj.url.trim() : '';
+  if (url && url.length > 500) url = '';
+  if (url && !/^https:\/\//i.test(url)) url = '';
+  const plugin = typeof obj.plugin === 'string' && NAME.test(obj.plugin) ? obj.plugin : undefined;
+  if (!url && !plugin) return undefined;
+  const label = byLanguage(obj.label, 80);
+  return { ...(Object.keys(label).length ? { label } : {}), ...(url ? { url } : {}), ...(plugin ? { plugin } : {}) };
+};
+const soonOf = (/** @type {any} */ raw) => raw?.soon === true;
+
 /**
  * @typedef {{
  *   id: string, title: Record<string, string>, summary: Record<string, string>, details?: Record<string, string>, examples?: Record<string, Example[]>, showcase?: Showcase, profile?: Profile, icon?: string, about: string,
  *   workbench?: string, blocks?: string | (import('./plugin-blocks.mjs').BlockDecl | string)[], tab?: PluginTab, opens?: readonly string[], skills: readonly string[], requires: readonly string[], on: boolean, beta?: true, soon?: true,
  *   mcpServers?: Record<string, McpServer>, version?: string, license?: string, repository?: string, library?: true, extends?: string[], actions?: import('./actions.mjs').Action[],
- *   shortcuts?: Shortcuts, formerly?: string[], service?: import('./service-manifest.mjs').ServiceDecl,
+ *   shortcuts?: Shortcuts, formerly?: string[], service?: import('./service-manifest.mjs').ServiceDecl, home?: PluginHome,
  * } & Placing} Plugin
  * @typedef {import('./plugin-manifest.mjs').McpServer} McpServer
  *   `id`: its folder's name; `workbench`: the way of working it shows; `blocks`: the blocks its workbench is laid out in
@@ -128,6 +144,10 @@ export function placingOf(raw) {
  *   action's id (its keys as the person set them), or keys of its own with what they do by language
  * @typedef {{ title?: Record<string, string>, icon?: string }} PluginTab
  *   a tab of the library drawer: its name by language and its mark's name, the plugin's own where left out
+ * @typedef {{ label?: Record<string, string>, url?: string, plugin?: string }} PluginHome
+ *   a start entry a plugin declares for the home (`extensions["dev.bobbyfilm"].home`, OpenFilm 0.6.0's P1): where its
+ *   work begins. Only plugins that declare one add an entry; an https address or a plugin of BobbyFilm's own is taken,
+ *   anything else is left out.
  */
 
 /** What a plugin or a skill is for, as Editor orders them: each is one of these. */
@@ -357,6 +377,8 @@ function readPlugin(dir, id) {
   const actions = soon ? [] : actionsOf(raw.actions, id, join(dir, id), { own: true });
   if (actions.length) plugin.actions = actions;
   if (raw.beta === true) plugin.beta = true;
+  const home = homeOf(raw);
+  if (home) plugin.home = home;
   if (soon) plugin.soon = true;
   /* a library: what others build on, with no workbench, tab or switch of its own */
   if (raw.library === true && !soon) {
@@ -379,6 +401,9 @@ export function readPlugins(dir = pluginsDir()) {
 
 /** BobbyFilm's own plugins, in the order they are listed. */
 export const PLUGINS = readPlugins();
+
+/** The home entries plugins declared (P1): only those that asked for one, never a default for all the rest. */
+export const homeEntries = () => PLUGINS.filter((p) => p.home).map((p) => ({ id: p.id, title: p.title, home: p.home }));
 
 const known = (/** @type {string} */ id) => PLUGINS.find((p) => p.id === id);
 /** One the person turns on and off: it is made, and not a library (on while a plugin needs it). */

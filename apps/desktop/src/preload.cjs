@@ -249,4 +249,6 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
   /* → the update's state (update-controller.mjs), now / after a check made now */
   updateState: () => ipcRenderer.invoke('desktop:update-state'),
   checkForUpdate: () => ipcRenderer.invoke('desktop:update-check'),
+  /* P1: the home entries plugins declared themselves; none declared means none shown */
+  pluginsHome: () => ipcRenderer.invoke('desktop:plugins:home'),
 });

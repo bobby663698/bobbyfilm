@@ -44,6 +44,8 @@ interface AppBridge {
    * one's first message, sent by that project's chat as it opens (the chat at home, HomeChat).
    */
   openConversation?(projectId: string, sessionId: string | null, message?: string, draft?: string): Promise<unknown>;
+  /** start entries plugins declared for the home (P1); empty when none declared one */
+  pluginsHome?(): Promise<Array<{ id: string; title: Record<string, string>; home: { label?: Record<string, string>; url?: string; plugin?: string } }>>;
   /** the sidebar changes a conversation of this project: false when it cannot (archived while it works) */
   onEditConversation: (projectId: string, edit: (sessionId: string, edit: HostConversationEdit) => boolean) => () => void;
   workbench(): HostWorkbench | null;

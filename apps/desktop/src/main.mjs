@@ -1684,6 +1684,8 @@ async function start() {
     toldChats(project.id);
     return true;
   });
+  /* P1: the home entries plugins declared themselves (src/plugins.mjs homeEntries); none declared means none shown */
+  tabHandle('desktop:plugins:home', () => plugins.homeEntries());
   /* `message`: a new conversation's first message (one begun where no project was open: the chat at home), told to the
      project's page with the conversation, whose chat sends it as it opens */
   tabHandle('desktop:conversations:open', async (_self, { projectId, sessionId, message, draft }) => {
