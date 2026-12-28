@@ -56,6 +56,11 @@ export interface CanvasNode {
   versions?: string[];
   /** what it was asked when it last made one (inputsKey): when that is not what it would be asked now, it is stale */
   made?: string;
+  /**
+   * which card this is, apart from its id: a card made while it was being made elsewhere receives that work; one put
+   * back with the same id and kind does not (a new instance). Kept with the board; a copy is another instance.
+   */
+  inst?: string;
 }
 
 export const GROUP_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
@@ -99,7 +104,8 @@ export function readCanvasDoc(raw: unknown): CanvasDoc {
   for (const n of Array.isArray(doc?.nodes) ? doc.nodes as Array<Record<string, unknown>> : []) {
     if (!n || typeof n.id !== 'string' || ids.has(n.id) || !num(n.x) || !num(n.y)) continue;
     const box = { id: n.id, x: n.x, y: n.y, ...(num(n.w) ? { w: n.w } : {}), ...(num(n.h) ? { h: n.h } : {}),
-      ...(num(n.z) && Number.isSafeInteger(n.z) && n.z > 0 ? { z: n.z } : {}) };
+      ...(num(n.z) && Number.isSafeInteger(n.z) && n.z > 0 ? { z: n.z } : {}),
+      ...(typeof n.inst === 'string' && n.inst.length > 0 && n.inst.length <= 48 ? { inst: n.inst } : {}) };
     const by = n.by as { agent?: unknown; session?: unknown } | undefined;
     const parent = {
       ...(typeof n.parent === 'string' ? { parent: n.parent } : {}),
@@ -174,6 +180,32 @@ const NODE_UNITS: ReadonlyArray<readonly string[]> = [['x', 'y', 'w', 'h'], ['by
 /** A node's kind, as the board reads it: nodes of different kinds on the two sides are not merged field by field. */
 const kindOfNode = (n: CanvasNode): string => (n.group != null ? 'group' : n.cut ? 'cut' : n.make ? `make:${n.make}` : n.path != null ? 'file' : 'note');
 const sameValue = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+
+/**
+ * What a making card asks, in a shape two boards can be compared by: its kind, words, service, model, preset and
+ * options (keys in a fixed order, whatever order they were picked in). A card whose ask changed while it was being
+ * made is no longer the card that asked for what came back.
+ */
+export function askKey(node: Pick<CanvasNode, 'make' | 'prompt' | 'via' | 'model' | 'preset' | 'opts'>): Record<string, unknown> {
+  const opts = node.opts as Record<string, unknown> | undefined;
+  return {
+    make: node.make ?? '',
+    ...(typeof node.prompt === 'string' ? { prompt: node.prompt } : {}),
+    ...(node.via ? { via: node.via } : {}),
+    ...(node.model ? { model: node.model } : {}),
+    ...(node.preset ? { preset: node.preset } : {}),
+    ...(opts && Object.keys(opts).length ? { opts: Object.keys(opts).sort().map((k) => [k, opts[k]]) } : {}),
+  };
+}
+
+/** Whether what the card asks now is still what it asked when it started making (`ask`: its askKey as JSON, maybe partial). */
+export function asksSame(ask: string, node: Pick<CanvasNode, 'make' | 'prompt' | 'via' | 'model' | 'preset' | 'opts'>): boolean {
+  let want: Record<string, unknown>;
+  try { want = JSON.parse(ask) as Record<string, unknown>; } catch { return false; }
+  if (!want || typeof want !== 'object') return false;
+  const have = askKey(node);
+  return Object.keys(want).every((k) => JSON.stringify(want[k]) === JSON.stringify(have[k]));
+}
 
 /**
  * What merging a board changed here and elsewhere could not settle on its own: the same thing changed differently on
@@ -304,39 +336,89 @@ export function mergeCanvasDocs(base: CanvasDoc, ours: CanvasDoc, theirs: Canvas
 
 /**
  * The merged board once the person picked a side for what collided: `mine` keeps this window's side (the merged
- * board as it is, which already keeps it); `theirs` takes the board as it is elsewhere for each collided node or
- * wire (its version, or its removal). Groups and wires left without what they belong to go, as in a merge.
+ * board as it is, which already keeps it); `theirs` takes the other side for each collided thing: a card changed on
+ * both sides takes from the other side only the fields that collided (a place moved here stays), a card the other
+ * side kept and this side removed comes back where it stood on the other side, a card the other side removed goes.
+ * Wires the other side still has between cards that are here come back with them, unless this side cut that wire on
+ * its own (`base` says: both its ends were here, the wire was cut here). Groups and wires left without what they
+ * belong to go, as in a merge.
  */
-export function resolveMergeConflicts(doc: CanvasDoc, theirs: CanvasDoc, conflicts: readonly MergeConflict[], side: 'mine' | 'theirs'): CanvasDoc {
+export function resolveMergeConflicts(doc: CanvasDoc, theirs: CanvasDoc, conflicts: readonly MergeConflict[], side: 'mine' | 'theirs', base?: CanvasDoc): CanvasDoc {
   if (side === 'mine') return doc;
   const other = readCanvasDoc(JSON.parse(canvasKey(theirs)));
+  const was = base ? readCanvasDoc(JSON.parse(canvasKey(base))) : null;
+  const otherById = new Map(other.nodes.map((n) => [n.id, n]));
+  const oursById = new Map(doc.nodes.map((n) => [n.id, n]));
+  const chosen = new Map<string, CanvasNode | null>();
+  for (const c of conflicts) {
+    if (c.type !== 'node') continue;
+    const t = otherById.get(c.id);
+    const ours = oursById.get(c.id);
+    if (c.kind === 'deleted-there' || !t) { chosen.set(c.id, null); continue; }
+    if (c.kind === 'deleted-here' || !ours) { chosen.set(c.id, t); continue; }
+    if (c.fields.includes('*') || c.fields.includes('kind')) { chosen.set(c.id, t); continue; }
+    /* only the fields that collided come from the other side; the ones changed here alone stay as they are here */
+    const merged: Record<string, unknown> = { ...ours } as unknown as Record<string, unknown>;
+    const taken = new Set<string>();
+    for (const field of c.fields) {
+      const unit = NODE_UNITS.find((u) => u.includes(field)) ?? [field];
+      for (const key of unit) {
+        if (taken.has(key)) continue;
+        taken.add(key);
+        if (Object.hasOwn(t, key)) merged[key] = (t as unknown as Record<string, unknown>)[key];
+        else delete merged[key];
+      }
+    }
+    chosen.set(c.id, merged as unknown as CanvasNode);
+  }
   const nodes: CanvasNode[] = [];
-  const useNode = (id: string) => other.nodes.find((n) => n.id === id);
-  const picked = new Map(conflicts.filter((c) => c.type === 'node').map((c) => [c.id, useNode(c.id)]));
   for (const n of doc.nodes) {
-    if (!picked.has(n.id)) { nodes.push(n); continue; }
-    const t = picked.get(n.id);
-    if (t) nodes.push(t);
+    if (!chosen.has(n.id)) { nodes.push(n); continue; }
+    const pick = chosen.get(n.id);
+    if (pick) nodes.push(pick);
   }
-  for (const [id, t] of picked) { if (t && !doc.nodes.some((n) => n.id === id)) nodes.push(t); }
+  /* cards brought back stand where they stood on the other side, so what they cover is as it was there */
+  const orderInOther = (id: string) => other.nodes.findIndex((n) => n.id === id);
+  const restored = [...chosen.entries()].filter(([id, n]) => n && !oursById.has(id)).map(([, n]) => n!).sort((a, b) => orderInOther(a.id) - orderInOther(b.id));
+  for (const n of restored) {
+    const at = orderInOther(n.id);
+    const before = nodes.findIndex((x) => orderInOther(x.id) > at);
+    if (before < 0) nodes.push(n); else nodes.splice(before, 0, n);
+  }
+  const otherEdges = new Map(other.edges.map((e) => [e.id, e]));
+  const edgeConflict = new Map(conflicts.filter((c) => c.type === 'edge').map((c) => [c.id, c]));
   const edges: CanvasEdge[] = [];
-  const pickedEdges = new Map(conflicts.filter((c) => c.type === 'edge').map((c) => [c.id, other.edges.find((e) => e.id === c.id)]));
   for (const e of doc.edges) {
-    if (!pickedEdges.has(e.id)) { edges.push(e); continue; }
-    const t = pickedEdges.get(e.id);
-    if (t) edges.push(t);
+    const c = edgeConflict.get(e.id);
+    if (!c) { edges.push(e); continue; }
+    if (c.kind === 'deleted-there') continue;
+    const t = otherEdges.get(e.id);
+    if (!t) continue;
+    edges.push(t.order == null ? { id: e.id, from: e.from, to: e.to } : { id: e.id, from: e.from, to: e.to, order: t.order });
   }
-  for (const [id, t] of pickedEdges) { if (t && !doc.edges.some((e) => e.id === id)) edges.push(t); }
+  const here = new Set(nodes.map((n) => n.id));
+  const hadEdge = new Set(doc.edges.map((e) => e.id));
+  const hadNode = new Set(doc.nodes.map((n) => n.id));
+  const wasEdges = new Set((was?.edges ?? []).map((e) => e.id));
+  for (const e of other.edges) {
+    if (hadEdge.has(e.id)) continue;
+    if (!here.has(e.from) || !here.has(e.to)) continue;
+    /* this side cut it on its own (both ends still here): not brought back with a card that came back */
+    if (wasEdges.has(e.id) && hadNode.has(e.from) && hadNode.has(e.to)) continue;
+    edges.push(e);
+  }
   const groups = new Set(nodes.filter((n) => n.group != null).map((n) => n.id));
   const ids = new Set(nodes.map((n) => n.id));
-  return {
+  const final = {
     nodes: nodes.map((n) => (n.parent && !groups.has(n.parent) ? (({ parent: _gone, ...rest }) => rest)(n) : n)),
     edges: edges.filter((e) => ids.has(e.from) && ids.has(e.to)),
   };
+  /* read back as the board reads it: the same shape and order as any board read (and as the other side it is compared with) */
+  return readCanvasDoc(JSON.parse(JSON.stringify(final)));
 }
 
-/** A new node's or edge's id. */
-export function canvasId(prefix: 'n' | 'e'): string {
+/** A new node's, edge's or card instance's id. */
+export function canvasId(prefix: 'n' | 'e' | 'i'): string {
   return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
@@ -385,6 +467,8 @@ export function copyOf(doc: CanvasDoc, ids: ReadonlySet<string>, offset: { x: nu
     return {
       ...rest,
       id: fresh.get(n.id)!,
+      /* a copy is a card of its own, not the one it was copied from: work being made for that one does not land here */
+      ...(n.inst || n.make ? { inst: canvasId('i') } : {}),
       /* in a copied group: where it was in it; else moved by the offset, and out of a group not copied */
       ...(inCopiedGroup ? { parent: fresh.get(n.parent!)! } : { x: n.x + offset.x, y: n.y + offset.y, ...(n.parent ? { parent: n.parent } : {}) }),
     };

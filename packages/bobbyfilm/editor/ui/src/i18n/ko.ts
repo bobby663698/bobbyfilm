@@ -230,7 +230,7 @@ export const ko: Words = {
     webLimited: "브라우저는 편집과 캔버스만 됩니다. 커뮤니티, 에이전트 채팅, 라이브러리는 데스크톱 앱에 있어요.",
     features: {
       community: { title: "커뮤니티", body: "바로 시작할 수 있는 예제 영상, 사람들이 공유한 스킬·플러그인·소재. 좋아요, 저장, 댓글, 내 작품 게시까지." },
-      projects: { clipCount: "{n}개", title: "프로젝트의 집", body: "사이드바에 모든 영상과 대화가 있고, 여러 프로젝트를 탭으로 나란히 열며 커버로 구분합니다." },
+      projects: { title: "프로젝트의 집", body: "사이드바에 모든 영상과 대화가 있고, 여러 프로젝트를 탭으로 나란히 열며 커버로 구분합니다." },
       library: { title: "라이브러리", body: "이 컴퓨터나 NAS에 있는, 모든 영상에 쓰는 폴더를 한 페이지에서 보고 정리합니다." },
       workbenches: { title: "모든 워크벤치", body: "컬러 그레이딩, 모션, 플러그인이 가져오는 워크벤치를 편집·캔버스와 나란히." },
       sync: { title: '편집기와 양방향 연결', body: '클립, 레이어, 화면 영역, 미디어 파일을 메시지에 넣으세요. 에이전트가 언급한 클립은 클릭 한 번으로 Editor의 해당 위치로 이동합니다.' },
@@ -337,6 +337,7 @@ export const ko: Words = {
     storageFree: '{size} 남음',
   },
   projects: {
+    clipCount: '{n}개',
     duplicateName: '{name} 복사본',
     duplicating: '프로젝트 복제 중',
     duplicateFailed: '프로젝트를 복제하지 못했습니다: {error}',

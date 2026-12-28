@@ -37,7 +37,7 @@ import {
 import { defaultVoice, serviceOf, voicesOf } from './voices';
 import { builtInTemplates, type CanvasTemplate } from '../lib/canvas-templates';
 import {
-  BoardContext, allChoicesFor, boxOf, choiceOf, choicesFor, defaultChoice, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
+  BoardContext, allChoicesFor, boxOf, cancelRun, choiceOf, choicesFor, defaultChoice, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runKey, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
   numberOf, type AssistKind, type Board, type Choice, type BoardNode, type FileNode, type PictureTool, type FrameData, type FrameNode, type MakeData, type MakingNode, type NoteData, type Side, type SpawnKind, type UploadStatus,
 } from './board';
 import { BottomToolbar, CornerBar, Dots, EmptyBoard, Outline, Ripples, ToolCorner, Viewer } from './chrome';
@@ -235,7 +235,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   now.current = { nodes, edges };
   const docNow = () => fromFlow(now.current.nodes, now.current.edges);
   const show = (doc: CanvasDoc, select?: ReadonlySet<string>) => {
-    const next = toFlow(doc);
+    const next = toFlow(withInstances(doc).doc);
     setNodes(next.nodes.map((n) => ({ ...n, selected: select?.has(n.id) ?? false })));
     setEdges(next.edges);
   };
@@ -255,7 +255,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
    * `doc` written as `board` over the revision last read or written here. Changed since (an agent's steps, another
    * window): what is there now and `doc` are merged field by field and written over it, again until it lands. What
    * both sides changed in the same place is kept as ours in the merged board, not written: it is held for the person
-   * to pick a side (`held`). What was written (or held), and whether that is `doc` or a merge.
+   * to pick a side (`held`), with the board, the revision, the ancestor and this window's draft it was found on.
+   * What was written (or held), and whether that is `doc` or a merge.
    */
   const putBoard = async (board: string, doc: CanvasDoc): Promise<{ doc: CanvasDoc; merged: boolean; held?: boolean }> => {
     let mine = doc;
@@ -267,32 +268,78 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         return { doc: mine, merged: mine !== doc };
       }
       const theirs = readCanvasDoc(r.canvas);
-      const merged = mergeCanvasDocsDetailed(had?.doc ?? theirs, mine, theirs);
-      base.current = { board, doc: theirs, rev: r.rev };
+      const ancestor = had?.doc ?? theirs;
+      const merged = mergeCanvasDocsDetailed(ancestor, mine, theirs);
+      base.current = { board, doc: theirs, ...(r.rev === undefined ? {} : { rev: r.rev }) };
       if (merged.conflicts.length) {
-        holdConflict({ doc: merged.doc, theirs, conflicts: merged.conflicts });
+        /* bound to this board and this revision: it is settled there, never on another board, and never with a newer revision's name */
+        holdConflict({ project: projectId, board, ...(r.rev === undefined ? {} : { rev: r.rev }), base: ancestor, ours: mine, doc: merged.doc, theirs, conflicts: merged.conflicts });
         return { doc: merged.doc, merged: true, held: true };
       }
       mine = merged.doc;
     }
     throw new Error('the canvas kept changing as it was written');
   };
-  /** the board shown written now, after any write on its way (a board left, copied or deleted: all of it first) */
+  /** the board shown written now, after any write on its way (a board left, copied or deleted: all of it first); a
+      board with a collision held is not written over: its draft stays in the held conflict until the person picks */
   const writeNow = (board: string, doc: CanvasDoc) => {
-    const next = saving.current.then(() => putBoard(board, doc)).then(({ doc: written }) => { if (boardRef.current === board) saved.current = canvasKey(written); });
+    const next = saving.current.then(() => {
+      const held = conflictRef.current;
+      if (held && held.project === projectId && held.board === board) return { doc, merged: false, held: true };
+      return putBoard(board, doc);
+    }).then(({ doc: written, held }) => { if (!held && boardRef.current === board) saved.current = canvasKey(written); });
     saving.current = next.catch(() => {});
     return next;
   };
-  /** the person picked a side for what collided: the board with that side, written over the revision last read */
+  /**
+   * The person picked a side for what collided: the board it collided on (whatever is shown now) is read as it is at
+   * that moment and written over that revision. The board moved on since: what is there now is merged again with
+   * this window's draft and the choice kept; collisions that were not there before are asked again, the dialog put
+   * up on what is there now. A newer revision is never handed an older draft.
+   */
   const settleConflict = (side: 'mine' | 'theirs') => {
     const held = conflictRef.current;
-    if (!held) return;
+    if (!held || held.project !== projectId) return;
     conflictRef.current = null;
     setConflict(null);
-    const finalDoc = resolveMergeConflicts(held.doc, held.theirs, held.conflicts, side);
-    willChange();
-    show(finalDoc, selectedIds());
-    void writeNow(boardRef.current, finalDoc).catch((e: unknown) => onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e))));
+    const fail = (e: unknown) => {
+      if (boardRef.current === held.board && !conflictRef.current) { conflictRef.current = held; setConflict(held); }
+      onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e)));
+    };
+    const run = saving.current.then(async () => {
+      let raw: { nodes: unknown; edges: unknown; rev?: string } = await canvasApi.canvas(held.project, held.board, false);
+      for (let tries = 0; tries < 5; tries++) {
+        const latest = readCanvasDoc(raw);
+        const rev = raw.rev;
+        const moved = rev !== held.rev;
+        const merged = moved ? mergeCanvasDocsDetailed(held.base, held.ours, latest) : { doc: held.doc, conflicts: held.conflicts };
+        const known = new Set(held.conflicts.map((c) => `${c.type}:${c.id}`));
+        const extra = merged.conflicts.filter((c) => !known.has(`${c.type}:${c.id}`));
+        if (extra.length) {
+          /* collisions that were not there before: the choice just made is kept for the first ones, the rest is asked again */
+          const kept = resolveMergeConflicts(merged.doc, latest, merged.conflicts.filter((c) => known.has(`${c.type}:${c.id}`)), side, held.base);
+          holdConflict({ ...held, ...(rev === undefined ? {} : { rev }), doc: kept, theirs: latest, conflicts: extra });
+          if (boardRef.current === held.board) { willChange(); show(kept, selectedIds()); }
+          return;
+        }
+        const finalDoc = resolveMergeConflicts(merged.doc, latest, merged.conflicts, side, held.base);
+        const r = await canvasApi.putCanvas(held.project, finalDoc, held.board, rev);
+        if (!r.stale) {
+          if (boardRef.current === held.board) {
+            const written = readCanvasDoc(r);
+            base.current = { board: held.board, doc: written, ...(r.rev === undefined ? {} : { rev: r.rev }) };
+            saved.current = canvasKey(written);
+            willChange();
+            show(written, selectedIds());
+          }
+          return;
+        }
+        raw = { nodes: r.canvas.nodes, edges: r.canvas.edges, ...(r.rev === undefined ? {} : { rev: r.rev }) };
+      }
+      throw new Error('the canvas kept changing as it was settled');
+    });
+    saving.current = run.catch(() => {});
+    run.catch(fail);
   };
 
   /* the project the boards are kept in: this one, or the one this timeline is a part of (the server says, `home`) */
@@ -318,7 +365,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (id === boardRef.current || switchingBoards.current) return;
     switchingBoards.current = true;
     const doc = docNow();
-    if (ready && canvasKey(doc) !== saved.current) await writeNow(boardRef.current, doc).catch(() => {});
+    const held = conflictRef.current;
+    /* a collision held on this board keeps its draft in the conflict (written there when the person picks), not over it here */
+    if (ready && canvasKey(doc) !== saved.current && !(held && held.project === projectId && held.board === boardRef.current)) await writeNow(boardRef.current, doc).catch(() => {});
     setReady(false);
     setEditing(null);
     setBoardId(id);
@@ -377,6 +426,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     void pendingBoard.current.promise.then((raw) => {
       if (!live) return;
       const doc = readCanvasDoc(raw);
+      /* cards from before they had an instance get one: kept with the board by the save that follows (saved stays as read) */
+      const fresh = withInstances(doc).stamped;
       base.current = { board: boardId, doc, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
       saved.current = canvasKey(doc);
       history.current = emptyHistory();
@@ -387,8 +438,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         if (!live) return;
         setNodes((list) => {
           const fitted = fitGroups(list);
-          /* Fitting the display is not a document edit. Keep it as the comparison baseline until the person changes something. */
-          if (editVersion.current === version) saved.current = canvasKey(fromFlow(fitted,now.current.edges));
+          /* Fitting the display is not a document edit. Keep it as the comparison baseline until the person changes something
+             (unless instances were just given out: those are written once, as the save below finds them new). */
+          if (editVersion.current === version && !fresh) saved.current = canvasKey(fromFlow(fitted,now.current.edges));
           return fitted;
         });
         /* An empty board has nothing to fit. Populated boards wait for the actual measured fit, not a timer. */
@@ -435,12 +487,29 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       const had = base.current?.board === board ? base.current : null;
       base.current = { board, doc: theirs, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
       saved.current = canvasKey(theirs);
+      /* a collision held on this board: what is there now is merged over the same ancestor and draft, the dialog kept up to date */
+      const held = conflictRef.current;
+      if (held && held.project === projectId && held.board === board) {
+        const again = mergeCanvasDocsDetailed(held.base, held.ours, theirs);
+        const kept = again.doc;
+        if (again.conflicts.length) {
+          holdConflict({ ...held, ...(raw.rev === undefined ? {} : { rev: raw.rev }), doc: kept, theirs, conflicts: again.conflicts });
+          saved.current = canvasKey(kept);
+          if (canvasKey(kept) !== canvasKey(docNow())) { if (!reset) willChange(); show(kept, selectedIds()); }
+          return;
+        }
+        /* nothing collides any more: kept as any change, over the revision just read */
+        conflictRef.current = null;
+        setConflict(null);
+        if (canvasKey(kept) !== canvasKey(docNow())) { if (!reset) willChange(); show(kept, selectedIds()); }
+        return;
+      }
       /* the person's own since: kept over it (written once shown, the save below finding it is not what is there) */
       const merged = reset || !had ? null : mergeCanvasDocsDetailed(had.doc, docNow(), theirs);
       const doc = merged?.doc ?? theirs;
       if (merged?.conflicts.length) {
         /* the same place changed on both sides: shown as merged (ours kept), not written until the person picks */
-        holdConflict({ doc, theirs, conflicts: merged.conflicts });
+        holdConflict({ project: projectId, board, ...(raw.rev === undefined ? {} : { rev: raw.rev }), base: had?.doc ?? theirs, ours: docNow(), doc, theirs, conflicts: merged.conflicts });
         saved.current = canvasKey(doc);
       }
       if (canvasKey(doc) === canvasKey(docNow())) return;
@@ -477,6 +546,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /* written a moment after the last change that says something new (a selection says nothing) */
   React.useEffect(() => {
     if (!ready || !opened.current || nodes.some((node) => node.resizing)) return undefined;
+    /* a collision is held for this board: nothing is written over it until the person picks a side */
+    const held = conflictRef.current;
+    if (held && held.project === projectId && held.board === boardId) return undefined;
     const doc = fromFlow(nodes, edges);
     const key = canvasKey(doc);
     if (key === saved.current) return undefined;
@@ -493,8 +565,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         const back = mergeCanvasDocsDetailed(sent, docNow(), written);
         const shownNow = back.doc;
         if (back.conflicts.length) {
-          /* the same place changed again while saving: held, as ours, until the person picks a side */
-          holdConflict({ doc: shownNow, theirs: written, conflicts: back.conflicts });
+          /* the same place changed again while saving: held on this board, as ours, until the person picks a side */
+          holdConflict({ project: projectId, board: boardId, ...(base.current?.rev === undefined ? {} : { rev: base.current.rev }), base: sent, ours: docNow(), doc: shownNow, theirs: written, conflicts: back.conflicts });
           saved.current = canvasKey(shownNow);
         }
         if (canvasKey(shownNow) === canvasKey(docNow())) return;
@@ -638,7 +710,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     for (let i = 0; i < 60 && hits(y); i++) y += 48;
     return { x, y };
   };
-  const place = (node: BoardNode, from?: MenuAt['from'], wireDrop?: boolean) => {
+  const place = (placed: BoardNode, from?: MenuAt['from'], wireDrop?: boolean) => {
+    /* a new making card is an instance of its own from the start: work being made for another card never lands on it */
+    const node: BoardNode = placed.type === 'make' && !(placed.data as MakeData).inst ? { ...placed, data: { ...placed.data, inst: canvasId('i') } } as BoardNode : placed;
     willChange();
     setBorn((ids) => new Map(ids).set(node.id, from ? 'cv-born-fade' : 'cv-born'));
     window.setTimeout(() => {
@@ -885,11 +959,17 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       voice: node.make === 'tts' ? defaultVoice(voicesOf(libraryVoices, serviceOf(choice)), language)?.id : undefined,
     });
   };
+  /** what came of a run, as making goes on with it: made (whether or not it landed on the card); one that could not be put
+      on its card (gone, another kind or instance, asking something else, or the board kept changing) is said, not lost */
+  const madeOf = (r: { made: boolean; placed: boolean }): boolean => {
+    if (r.made && !r.placed) onNotice(t('plugin.canvas.canvas.make.keptInAssets'));
+    return r.made;
+  };
   const makeNow = (id: string): Promise<boolean> => {
     const doc = docNow();
     const node = doc.nodes.find((n) => n.id === id);
     if (!node?.make || !folder) return Promise.resolve(false);
-    const fail = (key: string) => { runErrors.set(`${projectId}/${id}`, t(key)); runsChanged(); return Promise.resolve(false); };
+    const fail = (key: string) => { runErrors.set(runKey(projectId, boardId, id), t(key)); runsChanged(); return Promise.resolve(false); };
     /* what is wired in is used, so nothing wired in is left out unsaid: words still to write, a node still to make */
     const wired = doc.edges.filter((e) => e.to === id).map((e) => doc.nodes.find((n) => n.id === e.from));
     if (wired.some((n) => n && n.text != null && n.group == null && !n.text.trim())) return fail('plugin.canvas.canvas.make.emptyNote');
@@ -902,7 +982,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       if (!picture || !('path' in picture)) return fail('plugin.canvas.canvas.makeNeeds.refs');
       if (!providers?.use.cutout) { setCutoutThen({ run: () => { void makeNow(id); } }); return Promise.resolve(false); }
       return startRun(projectId, folder, id, { verb: 'cutout', args: { src: picture.path, out: makeName(node as MakingNode) } }, {}, inputsKey(node, inputs),
-        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId).then(madeOf);
     }
     const choice = choiceOf(providers, node.make, node.via, node.model);
     const spec = choice?.spec;
@@ -922,12 +1002,12 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           const asked = { ...node, prompt: [EXPAND_ASK, node.prompt?.trim()].filter(Boolean).join('\n\n') } as MakingNode;
           const request = makeRequest(asked, [{ from: picture.from, path: held, media: 'image' }], makeName(node as MakingNode), spec);
           const pick = pickFor(providers, node.make ?? 'image', node.via, node.model);
-          const ok = await startRun(projectId, folder, id, request, pick, inputsKey(node, inputs), { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+          const ok = madeOf(await startRun(projectId, folder, id, request, pick, inputsKey(node, inputs), { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId));
           if (ok) await cropMade(id, plan.crop).catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
           /* made again from the picture and the mask each time: the framed picture was only for this run */
           dropWork(held);
           return ok;
-        } catch (e) { runErrors.set(`${projectId}/${id}`, e instanceof Error ? e.message : String(e)); runsChanged(); return false; }
+        } catch (e) { runErrors.set(runKey(projectId, boardId, id), e instanceof Error ? e.message : String(e)); runsChanged(); return false; }
       })();
     }
     /* a clip made from frames or references: they are there first */
@@ -945,7 +1025,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const asked = askedNow(node as MakingNode, inputs);
     if (asked.make === 'tts' && !asked.opts?.voice) return fail('plugin.canvas.canvas.make.noVoice');
     const request = makeRequest(asked, inputs, makeName(asked), spec);
-    if (!String(request.args.prompt ?? request.args.text).trim()) { runErrors.set(`${projectId}/${id}`, t('plugin.canvas.canvas.make.noWords')); runsChanged(); return Promise.resolve(false); }
+    if (!String(request.args.prompt ?? request.args.text).trim()) { runErrors.set(runKey(projectId, boardId, id), t('plugin.canvas.canvas.make.noWords')); runsChanged(); return Promise.resolve(false); }
     /* the node's own model, the way it can run now (a model it names that cannot run says why: not swapped for another);
        else what its kind is made with now */
     const pick = node.via ? pickFor(providers, node.make, node.via, node.model)
@@ -959,7 +1039,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     /* how long it took, kept to measure the progress of the next run with this model */
     const timed = async (run: ReturnType<typeof makeRequest>) => {
       const started = Date.now();
-      const ok = await startRun(projectId, folder, id, run, pick, inputsKey(node, inputs), say, boardId, recovery);
+      const ok = madeOf(await startRun(projectId, folder, id, run, pick, inputsKey(node, inputs), say, boardId, recovery));
       if (ok && choice && !resumed) keepModelTime(choice.via, choice.model, (Date.now() - started) / 1000);
       return ok;
     };
@@ -1583,13 +1663,38 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     setOwnTemplates((list) => list.filter((tp) => tp.id !== template.id));
     await canvasApi.removeCanvasTemplate(template.id).catch((e: unknown) => { onError(e instanceof Error ? e.message : String(e)); loadTemplates(); });
   };
-  /* what is made while this board is shown comes onto it (and can be undone, as any change) */
+  /* what is made while this board is shown comes onto it (and can be undone, as any change), onto the card that asked
+     it only: same kind, same instance, same ask. The board's card decides when it is shown (it is newer than what is kept) */
   React.useEffect(() => {
     if (!ready) return undefined;
-    shownBoards.set(projectId, { board: boardId, take: (id, made) => {
-      willChange();
-      setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' ? { ...n, data: withVersion(n.data, made) } : n)));
-    }, kindOf: (id) => { const n = now.current.nodes.find((one) => one.id === id); return n?.type === 'make' ? (n.data as MakeData).make : undefined; } });
+    shownBoards.set(projectId, { board: boardId,
+      take: (id, made, guard) => {
+        const node = now.current.nodes.find((n) => n.id === id);
+        if (!node || node.type !== 'make') return false;
+        const data = node.data as MakeData;
+        if (guard?.kind && data.make !== guard.kind) return false;
+        if (guard?.inst !== undefined && data.inst !== guard.inst) return false;
+        if (guard?.ask) {
+          const opts = data.opts as Record<string, unknown> | undefined;
+          const have = { make: data.make ?? '', ...(typeof data.prompt === 'string' ? { prompt: data.prompt } : {}), ...(data.via ? { via: data.via } : {}), ...(data.model ? { model: data.model } : {}), ...(data.preset ? { preset: data.preset } : {}), ...(opts && Object.keys(opts).length ? { opts: Object.keys(opts).sort().map((k) => [k, opts[k]]) } : {}) };
+          let want: Record<string, unknown>;
+          try { want = JSON.parse(guard.ask) as Record<string, unknown>; } catch { return false; }
+          if (!want || typeof want !== 'object' || Object.keys(want).some((k) => JSON.stringify(want[k]) !== JSON.stringify(have[k as keyof typeof have]))) return false;
+        }
+        willChange();
+        setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' ? { ...n, data: withVersion(n.data, made) } : n)));
+        return true;
+      },
+      kindOf: (id) => { const n = now.current.nodes.find((one) => one.id === id); return n?.type === 'make' ? (n.data as MakeData).make : undefined; },
+      instOf: (id) => { const n = now.current.nodes.find((one) => one.id === id); return n?.type === 'make' ? (n.data as MakeData).inst : undefined; },
+      askOf: (id) => {
+        const n = now.current.nodes.find((one) => one.id === id);
+        if (!n || n.type !== 'make') return undefined;
+        const data = n.data as MakeData;
+        const opts = data.opts as Record<string, unknown> | undefined;
+        return JSON.stringify({ make: data.make ?? '', ...(typeof data.prompt === 'string' ? { prompt: data.prompt } : {}), ...(data.via ? { via: data.via } : {}), ...(data.model ? { model: data.model } : {}), ...(data.preset ? { preset: data.preset } : {}), ...(opts && Object.keys(opts).length ? { opts: Object.keys(opts).sort().map((k) => [k, opts[k]]) } : {}) });
+      },
+    });
     return () => { shownBoards.delete(projectId); };
   }, [projectId, boardId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1729,12 +1834,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     fallback: (kind) => defaultChoice(providers, kind),
     providers,
     setDefaultModel: (kind, pick) => { void providersHook.chooseModel(kind, keyOf(pick.via, pick.model), pick.via); },
-    run: (id) => runs.get(`${projectId}/${id}`),
-    error: (id) => runErrors.get(`${projectId}/${id}`),
+    run: (id) => runs.get(runKey(projectId, boardId, id)),
+    error: (id) => runErrors.get(runKey(projectId, boardId, id)),
     stale: making.stale,
     unused: making.unused,
     make: (id) => { void makeNow(id); },
-    stop: (id) => leaveRun(projectId, id),
+    stop: (id) => { const r = runs.get(runKey(projectId, boardId, id)); if (r) leaveRun(projectId, boardId, id, r.task); },
+    cancel: (id) => { const r = runs.get(runKey(projectId, boardId, id)); if (r) cancelRun(projectId, boardId, id, r.task); },
     inputs: (id) => inputViews(now.current.nodes, now.current.edges, id, mediaOf),
     nameOf: (id) => { const n = now.current.nodes.find((x) => x.id === id); return n ? nameOfNode(n) : ''; },
     reorderInputs: (id, order) => {
@@ -1778,7 +1884,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     view: (path) => setViewing(path),
     ...(onReveal ? { reveal: onReveal } : {}),
     makesIn: (groupId) => nodes.filter((n) => n.parentId === groupId && n.type === 'make').length,
-    busyIn: (groupId) => nodes.some((n) => n.parentId === groupId && runs.has(`${projectId}/${n.id}`)),
+    busyIn: (groupId) => nodes.some((n) => n.parentId === groupId && runs.has(runKey(projectId, boardId, n.id))),
     makeAll: (groupId) => { void makeAll(groupId); },
     ungroup: (groupId) => ungroup(groupId),
     pick: (id) => setPicking(id),
@@ -2433,8 +2539,22 @@ function kindByName(path: string): WorkspaceResource['kind'] {
 const NOTHING = new Set<string>();
 const NO_FILES: ReadonlyMap<string, WorkspaceResource> = new Map();
 
-/** A board change made elsewhere that collided with one made here: the merged board (ours kept) and what collided. */
-type HeldConflict = { doc: CanvasDoc; theirs: CanvasDoc; conflicts: MergeConflict[] };
+/** Making cards on a board without an instance get one (a card from before cards had instances): whether any did. */
+function withInstances(doc: CanvasDoc): { doc: CanvasDoc; stamped: boolean } {
+  let stamped = false;
+  const nodes = doc.nodes.map((n) => {
+    if (!n.make || n.inst) return n;
+    stamped = true;
+    return { ...n, inst: canvasId('i') };
+  });
+  return stamped ? { doc: { ...doc, nodes }, stamped } : { doc, stamped };
+}
+
+/**
+ * A board change made elsewhere that collided with one made here: which project's which board, the revision and the
+ * ancestor and this window's draft it was found on, the merged board (ours kept) and what collided.
+ */
+type HeldConflict = { project: string; board: string; rev?: string; base: CanvasDoc; ours: CanvasDoc; doc: CanvasDoc; theirs: CanvasDoc; conflicts: MergeConflict[] };
 
 /** What collided, shown by what the card says, for the person to pick which side stays. */
 function ConflictDialog({ held, onPick }: { held: HeldConflict; onPick: (side: 'mine' | 'theirs') => void }) {
@@ -2455,7 +2575,7 @@ function ConflictDialog({ held, onPick }: { held: HeldConflict; onPick: (side: '
           {held.conflicts.map((c, i) => (
             <li key={`${c.type}:${c.id}:${i}`} className="flex flex-col gap-0.5 border-b !border-[var(--cv-float-line)] py-2 last:border-b-0">
               <span className="truncate text-[var(--cv-ink)]">{label(c)}</span>
-              <span className="text-[12px] text-[var(--cv-ink-2)]">{t(`plugin.canvas.canvas.conflict.${c.kind}`)}</span>
+              <span className="text-[12px] text-[var(--cv-ink-2)]">{t(`plugin.canvas.canvas.conflict.${c.kind}`)}{c.fields.length && c.fields[0] !== '*' ? ` · ${c.fields.join(', ')}` : ''}</span>
             </li>
           ))}
         </ul>
@@ -2495,7 +2615,7 @@ function Preview({ doc, fileUrl }: { doc: CanvasDoc; fileUrl: (path: string) => 
       sources: { file: (file) => fileUrl(file.path), wave: () => '' },
       addToFilm: nothing, setData: nothing, resize: nothing, spawn: () => '', bring: nothing, cutout: nothing, clipAI: nothing, clipTool: nothing, shots: nothing, clipAssist: nothing, split: nothing, openTool: nothing, sizes: nothing, productSet: nothing, layers: nothing, assist: nothing, remove: nothing, willChange: nothing, editing: null, edit: nothing, single: null,
       choices: () => [], allChoices: () => [], fallback: () => null, run: () => undefined, error: () => undefined, stale: NOTHING, unused: NONE,
-      make: nothing, stop: nothing, inputs: (id) => inputViews(drawn.nodes, drawn.edges, id, mediaOf), nameOf: () => '', reorderInputs: nothing, unwire: nothing, sideMenu: nothing,
+      make: nothing, stop: nothing, cancel: nothing, inputs: (id) => inputViews(drawn.nodes, drawn.edges, id, mediaOf), nameOf: () => '', reorderInputs: nothing, unwire: nothing, sideMenu: nothing,
       upload: nothing, wireIn: nothing, sendToFilm: nothing, view: nothing,
       makesIn: () => 0, busyIn: () => false, makeAll: nothing, ungroup: nothing, keepTemplate: nothing, keepCharacter: nothing, openLibrary: nothing, openCamera: nothing, useSubject: nothing, redraw: nothing, tidy: nothing, select: nothing, pick: nothing, openSettings: nothing, readOnly: true,
     };

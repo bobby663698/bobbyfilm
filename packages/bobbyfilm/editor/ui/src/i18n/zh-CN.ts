@@ -236,7 +236,7 @@ export const zhCN: Words = {
     webLimited: "网页版只能剪辑和画布。社区、智能体对话、素材库都在桌面版。",
     features: {
       community: { title: "社区", body: "可以直接套用的示例影片，大家分享的技能、插件和素材，喜欢、加书签、评论，也能发布你自己的作品。" },
-      projects: { clipCount: "{n} 条", title: "项目的家", body: "侧栏里是每部影片和它的对话，多个项目用标签并排打开，封面一眼认出。" },
+      projects: { title: "项目的家", body: "侧栏里是每部影片和它的对话，多个项目用标签并排打开，封面一眼认出。" },
       library: { title: "素材库", body: "所有影片都能用的文件夹，本机或 NAS 上的都行，在一个页面里浏览和整理。" },
       workbenches: { title: "全部工作台", body: "调色、动效，以及插件带来的工作台，和剪辑、画布并列。" },
       sync: { title: '与编辑器双向联动', body: '把片段、图层、画面区域或素材文件放进消息；智能体提到的任何片段，点一下就跳到 Editor 里对应的位置。' },
@@ -343,6 +343,7 @@ export const zhCN: Words = {
     storageFree: '剩余 {size}',
   },
   projects: {
+    clipCount: '{n} 条',
     duplicateName: '{name} 副本',
     duplicating: '正在复制工程',
     duplicateFailed: '无法复制工程：{error}',

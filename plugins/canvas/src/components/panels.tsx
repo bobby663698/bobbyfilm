@@ -1417,10 +1417,18 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
           <span className="flex-1" />
           {unused ? <span className="mr-1 truncate text-[11.5px] text-[var(--cv-label)]">{t('plugin.canvas.canvas.make.unused').replace('{n}', String(unused))}</span> : null}
           {run ? (
-            <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
-              <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cv-invert)] text-[var(--cv-on-invert)]"><Square size={11} fill="currentColor" /></button>
-            </Tooltip>
+            <>
+              {/* stop waiting here: the service finishes it and the file is kept in the project's assets */}
+              <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
+                <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cv-invert)] text-[var(--cv-on-invert)]"><Square size={11} fill="currentColor" /></button>
+              </Tooltip>
+              {/* ask the service to stop too (a service that cannot still charges) */}
+              <Tooltip label={t('plugin.canvas.canvas.make.cancelTip')} wrap>
+                <button type="button" aria-label={t('plugin.canvas.canvas.make.cancel')} onClick={() => board.cancel(id)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)]"><X size={15} /></button>
+              </Tooltip>
+            </>
           ) : (
             <Tooltip label={data.versions?.length ? t('plugin.canvas.canvas.make.again') : t('plugin.canvas.canvas.make.run')} shortcut={`${MOD}↵`}>
               <button type="button" aria-label={t('plugin.canvas.canvas.make.run')} disabled={!choices.length} onClick={() => board.make(id)}

@@ -601,7 +601,10 @@
       "unmadeInput": "Haz primero lo que está conectado",
       "unused": "{n} conectados no se usan aquí",
       "version": "Versión {n} de {total}",
-      "video": "Vídeo"
+      "video": "Vídeo",
+      "cancel": "Cancelar generación",
+      "cancelTip": "Cancela esta generación: pide al servicio que se detenga y deja de esperar aquí. Si el servicio ya empezó, puede cobrar igualmente; lo que devuelva queda en Materiales.",
+      "keptInAssets": "Generado, pero la tarjeta que lo pidió cambió o ya no está; el archivo queda en Materiales para usarlo a mano."
     },
     "makeAll": "Crear todo",
     "makeAllTip": "Crea lo que crea este grupo, en el orden de sus conexiones; lo ya creado y sin cambios se deja",

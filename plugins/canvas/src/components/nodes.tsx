@@ -11,7 +11,7 @@ import React from 'react';
 import { Handle, NodeResizeControl, NodeResizer, NodeToolbar, Position, useStore, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import {
   AudioLines, BookmarkPlus, Check, CircleAlert, Bot, Clapperboard, Download, FileQuestion, Image as ImageIcon, Layers, LayoutGrid, Loader2, Maximize2, Mic, Music, Play, Plus, Scissors,
-  MessageSquareQuote, Square, Trash2, Type as TypeIcon, Ungroup, UserRound, Video,
+  MessageSquareQuote, Square, Trash2, Type as TypeIcon, Ungroup, UserRound, Video, X,
 } from 'lucide-react';
 import { useT } from 'bobbyfilm/editor/react';
 import type { ProjectFile as WorkspaceResource } from 'bobbyfilm/editor';
@@ -238,7 +238,7 @@ function Frame({ id, selected, icon: Icon, title, meta, by, note, end, aspect, c
  * left corner how far it is (measured against how long its model usually takes here; until that is known, a turning
  * ring and the time so far) and a stop.
  */
-function Making({ since, typical, onStop }: { since: number; typical: number | null; onStop: () => void }) {
+function Making({ since, typical, onStop, onCancel }: { since: number; typical: number | null; onStop: () => void; onCancel?: () => void }) {
   const t = useT();
   const [now, setNow] = React.useState(() => Date.now());
   React.useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 250); return () => window.clearInterval(timer); }, []);
@@ -262,6 +262,12 @@ function Making({ since, typical, onStop }: { since: number; typical: number | n
           <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={(event) => { event.stopPropagation(); onStop(); }}
             className="nodrag flex h-6 w-6 items-center justify-center rounded-full text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)]"><Square size={9} fill="currentColor" /></button>
         </Tooltip>
+        {onCancel ? (
+          <Tooltip label={t('plugin.canvas.canvas.make.cancelTip')} wrap>
+            <button type="button" aria-label={t('plugin.canvas.canvas.make.cancel')} onClick={(event) => { event.stopPropagation(); onCancel(); }}
+              className="nodrag flex h-6 w-6 items-center justify-center rounded-full text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)]"><X size={10} /></button>
+          </Tooltip>
+        ) : null}
       </div>
     </>
   );
@@ -702,7 +708,7 @@ export function MakeNodeView({ id, data, selected }: NodeProps<MakeNode>) {
                 </div>
               )}
           {uploading ? <UploadPanel upload={uploading} /> : run ? (
-            <Making since={run.started} typical={typical} onStop={() => board.stop(id)} />
+            <Making since={run.started} typical={typical} onStop={() => board.stop(id)} onCancel={() => board.cancel(id)} />
           ) : failed && !file ? (
             /* it failed: said on the card itself (the whole reason in its composer) */
             <div title={failed} className="absolute inset-x-3 bottom-3 flex items-start gap-2 rounded-[10px] border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] leading-snug text-red-300 backdrop-blur-sm">
