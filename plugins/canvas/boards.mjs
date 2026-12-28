@@ -29,8 +29,13 @@
  * An agent changes it a step at a time (`bobbyfilm canvas`, canvas.mjs), each step checked and all of them kept or none
  * (applyCanvasOps): the board shown in Editor takes them at once (the plugin's event, `{ changed: true }`).
  *
- *   POST agent { folder, ops?, by? } → { ok: true, canvas, added } or { ok: false, text }
+ *   POST agent { folder, ops?, by?, base? } → { ok: true, canvas, rev, added } or { ok: false, code, text } (code 3:
+ *   the board moved on from `base`; nothing taken, `rev` and `canvas` as they are now)
+ *
+ * Every board read carries its `rev` (a hash of what it holds): an agent hands it back as `base` with its steps, so
+ * steps thought out on an older board never land over what the person changed meanwhile.
  */
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpError, TOOL_DIR, isProjectFolder, json, moveToTrash, readJson, writeAtomic } from 'bobbyfilm/plugin-server';
@@ -186,6 +191,17 @@ export async function readCanvas(root, board = MAIN_BOARD) {
   } catch { return { nodes: [], edges: [] }; }
 }
 
+/**
+ * A board's revision: a short hash of what it holds (nodes, wires, name), the same for the same board however it was
+ * written. An agent reads it with the board and hands it back as `base` when it takes steps, so steps thought out on an
+ * older board are not laid over what the person changed meanwhile.
+ * @param {Canvas} canvas @returns {string}
+ */
+export function revOf(canvas) {
+  const { nodes, edges, name } = canvas;
+  return createHash('sha256').update(JSON.stringify({ nodes, edges, ...(name ? { name } : {}) })).digest('hex').slice(0, 16);
+}
+
 /** The board kept; written without a name, it keeps the one it has. @param {string} root @param {unknown} canvas @param {string} [board] @returns {Promise<Canvas>} */
 export async function writeCanvas(root, canvas, board = MAIN_BOARD) {
   if (!isRecord(canvas) || !Array.isArray(canvas.nodes)) throw new HttpError(400, 'canvas: { nodes: [{ id, x, y, text | path }], edges: [{ id, from, to }] }');
@@ -227,8 +243,8 @@ export async function canvasRoute(req, res, root, rest) {
   if (head === 'canvas') {
     const board = id === undefined ? MAIN_BOARD : decodeURIComponent(id);
     if (!(await isBoard(root, board))) throw new HttpError(404, 'no such canvas');
-    if (req.method === 'GET') { shown.set(root, board); json(res, 200, await readCanvas(root, board)); return true; }
-    if (req.method === 'PUT') { json(res, 200, await writeCanvas(root, await readJson(req), board)); return true; }
+    if (req.method === 'GET') { const canvas = await readCanvas(root, board); shown.set(root, board); json(res, 200, { ...canvas, rev: revOf(canvas) }); return true; }
+    if (req.method === 'PUT') { const kept = await writeCanvas(root, await readJson(req), board); json(res, 200, { ...kept, rev: revOf(kept) }); return true; }
     return false;
   }
   if (id === undefined) {
@@ -492,13 +508,15 @@ function settle(nodes, added) {
 }
 
 /**
- * The plugin's `agent` route (its command, with Editor's key): `{ folder, ops?, by? }` → the board after the steps,
- * kept and shown at once (`changed`), or why not. Without steps: the board as it is.
+ * The plugin's `agent` route (its command, with Editor's key): `{ folder, ops?, by?, base? }` → the board after the
+ * steps, kept and shown at once (`changed`), or why not. Without steps: the board as it is, with its `rev`.
+ * `base`: the `rev` the steps were thought out on; when the board is no longer at it, nothing is taken (`code: 3`, the
+ * board and its `rev` as they are now, for the caller to read and lay its steps on again).
  * @param {import('bobbyfilm/plugin-server').Req} req @param {import('bobbyfilm/plugin-server').Res} res @param {(root: string) => void} changed
  */
 export async function agentCanvasRoute(req, res, changed) {
   if (req.method !== 'POST') throw new HttpError(404, 'no such API');
-  const body = /** @type {{ folder?: unknown, ops?: unknown, by?: unknown }} */ (await readJson(req));
+  const body = /** @type {{ folder?: unknown, ops?: unknown, by?: unknown, base?: unknown }} */ (await readJson(req));
   const root = resolve(String(body.folder ?? ''));
   /* a project, film or none (src/project-folder.mjs): a board needs no film */
   if (!isProjectFolder(root)) return json(res, 200, { ok: false, code: 2, text: `${root} is not a project; \`bobbyfilm open\` makes one` });
@@ -506,13 +524,20 @@ export async function agentCanvasRoute(req, res, changed) {
   const showing = shown.get(root);
   const board = showing && (await isBoard(root, showing)) ? showing : MAIN_BOARD;
   const canvas = await readCanvas(root, board);
-  if (body.ops === undefined) return json(res, 200, { ok: true, canvas, added: [] });
+  const rev = revOf(canvas);
+  if (body.ops === undefined) return json(res, 200, { ok: true, canvas, rev, added: [] });
+  if (body.base !== undefined) {
+    if (typeof body.base !== 'string') return json(res, 200, { ok: false, code: 2, text: 'base is the board rev as read (a string)' });
+    if (body.base !== rev) {
+      return json(res, 200, { ok: false, code: 3, conflict: true, rev, canvas, text: `the board changed since rev ${body.base} (it is at ${rev} now); read it again and lay the steps on the board as it is` });
+    }
+  }
   try {
     const exists = async (/** @type {string} */ path) => Boolean((await stat(join(root, path)).catch(() => null))?.isFile());
     const after = await applyCanvasOps(canvas, body.ops, { by: body.by, exists });
     const kept = await writeCanvas(root, after.canvas, board);
     changed(root);
-    return json(res, 200, { ok: true, canvas: kept, added: after.added });
+    return json(res, 200, { ok: true, canvas: kept, rev: revOf(kept), added: after.added });
   } catch (e) {
     if (!(e instanceof CanvasOpError)) throw e;
     return json(res, 200, { ok: false, code: 2, text: e.message });

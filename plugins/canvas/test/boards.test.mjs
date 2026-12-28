@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { CANVAS_FILE, CanvasOpError, agentCanvasRoute, applyCanvasOps, canvasRoute, parseCanvas, readCanvas, writeCanvas } from '../boards.mjs';
+import { CANVAS_FILE, CanvasOpError, agentCanvasRoute, applyCanvasOps, canvasRoute, parseCanvas, readCanvas, revOf, writeCanvas } from '../boards.mjs';
 
 test('a canvas keeps notes and project files as nodes, and edges between nodes it has', () => {
   assert.deepEqual(parseCanvas({
@@ -161,9 +161,11 @@ test('a project has as many canvases as are made: named, copied, renamed, the fi
     assert.equal(copy.name, 'Shots');
     const empty = await call('POST', 'canvases', {});
     assert.deepEqual((await call('GET', 'canvases')).boards, [{ id: 'main', nodes: 1 }, { id: copy.id, name: 'Shots', nodes: 1 }, { id: empty.id, nodes: 0 }]);
-    /* written without a name, a board keeps its name */
+    /* written without a name, a board keeps its name; every read carries the board's rev */
     await call('PUT', `canvas/${copy.id}`, { nodes: [], edges: [] });
-    assert.deepEqual(await call('GET', `canvas/${copy.id}`), { nodes: [], edges: [], name: 'Shots' });
+    const readBack = await call('GET', `canvas/${copy.id}`);
+    assert.equal(typeof readBack.rev, 'string');
+    assert.deepEqual({ ...readBack, rev: undefined }, { nodes: [], edges: [], name: 'Shots', rev: undefined });
     assert.deepEqual(await call('PATCH', `canvases/${copy.id}`, { name: 'Storyboard' }), { id: copy.id, name: 'Storyboard' });
     await assert.rejects(call('GET', 'canvas/nope'), (e) => e.status === 404);
     /* an agent's steps go to the board shown */
@@ -206,4 +208,52 @@ test("an agent's nodes laid on each other are moved apart, and a group grows rou
   assert.ok(at('b').x >= at('a').x + 622, 'the second picture is clear of the first (622 wide)');
   const g = at('g');
   for (const id of ['n', 'a', 'b']) assert.ok(at(id).x + (at(id).w ?? 622) <= g.w && at(id).y + (at(id).h ?? 350) <= g.h, `${id} is inside its group`);
+});
+
+test("a board has a rev: the same while it holds the same, new after a change; an agent's steps on a stale rev are not laid over the person's change", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-rev-'));
+  writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
+  const askAgent = async (body) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ folder: root, ...body }))]), { method: 'POST' });
+    const res = { body: '', writeHead() {}, end(b) { res.body = b; } };
+    await agentCanvasRoute(/** @type {any} */ (req), /** @type {any} */ (res), () => {});
+    return JSON.parse(res.body);
+  };
+  try {
+    await writeCanvas(root, { nodes: [{ id: 'a', x: 0, y: 0, text: 'mine' }], edges: [] });
+    const read = await askAgent({});
+    assert.equal(read.ok, true);
+    assert.equal(read.rev, revOf(await readCanvas(root)));
+    assert.equal(revOf({ nodes: [], edges: [] }), revOf({ nodes: [], edges: [] }), 'the same board hashes the same');
+    assert.equal((await askAgent({})).rev, read.rev, 'nothing changed, the same rev');
+    /* the person moves their note: the rev changes */
+    await writeCanvas(root, { nodes: [{ id: 'a', x: 400, y: 0, text: 'mine' }], edges: [] });
+    const moved = (await askAgent({})).rev;
+    assert.notEqual(moved, read.rev);
+    /* steps thought out on the old rev are refused, nothing written, the board and rev as they are now come back */
+    const stale = await askAgent({ base: read.rev, ops: [{ op: 'add', kind: 'note', id: 'n', text: 'agent' }] });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.code, 3);
+    assert.equal(stale.rev, moved);
+    assert.equal(stale.canvas.nodes[0].x, 400);
+    const untouched = await readCanvas(root);
+    assert.equal(untouched.nodes.length, 1, 'nothing was written');
+    assert.equal(untouched.nodes[0].x, 400, "the person's move stays");
+    /* on the rev as it is now, the steps are taken, and the rev moves on */
+    const done = await askAgent({ base: moved, ops: [{ op: 'add', kind: 'note', id: 'n', text: 'agent' }] });
+    assert.equal(done.ok, true);
+    assert.deepEqual(done.added, ['n']);
+    assert.equal(done.rev, revOf(await readCanvas(root)));
+    assert.notEqual(done.rev, moved);
+    assert.equal((await readCanvas(root)).nodes[0].x, 400);
+    assert.equal((await readCanvas(root)).nodes.length, 2);
+    /* without base the steps go on the board as it is (as before) */
+    const plain = await askAgent({ ops: [{ op: 'add', kind: 'note', id: 'p', text: 'plain' }] });
+    assert.equal(plain.ok, true);
+    assert.equal((await readCanvas(root)).nodes.length, 3);
+    /* a base that is not text is a wrong command, not a conflict */
+    const bad = await askAgent({ base: 7, ops: [{ op: 'add', kind: 'note', text: 'x' }] });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.code, 2);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

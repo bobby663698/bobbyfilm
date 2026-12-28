@@ -242,3 +242,10 @@
 - 说明：第 0 批无产品代码改动，不重新打包、不重复装机；本轮只新增两份文档与进度记录。
 - 提交与同步：`57aaa0a`（文档与进度），GitHub main `f87a9fcd0a11`；复跑 `health-check.mjs` 11/11 PASS（`phase0-health.log`），C 盘 4.65 GB。
 - 异常与恢复：提交前发现 79 个 `skills` 跟踪文件在工作区被删（`packages/bobbyfilm/skills/bundled` 66 个、`plugins/*/skills` 13 个），原因未定位，已 `git checkout --` 从 HEAD 全部恢复，工作区干净，目录内容与 HEAD 一致。
+
+### V2 第 1 批（进行中）· 画布 `rev` 与 `canvas apply --base` 冲突保护（U2）
+- 画布每块板都有 `rev`：`boards.mjs` 新增 `revOf(canvas)`（节点、连线、名称的短哈希，内容相同则相同）；`GET/PUT projects/<p>/boards/<id>` 与 `canvas` 路由的返回带 `rev`；`agent` 路由不带步骤时返回 `{ ok, canvas, rev }`。
+- `POST /api/plugins/canvas/agent` 新增 `base`：与当前 `rev` 不一致时不写入任何内容，返回 `{ ok:false, code:3, conflict:true, rev, canvas }`（当前板与 rev 供重读）；`base` 非字符串按错命令 `code:2`。不带 `base` 行为不变。
+- `bobbyfilm canvas apply --base <rev>`：`plugin.json` 的 `apply` 输入新增 `base`（`canvas read` 描述注明带 `rev`）；`actions.mjs` 抽出 `laySteps(ask, ops, base)`：冲突（code 3）时重读一次当前板并把步骤落到最新板上（保留用户改动），若期间又变则不再重试、返回失败并说明未写入；`add` 自动带上读到的 `rev`。
+- 测试：`plugins/canvas/test/boards.test.mjs` 新增 rev 稳定性/变化、陈旧 base 拒绝且不写入、用户位移保留、匹配 base 应用后 rev 前进、无 base 照旧、非字符串 base 用例，12/12 PASS（原 11 条中 1 条 GET 断言补 `rev` 字段）；新增 `plugins/canvas/test/lay-steps.test.mjs` 4/4 PASS（陈旧重读一次、再次变化放弃、其他错误不重试、重读失败原样返回）；画布插件全部测试 37 PASS / 2 SKIP / 0 FAIL；`tsc -p plugins --noEmit` 0 错；`packages/bobbyfilm/src/plugins.test.mjs` 21/21 PASS。
+- 未做（第 1 批其余）：01 Chat/Studio 双模式与首页、02 Assets 七类素材库（F16/F17）、03 连接器逐项核对（P1 `home`）、画布视角持久化/10 倍画幅/存入素材库、社区刷新与最后成功时间。
