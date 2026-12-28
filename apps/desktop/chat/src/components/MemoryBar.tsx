@@ -7,6 +7,7 @@
 import React from 'react';
 import type { DesktopBridge, MemoryEntry, MemoryPreview } from '@/lib/desktop-bridge';
 import { useT } from '@/i18n';
+import { readUiPrefs, writeUiPrefs } from '@/lib/ui-prefs';
 
 type Bridge = NonNullable<DesktopBridge['memory']>;
 
@@ -19,7 +20,7 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
   onRemember?: () => string;
 }) {
   const t = useT();
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(() => readUiPrefs().memoryOpen === true);
   const [preview, setPreview] = React.useState<MemoryPreview | null>(null);
   const [picked, setPicked] = React.useState<string[]>([]);
   const [entries, setEntries] = React.useState<MemoryEntry[]>([]);
@@ -76,7 +77,7 @@ export function MemoryBar({ bridge, projectId, target, onPreview, onRemember }: 
   return (
     <div className="mb-1 rounded border border-[var(--border)] px-2 py-1 text-xs" data-memory-bar="1">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setOpen(!open)} aria-label={t('memory.title')} data-memory-open="1"
+        <button type="button" onClick={() => { const next = !open; setOpen(next); writeUiPrefs({ memoryOpen: next }); }} aria-label={t('memory.title')} data-memory-open="1"
           title={target || t('memory.noAgent')}
           className="inline-flex items-center rounded px-1 hover:bg-[var(--bg-hover)]">
           {open ? '▾' : '▸'} {t('memory.title')} {preview?.entries.length ?? 0} {t('memory.count')}

@@ -1348,11 +1348,12 @@ function GroupPanel({ geometry, group, layers, onEditLayers, onPlace, t }: {
   return (
     <InspectorWorkspace kind="multiple" label={t('plugin.cut.inspector.multiLayers').replace('{n}', String(group.n))}>
       {refusal ? <RefusalBanner message={refusal} onDismiss={() => setRefusal(null)} t={t} /> : null}
-      <Section id="position" title={t('plugin.cut.inspector.position')}>
-        <Row>{cell(t('plugin.cut.inspector.x'), geometry.x, 'x')}{cell(t('plugin.cut.inspector.y'), geometry.y, 'y')}</Row>
-        <Row>{cell(t('plugin.cut.inspector.width'), geometry.w, 'w')}{cell(t('plugin.cut.inspector.height'), geometry.h, 'h')}</Row>
-        <p className="text-[11px] leading-[16px] text-[var(--text-faint)]">{t('plugin.cut.inspector.multiLayersHint')}</p>
-      </Section>
+      <div title={t('plugin.cut.inspector.multiLayersHint')}>
+        <Section id="position" title={t('plugin.cut.inspector.position')}>
+          <Row>{cell(t('plugin.cut.inspector.x'), geometry.x, 'x')}{cell(t('plugin.cut.inspector.y'), geometry.y, 'y')}</Row>
+          <Row>{cell(t('plugin.cut.inspector.width'), geometry.w, 'w')}{cell(t('plugin.cut.inspector.height'), geometry.h, 'h')}</Row>
+        </Section>
+      </div>
       {look ? (
         <>
           {allText ? <TypographySection look={look} t={t} sample={targets[0]?.text?.value ?? ''} /> : null}
