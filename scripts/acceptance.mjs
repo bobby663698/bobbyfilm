@@ -154,6 +154,11 @@ const report = {
   volumes: vol,
   results: rows,
   summary: counts,
+  evidenceBoundary: {
+    driver: 'Node test suites behind each A1-A7 case plus installed candidate runtime inventory; not GUI click-through automation',
+    covers: ['batch queue and resume', 'speech cut and locked track', 'unchanged batch skip and retry', 'volume and frame-rate checks', 'script/silence/emphasis checks', 'queued version isolation'],
+    notCovered: ['manual GUI clicking', 'subjective audio listening', 'continuous human viewing', 'third-party authorised service calls'],
+  },
 };
 const jsonPath = join(OUT, `acceptance-${stamp}.json`);
 writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
