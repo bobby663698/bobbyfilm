@@ -98,6 +98,7 @@ import { clipToolsRoute } from './clip-tools.mjs';
 import { createAnalysisRoute } from './analysis-route.mjs';
 import { remakeRoute } from './remake-route.mjs';
 import { avatarRoute } from './avatar-route.mjs';
+import { hostAutocutRoute } from './host-autocut.mjs';
 import { createAsks, getRoute, subtitleTranscriber, subtitleTranslator } from './get.mjs';
 import { chosenFolder, locations, savedRoot, sharedPref } from '../../src/locations.mjs';
 import { doctor } from '../../src/doctor.mjs';
@@ -1700,6 +1701,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (await remakeRoute(req, res, project.path, rest)) return;
     /* 05 Avatar: authorised identity/voice draft, audio-aligned subtitles and provenance into Cut */
     if (await avatarRoute(req, res, project.path, rest)) return;
+    /* Batch 5: host video auto-cut suggestions persisted as editable, undoable project state */
+    if (await hostAutocutRoute(req, res, project.path, rest)) return;
     if (!rest) {
       /* `folder`: the project's files on the film's origin, where the preview loads them */
       if (req.method === 'GET') {

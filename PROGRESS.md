@@ -390,3 +390,10 @@
 ### V2 第 3 批 · 08 蒙版关键帧、钢笔与跟踪（2026-12-28）
 - 新增 `plugins/cut/src/lib/mask-tracking.ts`：全部蒙版字段关键帧插值 `maskAtTime`、钢笔路径简化与闭合 SVG 输出 `simplifyPenPath`/`penPathSvg`、按样本框平滑跟踪并保留手动偏移 `trackMask`、逐帧遮挡/交叉/离画重入检查 `checkMaskFrames`。测试 `mask-tracking.test.ts` 4/4；`tsc -p plugins` 0 错。
 - 待续：钢笔绘制与跟踪结果在播放器/导出链路的逐帧接线与实拍样本复核。
+
+### V2 第 5 批 · 主播视频自动剪辑工程接入（2026-12-28）
+- 新增 `packages/bobbyfilm/editor/server/host-autocut.mjs` 并挂载 `server.mjs` 的 `GET/POST /api/host-autocut`、`POST /api/host-autocut/decision`，结果落盘 `host-autocut.json`，保留手动编辑与撤销，不裁毁原片。
+- 七个复核环节全部接入可编辑状态：素材归组 `groupAssets`（仅同商品/语言/相近时间/口播高度重合或用户指定才建议合并，0759/0760 等独立成片素材按拍摄顺序不强行合并，保留原文件追溯）；粗剪 `planRoughCut`（删留建议写成可逐条接受/恢复/撤销的剪辑点，完整问答与交代比例或背法的无口播上身展示强制保留，低置信度默认待复核，`mapCaptionTime` 重算字幕时间）；字幕 `crossCheckCaptions`（结合原声、TXT 与品牌款名词表交叉校对数字/金额/年份/否定词/款名，保留原话分行，空字幕剔除，疑词标回听不猜词）；画面 `planHostLook`（保守曝光/色温/饱和与稳像参数，美颜上限 0.15 保皮纹五金手指，提问开头保留主播、不强插包图）；声音 `planHostAudio`（独立人声/音乐/音效分轨、真实说话区间转避让关键帧、自然收尾与末句/接缝核对）；商品研究 `planProductInsert`（来源与用途必填，区分本件/同款其他实物/比较款/未确认候选，拒重复裁图，可替换隐藏撤销）；交付前检查 `planDeliveryCheck`（定位到影片与时间码，区分程序检测/抽帧/连续观看/主观听音/用户认可，未完成项保留待验标识）。
+- 打包修复：把第 3/4 批的 `voice-detect`、`shot-detect`、`clip-effects`、`auto-color`、`captions-command`、`screening`、`compatibility` 纯逻辑模块迁到 `packages/bobbyfilm/editor/server/` 并在 `package.json` 导出为 `bobbyfilm/kernel/server/*`，插件目录改重导出；解决 `analysis-route.mjs` 在 asar 中跨到 `plugins/film/server/` 找不到的启动失败。
+- 验证：`host-autocut.test.mjs` 5/5；相关服务端回归 18/18；`check-imports` 2828/548 全导出。装机后 11/11 全量通过（含运行页面），空 PATH 下便携 Git 可独立提交；安装版 `F:/新建文件夹/bobbyfilm` 与 `F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe` 已同步。
+- 待续：真实 60 条 / 740 条字幕批次的逐条复核实测、真实授权服务调用与有声导出样本，以及 Codex 独立验收。
