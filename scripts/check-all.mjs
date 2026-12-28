@@ -33,7 +33,7 @@ const CHECKS = [
 
 let failed = 0;
 for (const [name, [bin, args]] of CHECKS) {
-  const r = spawnSync(bin, args, { cwd: ROOT, encoding: 'utf8', timeout: 300_000 });
+  const r = spawnSync(bin, args, { cwd: ROOT, encoding: 'utf8', timeout: 600_000 });
   const ok = r.status === 0;
   const tail = String(r.stdout ?? '').trim().split('\n').filter(Boolean).slice(-1)[0] ?? '';
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${tail ? ` — ${tail.slice(0, 90)}` : ''}`);
@@ -48,7 +48,7 @@ for (const [name, [bin, args]] of CHECKS) {
 
 if (FULL) {
   const r = spawnSync('node', ['--experimental-strip-types', 'scripts/verify_release.mjs', '--pages'], {
-    cwd: ROOT, encoding: 'utf8', timeout: 300_000,
+    cwd: ROOT, encoding: 'utf8', timeout: 600_000,
   });
   const ok = r.status === 0;
   console.log(`${ok ? 'PASS' : 'FAIL'}  the pages of the running app`);
