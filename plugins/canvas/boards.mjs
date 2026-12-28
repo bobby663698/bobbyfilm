@@ -69,7 +69,7 @@ const VERSIONS_MAX = 50;
 const SHORT_MAX = 120;
 
 /**
- * @typedef {{ id: string, x: number, y: number, w?: number, h?: number, z?: number, parent?: string, by?: { agent: string, session?: string } } & ({ text: string, title?: string, color?: string, versions?: string[] } | { path: string, title?: string } | { group: string, color: string } | { make: string, title?: string } | { cut: true })} CanvasNode
+ * @typedef {{ id: string, x: number, y: number, w?: number, h?: number, z?: number, inst?: string, parent?: string, by?: { agent: string, session?: string } } & ({ text: string, title?: string, color?: string, versions?: string[] } | { path: string, title?: string } | { group: string, color: string } | { make: string, title?: string } | { cut: true })} CanvasNode
  * @typedef {{ id: string, from: string, to: string, order?: number }} CanvasEdge
  * @typedef {{ nodes: CanvasNode[], edges: CanvasEdge[], name?: string }} Canvas
  */
@@ -101,7 +101,8 @@ export function parseCanvas(raw) {
     const w = size(n.w);
     const h = size(n.h);
     const box = { id: /** @type {string} */ (n.id), x, y, ...(w ? { w } : {}), ...(h ? { h } : {}),
-      ...(typeof n.z === 'number' && Number.isSafeInteger(n.z) && n.z > 0 ? { z: n.z } : {}) };
+      ...(typeof n.z === 'number' && Number.isSafeInteger(n.z) && n.z > 0 ? { z: n.z } : {}),
+      ...(typeof n.inst === 'string' && n.inst.length > 0 && n.inst.length <= 48 ? { inst: n.inst } : {}) };
     const parent = { ...(isId(n.parent) ? { parent: /** @type {string} */ (n.parent) } : {}), ...readBy(n.by) };
     const title = typeof n.title === 'string' ? n.title.trim().slice(0, SHORT_MAX) : '';
     const named = title ? { title } : {};

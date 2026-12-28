@@ -6,7 +6,7 @@
 import React from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { RedrawStart } from './redraw';
-import { AUDIO_W, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MediaOf, type ModelSpec, receiptOf } from '../lib/canvas';
+import { AUDIO_W, askKey, asksSame, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MediaOf, type ModelSpec, receiptOf } from '../lib/canvas';
 import type { CatalogModel, MediaSources, Pays, ProjectFile as WorkspaceResource, ProvidersState, Way } from 'bobbyfilm/editor';
 import { keyOf, makerName, madeWithOf, modelsOf, resolvePick, wayOf } from 'bobbyfilm/editor';
 import { pendingCanvasMedia } from '../lib/canvas-media-recovery';
@@ -22,7 +22,7 @@ export type FileData = { path: string; title?: string; by?: CanvasNode['by']; up
 /** `versions`: its earlier words, the ones its agent's writing took the place of (oldest first) */
 export type NoteData = { text: string; title?: string; color?: GroupColor; versions?: string[]; by?: CanvasNode['by'] };
 export type FrameData = { label: string; color: GroupColor };
-export type MakeData = Pick<CanvasNode, 'prompt' | 'via' | 'model' | 'opts' | 'preset' | 'versions' | 'path' | 'made' | 'by' | 'title'> & { make: MakeKind };
+export type MakeData = Pick<CanvasNode, 'prompt' | 'via' | 'model' | 'opts' | 'preset' | 'versions' | 'path' | 'made' | 'by' | 'title' | 'inst'> & { make: MakeKind };
 export type CutData = { by?: CanvasNode['by'] };
 export type FileNode = Node<FileData, 'file'>;
 export type NoteNode = Node<NoteData, 'note'>;
@@ -284,13 +284,31 @@ export const madeWith = (state: ProvidersState | null, kind: MakeKind) => madeWi
 
 /* ── what is being made ── */
 
-/** a run: when it started; `left` once the person stopped waiting for it (what it makes still lands in the project) */
-export interface Run { started: number; abort: AbortController; left?: boolean }
+/**
+ * Which card is being made, where: a run belongs to a project, a board and a card (by id), and is one task of its own
+ * (`task`): the same id on another board is another card, and a card put back with the same id is another instance.
+ */
+export const runKey = (project: string, board: string, node: string) => `${project}/${board}/${node}`;
+/** What a card was when it asked for what is being made: its kind, its instance and what it asked. */
+export type MakeGuard = { kind?: MakeKind; inst?: string; ask?: string };
+/** What came of a run: made (the file is in the project's assets/), and put on the card that asked (or why not). */
+export type RunOutcome = { made: boolean; placed: boolean; reason?: 'busy' | 'failed' | 'stopped' | 'cancelled' | 'changed' | 'gone' | 'conflict' };
+/** a run: when it started; `left` once the person stopped waiting for it (what it makes still lands in the project);
+ *  `cancelled` when the service was asked to stop it too */
+export interface Run extends MakeGuard { started: number; abort: AbortController; left?: boolean; cancelled?: boolean; task: string; project: string; board: string; node: string }
 type Made = { path: string; made: string };
-/** by `project/node` */
+/** by `project/board/node` (runKey) */
 export const runs = new Map<string, Run>();
 export const runErrors = new Map<string, string>();
-/** the board shown for each project, to take what was made */
+/** the board shown for each project, to take what was made: which board, what kind of making node one is, which
+ *  instance it is and what it asks, as it is now (none of them: not known, the card is taken by id and kind) */
+export const shownBoards = new Map<string, {
+  board: string;
+  take: (node: string, made: Made, guard: MakeGuard) => boolean | void;
+  kindOf?: (node: string) => MakeKind | undefined;
+  instOf?: (node: string) => string | undefined;
+  askOf?: (node: string) => string | undefined;
+}>();
 /**
  * How long a model takes, as this person's own runs with it took (the middle of the last few that made something),
  * kept in this browser: what the progress on a card making with it is measured against. None run yet: none shown.
@@ -322,27 +340,52 @@ export function keepLastModel(kind: MakeKind, choice: { via: string; model?: str
   try { localStorage.setItem(LAST_KEY, JSON.stringify(all)); } catch { /* not kept */ }
 }
 
-/** each project's board shown now (which of its boards, and how what is made comes onto it; `kindOf`, what kind of making node one is, as it was asked) */
-export const shownBoards = new Map<string, { board: string; take: (node: string, made: Made) => void; kindOf?: (node: string) => MakeKind | undefined }>();
 let runsVersion = 0;
 const runWatchers = new Set<() => void>();
 export const runsChanged = () => { runsVersion += 1; for (const watch of runWatchers) watch(); };
 export const useRuns = () => React.useSyncExternalStore((watch) => { runWatchers.add(watch); return () => { runWatchers.delete(watch); }; }, () => runsVersion);
 
-/** Whether it made one (false: it failed, was stopped, or was being made already). */
+/**
+ * Make something for a card on a board (`bobbyfilm media get`, as the person's own agent does), asked its words and
+ * what is wired into it. The run belongs to the project, the board and the card (runKey), and is a task of its own: the
+ * same id on another board is another card, free to make at the same time, and stopping here stops only this task.
+ * What it makes comes onto the card that asked it: while that board is shown, the card taken by `shownBoards` (same
+ * kind, same instance, same ask); else onto the board as it is now (`landMade`), under the same check. A card gone,
+ * changed in kind or instance, or asking something else by then: the file stays in the project's assets/ for the
+ * person to claim, and the outcome says so (`made` but not `placed`).
+ */
 export async function startRun(project: string, folder: string, node: string, request: { verb: string; args: Record<string, string | string[]> }, pick: { via?: string; model?: string }, key: string,
-  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void}): Promise<boolean> {
-  const id = `${project}/${node}`;
-  if (runs.has(id)) return false;
+  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void}): Promise<RunOutcome> {
+  const id = runKey(project, board, node);
+  if (runs.has(id)) return { made: false, placed: false, reason: 'busy' };
   const abort = new AbortController();
-  const run: Run = { started: Date.now(), abort };
+  /* what kind of making node it is, which instance, and what it asks, as it is asked (the board is shown now; it may be
+     gone, or another card with its id, by the time it is made) */
+  const showing = shownBoards.get(project);
+  const onBoard = showing?.board === board;
+  const guard: MakeGuard = {
+    ...(onBoard && showing?.kindOf ? { kind: showing.kindOf(node) } : {}),
+    ...(onBoard && showing?.instOf ? { inst: showing.instOf(node) } : {}),
+    ...(onBoard && showing?.askOf ? { ask: showing.askOf(node) } : {}),
+  };
+  const run: Run = { started: Date.now(), abort, task: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, project, board, node, ...guard };
   runs.set(id, run);
   runErrors.delete(id);
   runsChanged();
-  /* what kind of making node it is as it is asked (the board is shown now; it may be gone by the time it is made) */
-  const showing = shownBoards.get(project);
-  const kind = showing?.board === board ? showing.kindOf?.(node) : undefined;
   try {
+    /* a card known only by its kind (or with no instance yet): read as it is kept, so what it asks and which instance it is
+       are known in full before anything is made for it */
+    if (onBoard && guard.ask !== undefined && !guard.ask.includes('"prompt"')) {
+      const known = await canvasApi.canvas(project, board).catch(() => null);
+      const card = known ? readCanvasDoc(known).nodes.find((n) => n.id === node) : undefined;
+      if (card?.make && (!guard.kind || card.make === guard.kind)) {
+        guard.ask = JSON.stringify(askKey(card));
+        if (guard.inst === undefined && card.inst) guard.inst = card.inst;
+        run.ask = guard.ask;
+        if (guard.inst !== undefined) run.inst = guard.inst;
+      }
+    }
+    if (run.left || run.cancelled) return { made: false, placed: false, reason: run.cancelled ? 'cancelled' : 'stopped' };
     const pending = recovery ? await pendingCanvasMedia([folder,board,node,recovery.scope],request,pick) : null;
     if (pending?.resumed) recovery?.onResumed?.();
     /* the person pressed Make on it: what it costs is not asked again, as an agent's would be */
@@ -350,21 +393,26 @@ export async function startRun(project: string, folder: string, node: string, re
     const receipt = receiptOf<{ src?: string; images?: Array<{ src?: string }> }>(await makeMedia(folder, asked.verb, asked.args, { ...pick, yes: true }, abort.signal));
     const path = receipt.src ?? receipt.images?.[0]?.src;
     if (!path) throw new Error(say.nothing);
-    /* stopped: it was paid for once it started, so it is kept in the project (and its history), not on the node */
-    if (run.left) { pending?.finish(); return false; }
+    /* stopped here (or stopped with the service): the file is in the project (assets/), not put on the card */
+    if (run.left || run.cancelled) { pending?.finish(); return { made: true, placed: false, reason: run.cancelled ? 'cancelled' : 'stopped' }; }
     const made = { path, made: key };
     const shown = shownBoards.get(project);
-    if (shown?.board === board) shown.take(node, made);
-    else {
-      /* the board closed, or another shown, meanwhile: onto the board as it is now, over the rev read, only its node */
-      await landMade(project, board, node, kind, made);
+    let placed: boolean;
+    if (shown?.board === board) {
+      /* the board is on show: its card decides (the board as shown is newer than what is kept) */
+      placed = shown.take(node, made, guard) !== false;
+      if (!placed) { pending?.finish(); return { made: true, placed: false, reason: 'changed' }; }
+    } else {
+      /* the board closed, or another shown, meanwhile: onto the board as it is now, over the rev read, only its card */
+      const land = await landMade(project, board, node, guard, made).catch(() => 'changed' as const);
+      if (land !== 'placed') { pending?.finish(); return { made: true, placed: false, reason: land }; }
     }
     pending?.finish();
-    return true;
+    return { made: true, placed: true };
   } catch (e) {
     /* what the service's account lacked is said to the person (its dialog says where to top it up), not as told to an agent */
     if (!abort.signal.aborted && !run.left) runErrors.set(id, (e as { reason?: string })?.reason === 'balance' ? say.balance : e instanceof Error ? e.message : String(e));
-    return false;
+    return { made: false, placed: false, reason: run.cancelled || abort.signal.aborted ? 'cancelled' : 'failed' };
   } finally {
     if (runs.get(id) === run) runs.delete(id);
     runsChanged();
@@ -372,36 +420,61 @@ export async function startRun(project: string, folder: string, node: string, re
 }
 
 /**
- * A made file onto its node on the board as it is now (the board closed, or another shown, meanwhile): read with its
- * `rev`, written over that rev, read again once if the board moved on. Only the node it was made for is touched, and
- * only if it is still a making node of the same kind (`kind`): gone, replaced by another, or changed to another kind,
- * the file stays in the project (assets/) for the person to claim, and nothing on the board is overwritten.
+ * A made file onto its card on the board as it is now (the board closed, or another shown, meanwhile): read with its
+ * `rev`, written over that rev, read again once if the board moved on. Only the card it was made for is touched, and
+ * only if it is still the one that asked: a making card of the same kind, of the same instance (`inst`, when it has
+ * one), asking the same thing (`ask`, when it was known). Gone, replaced by another card (even with the same id and
+ * kind), changed to another kind, or asking something else: the file stays in the project (assets/) for the person to
+ * claim, and nothing on the board is overwritten. False when it was not put there (or could not be after two reads).
  */
-async function landMade(project: string, board: string, node: string, kind: MakeKind | undefined, made: Made): Promise<boolean> {
+async function landMade(project: string, board: string, node: string, guard: MakeGuard, made: Made): Promise<'placed' | 'gone' | 'changed' | 'conflict'> {
   for (let tries = 0; tries < 2; tries++) {
     const raw = await canvasApi.canvas(project, board);
     const doc = readCanvasDoc(raw);
     const target = doc.nodes.find((n) => n.id === node);
-    if (!target?.make || (kind && target.make !== kind)) return false;
+    if (!target) return 'gone';
+    if (!target.make) return 'changed';
+    if (guard.kind && target.make !== guard.kind) return 'changed';
+    if (guard.inst !== undefined && target.inst !== guard.inst) return 'changed';
+    if (guard.ask !== undefined && !asksSame(guard.ask, target)) return 'changed';
     const next = { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) };
     const written = await canvasApi.putCanvas(project, next, board, raw.rev);
-    if (!written.stale) return true;
+    if (!written.stale) return 'placed';
   }
-  return false;
+  return 'conflict';
 }
 
 /**
- * Stop waiting for a run. What is being made is not called off: a service charges once it starts, and most cannot
- * stop then, so it is let finish and land in the project (and its history) rather than be paid for and lost; the node
- * is free at once to make again.
+ * Stop waiting for a run here: the card is free at once. What is being made is not called off (a service charges once
+ * it starts, and most cannot stop then), so it is let finish and kept in the project (assets/), not put on the card.
+ * `board` left out (an older caller): the board shown for the project now.
  */
-export function leaveRun(project: string, node: string) {
-  const id = `${project}/${node}`;
+export function leaveRun(project: string, board: string, node?: string, task?: string) {
+  const where = node === undefined ? shownBoards.get(project)?.board ?? 'main' : board;
+  const which = node === undefined ? board : node;
+  const id = runKey(project, where, which);
   const run = runs.get(id);
-  if (!run) return;
+  if (!run || (task !== undefined && run.task !== task)) return;
   run.left = true;
   runs.delete(id);
   runsChanged();
+}
+
+/**
+ * Cancel a run: ask the service to stop making it (its request is aborted) and stop waiting here. Some services
+ * cannot stop once started and still charge; the person is told apart from stopping the wait alone (`leaveRun`).
+ */
+export function cancelRun(project: string, board: string, node?: string, task?: string) {
+  const where = node === undefined ? shownBoards.get(project)?.board ?? 'main' : board;
+  const which = node === undefined ? board : node;
+  const id = runKey(project, where, which);
+  const run = runs.get(id);
+  if (!run || (task !== undefined && run.task !== task)) return;
+  run.cancelled = true;
+  run.left = true;
+  runs.delete(id);
+  runsChanged();
+  run.abort.abort();
 }
 
 /* ── what the nodes need of the board around them ── */
@@ -488,7 +561,10 @@ export interface Board {
   stale: ReadonlySet<string>;
   unused: ReadonlyMap<string, number>;
   make: (id: string) => void;
+  /** stop waiting for it here (what is being made still lands in the project's assets) */
   stop: (id: string) => void;
+  /** ask the service to stop making it, and stop waiting here */
+  cancel: (id: string) => void;
   /** what is wired into a node, in order; a wire taken out */
   inputs: (id: string) => InputView[];
   /** a node's name as its name row shows it ("Picture 1", "Picture 1_Expand") */

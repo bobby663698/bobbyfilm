@@ -235,7 +235,7 @@ export const es: Words = {
     webLimited: "El navegador solo edita y usa el lienzo. La Comunidad, el chat con tu agente y la biblioteca están en la app de escritorio.",
     features: {
       community: { title: "La Comunidad", body: "Películas de ejemplo para empezar, y habilidades, plugins y recursos que comparte la gente, con me gusta, guardados y comentarios. Publica lo tuyo." },
-      projects: { clipCount: "{n} clips", title: "Un hogar para tus proyectos", body: "Cada película y sus chats en la barra lateral, abiertas lado a lado en pestañas, con portadas para distinguirlas." },
+      projects: { title: "Un hogar para tus proyectos", body: "Cada película y sus chats en la barra lateral, abiertas lado a lado en pestañas, con portadas para distinguirlas." },
       library: { title: "Tu biblioteca", body: "Las carpetas que usas en todas tus películas, en este ordenador o en un NAS, ordenadas en una sola página." },
       workbenches: { title: "Todos los espacios de trabajo", body: "Etalonaje, movimiento y los espacios que traen los plugins, junto a la edición y el lienzo." },
       sync: { title: 'Conectado al editor en ambos sentidos', body: 'Pon un clip, una capa, una zona de la imagen o un archivo en tu mensaje, y haz clic en cualquier clip que nombre tu agente para ir a él en Editor.' },
@@ -342,6 +342,7 @@ export const es: Words = {
     storageFree: '{size} libres',
   },
   projects: {
+    clipCount: '{n} clips',
     duplicateName: '{name} (copia)',
     duplicating: 'Duplicando proyecto',
     duplicateFailed: 'No se pudo duplicar el proyecto: {error}',

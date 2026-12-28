@@ -416,3 +416,18 @@ test("a read for data does not change the board the person has in front of them;
     assert.equal((await agentRead()).board, 'main');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a card keeps its instance (which card it is, apart from its id), and a bad one is left out', () => {
+  const parsed = parseCanvas({ nodes: [
+    { id: 'a', x: 0, y: 0, make: 'image', prompt: 'bag', inst: 'i1' },
+    { id: 'b', x: 100, y: 0, make: 'image', prompt: 'bag', inst: '' },
+    { id: 'c', x: 200, y: 0, make: 'image', prompt: 'bag', inst: 'x'.repeat(49) },
+  ], edges: [] });
+  assert.equal(parsed.nodes[0].inst, 'i1');
+  assert.equal('inst' in parsed.nodes[1], false);
+  assert.equal('inst' in parsed.nodes[2], false);
+  /* the same board with another instance is another revision: a write read before it is stale */
+  const one = revOf(parsed, 'main');
+  const other = revOf(parseCanvas({ nodes: [{ id: 'a', x: 0, y: 0, make: 'image', prompt: 'bag', inst: 'i2' }, parsed.nodes[1], parsed.nodes[2]], edges: [] }), 'main');
+  assert.notEqual(one, other);
+});

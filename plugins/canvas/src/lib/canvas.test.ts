@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, mergeCanvasDocsDetailed, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
+  asksSame, askKey, canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, mergeCanvasDocsDetailed, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
 } from './canvas.ts';
 
 test('a first-frame model with mixed references can send a lone reference video from canvas', () => {
@@ -287,7 +287,8 @@ test('one side changed a card the other removed: reported, and picking a side se
   const gone = mergeCanvasDocsDetailed(base, theirsDeleted, oursMoved);
   assert.deepEqual(gone.conflicts, [{ type: 'node', id: 'a', kind: 'deleted-here', fields: [] }]);
   assert.deepEqual(gone.doc.nodes.map((n) => n.id), ['b']);
-  assert.deepEqual(resolveMergeConflicts(gone.doc, oursMoved, gone.conflicts, 'theirs').nodes.map((n) => [n.id, n.x]), [['b', 100], ['a', 75]]);
+  /* brought back where it stood on the other side (a before b), moved as it is there */
+  assert.deepEqual(resolveMergeConflicts(gone.doc, oursMoved, gone.conflicts, 'theirs').nodes.map((n) => [n.id, n.x]), [['a', 75], ['b', 100]]);
   assert.deepEqual(resolveMergeConflicts(gone.doc, oursMoved, gone.conflicts, 'mine').nodes.map((n) => n.id), ['b']);
   /* neither changed it: the removal stays, nothing reported */
   const plainGone = mergeCanvasDocsDetailed(base, theirsDeleted, base);
@@ -308,4 +309,70 @@ test('different cards edited separately and a whole card converted on one side s
   assert.deepEqual(kindMerged.conflicts, []);
   assert.equal(kindMerged.doc.nodes[0]!.path, 'assets/a.png');
   assert.equal(kindMerged.doc.nodes[0]!.text, undefined);
+});
+
+test('picking the other side keeps what this side changed alone: a move stays, only the collided text comes over', () => {
+  const base = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const ours = readCanvasDoc({ nodes: [{ id: 'a', x: 75, y: 0, text: 'mine' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const theirs = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'theirs' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const merged = mergeCanvasDocsDetailed(base, ours, theirs);
+  assert.deepEqual(merged.conflicts, [{ type: 'node', id: 'a', kind: 'both-changed', fields: ['text'] }]);
+  const settled = resolveMergeConflicts(merged.doc, theirs, merged.conflicts, 'theirs', base);
+  const a = settled.nodes.find((n) => n.id === 'a')!;
+  assert.equal(a.text, 'theirs');
+  assert.equal(a.x, 75);
+  assert.equal(a.y, 0);
+  /* a shape changed here and a word there: the shape stays too */
+  const moved = readCanvasDoc({ nodes: [{ id: 'a', x: 20, y: 30, w: 400, h: 300, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const reworded = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'B2' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const shape = mergeCanvasDocsDetailed(base, moved, reworded);
+  assert.deepEqual(shape.conflicts, []);
+  const both = readCanvasDoc({ nodes: [{ id: 'a', x: 90, y: 10, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const bothText = readCanvasDoc({ nodes: [{ id: 'a', x: 50, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const clash = mergeCanvasDocsDetailed(base, both, bothText);
+  assert.deepEqual(clash.conflicts, [{ type: 'node', id: 'a', kind: 'both-changed', fields: ['x', 'y'] }]);
+  const taken = resolveMergeConflicts(clash.doc, bothText, clash.conflicts, 'theirs', base).nodes.find((n) => n.id === 'a')!;
+  assert.equal(taken.x, 50);
+  assert.equal(taken.y, 0);
+  assert.equal(taken.text, 'A');
+});
+
+test('a wire comes back with a card brought back, unless this side cut that wire on its own', () => {
+  const base = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [{ id: 'e', from: 'a', to: 'b' }] });
+  /* this side deleted the card (its wire went with it), the other side reworded the card */
+  const deleted = readCanvasDoc({ nodes: [{ id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const reworded = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'new' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [{ id: 'e', from: 'a', to: 'b' }] });
+  const merged = mergeCanvasDocsDetailed(base, deleted, reworded);
+  assert.deepEqual(merged.conflicts, [{ type: 'node', id: 'a', kind: 'deleted-here', fields: [] }]);
+  assert.deepEqual(merged.doc.edges, []);
+  const back = resolveMergeConflicts(merged.doc, reworded, merged.conflicts, 'theirs', base);
+  assert.deepEqual(back.nodes.map((n) => [n.id, n.text]), [['a', 'new'], ['b', 'B']]);
+  assert.deepEqual(back.edges, [{ id: 'e', from: 'a', to: 'b' }]);
+  /* the wire cut here on its own (both cards kept), the other side only reworded a card: the cut stays */
+  const cut = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'mine' }, { id: 'b', x: 100, y: 0, text: 'B' }], edges: [] });
+  const other = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, text: 'A' }, { id: 'b', x: 100, y: 0, text: 'B2' }], edges: [{ id: 'e', from: 'a', to: 'b' }] });
+  const kept = mergeCanvasDocsDetailed(base, cut, other);
+  assert.deepEqual(kept.doc.edges, []);
+  const settled = resolveMergeConflicts(kept.doc, other, kept.conflicts, 'theirs', base);
+  assert.deepEqual(settled.edges, []);
+  assert.equal(settled.nodes.find((n) => n.id === 'b')!.text, 'B2');
+});
+
+test('a copy is another card instance; the same card read again keeps its instance', () => {
+  const doc = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, make: 'image', prompt: 'blue bag', inst: 'i1' }], edges: [] });
+  assert.equal(doc.nodes[0]!.inst, 'i1');
+  const copy = copyOf(doc, new Set(['a']), { x: 20, y: 20 });
+  assert.notEqual(copy.nodes[0]!.id, 'a');
+  assert.ok(copy.nodes[0]!.inst && copy.nodes[0]!.inst !== 'i1');
+  /* read back as it is kept: the instance comes with it */
+  assert.equal(readCanvasDoc(JSON.parse(JSON.stringify(doc))).nodes[0]!.inst, 'i1');
+});
+
+test('what a card asks compares by its parts, whatever order its options were picked in', () => {
+  const a = askKey({ make: 'video', prompt: 'go', opts: { ratio: '16:9', sec: 5 } });
+  const b = askKey({ make: 'video', prompt: 'go', opts: { sec: 5, ratio: '16:9' } });
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+  assert.ok(asksSame(JSON.stringify({ make: 'video', prompt: 'go' }), { make: 'video', prompt: 'go', opts: { ratio: '16:9' } }));
+  assert.ok(!asksSame(JSON.stringify({ make: 'video', prompt: 'go' }), { make: 'video', prompt: 'go away', opts: { ratio: '16:9' } }));
+  assert.ok(!asksSame(JSON.stringify({ make: 'image', prompt: 'go' }), { make: 'video', prompt: 'go' }));
 });

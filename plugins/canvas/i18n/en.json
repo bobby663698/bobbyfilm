@@ -601,7 +601,10 @@
       "unmadeInput": "Make what is wired in first",
       "unused": "{n} wired in not used here",
       "version": "Version {n} of {total}",
-      "video": "Video"
+      "video": "Video",
+      "cancel": "Cancel generation",
+      "cancelTip": "Cancel this generation: ask the service to stop and stop waiting here. A service that already started may still charge; anything returned stays in Assets.",
+      "keptInAssets": "Made, but the card that asked changed or is gone; the file is in Assets to place by hand."
     },
     "makeAll": "Make all",
     "makeAllTip": "Make what this group makes, in its wires’ order; what is made and unchanged is left",

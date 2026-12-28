@@ -237,7 +237,7 @@ export const en = {
     webLimited: "The browser only edits and lays out the canvas. The Community, the chat with your agent and the library are in the desktop app.",
     features: {
       community: { title: "The Community", body: "Example films to start from, and skills, plugins and assets people share, to like, save and talk about. Publish your own." },
-      projects: { clipCount: "{n} clips", title: "A home for your projects", body: "Every film and its chats in the sidebar, open side by side in tabs, with covers to tell them apart." },
+      projects: { title: "A home for your projects", body: "Every film and its chats in the sidebar, open side by side in tabs, with covers to tell them apart." },
       library: { title: "Your library", body: "The folders you keep for every film, on this computer or a NAS, browsed and put in order on one page." },
       workbenches: { title: "Every workbench", body: "Color grading, motion and the workbenches plugins bring, beside the edit and the canvas." },
       sync: { title: 'Two-way with the editor', body: 'Put a clip, a layer, a region of the picture or a media file in your message, and click any clip your agent names to jump to it in Editor.' },
@@ -344,6 +344,7 @@ export const en = {
     storageFree: '{size} free',
   },
   projects: {
+    clipCount: '{n} clips',
     duplicateName: '{name} copy',
     duplicating: 'Duplicating project',
     duplicateFailed: 'Couldn’t duplicate the project: {error}',
