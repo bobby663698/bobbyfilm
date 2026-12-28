@@ -6,6 +6,8 @@ import React from 'react';
 
 /** how long a read may take before it is given up */
 const READ_WAIT_MS = 4000;
+/** the project folder is read while Editor and Vite are still warming up, so give it more room */
+const PROJECT_READ_WAIT_MS = 10_000;
 
 /** The current project's file-serving URL, passed down by ChatPane after reading Editor's project API. */
 export const ProjectFolderContext = React.createContext<string | null>(null);
@@ -13,9 +15,9 @@ export const ProjectFolderContext = React.createContext<string | null>(null);
 /** The project's file-serving URL. */
 export async function readEditorProject(projectId: string): Promise<string | null> {
   /* the page can open before Editor's API answers (a cold start, or Vite optimizing dependencies): try once more */
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), READ_WAIT_MS);
+    const timer = setTimeout(() => stop.abort(), PROJECT_READ_WAIT_MS);
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, { signal: stop.signal });
       if (res.ok) {
