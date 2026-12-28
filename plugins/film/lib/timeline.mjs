@@ -3224,7 +3224,11 @@ window.film = {
   },
   width: stage.w, height: stage.h,
   ready: loading,
-  frame(t, how) { return draw(t, false, null, null, samplingOf(how)); },
+  frame(t, how) {
+    /* mask keyframes (batch 3 · 08): evaluate on every frame of the preview and exact export host */
+    if (typeof window.bobbyfilmMaskKeys === 'function') window.bobbyfilmMaskKeys(t);
+    return draw(t, false, null, null, samplingOf(how));
+  },
 };
 
 /* for every tool that plays the film's sound (render, look, Editor's preview and exports): what is heard, where, how
