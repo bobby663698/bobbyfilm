@@ -343,3 +343,13 @@
 - 06 界面：新增 `plugins/cut/src/components/SpeedRampSection.tsx`（六种形状选择、起止速度输入、SVG 曲线预览、应用前时长预览、应用按钮），接入 `FilmInspector.tsx` 的 `speedRampOf` 与 `ProjectView.tsx` 的 `edit()`；五语新增 `inspector.speedCurve*` 与 `history.stepSpeedCurve`。
 - 06 验证：`speed-curve.test.mjs` 4/4、`speed-ramp.test.ts` 3/3（含六形状积分与原函数数值比对、逐帧分段累积、多次变速后字幕/关键帧/音频/剪点同源、0.1×/10× 骤变边界、锁定轨拒绝）；`plugins/tsconfig.json` 0 错；五语 4885 词一致、377 文件齐全、2760/530 导入全导出。
 - 17 复验：`plugins/film/lib/video-fill.mjs` 模糊背景填充（`--of-fill: blur`，背景覆盖整个舞台并在前景区域留空）与 `Timeline.tsx` 的 `data-label` 颜色标签菜单（`labelClipEdits` 可设/清/保存，不改变审核结论）已存在；相关 10 项测试通过、5 项环境跳过、0 失败。装机后仍需按任务书实测横竖混排缩放移动、标签保存与导出一致性。
+
+### V2 第 3 批 · 07/09/10/11 分析与效果能力（2026-12-28）
+- 06 能力应用对齐：`plugins/film/server/capability-apply.mjs` 的 `edit.speedCurve` 放宽至 0.1×–10× 并支持六种命名形状（复用 `speed-curve.mjs`）；`capability-apply.test.mjs` 追加 1 项（6/6）。
+- 07 自动配色：新增 `plugins/film/server/auto-color.mjs`（`autoColor`/`matchReference`/`logColorWheels`，输出与预览/导出同口径的 `--fx-*` 与 `eq`/`colorbalance`，脸部红黄保护、高光与暗纹限幅、自定义预设、Log 色轮）；单测见 `clip-effects-color.test.mjs`。
+- 09 片段效果：新增 `plugins/film/server/clip-effects.mjs`（`planClipEffects`/`supportsFilter`，片段级 hqdn3d 降噪、deflicker 去闪烁、tmix 帧混合与快门角、minterpolate 光流慢动作；本机无 minterpolate 时降级为帧混合并标明不宣称光流）。
+- 10 镜头/节拍：新增 `plugins/film/server/shot-detect.mjs`（`parseSceneScores`/`splitScenes`/`parseEnergy`/`beatCuts`/`detectScenes`/`detectBeats`，区分短暂闪光与快速剪切，能量包络峰值给可编辑节拍切点）。
+- 11 人声避让：新增 `plugins/film/server/voice-detect.mjs`（`parseSpeech`/`planDuckingKeys`/`detectSpeech`，真实 FFmpeg silencedetect 得说话区间并生成不抽动的可编辑音乐增益关键帧）。
+- 服务路由：`packages/bobbyfilm/editor/server/analysis-route.mjs` 新增 `POST /api/analyze`（`op: speech|scenes|beats|effects|color`），路径经 `readable()` 限制在项目内，FFmpeg 失败返回真实 422 原因，不伪造结果；模块置于 `plugins/film/server/` 避免打包时重复。
+- 验证：分析路由与检测/效果/配色/能力应用/速度曲线合计 30/30；`plugins/tsconfig.json` 0 错；五语 4885 词一致、377 文件齐全、2766/530 导入全导出。
+- 待续：08 蒙版关键帧与钢笔跟踪的逐帧渲染接线，07/09/10/11 的滤镜链在 FFmpeg 导出图的实际生效与装机实测。

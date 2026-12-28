@@ -13,6 +13,11 @@ import { createJobStore } from './analysis-jobs.mjs';
 import { speechIndex } from './speech-index.mjs';
 import { shotIndex, shotCacheKey } from './shot-index.mjs';
 import { clipTool } from './clip-tools.mjs';
+import { readable } from './files.mjs';
+import { detectSpeech } from '../../../../plugins/film/server/voice-detect.mjs';
+import { detectScenes, detectBeats } from '../../../../plugins/film/server/shot-detect.mjs';
+import { planClipEffects } from '../../../../plugins/film/server/clip-effects.mjs';
+import { autoColor } from '../../../../plugins/film/server/auto-color.mjs';
 import { bindItem, projectSearch, registerIndex, catalogOf, CATALOG, LABELS } from './project-search.mjs';
 import { checkQuality, readFrames } from './quality-check.mjs';
 import { groupDuplicates, duplicateFindings, attachHashes } from './duplicate-check.mjs';
@@ -67,7 +72,30 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality,
   /** @param {any} req @param {any} res @param {string} root @param {string} rest */
   return async function analysisRoute(req, res, root, rest) {
     const parts = rest.split('/').filter(Boolean).map((/** @type {string} */ p) => { try { return decodeURIComponent(p); } catch { return p; } });
-    if (!['analysis', 'shots', 'quality', 'duplicates'].includes(parts[0] ?? '')) return false;
+    if (!['analysis', 'shots', 'quality', 'duplicates', 'analyze'].includes(parts[0] ?? '')) return false;
+    /* real FFmpeg analysis (10/11): speech intervals + ducking keys, scene cuts with flash discrimination,
+       and beat suggestions. A failed probe returns the real reason; nothing is invented. */
+    if (parts[0] === 'analyze' && parts.length === 1 && req.method === 'POST') {
+      let body;
+      try {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      } catch { throw new HttpError(400, 'a JSON body'); }
+      if (!isRecord(body)) throw new HttpError(400, 'a JSON body');
+      const op = String(body.op ?? '');
+      if (op === 'effects') return json(res, 200, planClipEffects(body));
+      if (op === 'color') return json(res, 200, autoColor(body));
+      if (typeof body.path !== 'string') throw new HttpError(400, 'path: the clip');
+      const src = readable(root, body.path);
+      const out = op === 'speech' ? detectSpeech(src, { noise: typeof body.noise === 'string' ? body.noise : undefined, duration: Number(body.duration) || undefined })
+        : op === 'scenes' ? detectScenes(src, { threshold: Number(body.threshold) || undefined, flashGap: Number(body.flashGap) || undefined })
+        : op === 'beats' ? detectBeats(src, { minGap: Number(body.minGap) || undefined })
+        : null;
+      if (!out) throw new HttpError(400, 'op: speech, scenes, beats, effects or color');
+      if (!out.ok) throw new HttpError(422, out.reason);
+      return json(res, 200, out);
+    }
     const jobs = await store(root);
     const url = new URL(req.url ?? '/', 'http://localhost');
 
