@@ -63,6 +63,8 @@ import { apartOnTracks, stackClipEdit, toggleClipEdits, type ClipEdit } from '..
 import { readTimelinePrefs, switchesOf } from '../lib/timeline-prefs';
 import { planRetime, planSpeeds, retimeRange, retimeVtt, slowestSpeeds } from '../lib/clip-retime';
 import { canChangeSpeed } from '../lib/clip-speed';
+import { planSpeedRampOps } from '../lib/speed-ramp';
+import type { SpeedRampTarget } from './FilmInspector';
 import { MIXED } from '../lib/mixed';
 import { fadeMsOf, type FadeMs } from '../lib/clip-fade';
 import { hasSoundToDetach, volumeKeysOf, type VolumeKeys } from '../lib/clip-volume';
@@ -1512,6 +1514,24 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       },
     };
   }, [editModel, edit, t]);
+  /** One clip's six-shape speed curve (06): one edit, one undo step, with the frame rate of the project. */
+  const speedRampOf = React.useCallback((blocks: readonly TimelineBlock[]): SpeedRampTarget | null => {
+    if (blocks.length !== 1) return null;
+    const b = blocks[0]!;
+    if (!b.clipId || !canChangeSpeed(b)) return null;
+    const model = editModel();
+    const found = model.find((tr) => tr.clips.some((c) => c.id === b.clipId));
+    const c = found?.clips.find((x) => x.id === b.clipId);
+    if (!found || found.locked || !c || !(c.sourceMs > 0)) return null;
+    return {
+      sourceMs: Math.min(c.sourceMs, (c.endMs - c.startMs) * c.speed),
+      onApply: (ramp) => {
+        const plan = planSpeedRampOps(model, b.clipId!, { from: ramp.from, to: ramp.to, shape: ramp.shape, fps: exactRate(projectFps) });
+        if (!plan.ok) return Promise.resolve(plan.reason);
+        return edit(plan.ops, 'plugin.cut.history.stepSpeedCurve', true);
+      },
+    };
+  }, [editModel, edit, projectFps]);
   const removeBlock = React.useCallback((block: TimelineBlock): Promise<string | null> => {
     if (!block.clipId) return Promise.resolve(t('plugin.cut.timeline.removeFail'));
     return edit([{ op: 'remove', clip: block.clipId }], clipStep('plugin.cut.history.stepRemoved', [block.clipId]));
@@ -6457,6 +6477,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                       mainTrack={mainTrack}
                       speedFloorOf={speedFloorOf}
                       manySpeedOf={manySpeedOf}
+                      speedRampOf={speedRampOf}
                       onRetimeFilm={openRetime}
                       onEditClips={editClips}
                       width={inspectorShownWidth}

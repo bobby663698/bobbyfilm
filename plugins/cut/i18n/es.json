@@ -1128,7 +1128,8 @@
     "stepUnmuted": "Sonido activado en {track}",
     "stepVoiceChanged": "Cambiar la voz de {clip}",
     "stepVolume": "Volumen",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "stepSpeedCurve": "Aplicó una curva de velocidad"
   },
   "host": {
     "rangeDrag": "Arrástralo al chat · I y O marcan los extremos · X lo quita",
@@ -1535,7 +1536,19 @@
       "w800": "Extra negrita",
       "w900": "Black"
     },
-    "keyAll": "Añadir fotogramas clave de posición, tamaño y rotación en el cabezal"
+    "keyAll": "Añadir fotogramas clave de posición, tamaño y rotación en el cabezal",
+    "speedCurve": "Curva de velocidad",
+    "speedCurveFrom": "Velocidad inicial",
+    "speedCurveTo": "Velocidad final",
+    "speedCurveShape_linear": "Lineal",
+    "speedCurveShape_easeIn": "Acelerar",
+    "speedCurveShape_easeOut": "Desacelerar",
+    "speedCurveShape_easeInOut": "Acelerar y desacelerar",
+    "speedCurveShape_S": "Curva S",
+    "speedCurveShape_hold": "Mantener",
+    "speedCurveApply": "Aplicar curva",
+    "speedCurveDuration": "Duración tras el cambio: {time}",
+    "speedCurveRange": "Rango 0,1×–10×; solo cambia el fragmento seleccionado"
   },
   "layers": {
     "collapse": "Contraer",

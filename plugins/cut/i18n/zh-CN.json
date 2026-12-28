@@ -1128,7 +1128,8 @@
     "stepUnmuted": "取消静音 {track}",
     "stepVoiceChanged": "换 {clip} 的音色",
     "stepVolume": "音量",
-    "undo": "撤销"
+    "undo": "撤销",
+    "stepSpeedCurve": "应用了速度曲线"
   },
   "host": {
     "rangeDrag": "拖进对话 · I 和 O 设置起止 · X 清除",
@@ -1535,7 +1536,19 @@
       "w800": "特粗",
       "w900": "黑体"
     },
-    "keyAll": "在播放头给位置、大小和旋转添加关键帧"
+    "keyAll": "在播放头给位置、大小和旋转添加关键帧",
+    "speedCurve": "速度曲线",
+    "speedCurveFrom": "起始速度",
+    "speedCurveTo": "结束速度",
+    "speedCurveShape_linear": "线性",
+    "speedCurveShape_easeIn": "缓入",
+    "speedCurveShape_easeOut": "缓出",
+    "speedCurveShape_easeInOut": "缓入缓出",
+    "speedCurveShape_S": "S 形",
+    "speedCurveShape_hold": "保持跳变",
+    "speedCurveApply": "应用曲线",
+    "speedCurveDuration": "变速后时长：{time}",
+    "speedCurveRange": "范围 0.1×–10×，只改所选片段"
   },
   "layers": {
     "collapse": "收起",

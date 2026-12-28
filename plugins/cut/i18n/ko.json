@@ -1128,7 +1128,8 @@
     "stepUnmuted": "{track} 음소거 해제",
     "stepVoiceChanged": "{clip}의 목소리 바꾸기",
     "stepVolume": "볼륨",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "stepSpeedCurve": "속도 곡선을 적용했습니다"
   },
   "host": {
     "rangeDrag": "채팅으로 드래그 · I와 O로 양 끝 설정 · X로 해제",
@@ -1535,7 +1536,19 @@
       "w800": "Extra Bold",
       "w900": "Black"
     },
-    "keyAll": "재생 헤드에 위치·크기·회전 키프레임 추가"
+    "keyAll": "재생 헤드에 위치·크기·회전 키프레임 추가",
+    "speedCurve": "속도 곡선",
+    "speedCurveFrom": "시작 속도",
+    "speedCurveTo": "끝 속도",
+    "speedCurveShape_linear": "선형",
+    "speedCurveShape_easeIn": "이지인",
+    "speedCurveShape_easeOut": "이지아웃",
+    "speedCurveShape_easeInOut": "이지인아웃",
+    "speedCurveShape_S": "S 곡선",
+    "speedCurveShape_hold": "유지",
+    "speedCurveApply": "곡선 적용",
+    "speedCurveDuration": "변경 후 길이: {time}",
+    "speedCurveRange": "범위 0.1×–10×. 선택한 클립만 변경됩니다"
   },
   "layers": {
     "collapse": "접기",
