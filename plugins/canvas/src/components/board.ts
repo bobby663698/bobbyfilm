@@ -6,7 +6,7 @@
 import React from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { RedrawStart } from './redraw';
-import { AUDIO_W, asksSame, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MediaOf, type ModelSpec, receiptOf } from '../lib/canvas';
+import { AUDIO_W, askKey, asksSame, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MediaOf, type ModelSpec, receiptOf } from '../lib/canvas';
 import type { CatalogModel, MediaSources, Pays, ProjectFile as WorkspaceResource, ProvidersState, Way } from 'bobbyfilm/editor';
 import { keyOf, makerName, madeWithOf, modelsOf, resolvePick, wayOf } from 'bobbyfilm/editor';
 import { pendingCanvasMedia } from '../lib/canvas-media-recovery';
@@ -292,7 +292,7 @@ export const runKey = (project: string, board: string, node: string) => `${proje
 /** What a card was when it asked for what is being made: its kind, its instance and what it asked. */
 export type MakeGuard = { kind?: MakeKind; inst?: string; ask?: string };
 /** What came of a run: made (the file is in the project's assets/), and put on the card that asked (or why not). */
-export type RunOutcome = { made: boolean; placed: boolean; reason?: 'busy' | 'failed' | 'stopped' | 'cancelled' | 'changed' | 'conflict' };
+export type RunOutcome = { made: boolean; placed: boolean; reason?: 'busy' | 'failed' | 'stopped' | 'cancelled' | 'changed' | 'gone' | 'conflict' };
 /** a run: when it started; `left` once the person stopped waiting for it (what it makes still lands in the project);
  *  `cancelled` when the service was asked to stop it too */
 export interface Run extends MakeGuard { started: number; abort: AbortController; left?: boolean; cancelled?: boolean; task: string; project: string; board: string; node: string }
@@ -373,6 +373,19 @@ export async function startRun(project: string, folder: string, node: string, re
   runErrors.delete(id);
   runsChanged();
   try {
+    /* a card known only by its kind (or with no instance yet): read as it is kept, so what it asks and which instance it is
+       are known in full before anything is made for it */
+    if (onBoard && guard.ask !== undefined && !guard.ask.includes('"prompt"')) {
+      const known = await canvasApi.canvas(project, board).catch(() => null);
+      const card = known ? readCanvasDoc(known).nodes.find((n) => n.id === node) : undefined;
+      if (card?.make && (!guard.kind || card.make === guard.kind)) {
+        guard.ask = JSON.stringify(askKey(card));
+        if (guard.inst === undefined && card.inst) guard.inst = card.inst;
+        run.ask = guard.ask;
+        if (guard.inst !== undefined) run.inst = guard.inst;
+      }
+    }
+    if (run.left || run.cancelled) return { made: false, placed: false, reason: run.cancelled ? 'cancelled' : 'stopped' };
     const pending = recovery ? await pendingCanvasMedia([folder,board,node,recovery.scope],request,pick) : null;
     if (pending?.resumed) recovery?.onResumed?.();
     /* the person pressed Make on it: what it costs is not asked again, as an agent's would be */
@@ -388,12 +401,14 @@ export async function startRun(project: string, folder: string, node: string, re
     if (shown?.board === board) {
       /* the board is on show: its card decides (the board as shown is newer than what is kept) */
       placed = shown.take(node, made, guard) !== false;
+      if (!placed) { pending?.finish(); return { made: true, placed: false, reason: 'changed' }; }
     } else {
       /* the board closed, or another shown, meanwhile: onto the board as it is now, over the rev read, only its card */
-      placed = await landMade(project, board, node, guard, made).catch(() => false);
+      const land = await landMade(project, board, node, guard, made).catch(() => 'changed' as const);
+      if (land !== 'placed') { pending?.finish(); return { made: true, placed: false, reason: land }; }
     }
     pending?.finish();
-    return placed ? { made: true, placed: true } : { made: true, placed: false, reason: 'changed' };
+    return { made: true, placed: true };
   } catch (e) {
     /* what the service's account lacked is said to the person (its dialog says where to top it up), not as told to an agent */
     if (!abort.signal.aborted && !run.left) runErrors.set(id, (e as { reason?: string })?.reason === 'balance' ? say.balance : e instanceof Error ? e.message : String(e));
@@ -412,20 +427,21 @@ export async function startRun(project: string, folder: string, node: string, re
  * kind), changed to another kind, or asking something else: the file stays in the project (assets/) for the person to
  * claim, and nothing on the board is overwritten. False when it was not put there (or could not be after two reads).
  */
-async function landMade(project: string, board: string, node: string, guard: MakeGuard, made: Made): Promise<boolean> {
+async function landMade(project: string, board: string, node: string, guard: MakeGuard, made: Made): Promise<'placed' | 'gone' | 'changed' | 'conflict'> {
   for (let tries = 0; tries < 2; tries++) {
     const raw = await canvasApi.canvas(project, board);
     const doc = readCanvasDoc(raw);
     const target = doc.nodes.find((n) => n.id === node);
-    if (!target?.make) return false;
-    if (guard.kind && target.make !== guard.kind) return false;
-    if (guard.inst !== undefined && target.inst !== guard.inst) return false;
-    if (guard.ask !== undefined && !asksSame(guard.ask, target)) return false;
+    if (!target) return 'gone';
+    if (!target.make) return 'changed';
+    if (guard.kind && target.make !== guard.kind) return 'changed';
+    if (guard.inst !== undefined && target.inst !== guard.inst) return 'changed';
+    if (guard.ask !== undefined && !asksSame(guard.ask, target)) return 'changed';
     const next = { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) };
     const written = await canvasApi.putCanvas(project, next, board, raw.rev);
-    if (!written.stale) return true;
+    if (!written.stale) return 'placed';
   }
-  return false;
+  return 'conflict';
 }
 
 /**

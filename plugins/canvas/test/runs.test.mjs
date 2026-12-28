@@ -175,3 +175,33 @@ test('the board on show takes a result only onto the card that asked, and cancel
     assert.equal(runErrors.get(runKey('p', 'main', 'a')), undefined);
   } finally { p.off(); }
 });
+
+test('a card known only by its kind is read as it is kept: the same card takes the file, a card put back with another ask does not', async () => {
+  for (const [label, next, want] of [
+    ['the same card moved', { id: 'a', x: 340, y: 0, make: 'image', prompt: 'blue bag', inst: 'i1' }, { made: true, placed: true }],
+    ['put back asking something else', { id: 'a', x: 440, y: 180, make: 'image', prompt: 'replacement card', inst: 'i1' }, { made: true, placed: false, reason: 'changed' }],
+    ['removed', null, { made: true, placed: false, reason: 'gone' }],
+  ]) {
+    const p = await project();
+    try {
+      /* the page knows the card by its kind alone (no prompt, no instance): as an older page or a fixture gives it */
+      let shown = 'main';
+      shownBoards.set('p', {
+        get board() { return shown; },
+        take: () => false,
+        kindOf: () => 'image',
+        askOf: () => JSON.stringify({ make: 'image' }),
+      });
+      const run = startRun('p', p.root, 'a', { verb: 'image', args: {} }, {}, 'key-main', say, 'main');
+      await tick();
+      shown = p.copy;
+      await writeCanvas(p.root, { nodes: next ? [next] : [], edges: [] });
+      p.waiting[0].resolve('assets/old.png');
+      const outcome = await run;
+      assert.deepEqual(outcome, want, label);
+      const saved = nodeOf(await readCanvas(p.root, 'main'));
+      if (want.placed) assert.equal(saved.path, 'assets/old.png', label);
+      else assert.equal(saved?.path, undefined, label);
+    } finally { p.off(); }
+  }
+});
