@@ -20,6 +20,7 @@ import { constants, createReadStream, existsSync, readFileSync } from 'node:fs';
 import { chmod, copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { debuglog, promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { replaceFile, tempPath, writeAtomic } from './atomic.mjs';
 import { cloneFile } from './clone.mjs';
 import { isMediaFile } from './folder-files.mjs';
@@ -33,6 +34,32 @@ const sourcePath = (/** @type {string} */ root, /** @type {string} */ rel) => {
 
 const run = promisify(execFile);
 const debug = debuglog('bobbyfilm-history');
+const here = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The git program to run. The Windows installer brings its own portable git in `resources/runtime/git`, so version
+ * history works on a computer that has no git installed and never asks the person to install one. `BOBBYFILM_GIT`
+ * (an exact program) and `BOBBYFILM_GIT_DIR` (a portable git folder) override it for a build or a test.
+ */
+export function gitBinary() {
+  if (process.env.BOBBYFILM_GIT && existsSync(process.env.BOBBYFILM_GIT)) return process.env.BOBBYFILM_GIT;
+  const rel = process.platform === 'win32' ? join('runtime', 'git', 'cmd', 'git.exe') : join('runtime', 'git', 'bin', 'git');
+  const roots = [process.env.BOBBYFILM_GIT_DIR, process.resourcesPath,
+    ...(process.env.BOBBYFILM_INSTALL_DIR ? [join(process.env.BOBBYFILM_INSTALL_DIR, 'resources')] : [])].filter(Boolean);
+  for (const root of roots) {
+    const candidate = join(root, rel);
+    if (existsSync(candidate)) return candidate;
+  }
+  let dir = here;
+  for (let i = 0; i < 10; i++) {
+    const candidate = join(dir, rel);
+    if (existsSync(candidate)) return candidate;
+    const up = dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return 'git';
+}
 
 /** Larger than this, any file is kept by its content outside git. */
 export const BIG = 1 << 20;
@@ -85,7 +112,7 @@ const gitEnv = (/** @type {string} */ root, /** @type {string} */ gitDir, /** @t
 export async function gitRun(root, gitDir, args, { input, env } = {}) {
   const started = performance.now();
   try {
-    const call = run('git', [`--git-dir=${gitDir}`, `--work-tree=${root}`, ...SETTINGS, ...args], {
+    const call = run(gitBinary(), [`--git-dir=${gitDir}`, `--work-tree=${root}`, ...SETTINGS, ...args], {
       cwd: root, maxBuffer: 256 << 20, windowsHide: true, env: gitEnv(root, gitDir, env),
     });
     if (input != null) call.child.stdin?.end(input);
@@ -111,7 +138,7 @@ export function readBlobs(repo, oids) {
   if (!wanted.length) return Promise.resolve(out);
   const started = performance.now();
   return new Promise((done, fail) => {
-    const proc = spawn('git', [`--git-dir=${repo.gitDir}`, ...SETTINGS, 'cat-file', '--batch'], {
+    const proc = spawn(gitBinary(), [`--git-dir=${repo.gitDir}`, ...SETTINGS, 'cat-file', '--batch'], {
       cwd: repo.root, env: gitEnv(repo.root, repo.gitDir), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
     /** @type {Buffer[]} */

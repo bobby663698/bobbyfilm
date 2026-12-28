@@ -24,7 +24,7 @@ import { tempPath, replaceFile } from './atomic.mjs';
 import { folderView } from './history-view.mjs';
 import { historyHooks } from './plugin-hooks.mjs';
 import {
-  HistoryError, gitRun, isMedia, keepFiles, keepMedia, openRepo, pointerId, pointerText, readVersion, versionView, writeTree,
+  HistoryError, gitBinary, gitRun, isMedia, keepFiles, keepMedia, openRepo, pointerId, pointerText, readVersion, versionView, writeTree,
 } from './history-store.mjs';
 import { TOOL_DIR } from './projects.mjs';
 import { moveToTrash } from './trash.mjs';
@@ -96,7 +96,7 @@ function extract(/** @type {import('./history-store.mjs').Repo} */ old, /** @typ
     const tmp = tempPath(join(storeDir, oid));
     const hash = createHash('sha256');
     const out = createWriteStream(tmp);
-    const proc = spawn('git', [`--git-dir=${old.gitDir}`, 'cat-file', 'blob', oid], { cwd: old.root, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+    const proc = spawn(gitBinary(), [`--git-dir=${old.gitDir}`, 'cat-file', 'blob', oid], { cwd: old.root, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
     proc.stdout.on('data', (d) => hash.update(d));
     proc.stdout.pipe(out);
     proc.on('error', fail);

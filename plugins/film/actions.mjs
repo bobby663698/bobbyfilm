@@ -7,7 +7,8 @@
  */
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { readSubtitleFile, writeCaptions } from './server/captions-command.mjs';
 import { runFilmCommand } from './lib/film-command.mjs';
 import { readProjectFilm } from './lib/film-core.mjs';
 
@@ -82,4 +83,37 @@ export async function assistRead(input, { project }) {
       capabilities: ['read', 'preview', 'commit'],
     },
   };
+}
+
+/**
+ * `bobbyfilm captions` (A9, F7–F10): word-timed captions and a spoken TXT, or read an existing GBK/WebVTT/SRT
+ * file without losing its body, header, first cue, Korean spaces or two same-start lines.
+ * @param {Record<string, unknown>} input @param {Context} context
+ */
+export async function captions(input, { cwd }) {
+  const inside = (/** @type {string} */ p) => {
+    const abs = isAbsolute(p) ? p : resolve(cwd, p);
+    return abs.startsWith(resolve(cwd)) && !p.includes('..') ? abs : null;
+  };
+  if (typeof input.file === 'string') {
+    const file = inside(input.file);
+    if (!file) return { ok: false, lines: ['captions: file must be inside the project'] };
+    const read = await readSubtitleFile(file, {
+      encoding: typeof input.encoding === 'string' ? input.encoding : undefined,
+      format: input.format === 'vtt' || input.format === 'srt' || input.format === 'txt' ? input.format : undefined,
+    });
+    if (!read.ok) return { ok: false, lines: [`captions: ${read.reason}`] };
+    return { ok: true, lines: [`captions: ${read.cues.length} cues (${read.encoding})`], data: read };
+  }
+  const words = Array.isArray(input.words) ? input.words : [];
+  if (!words.length) return { ok: false, lines: ['captions: give words with timings, or a subtitle file'] };
+  const dir = typeof input.dir === 'string' ? inside(input.dir) : join(cwd, '.bobbyfilm', 'captions');
+  if (!dir) return { ok: false, lines: ['captions: dir must be inside the project'] };
+  const made = await writeCaptions({
+    dir, name: typeof input.name === 'string' ? input.name : undefined,
+    words: /** @type {any} */ (words), format: input.format === 'srt' ? 'srt' : 'vtt',
+    header: Array.isArray(input.header) ? input.header.map(String) : undefined,
+    maxChars: input.maxChars != null ? Number(input.maxChars) : undefined,
+  });
+  return { ok: true, lines: [`captions: ${made.cues.length} cues, ${made.subtitle}, ${made.txt}`], data: made };
 }

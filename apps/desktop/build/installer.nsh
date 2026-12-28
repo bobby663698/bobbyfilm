@@ -58,6 +58,7 @@
   !insertmacro ${DO} "resources\runtime\ffmpeg"
   !insertmacro ${DO} "resources\runtime\ms-playwright"
   !insertmacro ${DO} "resources\runtime\node"
+  !insertmacro ${DO} "resources\runtime\git"
   !insertmacro ${DO} "resources\templates"
   !insertmacro ${DO} "resources\community"
 !macroend

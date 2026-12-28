@@ -220,6 +220,80 @@
             "additionalProperties": false
           },
           "run": "actions.mjs#assistRead"
+        },
+        "captions": {
+          "title": {
+            "en": "Word-timed captions",
+            "zh-CN": "词级字幕与口播稿",
+            "es": "Subtitles por palabra",
+            "ja": "単語単位の字幕",
+            "ko": "단어 단위 자막"
+          },
+          "description": "Make word-timed WebVTT/SRT captions and a spoken TXT beside the film, or read a GBK/WebVTT/SRT subtitle file without losing its body, header, first cue, Korean spaces or two same-start lines.",
+          "effects": "write",
+          "command": "captions",
+          "args": [
+            "words"
+          ],
+          "input": {
+            "type": "object",
+            "properties": {
+              "words": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "number"
+                    },
+                    "end": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "start"
+                  ]
+                }
+              },
+              "file": {
+                "type": "string"
+              },
+              "encoding": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "vtt",
+                  "srt",
+                  "txt"
+                ]
+              },
+              "dir": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "maxChars": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 80
+              },
+              "header": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "run": "actions.mjs#captions"
         }
       }
     }

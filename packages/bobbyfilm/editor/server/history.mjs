@@ -610,9 +610,11 @@ export function discardChanges(root, { onProgress } = {}) {
  * checked out; any other version, on its own (detached). With changes, refused ('dirty') unless `discard`: they would
  * be lost. Returns the version, the media it holds that could not be found, and the files of the folder the trash
  * would not take (left where they are, the version checked out around them).
- * @param {string} root @param {string} commit @param {{ discard?: boolean } & Options} [o]
+ * With `keepCurrent`, uncommitted work is saved as a named "恢复前备份" version before the folder is put back, so a
+ * restore never loses what was on screen.
+ * @param {string} root @param {string} commit @param {{ discard?: boolean, keepCurrent?: boolean } & Options} [o]
  */
-export function checkoutVersion(root, commit, { discard = false, onProgress } = {}) {
+export function checkoutVersion(root, commit, { discard = false, keepCurrent = false, onProgress } = {}) {
   return queued(root, async () => {
     const progress = throttled(onProgress);
     const repo = await ready(root, progress);
@@ -620,6 +622,7 @@ export function checkoutVersion(root, commit, { discard = false, onProgress } = 
     const head = await headOf(root);
     const { changes } = await changesNow(repo, head);
     if (changes.length && !discard) throw new HistoryError('there are changes: commit or discard them first', 409, 'dirty');
+    if (changes.length && keepCurrent) await commitFolder(repo, 'named', '恢复前备份', progress);
     const version = await readVersion(repo, full);
     const { missing, kept } = await putBack(repo, version, changes, progress);
     if (head) {
