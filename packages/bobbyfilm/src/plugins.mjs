@@ -145,7 +145,7 @@ const soonOf = (/** @type {any} */ raw) => raw?.soon === true;
  * @typedef {{ title?: Record<string, string>, icon?: string }} PluginTab
  *   a tab of the library drawer: its name by language and its mark's name, the plugin's own where left out
  * @typedef {{ label?: Record<string, string>, url?: string, plugin?: string }} PluginHome
- *   a start entry a plugin declares for the home (`extensions["dev.bobbyfilm"].home`, OpenFilm 0.6.0's P1): where its
+ *   a start entry a plugin declares for the home (`extensions["dev.bobbyfilm"].home`, 上游 0.6.0's P1): where its
  *   work begins. Only plugins that declare one add an entry; an https address or a plugin of BobbyFilm's own is taken,
  *   anything else is left out.
  */

@@ -2,6 +2,7 @@
 community proxy has the fallback, and the app's own code is the one that was made."""
 import hashlib
 import json
+import os
 import struct
 import sys
 import zipfile
@@ -83,7 +84,7 @@ mine = [n for n in names if n.endswith('.reg') or 'Uninstall bobbyfilm' in n]
 check("nothing of the person's own is in the package", not mine, ', '.join(mine[:3]))
 
 # 6. the installer carries the same files: what it puts on the computer is what the package has
-setup = Path(r'D:/bobbyfilm/release/bobbyfilm-Setup-x64.exe')
+setup = Path(os.environ.get('BOBBYFILM_SETUP_EXE') or r'D:/bobbyfilm/release/bobbyfilm-Setup-x64.exe')
 if setup.is_file():
     seven = Path(r'F:/worksoft/7-Zip/7z.exe')
     if seven.is_file():

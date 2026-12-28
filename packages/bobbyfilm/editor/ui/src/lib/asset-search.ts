@@ -1,7 +1,7 @@
 /**
  * The library's unified search (batch 1 · 02 Assets): one query over every category the assets drawer can list,
  * narrowed by class (the seven kinds of the assets panel), by where a thing comes from (bobbyfilm's own, the
- * OpenFilm Community, or this computer) and by the person's favorites. What it returns is only what is listed; a
+ * the upstream Community, or this computer) and by the person's favorites. What it returns is only what is listed; a
  * search writes nothing, so trying or cancelling a thing never touches a project.
  *
  * The seven classes the panel names: files, characters (voices now, the avatar selector comes with batch 2), brand
@@ -34,7 +34,7 @@ export function assetClassOf(cat: string): AssetClass | null {
   return ASSET_CLASSES.find((name) => CLASS_CATS[name].includes(cat)) ?? null;
 }
 
-/** Where a thing of the library comes from: bobbyfilm's own, or the OpenFilm Community's (`mine`: files of this computer). */
+/** Where a thing of the library comes from: bobbyfilm's own, or the the upstream Community's (`mine`: files of this computer). */
 export type AssetSource = 'official' | 'community' | 'mine';
 const SOURCE_ORDER: readonly AssetSource[] = ['official', 'community', 'mine'];
 export const ASSET_SOURCES = SOURCE_ORDER;
