@@ -21,7 +21,8 @@ const WORDS = join(ROOT, 'packages', 'bobbyfilm', 'editor', 'ui', 'src', 'i18n')
 
 /** BobbyFilm's own services, in the order Settings lists them (after them, the kernel's two: BobbyFilm, Local services). */
 export const OFFICIAL_SERVICES = Object.freeze(['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels',
-  'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable']);
+  'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable', 'fishaudio', 'firecrawl',
+  'internet-archive', 'nasa', 'wikimedia-commons']);
 const LANGUAGES = /** @type {const} */ (['en', 'zh-CN', 'ja', 'ko', 'es']);
 const TABLES = /** @type {const} */ ({ en: ['en.ts', 'en'], 'zh-CN': ['zh-CN.ts', 'zhCN'], ja: ['ja.ts', 'ja'], ko: ['ko.ts', 'ko'], es: ['es.ts', 'es'] });
 
@@ -30,6 +31,7 @@ const SITES = /** @type {Record<string, string>} */ ({
   openai: 'openai.com', google: 'ai.google.dev', azure: 'azure.microsoft.com', elevenlabs: 'elevenlabs.io', inworld: 'inworld.ai', cartesia: 'cartesia.ai',
   openrouter: 'openrouter.ai', fal: 'fal.ai', groq: 'groq.com', mimo: 'platform.xiaomimimo.com', dashscope: 'alibabacloud.com', doubao: 'volcengine.com',
   volcengine: 'volcengine.com', pexels: 'pexels.com', pixabay: 'pixabay.com', brave: 'brave.com/search/api', tavily: 'tavily.com', keenable: 'keenable.ai',
+  fishaudio: 'fish.audio', firecrawl: 'firecrawl.dev', 'internet-archive': 'archive.org', nasa: 'images.nasa.gov', 'wikimedia-commons': 'commons.wikimedia.org',
 });
 const GROUPS = /** @type {Record<string, string>} */ ({ doubao: 'volcengine' });
 const COMES_WITH = new Set(['openai', 'google', 'elevenlabs']);
@@ -51,15 +53,23 @@ async function editorWords() {
  */
 export function declaredOf(p) {
   const models = Object.fromEntries(Object.entries(p.models ?? {}).map(([verb, list]) => [verb,
-    (/** @type {any[]} */ (list ?? [])).map((m) => ({ id: m.id, name: m.name, ...(m.dialogue ? { dialogue: true } : {}) }))]));
+    (/** @type {any[]} */ (list ?? [])).map((m) => {
+      const linked = p.modelSpec?.(verb, m.id);
+      return { id: m.id, name: m.name, ...(m.spec ? { spec: structuredClone(m.spec) } : {}),
+        ...(linked && !isDeepStrictEqual(linked, m.spec) ? { linkedSpec: structuredClone(linked) } : {}),
+        ...(m.dialogue ? { dialogue: true } : {}), ...(m.clones === 'also' || m.clones === 'only' ? { clones: m.clones } : {}),
+        ...(m.legacy ? { legacy: true } : {}) };
+    })]));
   const { hosts = [], ...rest } = p.key ?? {};
   return {
     name: p.name,
     verbs: [...p.verbs],
     models,
-    key: { env: p.env, hosts: [...hosts], ...rest },
+    key: { ...(p.env ? { env: p.env } : {}), hosts: [...hosts], ...rest },
     ...(p.keyless ? { keyless: true } : {}),
-    links: { keys: p.keysUrl, billing: p.billingUrl, ...(p.pricingUrl ? { pricing: p.pricingUrl } : {}) },
+    links: { ...(p.keysUrl ? { keys: p.keysUrl } : {}), ...(p.billingUrl ? { billing: p.billingUrl } : {}), ...(p.pricingUrl ? { pricing: p.pricingUrl } : {}) },
+    ...(p.clones ? { clones: true } : {}),
+    ...(p.takes && Object.keys(p.takes).length ? { takes: structuredClone(p.takes) } : {}),
   };
 }
 

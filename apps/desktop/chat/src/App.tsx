@@ -13,6 +13,8 @@ import { buildPromptDisplay, type Turn } from '@bobbyfilm/shared';
 import { useT, useUiLocale } from '@/i18n';
 import { AssetsIcon, ConversationManager, ConversationTitle } from '@/components/ConversationSessionBar';
 import { ProjectConversation, TurnUndoContext, primeStoredTranscript } from '@/components/ProjectConversation';
+import { ChatSelectionQuote } from '@/components/ChatSelectionQuote';
+import { chatReferencesText, toChatQuoteItems, withChatReferences, type ChatQuoteDraftItem, type ChatQuoteItem, type TurnChatQuotes } from '@/lib/chat-quotes';
 import { ConversationMenuProvider, type ConversationTarget } from '@/components/ConversationMenu';
 import type { ProjectVersion } from '@/components/project-version';
 import { ProjectStarters } from '@/components/ProjectStarters';
@@ -113,10 +115,12 @@ interface ChatMessage {
   skills: string[];
   /** the project's parts it is for (their ids, lib/part-tabs): those it names, else those its conversation holds */
   parts?: string[];
+  /** Assistant reply passages and comments quoted on this message (lib/chat-quotes). */
+  chatQuotes?: ChatQuoteItem[];
 }
 
 /** A stop during preparation leaves the original message ready to send when the task is continued. */
-type ChatTurn = Turn & { unsent?: ChatMessage; modelConnection?: ModelConnectionFailure };
+type ChatTurn = Turn & TurnChatQuotes & { unsent?: ChatMessage; modelConnection?: ModelConnectionFailure };
 
 const isActive = (turn: Turn | undefined) => turn?.status === 'generating' || turn?.status === 'failing' || turn?.status === 'canceling';
 const STOPPED = { status: 'cancelled', cancelReason: 'user' } as const;
@@ -416,6 +420,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     return () => seen.disconnect();
   }, []);
   const [followUp, setFollowUp] = React.useState('');
+  const [quoteDrafts, setQuoteDrafts] = React.useState<ChatQuoteDraftItem[]>([]);
   const [followUpRefs, setFollowUpRefs] = React.useState<PromptReference[]>([]);
   /** what the person pointed at in Editor for this message, by pill id */
   const [editorRefs, setEditorRefs] = React.useState<Map<string, Reference>>(() => new Map());
@@ -471,7 +476,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   const parts = usePartTabsOfChat(project.id);
   const partsNow = React.useRef(parts);
   partsNow.current = parts;
-  const followUpFilled = followUp.trim().length > 0;
+  const followUpFilled = followUp.trim().length > 0 || quoteDrafts.length > 0;
   const latestDraft = React.useRef(followUp);
   latestDraft.current = followUp;
   /* DS22: while a turn runs the composer keeps a stop button of its own; a draft never turns that button into send */
@@ -978,12 +983,13 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
       ...makePlaceholder(id, 'video', instruction, { projectId: projectKey, sessionId }),
       ...(promptDisplay ? { promptDisplay } : {}),
       ...(attachments?.length ? { attachments } : {}),
+      ...(message?.chatQuotes?.length ? { chatQuotes: message.chatQuotes } : {}),
       localAgent,
       ...(origin ? { origin } : {}),
     } as Turn;
     if (shown) setTurns((list) => mergeAssetLists([started], list));
     /* the conversation is named by the words: a reference reads as its name there, not as "[1: name]" */
-    const title = instruction.replace(/\[\d+: ([^\]]*)\]/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const title = (instruction || message?.chatQuotes?.[0]?.quotedText || '').replace(/\[\d+: ([^\]]*)\]/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 80);
     /* the agent and the model and effort it ran on, kept on the conversation: it goes on with them when opened again.
        A turn the agent started by itself keeps no options: the person chose none there */
     /* one archived, talked in again, is back on the list */
@@ -1214,6 +1220,9 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     }
     /* each finished by its workbench as it is sent (an example's folder fetched) */
     const completed = refs.length && app.completeInEditor ? app.completeInEditor(refs).catch(() => refs) : Promise.resolve(refs);
+    const chatRefs = chatReferencesText(message.chatQuotes);
+    const baseInstruction = chatRefs ? withChatReferences(instruction, '') : instruction;
+    const chatPart = chatRefs && !baseInstruction ? chatRefs.replace(/^\n+/, '') : chatRefs;
     const prepared = completed.then((ready) => Promise.all([referencePictures(ready, { project: project.path, turnId: id }), skillTexts, keptNote(project.id, conversation)])
       .then(async ([{ pictures, images }, skills, kept]) => {
         /* the memory block is taken from the preview the person saw, in the main process, once. Temporary questions
@@ -1230,7 +1239,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
         return {
           renewForSources,
           localSources,
-          text: soFar(memoryText + instruction + editorReferencesText(ready, { pictures }) + shown.note + kept.text + notesOfUndo.take(conversation, by) + skills.map((s) => `\n\n${s.text}`).join('')),
+          text: soFar(memoryText + baseInstruction + chatPart + editorReferencesText(ready, { pictures }) + shown.note + kept.text + notesOfUndo.take(conversation, by) + skills.map((s) => `\n\n${s.text}`).join('')),
           images: [...images, ...await attachedPictures(files, PROMPT_PICTURES_MAX - images.length)],
           skills: skills.map((s) => s.name),
           said: kept.said,
@@ -1241,14 +1250,21 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   }
 
   function submitFollowUp(): void {
-    if (!latestDraft.current.trim() || !chatRestored || !navigator.onLine) return;
-    if (pendingDrops.current.size) { setFollowUpError(t('composer.filesPending')); return; }
+    submitWithQuotes(quoteDrafts);
+  }
+
+  /** False when the message could not enter the send queue and the comment must stay in the composer. */
+  function submitWithQuotes(quoteDraftItems: readonly ChatQuoteDraftItem[]): boolean {
+    const chatQuotes = toChatQuoteItems(quoteDraftItems);
+    const draftText = latestDraft.current;
+    if ((!draftText.trim() && !chatQuotes.length) || !chatRestored || !navigator.onLine) return false;
+    if (pendingDrops.current.size) { setFollowUpError(t('composer.filesPending')); return false; }
     const attached = attachmentsInText(composerFiles.files, followUpRefs);
     const blocker = attachmentBlocker(attached, t);
-    if (blocker) { setFollowUpError(blocker); return; }
+    if (blocker) { setFollowUpError(blocker); return false; }
     const attachedById = new Map(attached.map((f) => [f.id, f]));
     const used: Reference[] = [];
-    const instruction = resolvePromptReferences(followUp, (pillId, index) => {
+    const instruction = resolvePromptReferences(draftText, (pillId, index) => {
       const ref = editorRefs.get(pillId);
       if (!ref) return null;
       used[index - 1] = ref;
@@ -1260,13 +1276,13 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
       const file = attachedById.get(pillId);
       return file ? attachmentWords(file) ?? '' : null;
     }).trim();
-    if (!instruction) return;
+    if (!instruction && !chatQuotes.length) return false;
 
     /* the parts it is for: where the conversation is as the tabs say it (one referenced is only referenced) */
     const meant = parts?.tabs.filter((tab) => tab.aim).map((tab) => tab.id) ?? [];
     const message: ChatMessage = {
       id: makeLocalAgentTurnId(), sessionId, agent, instruction,
-      display: buildPromptDisplay(followUp, followUpRefs.map((pill) => {
+      display: buildPromptDisplay(draftText, followUpRefs.map((pill) => {
         const file = attachedById.get(pill.id);
         return file ? sentPill(attachmentPill(file)) : pill;
       })),
@@ -1274,6 +1290,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
       skills: activatedSkillIds(followUpRefs),
       files: attached.map(({ file: _file, previewUrl: _preview, ...kept }) => kept),
       ...(meant.length ? { parts: meant } : {}),
+      ...(chatQuotes.length ? { chatQuotes } : {}),
     };
     setFollowUpError(null);
     if (assetsOverlay) app.setAssetsOpen(false);
@@ -1281,6 +1298,8 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     composerRef.current?.clear();
     setFollowUp('');
     setFollowUpRefs([]);
+    setQuoteDrafts([]);
+    window.getSelection()?.removeAllRanges();
     setEditorRefs(new Map());
     setFileRefs([]);
     setSkillRefs([]);
@@ -1289,6 +1308,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     /* a turn of the conversation running stops for it at once (openTurn), and this one goes on from where that one got
        to: the person steers while it works (River, 2026-12-09: "随时打断，继续调整"; it had waited its turn since 12-05) */
     void sendMessage(message, files);
+    return true;
   }
 
   const allRunning = useRunningLocalTurns();
@@ -1363,20 +1383,21 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     } else restart();
   };
 
-  const drafts = React.useRef(new Map<string, { text: string; references: PromptReference[]; editor: Map<string, Reference>; files: PromptReference[]; skills: PromptReference[] }>());
+  const drafts = React.useRef(new Map<string, { text: string; references: PromptReference[]; editor: Map<string, Reference>; files: PromptReference[]; skills: PromptReference[]; quotes: ChatQuoteDraftItem[] }>());
   const switchSession = (id: string) => {
     if (id === shownSession.current) return;
     app.switchingConversation();
     pendingDrops.current.clear();
     const text = latestDraft.current;
-    if (text || followUpRefs.length || editorRefs.size || fileRefs.length || skillRefs.length) {
-      drafts.current.set(shownSession.current, { text, references: [...followUpRefs], editor: editorRefs, files: fileRefs, skills: skillRefs });
+    if (text || followUpRefs.length || editorRefs.size || fileRefs.length || skillRefs.length || quoteDrafts.length) {
+      drafts.current.set(shownSession.current, { text, references: [...followUpRefs], editor: editorRefs, files: fileRefs, skills: skillRefs, quotes: quoteDrafts });
     }
     const draft = drafts.current.get(id);
     drafts.current.delete(id);
     shownSession.current = id;
     latestDraft.current = draft?.text ?? '';
     setFollowUp(latestDraft.current);
+    setQuoteDrafts(draft?.quotes ?? []);
     setFollowUpRefs(draft?.references ?? []);
     setEditorRefs(draft?.editor ?? new Map());
     setFileRefs(draft?.files ?? []);
@@ -1513,7 +1534,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   React.useEffect(() => {
     if (firstMessage == null || !chatRestored || !blank) return;
     if (!firstPlaced.current) { firstPlaced.current = true; composerRef.current?.setText(firstMessage); return; }
-    if (!latestDraft.current.trim()) return;
+    if (!latestDraft.current.trim() && !quoteDrafts.length) return;
     firstPlaced.current = false;
     setFirstMessage(null);
     submitFollowUp();
@@ -1625,6 +1646,18 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
         }`}
       >
         {openedFile ? <AttachmentPreview item={openedFile} onClose={() => setOpenedFile(null)} /> : null}
+        <ChatSelectionQuote
+          key={sessionId}
+          viewport={thread.viewport}
+          items={quoteDrafts}
+          onChange={setQuoteDrafts}
+          onSend={(drafts) => {
+            const sent = submitWithQuotes(drafts);
+            if (!sent) setFollowUpError((said) => said ?? t('chatQuote.sendBlocked'));
+            return sent;
+          }}
+          onFocusComposer={() => composerRef.current?.focus()}
+        />
         <div className="flex items-end gap-1.5 px-2 py-2.5">
           {/* A reference goes in the message. Project storage belongs to the media pane. */}
           <Popover open={addOpen} onOpenChange={setAddOpen} placement="top" align="start" anchorRef={addButtonRef} bare

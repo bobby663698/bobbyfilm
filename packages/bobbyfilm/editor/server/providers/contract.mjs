@@ -148,6 +148,7 @@
  *   signIn?: import('../sign-in.mjs').SignIn,
  *   refresh?: (options?: { force?: boolean }) => Promise<void>,
  *   keyless?: boolean,
+ *   takes?: Partial<Record<Verb, string[]>>,
  *   ready?: () => boolean,
  *   speechFormat?: 'mp3',
  *   run: (verb: Verb, args: Record<string, unknown>, ctx: RunContext) => Promise<RunResult>,
@@ -179,6 +180,8 @@
  * higher limits. Connected without one, its `key` is ''. Like every provider, it serves nothing until it is connected.
  * `ready`: it takes no key at all (Local services): connected while it can run, which it says.
  * `clones`: it clones voices (Editor's own voices, and `tts --voice-sample`, a voice from a recording).
+ * `takes`: the opt-in options of a verb it can honor (`{ 'web-search': ['objective'] }`; get.mjs drops them for every
+ * other provider, so an option added for one service does not change another service's request).
  * `added`: one the person added in their shared home (added.mjs), not built in; set when it is read.
  * `modelSpec`: what one of its models makes, for one its `models` do not list with a spec (OpenRouter's many video
  * models, from what it knows of each): BobbyFilm's service asks it of a model it runs there and says nothing of.

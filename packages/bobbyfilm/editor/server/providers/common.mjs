@@ -5,8 +5,12 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createWriteStream, readFileSync } from 'node:fs';
+import { mkdtemp, rename, copyFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 /** @typedef {import('./contract.mjs').RunContext} RunContext */
 
@@ -24,6 +28,14 @@ const unfenced = (/** @type {string} */ answer) => {
 /** A service's address: the public one, or `BOBBYFILM_<NAME>_URL` (a test server, a proxy). */
 export const serviceUrl = (/** @type {string} */ name, /** @type {string} */ fallback) =>
   withoutTrailing(process.env[`BOBBYFILM_${name}_URL`]?.trim() || fallback, '/');
+
+/** This BobbyFilm's version, read when it is first asked for. @type {string | undefined} */
+let version;
+/** How BobbyFilm names itself to a public place that asks every program to say who it is. */
+export const programHeaders = () => {
+  version ??= /** @type {string} */ (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version);
+  return { 'user-agent': `BobbyFilm/${version} (https://openfilm.dev; https://github.com/openfilm/openfilm)` };
+};
 
 /** A service between two of its own processes (a release restarting it), or a gateway before it that lost it a moment. */
 const PASSING = new Set([502, 503, 504, 520, 521, 522, 523, 524]);
@@ -265,6 +277,27 @@ export const dataUri = async (/** @type {string} */ path, /** @type {RunContext}
 export async function download(/** @type {string} */ service, /** @type {string} */ url, /** @type {RunContext} */ ctx, /** @type {RequestInit} */ init = {}) {
   const res = await call(service, url, init, ctx);
   return { bytes: new Uint8Array(await res.arrayBuffer()), type: res.headers.get('content-type') };
+}
+
+/**
+ * Download a file to `file` on this computer as it comes, never held in memory: its media type, or null for one larger
+ * than `most` bytes (what came of it is left for the caller to remove).
+ * @param {string} service @param {string} url @param {string} file @param {number} most @param {RunContext} ctx @param {RequestInit} [init]
+ * @returns {Promise<{ type: string | null } | null>}
+ */
+export async function downloadTo(service, url, file, most, ctx, init = {}) {
+  const res = await call(service, url, init, ctx);
+  if (Number(res.headers.get('content-length')) > most) { await res.body?.cancel(); return null; }
+  let size = 0;
+  const upTo = async function* (/** @type {AsyncIterable<Uint8Array>} */ source) {
+    for await (const chunk of source) {
+      size += chunk.length;
+      if (size > most) return;
+      yield chunk;
+    }
+  };
+  if (res.body) await pipeline(Readable.fromWeb(/** @type {import('node:stream/web').ReadableStream} */ (res.body)), upTo, createWriteStream(file), { signal: ctx.signal });
+  return size > most ? null : { type: res.headers.get('content-type') };
 }
 
 /**
@@ -592,11 +625,13 @@ export function madePicture(/** @type {{ path: string, bytes: Uint8Array, prompt
 /**
  * Pictures found on the web, downloaded and landed as `assets/image/<out>.<ext>`, `<out>_2.<ext>`, ...: as many as were
  * asked, from the hits in order (one that cannot be downloaded is skipped). Each says who made it and its page, the
- * credit a film gives it. Throws a sentence when none landed.
- * @param {{ service: string, provider: string, args: Record<string, unknown>, hits: { url: string, page: string, credit: string }[], notes: string[] }} p
+ * credit a film gives it. `init`: headers a download is asked with (a public place that wants a program named).
+ * Throws a sentence when none landed.
+ * @param {{ service: string, provider: string, args: Record<string, unknown>, hits: { url: string, page: string, credit: string, license?: string, note?: string }[], notes: string[], init?: RequestInit }} p
  * @param {RunContext} ctx
  */
-export async function foundPictures({ service, provider, args, hits, notes: said }, ctx) {
+export async function foundPictures({ service, provider, args, hits, notes: said, init }, ctx) {
+  const told = [...said];
   const prompt = needed(args, 'prompt');
   const asked = Math.round(number(args.n) ?? 1);
   /** @type {{ path: string, bytes: Uint8Array }[]} */
@@ -605,50 +640,89 @@ export async function foundPictures({ service, provider, args, hits, notes: said
   const images = [];
   for (const hit of hits) {
     if (files.length >= asked) break;
-    const got = await download(service, hit.url, ctx).catch((e) => { if (ctx.signal.aborted) throw e; return null; });
+    const got = await download(service, hit.url, ctx, init).catch((e) => { if (ctx.signal.aborted) throw e; return null; });
     if (!got) continue;
     const name = files.length ? `${text(args.out).replace(/\.[a-z0-9]{2,4}$/i, '')}_${files.length + 1}` : args.out;
     const path = landing('image', name, extOf(got.type, 'jpg'));
     const size = imageSize(got.bytes);
+    const license = hit.license ? { license: hit.license } : {};
+    if (hit.note) told.push(`${path}: ${hit.note}`);
     files.push({ path, bytes: got.bytes });
-    index.push({ src: path, kind: 'image', ...(size ? { w: size.w, h: size.h } : {}), from: { mode: 'search', prompt, provider, sourceUrl: hit.page, credit: hit.credit } });
-    images.push({ src: path, width: size?.w ?? null, height: size?.h ?? null, source: 'web', alpha: false, credit: hit.credit, page: hit.page });
+    index.push({ src: path, kind: 'image', ...(size ? { w: size.w, h: size.h } : {}), from: { mode: 'search', prompt, provider, sourceUrl: hit.page, credit: hit.credit, ...license } });
+    images.push({ src: path, width: size?.w ?? null, height: size?.h ?? null, source: 'web', alpha: false, credit: hit.credit, ...license, page: hit.page });
   }
   if (!files.length) throw new Error(`${service} found no pictures for "${prompt}". Try other words.`);
   return {
     files,
     index,
-    receipt: { provider, images, asked, landed: files.length, ...notes(said) },
+    receipt: { provider, images, asked, landed: files.length, ...notes(told) },
   };
 }
 
 /**
  * Clips found on the web, downloaded and landed as `assets/video/<out>.mp4`, `<out>_2.mp4`, ...: as many as were asked,
  * from the hits in order (one that cannot be downloaded is skipped), each with its length and size as the search said,
- * and who made it and its page: the credit a film gives it. Throws a sentence when none landed.
- * @param {{ service: string, provider: string, args: Record<string, unknown>, hits: { url: string, page: string, credit: string, dur: number | null, w: number | null, h: number | null }[], notes: string[] }} p
+ * and who made it and its page: the credit a film gives it. `init` as a picture's. `most`: for a place whose clips may
+ * be whole films, the bytes one may be: each is written to the temporary folder as it comes, never held in memory, and
+ * one that is larger is skipped. Throws a sentence when none landed.
+ * @param {{ service: string, provider: string, args: Record<string, unknown>, hits: { url: string, page: string, credit: string, license?: string, note?: string, dur: number | null, w: number | null, h: number | null }[], notes: string[], init?: RequestInit, most?: number }} p
  * @param {RunContext} ctx
  */
-export async function foundClips({ service, provider, args, hits, notes: said }, ctx) {
+export async function foundClips({ service, provider, args, hits, notes: said, init, most }, ctx) {
+  const told = [...said];
   const prompt = needed(args, 'prompt');
   const asked = Math.round(number(args.n) ?? 1);
-  /** @type {{ path: string, bytes: Uint8Array }[]} */
+  /** @type {({ path: string, bytes?: Uint8Array, commit?: (target: string) => Promise<void> })[]} */
   const files = [];
   const index = [];
   const clips = [];
-  for (const hit of hits) {
-    if (files.length >= asked) break;
-    const got = await download(service, hit.url, ctx).catch((e) => { if (ctx.signal.aborted) throw e; return null; });
-    if (!got) continue;
-    const name = files.length ? `${text(args.out).replace(/\.[a-z0-9]{2,4}$/i, '')}_${files.length + 1}` : args.out;
-    const path = landing('video', name, extOf(got.type, 'mp4'));
-    files.push({ path, bytes: got.bytes });
-    const facts = { ...(hit.dur ? { dur: hit.dur } : {}), ...(hit.w && hit.h ? { w: hit.w, h: hit.h } : {}) };
-    index.push({ src: path, kind: 'video', ...facts, from: { mode: 'search', prompt, provider, sourceUrl: hit.page, credit: hit.credit } });
-    clips.push({ src: path, ...facts, source: 'web', credit: hit.credit, page: hit.page });
-  }
-  if (!files.length) throw new Error(`${service} found no clips for "${prompt}". Try other words.`);
-  return { files, index, receipt: { provider, clips, asked, landed: files.length, ...notes(said) } };
+  const kept = most ? await mkdtemp(join(tmpdir(), 'bobbyfilm-found-')) : null;
+  const cleanup = async () => { if (kept) await rm(kept, { recursive: true, force: true }); };
+  try {
+    for (const [i, hit] of hits.entries()) {
+      if (files.length >= asked) break;
+      const file = kept ? join(kept, String(i)) : null;
+      const got = await (file && most ? downloadTo(service, hit.url, file, most, ctx, init) : download(service, hit.url, ctx, init))
+        .catch((e) => { if (ctx.signal.aborted) throw e; return null; });
+      if (!got) { if (file) await rm(file, { force: true }); continue; }
+      const name = files.length ? `${text(args.out).replace(/\.[a-z0-9]{2,4}$/i, '')}_${files.length + 1}` : args.out;
+      const path = landing('video', name, extOf(got.type, 'mp4'));
+      const its = file && !(hit.dur && hit.w && hit.h) ? { ...hit, ...clipFacts(file) } : hit;
+      const facts = { ...(its.dur ? { dur: its.dur } : {}), ...(its.w && its.h ? { w: its.w, h: its.h } : {}) };
+      const license = hit.license ? { license: hit.license } : {};
+      if (hit.note) told.push(`${path}: ${hit.note}`);
+      files.push(file ? { path, commit: (target) => rename(file, target).catch(() => copyFile(file, target)) } : { path, bytes: /** @type {{ bytes: Uint8Array }} */ (/** @type {unknown} */ (got)).bytes });
+      index.push({ src: path, kind: 'video', ...facts, from: { mode: 'search', prompt, provider, sourceUrl: hit.page, credit: hit.credit, ...license } });
+      clips.push({ src: path, ...facts, source: 'web', credit: hit.credit, ...license, page: hit.page });
+    }
+    if (!files.length) throw new Error(`${service} found no clips for "${prompt}". Try other words.`);
+  } catch (e) { await cleanup(); throw e; }
+  return { files, index, receipt: { provider, clips, asked, landed: files.length, ...notes(told) }, ...(kept ? { cleanup } : {}) };
+}
+
+/** A clip's length and picture size as its file says them (ffprobe); nothing where it cannot be read. @param {string} file */
+function clipFacts(file) {
+  return new Promise((/** @type {(facts: { dur?: number, w?: number, h?: number }) => void} */ done) => {
+    execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], { timeout: 15_000, windowsHide: true }, (error, out) => {
+      try {
+        const said = JSON.parse(String(out));
+        const { width: w, height: h } = said.streams?.[0] ?? {};
+        const dur = round(Number(said.format?.duration));
+        done(error ? {} : { ...(dur > 0 ? { dur } : {}), ...(w > 0 && h > 0 ? { w, h } : {}) });
+      } catch { done({}); }
+    });
+  });
+}
+
+/** A search's words with nothing a search engine reads as a sign of its own (`site:`, quotes, brackets, a leading `-`). */
+export const plainWords = (/** @type {string} */ prompt) =>
+  prompt.replace(/[^\p{L}\p{M}\p{N}.'’-]+/gu, ' ').split(' ').map(bareWord).filter(Boolean).join(' ');
+/** a word without the signs at its ends, each looked at once however many there are */
+function bareWord(/** @type {string} */ word) {
+  let from = 0, to = word.length;
+  while (from < to && "-.'".includes(word[from])) from += 1;
+  while (from < to && "-.'".includes(word[to - 1])) to -= 1;
+  return word.slice(from, to);
 }
 
 /** The receipt's `notes` (flags a service could not honor), only when there are some. */
@@ -690,6 +764,9 @@ const FULL = /maximum number of custom voices|voice_limit_reached|voice limit|to
  * @param {string} scope @param {string} sampleSha256
  */
 export const sampleVoiceName = (scope, sampleSha256) => `${SAMPLE_PREFIX}${createHash('sha256').update(scope).update('\0').update(sampleSha256).digest('hex').slice(0, 32)}`;
+
+/** Whether a voice of the account is a recording's clone (`sampleVoiceName`), left out of voice lists. @param {string} name */
+export const isSampleVoice = (name) => /^bobbyfilm-[0-9a-f]{32}$/.test(name);
 
 /**
  * The voice of a recording a run brings (`--voice-sample`, a WAV): cloned at the provider the first time, then found

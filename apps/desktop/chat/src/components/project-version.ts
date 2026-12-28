@@ -1,6 +1,7 @@
 import type { PromptDisplay, TurnAttachment } from '@bobbyfilm/shared';
 import type { FileChange } from '@/lib/file-changes';
 import type { Balance } from '@/lib/balance';
+import type { ChatQuoteItem } from '@/lib/chat-quotes';
 
 /**
  * One turn of the conversation as the chat draws it: what the person said, what they brought, who answered, how
@@ -15,6 +16,8 @@ export interface ProjectVersion {
   promptDisplay?: PromptDisplay;
   /** What came with the message (names and thumbnails). */
   attachments: TurnAttachment[];
+  /** Assistant reply passages and comments quoted on this message (lib/chat-quotes). */
+  chatQuotes?: ChatQuoteItem[];
   posterUrl?: string;
   status: 'ready' | 'active' | 'failed';
   current: boolean;
