@@ -164,10 +164,12 @@ export function folderFiles(root, { inject = PAGE_INJECT, timelineInject = injec
   /* the folder's own files, served as the kernel serves a folder (folder-server.mjs), and the film's among them */
   /** @type {Map<string, string>} */
   const photos = new Map();
+  /* `bf-original` is BobbyFilm's name for the original-bytes query; `of-original` is kept for older callers */
+  const original = (query) => query?.has('film-facts') || query?.has('of-original') || query?.has('bf-original');
   const files = folderServer(root, {
     headers: extraHeaders, missed, parallelMedia, pageIdentity: Boolean(snapshot) && !clipView && inject === PAGE_INJECT,
     prepare: (file, query, source, response) => {
-      if (query?.has('film-facts') || query?.has('of-original')) return;
+      if (original(query)) return;
       if (macHeic(file)) {
         const controller = new AbortController();
         const closed = () => controller.abort();
@@ -201,7 +203,7 @@ export function folderFiles(root, { inject = PAGE_INJECT, timelineInject = injec
     /* reads for source bytes or metadata bypass the picture the timeline plays */
     swap: (asked, query, source, referer) => {
       onSource?.(asked, source);
-      return query?.has('film-facts') || query?.has('of-original') ? null : photos.get(asked) ?? swap?.(asked, query, source, referer);
+      return original(query) ? null : photos.get(asked) ?? swap?.(asked, query, source, referer);
     },
     page: ({ file, asked, rel, query, res, headers }) => {
       const film = rel === `/${FILM_FILE}` || rel.endsWith(`/${FILM_FILE}`);
@@ -300,7 +302,7 @@ export function folderFiles(root, { inject = PAGE_INJECT, timelineInject = injec
       else {
         // The URL names the original even when Chromium is reading its transparent
         // WebM copy. Borrow only the packet grid of a matching full-length copy.
-        const copy = process.platform === 'darwin' && swap && !query?.has('of-original') && !(query?.has('bf-grade') || query?.has('of-grade'))
+        const copy = process.platform === 'darwin' && swap && !original(query) && !(query?.has('bf-grade') || query?.has('of-grade'))
           ? swap(file, new URLSearchParams(), file, req.headers.referer) : null;
         const cached = copy && (copy.startsWith(join(root, '.bobbyfilm', 'cache', 'seek') + sep)
           || copy.startsWith(join(root, '.bobbyfilm', 'cache', 'proxies') + sep));

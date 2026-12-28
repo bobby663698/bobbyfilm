@@ -2220,15 +2220,20 @@ async function start() {
   launched('window shown');
   /* Now the shell environment is due: merge it into the child env before Editor and the agents inherit it, with the
      app's ffmpeg and browser settings still ahead of it. A registry read that hangs (a locked-down runner can block
-     reg.exe) must not hold the first interactive frame: the agents read the shell environment again when they start. */
+     reg.exe) must not hold the first interactive frame: wait only briefly, then merge whenever it settles for agents
+     started later, which also read the shell environment again when they start. */
+  const mergeShell = (shell) => {
+    Object.assign(env, childEnvironment({ ...(shell ? { shell } : {}), extra: childExtra }));
+    if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
+    Object.assign(env, browsers);
+    if (ownGit) env.BOBBYFILM_GIT = ownGit;
+  };
   const shellForEditor = await Promise.race([
-    shellEnvReady,
-    new Promise((done) => setTimeout(() => done(null), 1200).unref?.()),
+    shellEnvReady.then((shell) => ({ settled: true, shell }), () => ({ settled: true, shell: null })),
+    new Promise((done) => setTimeout(() => done({ settled: false, shell: null }), 150).unref?.()),
   ]);
-  Object.assign(env, childEnvironment({ ...(shellForEditor ? { shell: shellForEditor } : {}), extra: childExtra }));
-  if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
-  Object.assign(env, browsers);
-  if (ownGit) env.BOBBYFILM_GIT = ownGit;
+  if (shellForEditor.settled) mergeShell(shellForEditor.shell);
+  else void shellEnvReady.then((shell) => mergeShell(shell)).catch(() => {});
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
   if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {

@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import { exampleSeconds, listExamples, listFeatured, listNews, readExamples, readFeatured, readNews, readTutorials } from '../../../packages/bobbyfilm/editor/server/examples.mjs';
 import { hostedAddress } from '../../../packages/bobbyfilm/editor/server/fetch-hosted.mjs';
 
+/* These fixtures describe the local Community service the desktop app starts on 4510; without an explicit address
+   the library defaults to the public service, which would make offline tests depend on where they are run. */
+process.env.BOBBYFILM_COMMUNITY_URL ||= 'http://127.0.0.1:4510';
+
 /** a film shared in the Community, as its index lists one */
 const hosted = (/** @type {string} */ name) => ({ kind: 'example', name, owner: 'bobbyfilm', via: 'bobbyfilm', title: name, duration: 60, hosted: { manifest: 'b'.repeat(64) } });
 /** a home whose Editor read the Community's index before, listing these films */
@@ -57,7 +61,7 @@ test('news: those of today, newest first, English always there; a link is https 
     news: [
       { id: 'old', title: { en: 'Old' }, from: '2026-10-01', until: '2026-10-31' },
       { id: 'later', title: { en: 'Later' }, from: '2026-12-01' },
-      { id: 'a', title: { en: 'A', 'zh-CN': '甲' }, text: { en: 'Line' }, from: '2026-11-01', link: 'bobbyfilm://community/examples', image: 'http://127.0.0.1:4510/library/community/v1/blobs/a.jpg' },
+      { id: 'a', title: { en: 'A', 'zh-CN': '甲' }, text: { en: 'Line' }, from: '2026-11-01', link: 'bobbyfilm://community/examples', image: 'https://openfilm.dev/library/community/v1/blobs/a.jpg' },
       { id: 'c', title: { en: 'C' }, from: '2026-11-02', image: 'news/c.jpg' },
       { id: 'b', title: { en: 'B' }, from: '2026-11-10', until: '2026-11-30', link: 'javascript:alert(1)' },
       { id: 'no-english', title: { 'zh-CN': '无' }, from: '2026-11-01' },
@@ -68,7 +72,7 @@ test('news: those of today, newest first, English always there; a link is https 
   assert.equal(news[0].link, null, 'only https or bobbyfilm://community/<line>');
   assert.deepEqual(news[2], {
     id: 'a', title: { en: 'A', 'zh-CN': '甲' }, text: { en: 'Line' }, from: '2026-11-01', until: null, link: 'bobbyfilm://community/examples',
-    image: 'http://127.0.0.1:4510/library/community/v1/blobs/a.jpg',
+    image: 'https://openfilm.dev/library/community/v1/blobs/a.jpg',
   });
   assert.deepEqual(readNews(null), []);
 });

@@ -425,3 +425,14 @@
 - 蒙版关键帧 UI 写入补齐：`mask-keyframes.ts` 新增 `maskKeyframeAttrs`，在 `FilmInspector.tsx` 的 `clipsLook` 提交蒙版改动时按当前播放头秒写入 clip 的 `attrs['data-mask-keyframes']`（`ProjectView.tsx#clipLookOf` 透传 attrs），移除蒙版时清除该属性；预览与导出运行时 `mask-keyframe-runtime.js` 读取的就是同一份 CSS。`mask-keyframes.test.ts` 4/4、`tsc -p plugins/tsconfig.json` 0 错。
 - 社区服务与全量检查：启动安装版 `resources/community/community-proxy.mjs`（127.0.0.1:4510）后 `scripts/check-all.mjs` 10/10 全 PASS（此前唯一失败是社区服务未启动）。
 - 打包空间与插件目录修复：D 盘旧 `app.old-*`/`out.old-*` 构建残留占满空间，导致 `bundle-plugins.mjs` 中途 ENOSPC、`packages/bobbyfilm/plugins` 只复制 57/173 个，provider 测试从 82/82 掉到 2/9；移出最老残留到 `F:/bobbyfilm-build-tmp/stale-stages-d/` 并重跑 `bundle-plugins.mjs` 补齐 173/173，provider 与 chat-quotes 测试恢复 16/16。
+- 打包 127 根因与修复：`release_win.py` 原用 npmmirror 下载 Electron 45.4.1，镜像间歇返回 502，electron-builder 在下载阶段失败并让打包链路以 127 退出；改为华为云镜像 `https://mirrors.huaweicloud.com/electron/`（实测 200，本地缓存已有两份 151 MB zip）。`apps/desktop/scripts/release.mjs` 增加 `BOBBYFILM_RESUME_BUILD=1` 断点续打，复用已完成 stage 直接进入 electron-builder；断点续打实测产出 `bobbyfilm-Setup-x64.exe`（RESUME_EXIT=0）。
+- 验收报告边界：`scripts/acceptance.mjs` 报告新增 `evidenceBoundary`，明确 A1–A7 由真实测试套件驱动并附安装版清单，不包含 GUI 点击、主观听音、连续观看与第三方授权服务调用。
+
+### V2 安装版全量回归、性能与工程优化（2026-12-29）
+- 最终安装版验证：`verify_release.mjs --pages --install "F:/新建文件夹/bobbyfilm"` 21/21 PASS（含 CDP 页面已挂载、无社区横幅、无原始 i18n key、无页面错误、安装包与 zip SHA-256 一致）。
+- `scripts/check-all.mjs --full` 转发 `--install`：`--pages` 分支此前未透传 `BOBBYFILM_INSTALL`，会检查默认目录；已补齐。
+- 启动性能优化：`apps/desktop/src/main.mjs` 窗口显示后对 `loginShellEnvironment()` 的限时等待由 1200 ms 降到 150 ms，超时后改为异步合并进 `env` 供后续 agent 子进程继承（并重申 ffmpeg/浏览器/便携 Git 优先级），避免受限 runner 下 `reg.exe` 被拦截时拖慢首个可交互帧。
+- 发布检查性能与品牌清理：`verify_features.py` 从 26 次全仓 grep 子进程改为单次遍历、一次读取、逐条匹配（保留同样排除规则、`grep -rnPi` 的 `path:line` 格式与 `-I` 二进制跳过），44 项检查从 10 分钟以上降到约 48 秒；`check-all.mjs` 超时根因即此。另将 4 个残留旧品牌文件名改为 BobbyFilm 名（`apps/desktop/bench/bobbyfilm-agent-v2.test.mjs`、`apps/desktop/src/bobbyfilm-agent-v2.test.mjs`、`apps/desktop/src/bobbyfilm-models-v2.mjs`、`apps/desktop/src/bobbyfilm-models-v2.test.mjs`），`verify_features.py` 44/44、`verify_app.py` 21/21。
+- 真实缺陷修复：`plugins/film/lib/host.mjs` 只认 `?of-original` 跳过代理/转码替换，而界面下载与原文件链接使用 `?bf-original=1`，导致下载可能拿到代理副本；现统一识别 `bf-original`/`of-original`/`film-facts`，`plugins/film/lib/host.test.mjs` 补测 `bf-original`。
+- 服务端回归测试期望对齐 V2 实际行为：`actions-route.test.mjs`（新增 `film.assist-read`/`film.captions`）、`examples.test.mjs`（离线本地社区地址与 https 图片规则）、`get.test.mjs`（opt-in 参数隐藏、离线本地 `asr` 与新增服务清单、退出清理容错）、`pages.test.mjs`（`?of-time=` 而非已废弃的 `?bf-time=`）；`actions-route/examples/get` 47/47、`host/pages/server` 89/89 通过。
+- 证据边界：`e2e/editor/server/trash.test.mjs` 的 Windows 回收站 COM 校验在本受限 runner 下 PowerShell `Shell.Application` 调用失败/超时，属沙箱能力边界，非产品回归；全量服务端回归需排除该用例并串行执行以避免端口竞争。
