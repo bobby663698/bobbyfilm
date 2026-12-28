@@ -17,6 +17,7 @@ import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui
 import { filmApi, listExports, type FilmReview } from '@bobbyfilm/film/page';
 import { aggregateReviews, summarize, type ReviewRow } from '../../lib/review-center';
 import { ReviewPanel } from './ReviewPanel';
+import { ScreeningWindow } from './ScreeningWindow';
 
 type Job = { id: string; name: string; file: string; project?: string };
 type Filter = 'all' | 'tofix' | 'unconfirmed' | 'failed' | 'history';
@@ -36,6 +37,7 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
   const [error, setError] = React.useState('');
   const [filter, setFilter] = React.useState<Filter>('all');
   const [open, setOpen] = React.useState<Job | null>(null);
+  const [screeningOpen, setScreeningOpen] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setBusy(true); setError('');
@@ -96,6 +98,10 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
               <p className="mt-0.5 text-[11.5px] text-[var(--text-faint)]">{x('intro')}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <button type="button" data-review-center-screening="" onClick={() => setScreeningOpen(true)} title={t('plugin.cut.screening.title')} aria-label={t('plugin.cut.screening.title')}
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
+                <ClipboardList size={13} /> {t('plugin.cut.screening.title')}
+              </button>
               <button type="button" data-review-center-reload="" onClick={() => void load()} title={x('reload')} aria-label={x('reload')}
                 className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><RefreshCw size={15} /></button>
               <button type="button" data-review-center-close="" onClick={onClose} title={x('close')} aria-label={x('close')}
@@ -180,6 +186,7 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
       </div>
       {open ? <ReviewPanel projectId={open.project ?? projectId} jobId={open.id} file={open.file} name={open.name} onClose={() => setOpen(null)}
         onLocate={(ms) => onLocate?.(open.project ?? projectId, ms)} /> : null}
+      {screeningOpen ? <ScreeningWindow projectId={projectId} onClose={() => setScreeningOpen(false)} /> : null}
     </>,
     document.body,
   );

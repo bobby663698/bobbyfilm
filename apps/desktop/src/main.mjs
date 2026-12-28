@@ -1255,9 +1255,15 @@ function answerEditor(message, reply) {
 /** Editor's own key and the vault of the person's service keys, opened from the keychain once (editor-secrets.mjs) */
 let secrets;
 
+/* Electron 45: isAsyncEncryptionAvailable avoids the deprecated sync check (and the registry probe it triggers on
+   Windows), so the editor's keychain check no longer holds back the first interactive frame. */
+const safeStorageReady = typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+  ? safeStorage.isAsyncEncryptionAvailable().catch(() => false)
+  : Promise.resolve(safeStorage.isEncryptionAvailable());
+
 async function runEditor(env, ffmpegSetup) {
   if (quitting) return;
-  if (secrets === undefined) secrets = editorSecrets({ dataDir: DATA, available: safeStorage.isEncryptionAvailable(), seal, unseal, log });
+  if (secrets === undefined) secrets = editorSecrets({ dataDir: DATA, available: await safeStorageReady, seal, unseal, log });
   let startedAt;
   const next = await startWindowEditor({
     secrets, ffmpegSetup,

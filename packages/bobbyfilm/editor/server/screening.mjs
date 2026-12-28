@@ -165,6 +165,35 @@ export async function screeningRoute(req, res, root, rest, readJson) {
       send(200, { ok: true, filter: store.filter, visible: filterItems(store.items ?? [], store.filter) });
       return true;
     }
+    if (body.action === 'state') {
+      const id = text(body.id);
+      const state = SCREEN_STATES.includes(/** @type {any} */ (text(body.state))) ? text(body.state) : null;
+      const item = (store.items ?? []).find((x) => String(x.id) === id);
+      if (!item || !state) { send(422, { ok: false, error: 'unknown item or state' }); return true; }
+      item.state = state;
+      await writeScreening(root, store);
+      send(200, { ok: true, item, visible: filterItems(store.items ?? [], store.filter) });
+      return true;
+    }
+    if (body.action === 'selection') {
+      store.selection = Array.isArray(body.ids) ? body.ids.map(String) : [];
+      store.rangeMs = Array.isArray(body.rangeMs) && body.rangeMs.length === 2 ? [ms(body.rangeMs[0]), ms(body.rangeMs[1])] : null;
+      await writeScreening(root, store);
+      send(200, { ok: true, selection: store.selection, rangeMs: store.rangeMs, targets: incrementalTargets((store.items ?? []).filter((x) => store.selection.includes(String(x.id))), store.made ?? []) });
+      return true;
+    }
+    if (body.action === 'compare') {
+      const compared = compareVersions(body.original ?? null, body.modified ?? null);
+      const { mapPosition, ...rest } = compared;
+      const atMs = Number(body.atMs);
+      send(200, { ok: true, ...rest, ...(Number.isFinite(atMs) ? { atMs, mappedMs: mapPosition(atMs) } : {}) });
+      return true;
+    }
+    if (body.action === 'incremental') {
+      const made = Array.isArray(body.made) ? body.made : store.made ?? [];
+      send(200, { ok: true, targets: incrementalTargets(Array.isArray(body.targets) ? body.targets : store.items ?? [], made) });
+      return true;
+    }
     if (body.note) {
       const next = upsertNote(store, body.note);
       await writeScreening(root, next);
