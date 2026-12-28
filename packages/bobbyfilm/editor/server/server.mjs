@@ -99,6 +99,8 @@ import { createAnalysisRoute } from './analysis-route.mjs';
 import { remakeRoute } from './remake-route.mjs';
 import { avatarRoute } from './avatar-route.mjs';
 import { hostAutocutRoute } from './host-autocut.mjs';
+import { timelineRecoveryRoute } from './timeline-recovery.mjs';
+import { folderOrganizationRoute } from './folder-organization.mjs';
 import { createAsks, getRoute, subtitleTranscriber, subtitleTranslator } from './get.mjs';
 import { chosenFolder, locations, savedRoot, sharedPref } from '../../src/locations.mjs';
 import { doctor } from '../../src/doctor.mjs';
@@ -1703,6 +1705,10 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (await avatarRoute(req, res, project.path, rest)) return;
     /* Batch 5: host video auto-cut suggestions persisted as editable, undoable project state */
     if (await hostAutocutRoute(req, res, project.path, rest)) return;
+    /* Batch 4 · 15: isolate a damaged timeline and recover the last valid version */
+    if (await timelineRecoveryRoute(req, res, project.path, rest)) return;
+    /* Batch 4 · 15: six logical folders, legacy associations without copying media */
+    if (await folderOrganizationRoute(req, res, project.path, rest)) return;
     if (!rest) {
       /* `folder`: the project's files on the film's origin, where the preview loads them */
       if (req.method === 'GET') {

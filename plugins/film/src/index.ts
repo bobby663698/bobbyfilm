@@ -140,6 +140,11 @@ export const filmApi = {
     const s = q.toString();
     return film().get<{ live: FilmReview | null; history: FilmReview[]; reports?: Record<string, FilmReview[]> }>(`${p(id)}/reviews${s ? `?${s}` : ''}`);
   },
+  /** 第 4 批 12：独立审片窗口与编辑器共用的一份审片记录（三态筛选、五态记录、批注、返修单与增量导出）。 */
+  screening: (id: string, filter?: string) =>
+    film().get<{ filter: string; items: any[]; notes: any[]; visible: any[]; selection?: string[]; rangeMs?: [number, number] | null }>(`${p(id)}/screening${filter ? `?filter=${encodeURIComponent(filter)}` : ''}`),
+  screeningPost: (id: string, body: Record<string, unknown>) =>
+    film().post<any>(`${p(id)}/screening`, body),
   /** 标一条 finding 为设计选择 / 待改 / 已看 / 已听；报告过期时拒绝（需重新审片）。 */
   markReviewFinding: (id: string, outputId: string, findingId: string, input: { hash: string; status: string; reviewer?: string; note?: string }) =>
     film().patch<{ report: FilmReview }>(`${p(id)}/reviews/${encodeURIComponent(outputId)}/findings/${encodeURIComponent(findingId)}`, input).then((r) => r.report),
