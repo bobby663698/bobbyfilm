@@ -44,7 +44,7 @@
  * release pipeline.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -64,7 +64,10 @@ const protocol = dirname(require.resolve('bobbyfilm/package.json'));
 const asked = process.argv.find((a) => a.startsWith('--arch='))?.slice('--arch='.length);
 const arch = asked === 'x64' || asked === 'arm64' ? asked : process.arch === 'arm64' ? 'arm64' : 'x64';
 const win = process.argv.includes('--platform=win');
-const work = join(desktop, '.release', win ? `win-${arch}` : arch);
+/* BOBBYFILM_RELEASE_ROOT: put the stage and installer on a drive with room when the checkout's drive is full.
+   Default is the usual `apps/desktop/.release` (git-ignored). */
+const releases = process.env.BOBBYFILM_RELEASE_ROOT ? resolve(process.env.BOBBYFILM_RELEASE_ROOT) : join(desktop, '.release');
+const work = join(releases, win ? `win-${arch}` : arch);
 const stage = join(work, 'app');
 const out = join(work, 'out');
 /* the Developer ID ("Name (TEAMID)") and its team, from the environment (the release pipeline's secrets) */
@@ -174,15 +177,19 @@ const platform = win ? 'win32' : 'darwin';
 const localFfmpeg = process.env.BOBBYFILM_FFMPEG_DIR;
 if (localFfmpeg && existsSync(localFfmpeg)) {
   /* BOBBYFILM_FFMPEG_DIR: ffmpeg.exe + ffprobe.exe already on this computer (no download) */
-  cpSync(localFfmpeg, join(runtime, 'ffmpeg'), { recursive: true });
-  console.log(`ffmpeg from ${localFfmpeg}`);
+  const from = realpathSync(localFfmpeg);
+  cpSync(from, join(runtime, 'ffmpeg'), { recursive: true });
+  console.log(`ffmpeg from ${from}`);
 } else if (!skipFfmpeg && ffmpegDownloadable(platform, arch)) await fetchFfmpeg(join(runtime, 'ffmpeg'), { platform, arch, license: true });
 else if (!skipFfmpeg) console.warn(`No ffmpeg build for ${platform}-${arch}: this app downloads none either; people install their own.`);
 const localBrowsers = process.env.BOBBYFILM_BROWSERS_DIR;
 if (localBrowsers && existsSync(localBrowsers)) {
-  /* BOBBYFILM_BROWSERS_DIR: a ms-playwright folder already on this computer (no download) */
-  cpSync(localBrowsers, join(runtime, 'ms-playwright'), { recursive: true });
-  console.log(`browsers from ${localBrowsers}`);
+  /* BOBBYFILM_BROWSERS_DIR: a ms-playwright folder already on this computer (no download). Resolve links first:
+     cpSync on a symlink source tries to create a symlink at the destination and fails with EEXIST when a runtime
+     folder from an earlier build is already there. */
+  const from = realpathSync(localBrowsers);
+  cpSync(from, join(runtime, 'ms-playwright'), { recursive: true });
+  console.log(`browsers from ${from}`);
 } else if (!skipBrowser) {
   run(process.execPath, [join(stage, 'node_modules/playwright-core/cli.js'), 'install', 'chromium-headless-shell'], {
     env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: join(runtime, 'ms-playwright'), PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: win ? 'win64' : arch === 'arm64' ? 'mac15-arm64' : 'mac15' },
