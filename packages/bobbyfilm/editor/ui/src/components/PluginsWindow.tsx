@@ -10,6 +10,7 @@ import { articleTitle, useArticle } from '@/lib/community-tutorials';
 import { useCommunityService } from '@/lib/community-service';
 import { useCurrentAccount } from '@/lib/community-profiles';
 import { useCommunitySearch } from '@/lib/community-search';
+import { watchCommunity } from '@/lib/community-live';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Blocks, Bookmark, Clapperboard, Import, LibraryBig, MessagesSquare, Plus, Rss, Sparkles, Trophy, Upload, Users } from 'lucide-react';
@@ -63,6 +64,11 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
   const searchAnchor = React.useCallback(() => search.current?.closest('label') ?? null, []);
   /* what needs the Community's service is not offered where there is none */
   const service = useCommunityService();
+  /* automatic checks of the Community's index while its page is open, including on focus and on coming back online */
+  React.useEffect(() => {
+    if (!open || !host || !editorHost) return undefined;
+    return watchCommunity();
+  }, [open, host, editorHost]);
   const publishItems = usePublishItems();
   /* Editor in a browser has no Community (lib/plugins-window: its ways in say what the desktop app adds) */
   if (!open || !editorHost) return null;

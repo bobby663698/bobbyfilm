@@ -149,8 +149,9 @@ function FilmGets({ film, onRemix }: { film: FilmExample; onRemix: () => void })
       <header className={styles.getsHead}>
         <h2>{t('film.gets')}</h2>
         <span>{t('film.getsNote')}</span>
-        <button type="button" className={`${styles.pill} ${styles.primary}`} onClick={onRemix} title={t('film.remixHow')}><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>
+        <button type="button" className={`${styles.pill} ${styles.primary}`} onClick={onRemix} title={t('film.remixHow')} data-film-join-canvas=""><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>
       </header>
+      <p className={styles.total} data-film-readonly-note="">{t('film.readonlyNote')}</p>
       {contents?.parts.length ? (
         <ul className={styles.parts}>
           {contents.parts.map((id) => {
@@ -166,7 +167,7 @@ function FilmGets({ film, onRemix }: { film: FilmExample; onRemix: () => void })
           </li>
         </ul>
       )}
-      {total ? <p className={styles.total}>{total}</p> : null}
+      {total || film.license ? <p className={styles.total} data-film-license="">{[total, film.license].filter(Boolean).join(' · ')}</p> : null}
     </section>
   );
 }

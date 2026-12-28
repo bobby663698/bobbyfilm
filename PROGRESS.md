@@ -320,3 +320,12 @@
 - 分镜进入时间线：核对 `board.sendToFilm`（cut 节点右键送入剪辑）、`onAddToFilm`（file 节点加入剪辑）与 `plugins/canvas/src/index.tsx` 的 `addTo('cut', paths, {show:true})` 均已接通。
 - 测试：`canvas-viewport.test.ts` 2/2（按项目/板独立保存读取、非法值忽略与损坏恢复）；`make.test.ts` 1/1（10:1/1:10 与超界夹取、模型比例限制）；`exports.test.mjs` 的 delivery frame 用例 1/1（10:1 与 1:10 导出比例）；`tsc -p editor/ui` 与 `tsc -p plugins` 0 错；`check-i18n plugins/canvas/i18n` 五语一致。
 - 未覆盖 / 注意：装机后按验收在缩放态生成节点、切板/切走再回来核对视角/连线/用户修改；右键与命令各存一次并核对素材库出现与可再用；10:1 与 1:10 项目创建、保存、重开、导出全链路实测；Windows 菜单与实际快捷键（实际大小、引用、连线）逐项核对。
+
+### V2 第 1 批 · 305 社区自动检查、刷新与离线状态（2026-12-28）
+- 最后成功同步时间：新增 `packages/bobbyfilm/editor/ui/src/lib/community-sync.ts`（`bobbyfilm.community.sync.v1`，`lastSuccessAt` / `lastFailureAt` / `error`，`createCommunitySync` / `noteSyncSuccess` / `noteSyncFailure` / `useCommunitySync`）；`community-live.ts` 的 `refreshCommunity()` 仅在拿到 `revision` 时记成功，超时、无目录、限流、断网均记失败且不推进 `lastSuccessAt`。新增 `community-sync.test.ts` 2/2。
+- 服务端刷新路由：新增 `packages/bobbyfilm/editor/server/community-refresh.mjs`（`checkCommunityRefresh`，真实读一次 `fetchCommunityIndex(..., {refresh:true})`，仅返回 `revision` 或 `retryAfterMs`，失败/损坏不返回 revision）与 `community-refresh.test.mjs` 1/1；`server.mjs` 新增 `GET /api/community/refresh`。
+- 自动检查与手动刷新：`PluginsWindow.tsx` 在社区页打开时启动 `watchCommunity()`（含 focus/online/visibilitychange 补齐与离线退避），关闭时停止；`PluginsPane.tsx` 的离线提示接入 `useCommunitySync()` 显示「离线 · 上次成功同步：{time}」或「离线 · 尚未成功同步过」，重试按钮同时触发 `refreshCommunity()` 与目录重读；五语新增 `assetDrawer.syncOffline/syncOfflineNever`。
+- 4 GB 上限：`community-share.mjs` 新增 `checkShareCeiling`（视频与其余附件各自 4 GB），`startShare` 在读取文件前拒绝超限并返回 `422 too-big-video/too-big-attachment`；`community-share.test.mjs` 追加 C16 用例（带 ffmpeg 路径全量 29/29）。
+- 标签检索与活动信息：`examples.mjs` 的 `readExamples` 透传真实 `license`、`readNews` 透传真实 `activity`（reward/body/join/tag/prizes/closes/judging，按语言，仅保留服务列出的字段）；`Example`/`FilmExample`/`News` 类型同步；`FilmsPage` 搜索匹配 `tags` 并在筛选菜单新增真实标签筛选（按出现次数排序，不编造），五语新增 `film.filterTag/tagAll`；`ProjectsSidebar` 活动卡显示活动时段 `from–until` 与服务列出的奖励/资格。`FilmPage` 的 `FilmGets` 明确「只读预览」与「加入我的画布」（`data-film-readonly-note` / `data-film-join-canvas`），显示真实许可证与内容清单；五语新增 `film.readonlyNote`。
+- 测试：`community-home.test.mjs` 追加标签/许可证/活动真实透传用例；社区相关 37/37；`tsc` editor/ui、chat、shell、plugins 全 0 错；`check-i18n` 4885 词五语一致、`check-i18n-used` 377 文件全齐、`check-imports` 2760/530 全导出。
+- 未覆盖 / 注意：本机无发布授权与真实线上活动参与，线上发布保持未验证；自动检查与断网恢复、一次真实上新/同名修订、活动资格、只读预览与加入我的画布、4 GB 实际文件拒绝均待统一打包安装后按 `04_素材与社区操作验收.md` 逐项实测。

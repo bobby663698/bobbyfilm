@@ -14,6 +14,7 @@
  * and are put in place, nothing read.
  */
 import * as React from 'react';
+import { noteSyncFailure, noteSyncSuccess } from './community-sync.ts';
 
 /** An entry's counts, as the Community says them. */
 export type SocialCount = { likes: number; comments: number; remixes?: number; views?: number };
@@ -87,13 +88,17 @@ export function refreshCommunity(): Promise<number> {
   checking ??= fetch('/api/community/refresh', { cache: 'no-store' }).then(async (response) => {
     if (!response.ok) throw new Error(String(response.status));
     const result = await response.json() as { revision?: string; retryAfterMs?: number };
-    if (!result.revision) return result.retryAfterMs || 5000;
+    if (!result.revision) {
+      noteSyncFailure(result.retryAfterMs ? 'rate-limited' : 'no-catalog');
+      return result.retryAfterMs || 5000;
+    }
+    noteSyncSuccess();
     if (revision !== result.revision) {
       revision = result.revision;
       tell({ change: 'index' });
     }
     return live ? 120_000 : 30_000;
-  }).catch(() => 10_000).finally(() => { checking = undefined; });
+  }).catch(() => { noteSyncFailure('offline'); return 10_000; }).finally(() => { checking = undefined; });
   return checking;
 }
 

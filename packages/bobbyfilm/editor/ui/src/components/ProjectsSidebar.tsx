@@ -136,6 +136,9 @@ function NewsCard() {
   }, []);
   if (!news) return null;
   const said = (words: Record<string, string>) => words[lang] ?? words[lang.split('-')[0]!] ?? words.en ?? '';
+  /* the activity's own reward/eligibility and its days, only when the service listed them */
+  const reward = news.activity?.reward ? said(news.activity.reward) : '';
+  const period = `${news.from}${news.until ? ` – ${news.until}` : ''}`;
   const open = () => {
     const link = news.link;
     if (!link) return;
@@ -153,6 +156,8 @@ function NewsCard() {
         {news.image ? <img src={news.image} alt="" /> : null}
         <strong>{said(news.title)}</strong>
         {said(news.text) ? <small>{said(news.text)}</small> : null}
+        {reward ? <small data-projects-news-reward="">{reward}</small> : null}
+        <small data-projects-news-period="">{period}</small>
       </button>
       <button type="button" className={styles.newsHide} aria-label={t('projects.newsClose')} title={t('projects.newsClose')} onClick={hide}><X size={13} /></button>
     </div>
