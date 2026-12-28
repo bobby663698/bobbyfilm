@@ -240,3 +240,5 @@
 - 基线实测（当前安装版，热启动）：window visible +1040 ms、main interactive +2977 ms、5 进程 / 1 窗口、4747+4510 监听、总 WorkingSet 815.7 MB、句柄 2995。
 - C 盘处理：核对时剩 3.87 GB（低于 4 GiB 色彩归一化阈值），已将 2363 个 `bf-*` 测试临时目录、`bobbyfilm-desktop-updater`（548 MB）、`update-backup`（266 MB）与 21 个 fixture/stale 更新残留移入 `D:/bobbyfilm-build-tmp/c-quarantine/`（可逆，未删除）；C 盘回到 5.01 GB。
 - 说明：第 0 批无产品代码改动，不重新打包、不重复装机；本轮只新增两份文档与进度记录。
+- 提交与同步：`57aaa0a`（文档与进度），GitHub main `f87a9fcd0a11`；复跑 `health-check.mjs` 11/11 PASS（`phase0-health.log`），C 盘 4.65 GB。
+- 异常与恢复：提交前发现 79 个 `skills` 跟踪文件在工作区被删（`packages/bobbyfilm/skills/bundled` 66 个、`plugins/*/skills` 13 个），原因未定位，已 `git checkout --` 从 HEAD 全部恢复，工作区干净，目录内容与 HEAD 一致。
