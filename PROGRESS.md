@@ -397,3 +397,31 @@
 - 打包修复：把第 3/4 批的 `voice-detect`、`shot-detect`、`clip-effects`、`auto-color`、`captions-command`、`screening`、`compatibility` 纯逻辑模块迁到 `packages/bobbyfilm/editor/server/` 并在 `package.json` 导出为 `bobbyfilm/kernel/server/*`，插件目录改重导出；解决 `analysis-route.mjs` 在 asar 中跨到 `plugins/film/server/` 找不到的启动失败。
 - 验证：`host-autocut.test.mjs` 5/5；相关服务端回归 18/18；`check-imports` 2828/548 全导出。装机后 11/11 全量通过（含运行页面），空 PATH 下便携 Git 可独立提交；安装版 `F:/新建文件夹/bobbyfilm` 与 `F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe` 已同步。
 - 待续：真实 60 条 / 740 条字幕批次的逐条复核实测、真实授权服务调用与有声导出样本，以及 Codex 独立验收。
+
+### V2 第 2 批 · 06 配套服务与对话引用（2026-12-29）
+- 官方服务从 18 个扩到 23 个：`scripts/service-plugins.mjs` 新增 `fishaudio`（S3 Pro / Drama 3 / Transcribe 2 Pro、SSE 词级时间戳、录音克隆、429 退避与余额不足真实原因）、`firecrawl`（v2 search/scrape、Instant/Ultra、creditsUsed、Markdown 落盘）、`internet-archive`（keyless 公共领域老片，限定 Prelinger/Universal Newsreels/FedFlix，150 MB 流式下载）、`nasa`（keyless Image/Video Library，署名与版权文字排除）、`wikimedia-commons`（keyless PD/CC0/CC BY 许可过滤、忙时重试、流式下载与清理）。五个新服务全部含代码、清单、图标、测试并统一 `@bobbyfilm/*` 包名与 `bobbyfilm` 依赖。
+- `packages/bobbyfilm/editor/server/get.mjs` 新增 `web-search --objective` 的 opt-in 机制（仅对声明 `takes` 的服务显示与传递）；Brave/Tavily/Firecrawl 明确不声明，测试确认请求与无 objective 时完全一致。`service-manifest.mjs` 校验并保留 `takes`，`declaredOf` 对齐 `models[].spec`/`linkedSpec`/`dialogue`/`clones`/`legacy`/`takes`，刷新全部官方服务清单。
+- `providers/common.mjs` 新增 `programHeaders()`（纯 `BobbyFilm/<version>`，不夹带上游域名）、流式 `downloadTo()`、支持 `init`/`license`/`note`/`most` 的 `foundPictures`/`foundClips`、`plainWords()`、`isSampleVoice()`；Door 机制不变，服务代码不可读 `ctx.key`。
+- `plugins/fal/fal.mjs` 接入 Kling 4.5 Preview（`kling/v4.5-preview/text-to-video`、`image-to-video`、`draft-to-video`）：480p Draft 返回 `draftId`/`draftExpiresAt`，`--draft --draftId` 转 1080p；不静默切换模型或计费。
+- 对话引用与评论回复完整接线：新增 `chat-quotes.ts`（`bobbyfilm.chat_reference.v1`、锚点校验、草稿去重、`<chat_references>` 协议与转义）、`chat-quote-dom.ts`（`bf-quote-*` 高亮、Range 恢复、选区读取）、`ChatSelectionQuote.tsx`（浮动工具栏、引用评论框、composer chips）；`Markdown.tsx` 增加 `selectionAnchor` 与块锚点，`AgentActivityRow.tsx` 增加 `ChatTurnAnchorContext` 与 `data-message-id`/`data-turn-label`，`App.tsx` 接入 `quoteDrafts`、按会话保存/恢复、发送时拼 `<chat_references>`、落盘 `Turn.chatQuotes`，`ProjectConversation.tsx` 渲染已发送引用卡片并支持点击跳回原文，`project-versions.ts`/`project-version.ts` 透传 `chatQuotes`，`chat.css` 补齐 `.sel-bar`/`.quote-box`/`.quote-chips`/`.sent-quote`，五语新增 `chatQuote` 词条。
+- 顺手加固：`chat-store.ts` 的 `isSavedTurn` 过滤与 `readableTranscript` 容错，`local-agent-run.ts` 恢复对话时走 `readableTranscript`，避免单条损坏 transcript 拖垮整段回复。
+- 验证：新增服务与 fal/Brave/Tavily/清单测试 56/56；provider 全量与对话引用 82/82；`chat-quotes.test.mjs` 7/7；聊天前端 `tsc` 0 错；`check-imports` 2869/555、`check-i18n` 五语 4885 词一致；`verify_app.py` 21/21。提交 `b7fb833f3d2da2c509cf726779a9bc411fb2b76d` 已同步远端 main/dev。
+- 品牌清理：UA 改为纯 `BobbyFilm/<version>`，五个新服务统一 `@bobbyfilm/*` 包名与 `bobbyfilm` 工作区依赖，清除 firecrawl 的 `utm_source=openfilm` 与测试夹具旧品牌；`verify_app.py` 21/21、`verify_features.py` 44/44。
+- 启动优化：`main.mjs` 窗口显示后不再无限等待 `loginShellEnvironment()`（Windows 注册表读取在受限 runner 下可能卡住），改为 1.2 秒限时合并，超时由 agent 启动时自行读取；`agents.mjs` 已有 5 分钟模型静默超时终止与重试提示。
+- 验证：`verify-export-effects.mjs` 4/4（自动配色、片段效果、人声避让、速度曲线 1.27/1.28 s）；`verify-performance.mjs` 硬件 `d3d11va`、并发 4/1/1、4K 拖动 1820 ms / 51 MB、HEVC 多机位 `hevc_nvenc` 硬件编码与拖动成功。
+- 待续：品牌清理后的全量 `check-all`、打包安装与 11/11 复测，以及无响应 agent 的 ACP 层 stall 终止与重试补齐。
+
+### V2 第 2 批 · 07 Remake / Avatar 界面选择器（2026-12-29）
+- 新增 `packages/bobbyfilm/editor/ui/src/components/RemakeAvatarDialog.tsx`：两个页签直接调用项目路由 `/api/remake`（分析、生成时间线）与 `/api/avatar`（保存授权草稿、按真实音频对齐字幕、带来源进入 Cut）；Remake 仅分析参考片并在生成时间线时只用本项目素材且不引用参考画声字；Avatar 要求授权范围与语言、区分 Lily 与主播声音、展示幂等键；失败如实显示，不模拟服务调用。
+- 入口：`ProjectStarts.tsx` 的新建菜单与空页卡片加入「参考复刻 / 主播形象」，`ProjectsLibrary.tsx` 挂载对话框并选当前项目。五语新增 `remakeAvatar` 36 词一致。
+- 验证：UI `tsc` 0 错；五语 4921 词一致、378 文件界面词齐全；`check-imports` 2869/555 全导出。
+
+### V2 第 5 批 · 真实 60 条 / 740 条字幕逐条复核实测（2026-12-29）
+- 新增 `scripts/verify-real-batches.mjs`：对 `E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/{1208,1212,1223,mashup}` 的 60 条真实影片与 60 份 SRT 逐条配对，用 ffprobe 核验时长/分辨率/帧率/音轨，校验 740 条字幕时间顺序、非空正文与末条不超片长，并调用 `groupAssets`、`crossCheckCaptions`、`planHostAudio`、`planDeliveryCheck` 处理真实数据；证据落盘 `F:/bobbyfilm-build-tmp/export-evidence/host-autocut-real-batches.json` 含逐条文件、字幕数、正文与时间位置。
+- 实测结果：`ok=true`，60 条影片、60 份字幕、740 条 cue（1208=251、1212=144、1223=191、mashup=154），总时长 1,943,336 ms，60 条均带音轨，60 个独立分组，0759/0760 独立成片（`1223-34` / `1223-35`），0 条字幕时间越界；交付检查保留「抽帧/连续观看/主观听音/用户认可」4 项待验，不用程序检测冒充。
+- 修复真实缺陷：`packages/bobbyfilm/editor/server/host-autocut.mjs#planHostAudio` 原先输出二维数组给期望 `{from,to}` 的 `planDuckingKeys`，导致所有说话区间被过滤、音乐避让关键帧恒为 `[[0,1]]`；现统一兼容 `[from,to]` 与 `{from,to}` 并输出真实合并区间数。`host-autocut.test.mjs` 补强断言后有避让关键帧，5/5 通过。
+- 核对 ACP 无响应 agent：`apps/desktop/src/agents.mjs` 已有 `MODEL_STALL_MS=5min`、`agentPhase`、`cancel()`、10 秒兜底 `giveUp` 与 `agent-stalled` 重试提示，行为与验收一致。
+- 真实有声导出样本：新增 `scripts/verify-real-export.mjs`，对 0759 真实影片与 7 条真实 SRT 执行 `autoColor` 的 eq 链、字幕烧录、`planHostAudio` 说话区间生成的音乐避让关键帧与 `amix + alimiter` 混音，产出 `real-export-sample.mp4`（14.667 s、1080×1920、H.264 + AAC 双声道、15,040,790 B，亮度 86.33→89.23）；同一脚本用 `afftdn=nf=-25,deesser` 产出 `real-voice-repair.mp4`（31,859,936 B），证据见 `F:/bobbyfilm-build-tmp/export-evidence/real-export-evidence.json`。
+- 蒙版关键帧 UI 写入补齐：`mask-keyframes.ts` 新增 `maskKeyframeAttrs`，在 `FilmInspector.tsx` 的 `clipsLook` 提交蒙版改动时按当前播放头秒写入 clip 的 `attrs['data-mask-keyframes']`（`ProjectView.tsx#clipLookOf` 透传 attrs），移除蒙版时清除该属性；预览与导出运行时 `mask-keyframe-runtime.js` 读取的就是同一份 CSS。`mask-keyframes.test.ts` 4/4、`tsc -p plugins/tsconfig.json` 0 错。
+- 社区服务与全量检查：启动安装版 `resources/community/community-proxy.mjs`（127.0.0.1:4510）后 `scripts/check-all.mjs` 10/10 全 PASS（此前唯一失败是社区服务未启动）。
+- 打包空间与插件目录修复：D 盘旧 `app.old-*`/`out.old-*` 构建残留占满空间，导致 `bundle-plugins.mjs` 中途 ENOSPC、`packages/bobbyfilm/plugins` 只复制 57/173 个，provider 测试从 82/82 掉到 2/9；移出最老残留到 `F:/bobbyfilm-build-tmp/stale-stages-d/` 并重跑 `bundle-plugins.mjs` 补齐 173/173，provider 与 chat-quotes 测试恢复 16/16。

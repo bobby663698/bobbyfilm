@@ -4392,7 +4392,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const at = parseFilmDocLoc(clipLoc);
     const clip = at ? filmRef.current?.tracks[at.track]?.clips[at.clip] : undefined;
     if (!clip) return null;
-    return { css: typeof clip.style === 'string' ? clip.style : '', look: spans.find((s) => s.id === clip.id)?.look ?? null, cls: clip.class ?? '' };
+    return { css: typeof clip.style === 'string' ? clip.style : '', look: spans.find((s) => s.id === clip.id)?.look ?? null, cls: clip.class ?? '', attrs: clip.attrs ?? {} };
   }, [spans]);
   const openClipExportRef = React.useRef<(clipId: string) => void>(() => {});
   /* the picture's menu is built before Duplicate is: it reaches it through a ref */

@@ -8,7 +8,7 @@
  *                       folder, a repository, an example), each a card to press.
  */
 import * as React from 'react';
-import { ArrowUpRight, ChevronDown, Clapperboard, FolderOpen, Github, Plus, Sparkles, SquarePlus } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, Clapperboard, FolderOpen, Github, Plus, Sparkles, SquarePlus, UserRound } from 'lucide-react';
 import { useT } from '@/i18n';
 import { openPlugins } from '@/lib/plugins-window';
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu';
@@ -16,19 +16,20 @@ import styles from './ProjectStarts.module.css';
 
 export interface ProjectStartWays {
   busy: boolean;
-  onNew: () => void; onFolder: () => void; onGitHub: () => void; onAutoFilm: () => void;
+  onNew: () => void; onFolder: () => void; onGitHub: () => void; onAutoFilm: () => void; onRemakeAvatar: () => void;
 }
 
 /** The example films, in the Community (where each has its page: watched, copied into a project, pointed at). */
 export const openExampleFilms = () => openPlugins({ line: 'examples' });
 
-export function NewProjectButton({ busy, onNew, onFolder, onGitHub, onAutoFilm }: ProjectStartWays) {
+export function NewProjectButton({ busy, onNew, onFolder, onGitHub, onAutoFilm, onRemakeAvatar }: ProjectStartWays) {
   const t = useT();
   const more = React.useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = React.useState<{ x: number; y: number } | null>(null);
   const icon = { size: 16, strokeWidth: 1.6 } as const;
   const items: ContextMenuEntry[] = [
     { id: 'auto-film', label: t('autoFilm.menuLabel'), icon: <Sparkles {...icon} />, onSelect: onAutoFilm },
+    { id: 'remake-avatar', label: t('remakeAvatar.menuLabel'), icon: <UserRound {...icon} />, onSelect: onRemakeAvatar },
     { id: 'folder', label: t('projects.openFolderShort'), icon: <FolderOpen {...icon} />, onSelect: onFolder },
     { id: 'github', label: t('projects.githubShort'), icon: <Github {...icon} />, onSelect: onGitHub },
     { id: 'sep-example', separator: true },
@@ -46,7 +47,7 @@ export function NewProjectButton({ busy, onNew, onFolder, onGitHub, onAutoFilm }
   </>;
 }
 
-export function ProjectStarts({ busy, onNew, onFolder, onGitHub, onAutoFilm }: ProjectStartWays) {
+export function ProjectStarts({ busy, onNew, onFolder, onGitHub, onAutoFilm, onRemakeAvatar }: ProjectStartWays) {
   const t = useT();
   const mark = { size: 22, strokeWidth: 1.5, 'aria-hidden': true } as const;
   const way = (id: string, icon: React.ReactNode, label: string, run: () => void, making = false) => (
@@ -61,6 +62,7 @@ export function ProjectStarts({ busy, onNew, onFolder, onGitHub, onAutoFilm }: P
       <div className={styles.row}>
         {way('new', <SquarePlus {...mark} />, t('desktopNavigation.startBlank'), onNew, true)}
         {way('auto-film', <Sparkles {...mark} />, t('autoFilm.startCard'), onAutoFilm)}
+        {way('remake-avatar', <UserRound {...mark} />, t('remakeAvatar.startCard'), onRemakeAvatar)}
         {way('folder', <FolderOpen {...mark} />, t('projects.openFolderShort'), onFolder)}
         {way('github', <Github {...mark} />, t('projects.githubShort'), onGitHub)}
         {way('example', <Clapperboard {...mark} />, t('desktopNavigation.startExample'), openExampleFilms)}

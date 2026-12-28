@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MASK_KEYFRAMES_ATTR, maskAtCssKey, maskCssKey, maskKeyframesFromTrack, putMaskKeyframe, readMaskKeyframes, removeMaskKeyframe, writeMaskKeyframes, type KeyframeElement } from './mask-keyframes.ts';
+import { MASK_KEYFRAMES_ATTR, maskAtCssKey, maskCssKey, maskKeyframeAttrs, maskKeyframesFromTrack, putMaskKeyframe, readMaskKeyframes, removeMaskKeyframe, writeMaskKeyframes, type KeyframeElement } from './mask-keyframes.ts';
 import type { Mask } from './clip-mask.ts';
 
 const el = (attrs: Record<string, string> = {}): KeyframeElement => {
@@ -49,4 +49,22 @@ test('tracked samples produce keyframes with manual offset and low-confidence ga
   assert.equal(keys[0].t, 0);
   assert.equal(keys[1].t, 1);
   assert.equal(maskAtCssKey(base, keys, 0).x, 35, 'manual offset stays on top of tracking');
+});
+
+test('clip attrs carry mask keyframes written from the inspector and clear on removal', () => {
+  const first = maskKeyframeAttrs({ alt: 'bag' }, 1.25, 'radial-gradient(#000 50%, transparent 50%)', 'add');
+  assert.ok(first);
+  assert.equal(first.alt, 'bag', 'other attributes are preserved');
+  const second = maskKeyframeAttrs(first, 2.5, 'radial-gradient(#000 70%, transparent 70%)', 'add');
+  assert.ok(second);
+  const node = el(second);
+  assert.deepEqual(readMaskKeyframes(node).map((k) => k.t), [1.25, 2.5]);
+  const replaced = maskKeyframeAttrs(second, 1.26, 'radial-gradient(#000 55%, transparent 55%)', 'add');
+  assert.ok(replaced);
+  assert.equal(readMaskKeyframes(el(replaced)).length, 2, 'a nearby keyframe replaces the old one');
+  const cleared = maskKeyframeAttrs(replaced, 2.5, null, null);
+  assert.ok(cleared);
+  assert.equal(cleared[MASK_KEYFRAMES_ATTR], undefined);
+  assert.equal(cleared.alt, 'bag');
+  assert.equal(maskKeyframeAttrs({ alt: 'bag' }, 3, null, null), null, 'no change returns null');
 });

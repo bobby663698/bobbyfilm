@@ -31,6 +31,7 @@ import { pluginApi } from '@/lib/plugin-api';
 import { LIST_WAIT_MS, onProjectCoverChange, posterUrl, within } from '@/lib/projects-page';
 import { ConfirmDialog } from './ConfirmDialog';
 import { AutoFilmDialog } from './AutoFilmDialog';
+import { RemakeAvatarDialog } from './RemakeAvatarDialog';
 import { BatchExportDialog, type BatchTarget } from './BatchExportDialog';
 import { ProjectsView, type LibraryProject } from './ProjectsView';
 import { FolderBrowserDialog, GitHubDialog } from './ProjectSources';
@@ -334,6 +335,7 @@ export function ProjectsPopover({
   const [batchTargets, setBatchTargets] = React.useState<BatchTarget[] | null>(null);
   const [batchResume, setBatchResume] = React.useState<string | null>(null);
   const [autoFilm, setAutoFilm] = React.useState(false);
+  const [remakeAvatar, setRemakeAvatar] = React.useState(false);
   const [busy, setBusy] = React.useState<'creating' | 'opening' | 'duplicating' | null>(null);
   /* Editor's folder browser (no app to pick folders), "Get from GitHub", and a folder without a film to start one in */
   const [browser, setBrowser] = React.useState<{ mode: 'open' } | { mode: 'locate'; project: LibraryProject } | null>(null);
@@ -542,7 +544,7 @@ export function ProjectsPopover({
     <SidePageFrame kind="projects" data={{ 'data-projects-page': '' }}>{node}</SidePageFrame>
   );
   const ways: ProjectStartWays = {
-    busy: busy !== null, onNew: () => void newProject(null), onFolder: () => void openFolder(), onGitHub: () => setGithub({}), onAutoFilm: () => setAutoFilm(true),
+    busy: busy !== null, onNew: () => void newProject(null), onFolder: () => void openFolder(), onGitHub: () => setGithub({}), onAutoFilm: () => setAutoFilm(true), onRemakeAvatar: () => setRemakeAvatar(true),
   };
 
   const content = (
@@ -756,6 +758,12 @@ export function ProjectsPopover({
         open={autoFilm}
         onClose={() => setAutoFilm(false)}
         onDone={(projectId) => { setAutoFilm(false); go(projectId, 'creating'); }}
+      />
+      <RemakeAvatarDialog
+        open={remakeAvatar}
+        projectId={currentProjectId}
+        onClose={() => setRemakeAvatar(false)}
+        onDone={(projectId) => { setRemakeAvatar(false); go(projectId, 'creating'); }}
       />
       <BatchExportDialog
         open={batchTargets !== null}

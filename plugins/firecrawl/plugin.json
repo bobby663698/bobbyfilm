@@ -56,9 +56,9 @@
           ]
         },
         "links": {
-          "keys": "https://www.firecrawl.dev/app/api-keys?utm_source=openfilm&utm_medium=integration",
-          "billing": "https://www.firecrawl.dev/app/billing?utm_source=openfilm&utm_medium=integration",
-          "pricing": "https://www.firecrawl.dev/pricing?utm_source=openfilm&utm_medium=integration"
+          "keys": "https://www.firecrawl.dev/app/api-keys?utm_source=bobbyfilm&utm_medium=integration",
+          "billing": "https://www.firecrawl.dev/app/billing?utm_source=bobbyfilm&utm_medium=integration",
+          "pricing": "https://www.firecrawl.dev/pricing?utm_source=bobbyfilm&utm_medium=integration"
         },
         "site": "firecrawl.dev"
       }

@@ -1,9 +1,9 @@
 // @ts-check
 /**
  * Firecrawl with the person's own key: web search and page scraping to Markdown (JavaScript-rendered pages included).
- * REST API v2 (https://docs.firecrawl.dev/api-reference/v2-introduction?utm_source=openfilm&utm_medium=integration),
+ * REST API v2 (https://docs.firecrawl.dev/api-reference/v2-introduction?utm_source=bobbyfilm&utm_medium=integration),
  * key as a bearer token. Each query is one `/v2/search` (Instant for live web results, or Ultra to include data
- * providers in Firecrawl Alexandria: https://alexandria.firecrawl.dev?utm_source=openfilm&utm_medium=integration);
+ * providers in Firecrawl Alexandria: https://alexandria.firecrawl.dev?utm_source=bobbyfilm&utm_medium=integration);
  * each page is one `/v2/scrape` as Markdown. Running out of Firecrawl credits answers 402 (common.mjs `outOfBalance`).
  */
 import { billedBy, call, fetched, hitOf, HITS, modelOf, queriesOf, searched, service, serviceUrl, text, urlsOf } from 'bobbyfilm/service';
@@ -11,7 +11,7 @@ import { billedBy, call, fetched, hitOf, HITS, modelOf, queriesOf, searched, ser
 /** @typedef {import('bobbyfilm/service').Provider} Provider */
 
 const NAME = 'Firecrawl';
-const ORIGIN = 'openfilm';
+const ORIGIN = 'bobbyfilm';
 /** the longest query `/v2/search` takes */
 const MAX_QUERY = 500;
 /** search lanes, default first */
@@ -54,9 +54,9 @@ const definition = {
   name: NAME,
   env: 'FIRECRAWL_API_KEY',
   key: { hosts: ['api.firecrawl.dev'], urls: ['BOBBYFILM_FIRECRAWL_URL'] },
-  keysUrl: 'https://www.firecrawl.dev/app/api-keys?utm_source=openfilm&utm_medium=integration',
-  billingUrl: 'https://www.firecrawl.dev/app/billing?utm_source=openfilm&utm_medium=integration',
-  pricingUrl: 'https://www.firecrawl.dev/pricing?utm_source=openfilm&utm_medium=integration',
+  keysUrl: 'https://www.firecrawl.dev/app/api-keys?utm_source=bobbyfilm&utm_medium=integration',
+  billingUrl: 'https://www.firecrawl.dev/app/billing?utm_source=bobbyfilm&utm_medium=integration',
+  pricingUrl: 'https://www.firecrawl.dev/pricing?utm_source=bobbyfilm&utm_medium=integration',
   verbs: ['web-search', 'web-fetch'],
   models: MODELS,
   async run(verb, args, ctx) {

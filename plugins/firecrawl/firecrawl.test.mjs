@@ -36,7 +36,7 @@ test('a search with the key, in the lane the person chose', async () => {
   const search = seen.at(-1);
   assert.equal(search.url.pathname, '/v2/search');
   assert.equal(search.headers.authorization, `Bearer ${KEY}`);
-  assert.deepEqual(search.body, { query: 'gsap', limit: 8, sources: ['web'], lane: 'ultra', origin: 'openfilm' });
+  assert.deepEqual(search.body, { query: 'gsap', limit: 8, sources: ['web'], lane: 'ultra', origin: 'bobbyfilm' });
   assert.deepEqual(result.receipt, {
     provider: 'firecrawl',
     query: 'gsap',
@@ -109,7 +109,7 @@ test('pages read by Firecrawl as Markdown, heading or metadata as title; failed 
   assert.equal(seen.length, 3);
   assert.deepEqual(seen[0].url.pathname, '/v2/scrape');
   assert.deepEqual(seen[0].body, {
-    url: 'https://gsap.com/docs', formats: ['markdown'], onlyMainContent: true, origin: 'openfilm',
+    url: 'https://gsap.com/docs', formats: ['markdown'], onlyMainContent: true, origin: 'bobbyfilm',
   });
   assert.match(Buffer.from(result.files[0].bytes).toString(), /# GSAP\n\nAnimate anything\.\n$/);
   assert.match(Buffer.from(result.files[1].bytes).toString(), /# Example Domain\n\nPlain body text\.\n$/);
