@@ -26,7 +26,7 @@ export interface EditorVersion { version: string; latest: string | null; newer: 
   update?: { status: 'updating' | 'failed'; version: string; error?: string } }
 
 /** `cover`: when a standalone picture was set. `coverVersion`: the editor's designed cover on the projects list. */
-export type Project = { id: string; path: string; name: string; openedAt: number; missing: boolean; missingReason?: 'folder'; working?: boolean; cover?: number; coverVersion?: string;
+export type Project = { id: string; path: string; name: string; openedAt: number; missing: boolean; missingReason?: 'folder'; working?: boolean; cover?: number; coverVersion?: string; duration?: number; clips?: number;
   /** taken off the desktop sidebar's list (still on the projects list) */
   offSidebar?: boolean };
 /**

@@ -713,13 +713,15 @@ export function ProjectsView({
             </div>
             <div className={`${styles.meta} ${project?.missing ? styles.error : ''}`}>
               {tagChips(project)}
-              {status ||
-                (folder
+              {status || (<>
+                {folder
                   ? t(counts[folder.id] === 1 ? 'projects.folderCountOne' : 'projects.folderCount').replace(
                       '{n}',
                       String(counts[folder.id] ?? 0),
                     )
-                  : inPage ? formatWhen(date, language) : formatDate(date, language))}
+                  : inPage ? formatWhen(date, language) : formatDate(date, language)}
+                {project && !project.missing && project.clips ? <> · {t('projects.clipCount').replace('{n}', String(project.clips))}</> : null}
+              </>)}
             </div>
           </>
         ) : (

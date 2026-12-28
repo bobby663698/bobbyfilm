@@ -420,14 +420,16 @@ export async function duplicateProject(/** @type {string} */ id, /** @type {stri
 const describe = (/** @type {Recent} */ r) => {
   const created = statSync(r.path, { throwIfNoEntry: false });
   const gone = projectMissing(r.path) === 'folder';
-  const { duration: told } = readProjectFacts(r.path);
+  const { duration: told, clips: toldClips } = readProjectFacts(r.path);
   const duration = typeof told === 'number' && Number.isFinite(told) ? told : null;
+  const clips = typeof toldClips === 'number' && Number.isFinite(toldClips) && toldClips >= 0 ? toldClips : null;
   const cover = coverAt(r.path);
   return {
     id: r.id, path: r.path, name: basename(r.path), openedAt: r.openedAt, missing: gone,
     ...(gone ? { missingReason: 'folder' } : {}),
     createdAt: created ? Math.round(created.birthtimeMs || created.ctimeMs) : r.openedAt,
     ...(duration != null ? { duration } : {}),
+    ...(clips != null ? { clips } : {}),
     ...(r.folderId ? { folderId: r.folderId } : {}),
     ...(cover != null ? { cover } : {}),
     ...(r.offSidebar ? { offSidebar: true } : {}),
