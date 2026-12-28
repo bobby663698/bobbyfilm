@@ -1,6 +1,7 @@
 import type { Turn, LibraryVideo, PromptDisplay, TurnAttachment } from '@bobbyfilm/shared';
 import { readFileChanges, type FileChange, type TurnFileChanges } from './file-changes.ts';
 import { readBalance, type Balance, type TurnBalance } from './balance.ts';
+import { readChatQuotes, type ChatQuoteItem, type TurnChatQuotes } from './chat-quotes.ts';
 
 /**
  * A project's conversation: each of its turns, in time order.
@@ -24,6 +25,8 @@ export interface ProjectVersionEntry {
   promptDisplay?: PromptDisplay;
   /** What came with the message (names and thumbnails); empty when nothing did. */
   attachments: TurnAttachment[];
+  /** Assistant reply passages and comments quoted on this message (lib/chat-quotes). */
+  chatQuotes?: ChatQuoteItem[];
   /** The poster of the film this turn made; empty when it made none (talk, running, failed). */
   posterUrl?: string;
   status: 'ready' | 'active' | 'failed';
@@ -102,6 +105,7 @@ export function deriveProjectTurns(
     const film = videos.find((item) => item.turnId === asset.id);
     if (film) filmCount += 1;
     const fileChanges = readFileChanges((asset as Turn & TurnFileChanges).fileChanges);
+    const chatQuotes = readChatQuotes((asset as Turn & TurnChatQuotes).chatQuotes);
     return {
       assetId: asset.id,
       label: film ? `v${filmCount}` : '',
@@ -109,6 +113,7 @@ export function deriveProjectTurns(
       prompt: asset.prompt,
       ...(asset.promptDisplay ? { promptDisplay: asset.promptDisplay } : {}),
       attachments: asset.attachments ?? [],
+      ...(chatQuotes?.length ? { chatQuotes } : {}),
       ...(film?.result.posterUrl ? { posterUrl: film.result.posterUrl } : {}),
       status: statusOf(asset, Boolean(film)),
       current: asset.id === selectedId,

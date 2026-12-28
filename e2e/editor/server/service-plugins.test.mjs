@@ -71,7 +71,8 @@ test('each service says where its key goes, and holds a pasted key to its rules'
   for (const id of services) {
     const provider = (await import(pathToFileURL(join(PLUGINS, id, `${id}.mjs`)).href)).default;
     assert.equal(provider.id, id);
-    assert.ok(Array.isArray(provider.key?.hosts) && provider.key.hosts.length, `${id}: key.hosts`);
+    assert.ok(Array.isArray(provider.key?.hosts), `${id}: key.hosts`);
+    if (!provider.keyless) assert.ok(provider.key.hosts.length, `${id}: key.hosts`);
     for (const host of provider.key.hosts) assert.match(host, /^(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+$/, `${id}: ${host}`);
     for (const name of provider.key.urls ?? []) assert.match(name, /^BOBBYFILM_[A-Z0-9_]+_URL$/, `${id}: ${name}`);
     assert.equal(typeof provider.checkKey, 'function', `${id}: checkKey`);

@@ -555,5 +555,19 @@ export const enUS = {
     writing: 'AI is editing',
     unseen: 'Changed, not seen',
   },
-
+  chatQuote: {
+    turnLabel: 'Reply #{n}',
+    toolbarLabel: 'Selected text',
+    quote: 'Quote',
+    quoteTitle: 'Quote it, and say something of it (Tab)',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Could not copy',
+    placeholder: 'About this part (optional)',
+    done: 'Done',
+    doneTitle: 'Onto the message, sent with it (Enter). Send now: ⌘/Ctrl + Enter',
+    remove: 'Remove',
+    sendBlocked: 'Could not send. Your comment is in the composer.',
+    sentTitle: 'Go to these words',
+  },
 };

@@ -1408,5 +1408,201 @@ body.tl-pinning, body.tl-pinning * { cursor: crosshair !important; }
   background: #f5a524;
 }
 
+/* over selected words: Quote, Copy, as words alone; Quote pressed, the box comes in its place */
+.sel-bar,
+.quote-box {
+  position: fixed;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-menu, 0 12px 32px rgba(0, 0, 0, 0.35));
+  transition: opacity 120ms;
+}
+.sel-bar[data-away],
+.quote-box[data-away] {
+  opacity: 0;
+  pointer-events: none;
+}
+.sel-bar {
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  user-select: none;
+}
+.sel-bar button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sel-bar button:hover {
+  background: var(--bg-hover);
+}
+.sel-bar i {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--border-strong);
+}
+
+/* the words beside a thin line, then a line to write on */
+.quote-box {
+  z-index: 80;
+  padding: 12px 8px 8px 14px;
+  border-radius: 14px;
+}
+.quote-box p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0 6px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.quote-box div {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.quote-box textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 128px;
+  padding: 4px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.quote-box textarea::placeholder {
+  color: var(--text-faint);
+}
+.quote-box button {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.quote-box button:hover {
+  background: var(--primary-hover);
+}
+
+/* underlined words open their comment */
+[data-over-comment] * {
+  cursor: pointer;
+}
+
+/* on the composer until sent: a capsule each, the words and what is said of them */
+.quote-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 104px;
+  overflow-y: auto;
+  padding: 10px 10px 0;
+}
+.quote-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-field);
+  font-size: 12.5px;
+  transition: background-color 120ms;
+}
+.quote-chip:hover,
+.quote-chip[data-open] {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.quote-chip-open {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 2px 0 10px;
+}
+.quote-chip-words {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.quote-chip-words:last-child {
+  color: var(--text);
+}
+.quote-chip-said {
+  overflow: hidden;
+  max-width: 180px;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quote-chip-x {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  border-radius: 5px;
+  color: var(--text-faint);
+}
+.quote-chip-x:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* in the sent message: the words beside a thin line, what was said under them as any message */
+.sent-quote {
+  cursor: pointer;
+}
+.sent-quote-words {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding-left: 9px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sent-quote:hover .sent-quote-words {
+  color: var(--text);
+}
+.sent-quote[data-whole] .sent-quote-words {
+  -webkit-line-clamp: unset;
+}
+.sent-quote-said {
+  margin-top: 3px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* the desktop chat page: the column fills the view */
 #root { height: 100%; }

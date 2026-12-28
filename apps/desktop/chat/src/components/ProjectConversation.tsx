@@ -4,7 +4,7 @@ import React from 'react';
 import { AGENT_DEFINITIONS, isAgentId } from '../../../src/agent-definitions.mjs';
 import type { PublicProgressSnapshot, TurnAttachment } from '@bobbyfilm/shared';
 import { BellRing, Check, ChevronRight, Copy, FolderOpen, KeyRound, Undo2 } from 'lucide-react';
-import { AgentActivityList, formatWorkDuration, StatusLine, type AgentActivityItem } from './AgentActivityRow';
+import { AgentActivityList, ChatTurnAnchorContext, formatWorkDuration, StatusLine, type AgentActivityItem } from './AgentActivityRow';
 import { AgentIcon, hasAgentIcon } from './AgentIcons';
 import { BrandLogo } from './BrandLogo';
 import { StickToBottomContext } from './useStickToBottom';
@@ -33,6 +33,8 @@ import { desktopBridge } from '@/lib/desktop-bridge';
 import { attachmentPlace } from '@/lib/attachment-place';
 import { displayWithAttachments, storedFolderPath, withoutAttachmentTargets } from '@/lib/attachment-pills';
 import { ATTACHMENT_CARD, ATTACHMENT_THUMB, AttachmentCardBody, PlayMark } from './AttachmentCard';
+import { readChatQuotes, type ChatQuoteItem } from '@/lib/chat-quotes';
+import { flashAnchors } from '@/lib/chat-quote-dom';
 
 /** What past turns get as "no live process". One constant: a new array each time would defeat the memo. */
 const NO_TRANSCRIPT: TranscriptItem[] = [];
@@ -112,6 +114,7 @@ export const ProjectConversation = React.memo(function ProjectConversation({
           live={live}
           isLast={index === turns.length - 1}
           liveActivity={live ? liveActivity : null}
+          turnNo={index + 1}
           {...(rootRef ? { rootRef } : {})}
         />
         {sessionBreakAt === entry.assetId ? (
@@ -230,11 +233,13 @@ const ConversationTurn = React.memo(function ConversationTurn({
   liveActivity,
   rootRef,
   isLast,
+  turnNo,
 }: {
   entry: ProjectVersion;
   live: boolean;
   isLast: boolean;
   liveActivity: string | null;
+  turnNo: number;
   rootRef?: (node: HTMLDivElement | null) => void;
 }) {
   const t = useT();
@@ -296,6 +301,11 @@ const ConversationTurn = React.memo(function ConversationTurn({
     () => displayWithAttachments(entry.promptDisplay, entry.attachments),
     [entry.promptDisplay, entry.attachments],
   );
+  const sentQuotes = React.useMemo(() => readChatQuotes(entry.chatQuotes), [entry.chatQuotes]);
+  const turnAnchor = React.useMemo(
+    () => ({ turnId: entry.assetId, turnLabel: t('chatQuote.turnLabel').replace('{n}', String(turnNo)) }),
+    [entry.assetId, turnNo, t],
+  );
   const attach = React.useCallback((node: HTMLDivElement | null) => {
     shell.current = node;
     rootRef?.(node);
@@ -342,6 +352,7 @@ const ConversationTurn = React.memo(function ConversationTurn({
       <div className="group/ask flex min-w-0 flex-col gap-1">
       <div className="flex justify-end">
         <div className="flex max-w-[88%] flex-col gap-1.5 rounded-[12px] border border-[var(--border)] bg-[var(--chat-message-bg)] px-3 py-2">
+          {sentQuotes ? <SentQuoteCards items={sentQuotes} /> : null}
           {/* files brought in are pills in the sentence, with their thumbnails; a message from before that shows
               them in a row of their own */}
           {entry.attachments.length > 0 && !attachedDisplay && <TurnAttachments items={entry.attachments} />}
@@ -365,8 +376,10 @@ const ConversationTurn = React.memo(function ConversationTurn({
       {/* The agent's side is a block of its own: hovering it (not the whole turn) shows the line below */}
       <div className="group/reply flex min-w-0 flex-col gap-2 empty:hidden">
       {/* What the agent did. Fully open while running; for turns you didn't watch, the process folds to one line and the answer stands out. */}
-      <TurnBody rows={rows} collapsed={collapsed} {...(entry.durationMs ? { durationMs: entry.durationMs } : {})}
-        status={running ? <StatusLine items={rows ?? NO_ROWS} fallback={liveActivity} ownAgent={entry.agent === 'byok' || entry.agent === 'bobbyfilm'} /> : null} />
+      <ChatTurnAnchorContext.Provider value={turnAnchor}>
+        <TurnBody rows={rows} collapsed={collapsed} {...(entry.durationMs ? { durationMs: entry.durationMs } : {})}
+          status={running ? <StatusLine items={rows ?? NO_ROWS} fallback={liveActivity} ownAgent={entry.agent === 'byok' || entry.agent === 'bobbyfilm'} /> : null} />
+      </ChatTurnAnchorContext.Provider>
       {/* Only for older turns you didn't watch (after a reload, scrolling back). The turn you watched has its
           process in hand, even with no rows (stopped right after sending), and never says "loading": that line
           appearing and vanishing made the conversation jump on send and on finish. */}
@@ -411,6 +424,32 @@ const ConversationTurn = React.memo(function ConversationTurn({
  * A wrong guess breaks nothing, since the browser remembers the real height once measured; a good one keeps the
  * scrollbar honest from the start.
  */
+/**
+ * The passages a sent message is about, each with what was said of it. Pressing one goes back to the words in the
+ * reply; when they are no longer there it opens to its full length instead.
+ */
+function SentQuoteCards({ items }: { items: ChatQuoteItem[] }) {
+  const t = useT();
+  const thread = React.useContext(StickToBottomContext);
+  const [whole, setWhole] = React.useState<number | null>(null);
+  const go = (index: number) => {
+    if (!window.getSelection()?.isCollapsed) return;
+    if (!flashAnchors(thread?.viewport ?? null, items[index]!.anchors)) setWhole((is) => (is === index ? null : index));
+  };
+  return (
+    <>
+      {items.map((item, index) => (
+        <div key={`${item.messageId}-${index}`} className="sent-quote" data-testid="sent-quote-card" data-whole={whole === index || undefined}
+          role="button" tabIndex={0} title={t('chatQuote.sentTitle')} onClick={() => go(index)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) go(index); }}>
+          <div className="sent-quote-words">{item.quotedText}</div>
+          {item.comment ? <div className="sent-quote-said">{item.comment}</div> : null}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function guessHeight(items: TranscriptItem[] | null): number {
   const bubble = 72;
   /* Turns not fetched yet can only be guessed. Guess high: too low and they pile up at the viewport's edge, a

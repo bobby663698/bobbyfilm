@@ -26,7 +26,7 @@ import {
 } from '@bobbyfilm/shared';
 import type { Turn } from '@bobbyfilm/shared';
 import type { Balance } from '@/lib/balance';
-import { chatTurns, putChatTurn, type SavedTurn } from '@/lib/chat-store';
+import { chatTurns, putChatTurn, readableTranscript, type SavedTurn } from '@/lib/chat-store';
 import { withConversationSoFar } from '@/lib/conversation-so-far';
 import { app } from '../app-bridge';
 import { withLocalReferences } from '../editor-refs';
@@ -1007,7 +1007,7 @@ export async function recoverLocalAgentTurns(projectId: string): Promise<Recover
     if (!meta?.turnId || meta.projectId !== projectId || recovered.has(meta.turnId) || turns.has(meta.turnId)) continue;
     recovered.add(meta.turnId);
     const previous = meta.recovery
-      ? readSaved(projectId).find((entry) => entry.turn.id === meta.turnId)?.items.slice(0, meta.recoveryItems ?? 0)
+      ? readableTranscript(readSaved(projectId).find((entry) => entry.turn.id === meta.turnId)?.items ?? []).slice(0, meta.recoveryItems ?? 0)
       : undefined;
     const turn = new LocalAgentTurn(meta.turnId, r.agent, meta.turnNo ?? 0, previous);
     if (meta.resumedWith) turn.notice('composer.resumedWith', meta.resumedWith);

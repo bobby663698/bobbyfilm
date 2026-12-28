@@ -16,6 +16,8 @@
  *             `key` the secret, the others not secret); `valid`, `invalid` and `strict`, the secret's pattern; `sign`,
  *             a signature the door makes with it (signers.mjs: aws4, volc4, tc3, basic)
  *   keyless   it also works with no key (a free tier): connected with one click, a key lifts its limits
+ *   takes     the opt-in options of a verb it can honor (`{ 'web-search': ['objective'] }`), so get.mjs sends them
+ *             only here and leaves every other service's request unchanged
  *   links     its own pages: where a key is made (`keys`), where its balance is topped up (`billing`), its prices
  *             (`pricing`)
  *   site      its website as people know it (`elevenlabs.io`, `brave.com/search/api`), shown on its page
@@ -45,6 +47,7 @@ export const SIGNATURES = Object.freeze(['aws4', 'volc4', 'tc3', 'basic']);
  *   models: Record<string, ServiceModel[]>,
  *   key: import('../editor/server/providers/door.mjs').KeySpec & { env?: string },
  *   keyless?: true,
+ *   takes?: Record<string, string[]>,
  *   links: { keys?: string, billing?: string, pricing?: string },
  *   site?: string,
  *   group?: string,
@@ -143,6 +146,15 @@ export function serviceOf(raw) {
   if (s.site !== undefined && !(site && SITE.test(site))) return { problem: 'its service.site is a website as people write it (example.com, example.com/api)' };
   const group = text(s.group, 64);
   if (s.group !== undefined && !(group && GROUP.test(group))) return { problem: 'its service.group is the id of the plugin it is shown with' };
-  return { service: { name, verbs, models, key, ...(keyless ? { keyless: /** @type {const} */ (true) } : {}), links,
+  /** @type {Record<string, string[]>} */
+  const takes = {};
+  if (s.takes && typeof s.takes === 'object' && !Array.isArray(s.takes)) {
+    for (const [verb, names] of Object.entries(s.takes)) {
+      if (!verbs.includes(verb) || !Array.isArray(names)) continue;
+      const clean = names.filter((n) => typeof n === 'string' && /^[a-z][a-z0-9-]*$/.test(n)).slice(0, 20);
+      if (clean.length) takes[verb] = clean;
+    }
+  }
+  return { service: { name, verbs, models, key, ...(keyless ? { keyless: /** @type {const} */ (true) } : {}), ...(Object.keys(takes).length ? { takes } : {}), links,
     ...(site ? { site } : {}), ...(group ? { group } : {}), ...(s.comesWith === true ? { comesWith: /** @type {const} */ (true) } : {}) } };
 }

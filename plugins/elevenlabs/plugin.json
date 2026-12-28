@@ -101,7 +101,8 @@
           "pricing": "https://elevenlabs.io/pricing/api"
         },
         "site": "elevenlabs.io",
-        "comesWith": true
+        "comesWith": true,
+        "clones": true
       }
     }
   }

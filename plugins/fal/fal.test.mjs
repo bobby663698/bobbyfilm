@@ -262,3 +262,23 @@ test('a server timeout leaves a durably checkpointed job running for recovery',a
   await new Promise(done=>setTimeout(done,20));assert.equal(saved.request_id,'r1');
   assert.ok(!seen.some(call=>call.method==='PUT'),'the service must poll the accepted job after a restart, not cancel it at a transport deadline');
 });
+
+test('Kling 4.5 Preview: 480p draft with draftId and the 1080p conversion from that draft', async () => {
+  seen.length = 0;
+  reply = queue('kling/v4.5-preview/text-to-video', { video: { url: `${base}/files/out.mp4` }, draft_id: 'draft-1', draft_expires_at: 1893456000 });
+  const draft = await fal.run('video', { out: 'preview', prompt: 'a handbag on a table', duration: 12, resolution: '480p', 'aspect-ratio': '9:16' },
+    { ...ctx(), model: 'kling-4.5-preview', handOff: true });
+  const input = JSON.parse(seen.find((c) => c.method === 'POST').body);
+  assert.deepEqual([input.duration, input.resolution, input.aspect_ratio], [12, '480p', '9:16']);
+  assert.equal(draft.receipt.model, 'kling/v4.5-preview/text-to-video');
+  assert.equal(draft.receipt.draftId, 'draft-1');
+  assert.equal(draft.receipt.draftExpiresAt, 1893456000);
+  assert.match(draft.receipt.notes[0], /--draft.*1080p/);
+  seen.length = 0;
+  reply = queue('kling/v4.5-preview/draft-to-video', { video: { url: `${base}/files/out.mp4` } });
+  const full = await fal.run('video', { out: 'final', draft: true, draftId: 'draft-1', duration: 12 }, { ...ctx(), model: 'kling-4.5-preview', handOff: true });
+  assert.deepEqual(JSON.parse(seen.find((c) => c.method === 'POST').body), { draft_id: 'draft-1' });
+  assert.equal(full.receipt.model, 'kling/v4.5-preview/draft-to-video');
+  assert.equal(full.receipt.resolution, '1080p');
+  await assert.rejects(fal.run('video', { out: 'x', prompt: 'p', draft: true }, { ...ctx(), model: 'kling-4.5-preview' }), /Choose a Kling 4.5 Preview draft/);
+});

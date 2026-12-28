@@ -13,19 +13,20 @@ before(async () => {
   await servicesReady();
   /* this machine's own keys must not decide these */
   process.env.BOBBYFILM_HOME = mkdtempSync(join(tmpdir(), 'bf-routing-'));
-  for (const name of ['ELEVENLABS_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'FAL_KEY', 'PEXELS_API_KEY', 'PIXABAY_API_KEY', 'BRAVE_API_KEY', 'TAVILY_API_KEY', 'GROQ_API_KEY', 'AZURE_SPEECH_KEY', 'DOUBAO_ASR_API_KEY', 'MIMO_API_KEY', 'KEENABLE_API_KEY']) delete process.env[name];
+  for (const name of ['ELEVENLABS_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'FAL_KEY', 'PEXELS_API_KEY', 'PIXABAY_API_KEY', 'BRAVE_API_KEY', 'TAVILY_API_KEY', 'GROQ_API_KEY', 'AZURE_SPEECH_KEY', 'DOUBAO_ASR_API_KEY', 'MIMO_API_KEY', 'KEENABLE_API_KEY', 'FISH_API_KEY', 'FIRECRAWL_API_KEY']) delete process.env[name];
 });
 
 const settings = (keys = {}, use = {}) => ({ keys, use, model: {} });
 const id = async (promise) => (await promise)?.id ?? null;
 
 test('the own-key providers, then Local services, in the order Settings lists them', () => {
-  assert.deepEqual(listProviders().map((p) => p.id), ['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels', 'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable', 'bobbyfilm', 'local']);
+  assert.deepEqual(listProviders().map((p) => p.id), ['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels', 'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable', 'fishaudio', 'firecrawl', 'internet-archive', 'nasa', 'wikimedia-commons', 'bobbyfilm', 'local']);
 });
 
-test('each provider paid with a key of its own links its own pricing page; BobbyFilm\'s service and Local services none', () => {
+test('each provider paid with a key of its own links its own pricing page; BobbyFilm\'s service, Local services and public collections none', () => {
   for (const p of listProviders()) {
     if (p.signIn || p.ready) assert.equal(p.pricingUrl, undefined, p.id);
+    else if (p.keyless) { if (p.pricingUrl !== undefined) assert.match(p.pricingUrl, /^https:\/\//, p.id); }
     else assert.match(p.pricingUrl ?? '', /^https:\/\//, p.id);
   }
 });
