@@ -10,9 +10,11 @@ export interface HomeProject {
   createdAt?: number;
   /** how long its work plays, in seconds (Editor's project facts) */
   duration?: number;
-  /** how many clips its film has (Editor's project facts, once the film was drawn) */
+  /** how many films it holds: its distinct video sources, counted once each (Editor's project facts) */
+  films?: number;
+  /** how many clips its film has across its tracks (Editor's project facts) */
   clips?: number;
-  /** clips marked as passed in review (0 until clip review states are kept with the project) */
+  /** clips marked as passed in review; absent until clip review states are kept with the project */
   approved?: number;
   coverVersion?: string;
   missing?: boolean;
@@ -41,17 +43,26 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** What the home says over its cards: how many projects and how many clips they hold (the ones that can be counted). */
-export function homeSummary(projects: readonly HomeProject[]): { count: number; clips: number } {
+/** How many films a project holds: its distinct video sources (0 when the film has not been counted yet). */
+export function filmCountOf(project: HomeProject): number {
+  return typeof project.films === 'number' && Number.isFinite(project.films) && project.films > 0 ? Math.round(project.films) : 0;
+}
+
+/** What the home says over its cards: how many projects and how many films they hold (the ones that can be counted). */
+export function homeSummary(projects: readonly HomeProject[]): { count: number; films: number } {
   return {
     count: projects.length,
-    clips: projects.reduce((sum, project) => sum + (typeof project.clips === 'number' && project.clips > 0 ? project.clips : 0), 0),
+    films: projects.reduce((sum, project) => sum + filmCountOf(project), 0),
   };
 }
 
-/** How many of a project's clips passed review (never more than its clips). */
-export function approvedOf(project: HomeProject): number {
-  const total = typeof project.clips === 'number' && project.clips > 0 ? project.clips : 0;
-  const approved = typeof project.approved === 'number' && project.approved > 0 ? Math.round(project.approved) : 0;
-  return Math.min(total, approved);
+/**
+ * A project's review progress, when it has review data: passed of films. Without it (no clip review states kept with
+ * the project yet) there is nothing to show: not 0 of N.
+ */
+export function reviewOf(project: HomeProject): { passed: number; total: number } | null {
+  const total = filmCountOf(project);
+  if (total <= 0 || typeof project.approved !== 'number' || !Number.isFinite(project.approved)) return null;
+  const passed = Math.max(0, Math.min(total, Math.round(project.approved)));
+  return { passed, total };
 }

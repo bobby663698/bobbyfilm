@@ -45,6 +45,24 @@ export function filmVideos(root, film, { ungraded = false, timeline, renderRange
 }
 
 /**
+ * How many films a film document holds: each video source file once, however many clips play it (the same file cut
+ * twice, or an old and a new version each as its own file in its own timeline, still one film per file).
+ * @param {string} root @param {{ tracks?: Array<{ clips: Array<{ src: string }> }> } | null | undefined} doc
+ * @param {string} [film]
+ */
+export function filmSourceCount(root, doc, film = 'bobbyfilm.html') {
+  const resolveClip = resolveClips(root, film);
+  const files = new Set();
+  for (const track of doc?.tracks ?? []) {
+    for (const clip of track.clips) {
+      if (kindOf(clip) !== 'video') continue;
+      try { files.add(resolveClip(clip.src)); } catch { /* a source out of the folder */ }
+    }
+  }
+  return files.size;
+}
+
+/**
  * What the film's video clips play of each of their files, as filmVideos finds them (its clips that are on): the
  * source seconds needed by the selection, or null when a required source span has no known end.
  * @param {string} root @param {string} film @param {{ timeline?: string, renderRanges?: [number, number][], firstUse?: Map<string, number> }} [options]

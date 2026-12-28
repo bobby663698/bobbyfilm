@@ -1686,9 +1686,12 @@ async function start() {
   });
   /* `message`: a new conversation's first message (one begun where no project was open: the chat at home), told to the
      project's page with the conversation, whose chat sends it as it opens */
-  tabHandle('desktop:conversations:open', async (_self, { projectId, sessionId, message }) => {
+  tabHandle('desktop:conversations:open', async (_self, { projectId, sessionId, message, draft }) => {
     if (!tabs || (sessionId !== null && typeof sessionId !== 'string')) return false;
-    const first = sessionId === null && typeof message === 'string' && message.trim() ? { message: message.slice(0, 100_000) } : {};
+    /* a new conversation opens either sending its first message, or with a draft to edit (sent only when the person sends it) */
+    const first = sessionId !== null ? {}
+      : typeof message === 'string' && message.trim() ? { message: message.slice(0, 100_000) }
+        : typeof draft === 'string' && draft.trim() ? { draft: draft.slice(0, 100_000) } : {};
     const project = await navigationProject(projectId);
     const target = tabs.open({ projectId: project.id, title: project.name });
     /* the conversation asked for is the one the page shows as it comes to the front, never the one it showed before for

@@ -1500,12 +1500,12 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     app.publishConversations({ projectId: project.id, ...navigationSessions(shownSessions, sessionId, live) });
   }, [project.id, shownSessions, sessionId, running, waiting, spendAsk]);
   React.useEffect(() => () => app.publishConversations(null), []);
-  const selectFromNavigation = React.useRef<(id: string | null, message?: string) => void>(() => {});
-  selectFromNavigation.current = (id, message) => {
-    if (id === null) { onNewSession(); if (message) setFirstMessage(message); }
+  const selectFromNavigation = React.useRef<(id: string | null, message?: string, draft?: string) => void>(() => {});
+  selectFromNavigation.current = (id, message, draft) => {
+    if (id === null) { onNewSession(); if (message) setFirstMessage(message); if (draft) setPendingDraft(draft); }
     else if (shownSessions.some(session => session.id === id)) onSelectSession(id);
   };
-  React.useEffect(() => app.onSelectConversation(project.id, (id, message) => selectFromNavigation.current(id, message)), [project.id]);
+  React.useEffect(() => app.onSelectConversation(project.id, (id, message, draft) => selectFromNavigation.current(id, message, draft)), [project.id]);
   /* a new conversation's first message, begun where no project was open (HomeChat: this project's folder was made for
      it): put in the composer once the chat is read and the new conversation shows, then sent as the person would */
   const [firstMessage, setFirstMessage] = React.useState<string | null>(null);
@@ -1517,6 +1517,14 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     firstPlaced.current = false;
     setFirstMessage(null);
     submitFollowUp();
+  });
+  /* words begun where no project was open and kept for this project (HomeChat: written before picking a project, or
+     before dropping files): put in the composer to edit, sent only when the person sends them */
+  const [pendingDraft, setPendingDraft] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (pendingDraft == null || !chatRestored || !blank || !composerRef.current) return;
+    composerRef.current.setText(pendingDraft);
+    setPendingDraft(null);
   });
   /* the sidebar renames, pins, archives or deletes one of these conversations (it asked the person before a delete);
      one that is working is not archived or deleted */

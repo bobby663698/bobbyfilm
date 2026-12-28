@@ -344,7 +344,7 @@ export const en = {
     storageFree: '{size} free',
   },
   projects: {
-    clipCount: '{n} clips',
+    clipCount: '{n} films',
     duplicateName: '{name} copy',
     duplicating: 'Duplicating project',
     duplicateFailed: 'Couldn’t duplicate the project: {error}',

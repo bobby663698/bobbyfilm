@@ -342,7 +342,7 @@ export const es: Words = {
     storageFree: '{size} libres',
   },
   projects: {
-    clipCount: '{n} clips',
+    clipCount: '{n} películas',
     duplicateName: '{name} (copia)',
     duplicating: 'Duplicando proyecto',
     duplicateFailed: 'No se pudo duplicar el proyecto: {error}',

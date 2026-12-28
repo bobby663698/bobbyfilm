@@ -720,7 +720,7 @@ export function ProjectsView({
                       String(counts[folder.id] ?? 0),
                     )
                   : inPage ? formatWhen(date, language) : formatDate(date, language)}
-                {project && !project.missing && project.clips ? <> · {t('projects.clipCount').replace('{n}', String(project.clips))}</> : null}
+                {project && !project.missing && project.films ? <> · {t('projects.clipCount').replace('{n}', String(project.films))}</> : null}
               </>)}
             </div>
           </>
