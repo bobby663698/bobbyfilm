@@ -101,6 +101,14 @@ if (canHevc) {
   };
 }
 
+/* A running instance holds the single-instance lock and makes every new launch exit at once: say so instead of
+   writing misleading null launch numbers. */
+const alreadyRunning = await fetch('http://127.0.0.1:9222/json/version', { signal: AbortSignal.timeout(500) })
+  .then(() => true, () => false);
+if (alreadyRunning) {
+  throw new Error('Another BobbyFilm instance is already running on CDP port 9222; close it before measuring launches.');
+}
+
 /* Two real launches: first after full shutdown (cold), second with OS file cache warm (hot). */
 const cold = await launchOnce(9223);
 const hot = await launchOnce(9224);

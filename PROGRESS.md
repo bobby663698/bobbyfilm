@@ -436,3 +436,12 @@
 - 真实缺陷修复：`plugins/film/lib/host.mjs` 只认 `?of-original` 跳过代理/转码替换，而界面下载与原文件链接使用 `?bf-original=1`，导致下载可能拿到代理副本；现统一识别 `bf-original`/`of-original`/`film-facts`，`plugins/film/lib/host.test.mjs` 补测 `bf-original`。
 - 服务端回归测试期望对齐 V2 实际行为：`actions-route.test.mjs`（新增 `film.assist-read`/`film.captions`）、`examples.test.mjs`（离线本地社区地址与 https 图片规则）、`get.test.mjs`（opt-in 参数隐藏、离线本地 `asr` 与新增服务清单、退出清理容错）、`pages.test.mjs`（`?of-time=` 而非已废弃的 `?bf-time=`）；`actions-route/examples/get` 47/47、`host/pages/server` 89/89 通过。
 - 证据边界：`e2e/editor/server/trash.test.mjs` 的 Windows 回收站 COM 校验在本受限 runner 下 PowerShell `Shell.Application` 调用失败/超时，属沙箱能力边界，非产品回归；全量服务端回归需排除该用例并串行执行以避免端口竞争。
+
+### V2 最终打包、装机与实测证据（2026-12-29）
+- 提交 `d6ae36c` 已同步远端 main/dev `e37e402465f1cbd69e834f4f4d0f823500796448`；随后完整重打包成功（`FINAL_EXIT=0`，日志 `F:/bobbyfilm-build-tmp/release-win-final-v4.log`），安装包 `F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe` SHA-256 `29fedfb5b1ebf884805e25ca1340ecf5aa3807b305ef67c3ab1e8e42f94ac3bf`，robocopy 覆盖安装日常版 `F:/新建文件夹/bobbyfilm`（`ROBOCOPY_EXIT=3`，18,088 文件 / 1.146 GB，失败 0）。
+- 最终安装版 `BOBBYFILM_INSTALL="F:/新建文件夹/bobbyfilm" node scripts/check-all.mjs --full` 11/11 PASS（含运行页面），`verify_release.mjs --pages --install` 21/21 PASS，`scripts/acceptance.mjs` 12/12 PASS（附真实证据边界）。
+- 服务端全量回归（排除回收站 COM 用例、串行执行）739 项：710 通过 / 0 失败 / 29 跳过；聊天/选项卡/会话 47 项：44 通过 / 0 失败 / 3 跳过；蒙版关键帧运行时 3/3、UI 写入 4/4；chat/UI/plugins 三处 `tsc --noEmit` 0 错。
+- 性能复测（最终安装版，无单实例冲突）：冷启动 visible=1685 ms / interactive=3795 ms，热启动 visible=1293 ms / interactive=3433 ms（目标 1 s / 3 s 仍未达标，但较此前冷 10274/26986 ms 显著改善）；硬件 `d3d11va`、并发 4/1/1、4K 拖动 1515 ms / 54 MB、HEVC `hevc_nvenc` 编码与拖动成功。`scripts/verify-performance.mjs` 增加单实例冲突前置检查，避免已有 9222 实例时写出误导性的 null 启动指标。
+- 新增 `scripts/verify-ui-cdp.mjs`：连接安装版 CDP，检查主页面挂载、社区横幅、原始 i18n key、可见控件与页面错误，并保存截图 `F:/bobbyfilm-build-tmp/export-evidence/ui-cdp-main.png`；实测全部通过，截图布局干净。
+- 真实导出效果 4/4 PASS、真实 60 条 / 740 条字幕复核 `ok=true`、D 盘 19 个 `plugins.old-*` 构建残留移出到 `F:/bobbyfilm-build-tmp/stale-stages-d/`，避免后续打包空间不足。
+- 证据边界：受限 runner 下 `reg.exe` 被安全策略拦截，性能脚本主进程退出码仍可能为 0，但 shell 尾部会带安全策略提示；冷/热启动、4K 拖动、HEVC 为程序实测，抽帧/连续观看/主观听音/用户认可仍保留待验。
