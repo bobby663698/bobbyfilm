@@ -20,6 +20,7 @@ import { isPreviewKey, previewDir } from './preview-cache.mjs';
 
 const BRIDGE = readFileSync(new URL('./bridge.js', import.meta.url), 'utf8');
 const STAGE = readFileSync(new URL('./stage.js', import.meta.url), 'utf8');
+const MASK_KEYS = readFileSync(new URL('./mask-keyframe-runtime.js', import.meta.url), 'utf8');
 /*
  * A page in the preview's film draws at the pixels the viewer shows it at: its devicePixelRatio is the one the editor
  * put in the film's address (`film-dpr`, plugins/film/src/player/Preview.tsx), so a canvas sized by it (SPEC §3) is no larger than what is
@@ -52,7 +53,7 @@ export function pageSource({ editorOrigin, policy }) {
   return {
     files: (root) => folderFiles(root, {
       inject: `<script>${HOST_FLAG}${GL_COUNT}${PAGE_SCALE}</script>${scripts(BRIDGE)}`,
-      timelineInject: `<script>${HOST_FLAG}window.filmHost.editorPreview=true;</script>${scripts(BRIDGE, STAGE)}`,
+      timelineInject: `<script>${HOST_FLAG}window.filmHost.editorPreview=true;</script>${scripts(MASK_KEYS, BRIDGE, STAGE)}`,
       staleRevisionPage: `<!doctype html>${scripts("parent.postMessage({ source: 'bobbyfilm-film', type: 'revision-stale' }, __EDITOR__);")}`,
       /* a project with no film yet (src/project-folder.mjs): the preview plays an empty one, which Cut fills as it
          starts the film; nothing is written. Only a project's own folder: a version's snapshot cleared is not found */
