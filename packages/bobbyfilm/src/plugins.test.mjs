@@ -93,20 +93,28 @@ test('BobbyFilm comes with the cut, the canvas and the browser, the connectors, 
   const { coreSkills } = await import('./skills.mjs');
   /* a library has no switch: what is listed for the person is what can be turned; the cut, the canvas and the browser
      are on from the start, a connector is BobbyFilm's for the person to install, as a service is */
-  const CONNECTORS = ['dropbox', 'frameio', 'notion', 'adobe', 'canva', 'vimeo', 'blender', 'davinci-resolve', 'figma', 'miro', 'gamma', 'airtable', 'monday', 'clickup', 'linear', 'atlassian', 'todoist', 'granola', 'fireflies', 'cloudinary', 'egnyte', 'buffer', 'mux', 'webflow', 'wix', 'wordpress', 'beehiiv', 'zapier', 'make', 'github', 'epidemic-sound'];
+  const OLD_CONNECTORS = ['dropbox', 'frameio', 'notion', 'adobe', 'canva', 'vimeo', 'blender', 'davinci-resolve', 'figma', 'miro', 'gamma', 'airtable', 'monday', 'clickup', 'linear', 'atlassian', 'todoist', 'granola', 'fireflies', 'cloudinary', 'egnyte', 'buffer', 'mux', 'webflow', 'wix', 'wordpress', 'beehiiv', 'zapier', 'make', 'github', 'epidemic-sound'];
+  /* the 114 connectors OpenFilm 0.6.0 added over 0.5.8 (113 HTTP MCP + jianying's stdio MCP) */
+  const NEW_CONNECTORS = ['aigei', 'basecamp', 'beautiful-ai', 'bitly', 'boords', 'brandfetch', 'brevo', 'brightcove', 'brightdeck', 'bundle-social', 'canva-cn', 'cardboard', 'circleback', 'cleanvoice', 'composio', 'coverr', 'craft', 'deepl', 'depositphotos', 'descript', 'dreamina', 'eddie-ai', 'eraser', 'evernote', 'excalidraw', 'fastmail', 'fathom', 'feishu', 'fellow', 'fibery', 'files-com', 'filestage', 'flomo', 'flourish', 'flowus', 'framer', 'frontify', 'gaoding', 'grain', 'happyscribe', 'heygen', 'huaban', 'hugging-face', 'icons8', 'invideo', 'jianying', 'jimeng', 'jotform', 'kajabi', 'kapwing', 'keling', 'kit', 'klaviyo', 'kling', 'krisp', 'lark', 'livestorm', 'lottiefiles', 'loudly', 'lucid', 'magnific', 'mailchimp', 'mailerlite', 'mapbox', 'mastergo', 'mermaid', 'metricool', 'moda', 'one-of-ten', 'opusclip', 'orshot', 'otter', 'picsart', 'pixso', 'plaud', 'qiantu', 'read-ai', 'readwise', 'restream', 'riverside', 'scriptivox', 'shutterstock', 'sketchup', 'smartsheet', 'spline', 'stewdio', 'storyblocks', 'subframe', 'submagic', 'sync-so', 'tactiq', 'tally', 'tella', 'tencent-docs', 'tencent-meeting', 'tldraw', 'tldv', 'trello', 'typeform', 'typefully', 'unsplash', 'upload-post', 'vecteezy', 'veed', 'videodb', 'vidiq', 'weibo', 'wetransfer', 'whimsical', 'windsor-ai', 'wispr-flow', 'wistia', 'wrike', 'zernio'];
+  const CONNECTORS = [...OLD_CONNECTORS, ...NEW_CONNECTORS];
+  assert.equal(NEW_CONNECTORS.length, 114);
   /* the services, in the order Settings lists them: a service is a plugin that brings one (Settings › Services shows
      it, src/service-manifest.mjs), so off as a plugin */
   const SERVICES = ['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels', 'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable'];
-  assert.deepEqual(PLUGINS.filter((p) => !p.library).map((p) => [p.id, p.on]), [['cut', true], ['canvas', true], ['browser', true], ...CONNECTORS.map((id) => [id, false]), ...SERVICES.map((id) => [id, false])]);
-  assert.deepEqual(PLUGINS.filter((p) => p.mcpServers).map((p) => p.id), CONNECTORS, 'a connector is a plugin with MCP servers, and only one');
+  const byId = Object.fromEntries(PLUGINS.map((p) => [p.id, p]));
+  assert.equal(PLUGINS.length, 3 + CONNECTORS.length + SERVICES.length + 2, 'cut, canvas, browser, every connector, every service and the two libraries');
+  assert.deepEqual(Object.fromEntries(PLUGINS.filter((p) => !p.library).map((p) => [p.id, p.on])),
+    Object.fromEntries([['cut', true], ['canvas', true], ['browser', true], ...CONNECTORS.map((id) => [id, false]), ...SERVICES.map((id) => [id, false])]));
+  assert.deepEqual(new Set(PLUGINS.filter((p) => p.mcpServers).map((p) => p.id)), new Set(CONNECTORS), 'a connector is a plugin with MCP servers, and only one');
   assert.deepEqual(PLUGINS.filter((p) => p.service).map((p) => p.id), SERVICES, 'a service is a plugin with a service, and only one');
   assert.deepEqual(PLUGINS.filter((p) => p.service?.comesWith).map((p) => p.id), ['elevenlabs', 'openai', 'google'], 'the ones that come with BobbyFilm');
   assert.deepEqual(PLUGINS.filter((p) => p.library).map((p) => p.id), ['film', 'media']);
   assert.equal(PLUGINS.some((p) => p.soon), false, 'nothing listed that is not made: the Community lists what can be got');
   /* the film's and the media's skills are their libraries': each there while a plugin on needs it */
   assert.deepEqual(coreSkills().map((skill) => [skill.name, pluginOfSkill(skill.name)]), [['film', 'film'], ['cut', 'cut'], ['media', 'media'], ['canvas', 'canvas'], ['browser', 'browser'], ['blender', 'blender'], ['davinci-resolve', 'davinci-resolve']]);
-  assert.deepEqual(PLUGINS.map((p) => [p.id, p.skills, p.requires]),
-    [['film', ['film'], []], ['cut', ['cut'], ['film', 'media']], ['media', ['media'], []], ['canvas', ['canvas'], ['media']], ['browser', ['browser'], []], ...CONNECTORS.map((id) => [id, id === 'blender' || id === 'davinci-resolve' ? [id] : [], []]), ...SERVICES.map((id) => [id, [], []])]);
+  assert.deepEqual(Object.fromEntries(PLUGINS.map((p) => [p.id, [p.skills, p.requires]])),
+    Object.fromEntries([['film', [['film'], []]], ['cut', [['cut'], ['film', 'media']]], ['media', [['media'], []]], ['canvas', [['canvas'], ['media']]], ['browser', [['browser'], []]], ...CONNECTORS.map((id) => [id, [id === 'blender' || id === 'davinci-resolve' ? [id] : [], []]]), ...SERVICES.map((id) => [id, [[], []]])]));
+  assert.equal(byId.jianying?.mcpServers?.jianying?.type, 'stdio', 'the one new stdio MCP connector');
 });
 
 test('a plugin is a folder whose plugin.json has a title in BobbyFilm\'s part; they are listed in their order; its skills are its skills/ folder\'s', () => {
@@ -141,6 +149,24 @@ test('a plugin can ask for a tab of the library: its words and mark, or its own;
   put('later', { tab: true, soon: true });
   const tabs = Object.fromEntries(readPlugins(dir).map((p) => [p.id, p.tab]));
   assert.deepEqual(tabs, { later: undefined, none: undefined, notes: { icon: 'film', title: { en: 'Notes', 'zh-CN': '笔记' } }, odd: {}, plain: {} });
+});
+
+test('P1: a plugin manifest declares a home entry only for itself, with a safe address or a plugin of BobbyFilm\'s own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-plugin-home-'));
+  const put = (id, json) => { mkdirSync(join(dir, id), { recursive: true }); writeManifest(join(dir, id), json); };
+  put('plain', { title: { en: 'Plain' } });
+  put('link', { title: { en: 'Link' }, home: { label: { en: 'Start here', 'zh-CN': '从这里开始' }, url: 'https://example.com/start' } });
+  put('text', { title: { en: 'Text' }, home: 'https://example.com/plain' });
+  put('own', { title: { en: 'Own' }, home: { plugin: 'canvas' } });
+  put('bad', { title: { en: 'Bad' }, home: { url: 'file:///C:/secret' } });
+  put('later', { title: { en: 'Later' }, soon: true, home: { url: 'https://example.com/soon' } });
+  const byId = Object.fromEntries(readPlugins(dir).map((p) => [p.id, p]));
+  assert.equal(byId.plain.home, undefined, 'a plugin that says nothing adds no home entry');
+  assert.deepEqual(byId.link.home, { label: { en: 'Start here', 'zh-CN': '从这里开始' }, url: 'https://example.com/start' });
+  assert.deepEqual(byId.text.home, { url: 'https://example.com/plain' });
+  assert.deepEqual(byId.own.home, { plugin: 'canvas' });
+  assert.equal(byId.bad.home, undefined, 'a local file address is not taken');
+  assert.equal(byId.later.home, undefined, 'an upcoming plugin has no entry yet');
 });
 
 test('an official plugin is one folder: each skill it names is in its skills/<name>/, and the canvas\'s is nowhere else', async () => {
@@ -185,14 +211,16 @@ test('each plugin of BobbyFilm\'s own is in one category, and one made is rated,
     assert.ok(p.profile?.difficulty && p.profile.ease && p.profile.cost, `${p.id}: rated`);
     for (const lang of langs) assert.ok((p.details?.[lang]?.split('\n').length ?? 0) >= 2, `${p.id}: its details, ${lang}`);
   }
-  /* by what it helps make, in the order a film is made */
-  assert.deepEqual(Object.fromEntries(PLUGINS.filter((p) => !p.library && !p.service).map((p) => [p.id, p.profile?.category])), { cut: 'edit', canvas: 'material', browser: 'tool',
+  /* by what it helps make, in the order a film is made: the connectors from 0.5.8 keep their exact categories */
+  const old = new Set(['cut', 'canvas', 'browser', 'dropbox', 'frameio', 'notion', 'adobe', 'canva', 'vimeo', 'blender', 'davinci-resolve', 'figma', 'miro', 'gamma', 'airtable', 'monday', 'clickup', 'linear', 'atlassian', 'todoist', 'granola', 'fireflies', 'cloudinary', 'egnyte', 'buffer', 'mux', 'webflow', 'wix', 'wordpress', 'beehiiv', 'zapier', 'make', 'github', 'epidemic-sound']);
+  assert.deepEqual(Object.fromEntries(PLUGINS.filter((p) => !p.library && !p.service && old.has(p.id)).map((p) => [p.id, p.profile?.category])), { cut: 'edit', canvas: 'material', browser: 'tool',
     dropbox: 'material', frameio: 'edit', notion: 'tool', adobe: 'picture', canva: 'picture', vimeo: 'tool',
     blender: 'material', 'davinci-resolve': 'picture', figma: 'picture', miro: 'picture', gamma: 'picture',
     airtable: 'tool', monday: 'tool', clickup: 'tool', linear: 'tool', atlassian: 'tool', todoist: 'tool',
     granola: 'tool', fireflies: 'tool', cloudinary: 'material', egnyte: 'material', buffer: 'tool', mux: 'tool',
     webflow: 'tool', wix: 'tool', wordpress: 'tool', beehiiv: 'tool', zapier: 'tool', make: 'tool', github: 'tool',
     'epidemic-sound': 'sound' });
+  assert.equal(PLUGINS.filter((p) => !p.library && !p.service && !old.has(p.id)).length, 114, 'the 114 new connectors are all in the catalogue');
 });
 
 test('a profile reads what is right and leaves out the rest', () => {

@@ -63,6 +63,8 @@ export function HomeChat({ banners }: { banners: React.ReactNode }) {
   const inFlight = React.useRef(false);
   const sessionRef = React.useRef<DropSession | null>(null);
   const itemKeys = React.useRef(0);
+  const [homeLinks, setHomeLinks] = React.useState<Array<{ id: string; title: Record<string, string>; home: { label?: Record<string, string>; url?: string; plugin?: string } }>>([]);
+  React.useEffect(() => { void app.pluginsHome?.().then((list) => setHomeLinks(list ?? [])).catch(() => {}); }, []);
   const [text, setText] = React.useState('');
   const textRef = React.useRef(text);
   textRef.current = text;
@@ -321,6 +323,16 @@ export function HomeChat({ banners }: { banners: React.ReactNode }) {
       className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[var(--bg-panel)]">
       <div className="mx-auto flex w-full shrink-0 flex-col gap-3 px-6 pt-10 text-center" style={{ maxWidth: 860 }}>
         <h2 className="text-[22px] font-semibold text-[var(--text)]">{t('home.title')}</h2>
+        {homeLinks.length ? (
+          <div data-home-plugin-entries="" className="flex flex-wrap justify-center gap-2">
+            {homeLinks.map((entry) => (
+              <button key={entry.id} type="button" onClick={() => { if (entry.home.url) window.open(entry.home.url, '_blank', 'noopener,noreferrer'); }}
+                className="rounded-full border border-[var(--border)] px-3 py-1 text-[11.5px] text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text)]">
+                {entry.home.label?.[document.documentElement.lang] ?? Object.values(entry.home.label ?? {})[0] ?? entry.title.en ?? entry.id}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
       <div className="mx-auto flex w-full shrink-0 flex-col gap-2 px-6 pb-6 pt-3" style={{ maxWidth: 860 }}>
         {banners}

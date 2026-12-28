@@ -36,6 +36,8 @@ interface Native {
   agents: NonNullable<EditorHost['agents']>;
   /* the connectors (src/connectors.mjs) */
   connectors: NonNullable<EditorHost['connectors']>;
+  /* P1: the home entries plugins declared themselves (src/plugins.mjs homeEntries) */
+  pluginsHome?(): Promise<Array<{ id: string; title: Record<string, string>; home: { label?: Record<string, string>; url?: string; plugin?: string } }>>;
   /* the window's tabs (src/tabs.mjs) */
   conversations: Required<Pick<NonNullable<EditorHost['conversations']>, 'list' | 'listMany'>> & {
     /* `message`: a new conversation's first message, sent by its chat as it opens; `draft`: words put in its composer
@@ -802,6 +804,8 @@ const ready = hello.then((h) => {
   /* a conversation of a project shown in its tab; a new one's first message sent by its chat (the chat at home), or a
      draft put in its composer (sent only when the person sends it) */
   openConversation: (projectId: string, sessionId: string | null, message?: string, draft?: string) => native.conversations.open(projectId, sessionId, message, draft),
+  /* P1: start entries plugins declared for the home, empty when none did */
+  pluginsHome: () => (native.pluginsHome?.() ?? Promise.resolve([])) as Promise<Array<{ id: string; title: Record<string, string>; home: { label?: Record<string, string>; url?: string; plugin?: string } }>>,
   onChatOpen: chatOpenSignal.on,
   onEditorBrowser: native.onEditorBrowser,
   /* Editor failing to start leaves no page to tell: the app shows that itself (src/main.mjs) */
