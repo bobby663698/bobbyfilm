@@ -52,9 +52,9 @@ async function board(ops, { project, say }, base) {
   const { answer, again } = await laySteps((steps, at) => ask(run, project, steps, at, by), ops, base);
   if (again) return { ok: false, lines: [...said(answer), 'Nothing was applied: the board changed again meanwhile. Read it again and lay the steps on it as it is.'] };
   if (!answer?.ok) return { ok: false, usage: answer?.code === 2, lines: said(answer) };
-  if (ops === undefined) return { ok: true, lines: [JSON.stringify(answer.canvas, null, 1)], data: { ...answer.canvas, rev: answer.rev } };
+  if (ops === undefined) return { ok: true, lines: [JSON.stringify({ ...answer.canvas, rev: answer.rev }, null, 1)], data: { ...answer.canvas, rev: answer.rev } };
   const { nodes, edges } = answer.canvas;
-  return { ok: true, lines: [`Done${answer.added.length ? `: added ${answer.added.join(', ')}` : ''}. The board has ${nodes.length} nodes and ${edges.length} wires; the person sees it now.`], data: { added: answer.added, rev: answer.rev } };
+  return { ok: true, lines: [`Done${answer.added.length ? `: added ${answer.added.join(', ')}` : ''}. The board has ${nodes.length} nodes and ${edges.length} wires (rev ${answer.rev}); the person sees it now.`], data: { added: answer.added, rev: answer.rev } };
 }
 
 /** The board as JSON, with its `rev`. @param {Record<string, never>} _input @param {Context} context */
