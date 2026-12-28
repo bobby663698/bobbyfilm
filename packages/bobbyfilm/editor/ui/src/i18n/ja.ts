@@ -342,7 +342,7 @@ export const ja: Words = {
     storageFree: '空き {size}',
   },
   projects: {
-    clipCount: '{n} 本',
+    clipCount: '{n} 本の動画',
     duplicateName: '{name} のコピー',
     duplicating: 'プロジェクトを複製中',
     duplicateFailed: 'プロジェクトを複製できませんでした：{error}',

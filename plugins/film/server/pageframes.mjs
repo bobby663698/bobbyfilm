@@ -19,7 +19,7 @@ import { BrowserMemoryError, memoryError } from 'bobbyfilm/kernel/browser-memory
 import { FILM_FILE, readFilmFile } from '../lib/film-doc.mjs';
 import { clipKind } from 'bobbyfilm/kernel/media-kind';
 import { browserCopies, madeCopy } from 'bobbyfilm/kernel/seekable';
-import { filmVideos } from '../lib/film-videos.mjs';
+import { filmSourceCount, filmVideos } from '../lib/film-videos.mjs';
 import { TOOL_DIR } from 'bobbyfilm/kernel/server/projects';
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 import { inProject } from 'bobbyfilm/kernel/server/files';
@@ -216,11 +216,16 @@ export async function pageFrame(root, base, rel, ms, width, overrides = null, si
       /* the whole film's length and how many clips it holds, learnt on the way: the projects list and the home's cards
          show them while bobbyfilm.html is as it was then (project-facts.mjs) */
       let clips;
+      let films;
       try {
         const film = readFilmFile(await readFile(join(root, FILM_FILE), 'utf8'));
-        if (film.doc?.tracks) clips = film.doc.tracks.reduce((n, track) => n + track.clips.length, 0);
+        if (film.doc?.tracks) {
+          clips = film.doc.tracks.reduce((n, track) => n + track.clips.length, 0);
+          /* the films it holds: each video source once, however many clips play it and whatever else its tracks add */
+          films = filmSourceCount(root, film.doc);
+        }
       } catch { /* not read as a film: the length alone is kept */ }
-      const facts = { ...(Number.isFinite(duration) ? { duration } : {}), ...(clips != null ? { clips } : {}) };
+      const facts = { ...(Number.isFinite(duration) ? { duration } : {}), ...(clips != null ? { clips } : {}), ...(films != null ? { films } : {}) };
       if (Object.keys(facts).length) await writeProjectFacts(root, facts, { [FILM_FILE]: info });
       /* the film's poster, kept as its last whatever bobbyfilm.html becomes (filmPoster) */
       if (ms < 0 && w === POSTER_W) await writeAtomic(join(root, TOOL_DIR, 'cache', ms === FIRST_FRAME ? FILM_FIRST : FILM_POSTER), jpeg);

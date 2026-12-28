@@ -44,8 +44,9 @@ contextBridge.exposeInMainWorld('bobbyfilmNative', {
   conversations: {
     list: (projectId) => ipcRenderer.invoke('desktop:conversations:list', { projectId }),
     listMany: (projectIds) => ipcRenderer.invoke('desktop:conversations:list-many', { projectIds }),
-    /* `message`: a new conversation's first message, sent by its chat as it opens (one begun where no project was open) */
-    open: (projectId, sessionId, message) => ipcRenderer.invoke('desktop:conversations:open', { projectId, sessionId, ...(message ? { message } : {}) }),
+    /* `message`: a new conversation's first message, sent by its chat as it opens (one begun where no project was open);
+       `draft`: words put in its composer to edit, sent only when the person sends them */
+    open: (projectId, sessionId, message, draft) => ipcRenderer.invoke('desktop:conversations:open', { projectId, sessionId, ...(message ? { message } : {}), ...(draft ? { draft } : {}) }),
     onSelect: on('desktop:conversations:select'),
     edit: (projectId, sessionId, edit) => ipcRenderer.invoke('desktop:conversations:edit', { projectId, sessionId, edit }),
     onEdit: on('desktop:conversations:edit'),

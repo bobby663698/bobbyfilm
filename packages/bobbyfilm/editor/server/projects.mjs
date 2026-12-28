@@ -412,17 +412,18 @@ export async function duplicateProject(/** @type {string} */ id, /** @type {stri
 
 /**
  * A project as the API gives it: `missing` when its folder is not there (one without bobbyfilm.html is a project with no
- * film yet, not a missing one); `createdAt` is when its folder was made; `duration` (s) how long its work plays, as a
- * plugin learnt it and while what it learnt it from is unchanged (project-facts.mjs: the film library's film's length,
- * once Editor drew it), else absent; `folderId` its folder in the list; `cover` when the person last set a cover of its
+ * film yet, not a missing one); `createdAt` is when its folder was made; `duration` (s) how long its work plays, `films` how many distinct video sources it holds, as a
+ * plugin learnt them and while what it learnt them from is unchanged (project-facts.mjs: the film library's film's
+ * length and films, once Editor drew it), else absent; `folderId` its folder in the list; `cover` when the person last set a cover of its
  * own (cover.mjs), else absent.
  */
 const describe = (/** @type {Recent} */ r) => {
   const created = statSync(r.path, { throwIfNoEntry: false });
   const gone = projectMissing(r.path) === 'folder';
-  const { duration: told, clips: toldClips } = readProjectFacts(r.path);
+  const { duration: told, clips: toldClips, films: toldFilms } = readProjectFacts(r.path);
   const duration = typeof told === 'number' && Number.isFinite(told) ? told : null;
   const clips = typeof toldClips === 'number' && Number.isFinite(toldClips) && toldClips >= 0 ? toldClips : null;
+  const films = typeof toldFilms === 'number' && Number.isFinite(toldFilms) && toldFilms >= 0 ? toldFilms : null;
   const cover = coverAt(r.path);
   return {
     id: r.id, path: r.path, name: basename(r.path), openedAt: r.openedAt, missing: gone,
@@ -430,6 +431,7 @@ const describe = (/** @type {Recent} */ r) => {
     createdAt: created ? Math.round(created.birthtimeMs || created.ctimeMs) : r.openedAt,
     ...(duration != null ? { duration } : {}),
     ...(clips != null ? { clips } : {}),
+    ...(films != null ? { films } : {}),
     ...(r.folderId ? { folderId: r.folderId } : {}),
     ...(cover != null ? { cover } : {}),
     ...(r.offSidebar ? { offSidebar: true } : {}),

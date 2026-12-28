@@ -337,7 +337,7 @@ export const ko: Words = {
     storageFree: '{size} 남음',
   },
   projects: {
-    clipCount: '{n}개',
+    clipCount: '영상 {n}개',
     duplicateName: '{name} 복사본',
     duplicating: '프로젝트 복제 중',
     duplicateFailed: '프로젝트를 복제하지 못했습니다: {error}',

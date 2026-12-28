@@ -343,7 +343,7 @@ export const zhCN: Words = {
     storageFree: '剩余 {size}',
   },
   projects: {
-    clipCount: '{n} 条',
+    clipCount: '{n} 条影片',
     duplicateName: '{name} 副本',
     duplicating: '正在复制工程',
     duplicateFailed: '无法复制工程：{error}',

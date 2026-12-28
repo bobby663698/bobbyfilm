@@ -36,13 +36,14 @@ interface AppBridge {
   onConversationManagerSlot: (listener: () => void) => () => void;
   conversationTitleSlot: () => HTMLElement | null;
   onConversationTitleSlot: (listener: () => void) => () => void;
-  /** the sidebar shows a conversation of this project (null: a new one, `message` its first, which the chat sends) */
-  onSelectConversation: (projectId: string, select: (sessionId: string | null, message?: string) => void) => () => void;
+  /** the sidebar shows a conversation of this project (null: a new one, `message` its first, which the chat sends;
+   *  `draft` words put in its composer to edit, sent only when the person sends them) */
+  onSelectConversation: (projectId: string, select: (sessionId: string | null, message?: string, draft?: string) => void) => () => void;
   /**
    * Show a conversation of a project in its tab (null: a new one), from where no project is open: `message`, a new
    * one's first message, sent by that project's chat as it opens (the chat at home, HomeChat).
    */
-  openConversation?(projectId: string, sessionId: string | null, message?: string): Promise<unknown>;
+  openConversation?(projectId: string, sessionId: string | null, message?: string, draft?: string): Promise<unknown>;
   /** the sidebar changes a conversation of this project: false when it cannot (archived while it works) */
   onEditConversation: (projectId: string, edit: (sessionId: string, edit: HostConversationEdit) => boolean) => () => void;
   workbench(): HostWorkbench | null;

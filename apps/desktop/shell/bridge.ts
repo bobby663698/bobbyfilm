@@ -38,10 +38,11 @@ interface Native {
   connectors: NonNullable<EditorHost['connectors']>;
   /* the window's tabs (src/tabs.mjs) */
   conversations: Required<Pick<NonNullable<EditorHost['conversations']>, 'list' | 'listMany'>> & {
-    /* `message`: a new conversation's first message, sent by its chat as it opens */
-    open(projectId: string, sessionId: string | null, message?: string): Promise<unknown>;
+    /* `message`: a new conversation's first message, sent by its chat as it opens; `draft`: words put in its composer
+       to edit, sent only when the person sends them */
+    open(projectId: string, sessionId: string | null, message?: string, draft?: string): Promise<unknown>;
     switching(): void;
-    onSelect(listener: Listener<{projectId: string; sessionId: string | null; message?: string}>): Stop;
+    onSelect(listener: Listener<{projectId: string; sessionId: string | null; message?: string; draft?: string}>): Stop;
     edit(projectId: string, sessionId: string, edit: HostConversationEdit): Promise<boolean>;
     onEdit(listener: Listener<{projectId: string; sessionId: string; edit: HostConversationEdit}>): Stop;
     publish(projectId: string, list: HostConversationList | null): void;
@@ -219,19 +220,19 @@ const conversationList = signal<HostProjectConversations | null>(null);
 const titleSlot = signal<HTMLElement | null>(null);
 const managerSlot = signal<ConversationManagerSlot | null>(null);
 /* a conversation asked for (with a new one's first message) before the project's chat listens, given to it once it does */
-let pendingConversation: { projectId: string; sessionId: string | null; message?: string } | null = null;
-let conversationAction: { projectId: string; select: (id: string | null, message?: string) => void } | null = null;
+let pendingConversation: { projectId: string; sessionId: string | null; message?: string; draft?: string } | null = null;
+let conversationAction: { projectId: string; select: (id: string | null, message?: string, draft?: string) => void } | null = null;
 /* the chat of the project shown changes its own conversations (the sidebar asks it; another window's sidebar too) */
 let conversationEditor: { projectId: string; edit: (id: string, edit: HostConversationEdit) => boolean } | null = null;
 native.conversations.onEdit(request => {
   if (request.projectId === chatProjectId() && conversationEditor?.projectId === request.projectId) conversationEditor.edit(request.sessionId, request.edit);
 });
 
-function selectConversation(request: {projectId: string; sessionId: string | null; message?: string}) {
+function selectConversation(request: {projectId: string; sessionId: string | null; message?: string; draft?: string}) {
   if (request.projectId !== chatProjectId()) return;
   setChatOpen(true);
   if (assets.open && layout.libraryDock === 'chat') setAssetsOpen(false);
-  if (conversationAction?.projectId === request.projectId) conversationAction.select(request.sessionId, request.message);
+  if (conversationAction?.projectId === request.projectId) conversationAction.select(request.sessionId, request.message, request.draft);
   else pendingConversation = request; // a cold project may still be reading its on-disk chat
 }
 native.conversations.onSelect(selectConversation);
@@ -784,13 +785,13 @@ const ready = hello.then((h) => {
     conversationEditor = editor;
     return () => { if (conversationEditor === editor) conversationEditor = null; };
   },
-  onSelectConversation: (projectId: string, select: (id: string | null, message?: string) => void) => {
+  onSelectConversation: (projectId: string, select: (id: string | null, message?: string, draft?: string) => void) => {
     const action = { projectId, select };
     conversationAction = action;
     if (pendingConversation?.projectId === projectId) {
       const request = pendingConversation;
       pendingConversation = null;
-      select(request.sessionId, request.message);
+      select(request.sessionId, request.message, request.draft);
     }
     return () => { if (conversationAction === action) conversationAction = null; };
   },
@@ -798,8 +799,9 @@ const ready = hello.then((h) => {
   onWorkbench: workbench.on,
   showWorkbench: (projectId: string, id: string) => command?.({ type: 'show-workbench', projectId, workbench: id }),
   setEditorHidden: (projectId: string, hidden: boolean) => command?.({ type: 'set-editor-hidden', projectId, hidden }),
-  /* a conversation of a project shown in its tab; a new one's first message sent by its chat (the chat at home) */
-  openConversation: (projectId: string, sessionId: string | null, message?: string) => native.conversations.open(projectId, sessionId, message),
+  /* a conversation of a project shown in its tab; a new one's first message sent by its chat (the chat at home), or a
+     draft put in its composer (sent only when the person sends it) */
+  openConversation: (projectId: string, sessionId: string | null, message?: string, draft?: string) => native.conversations.open(projectId, sessionId, message, draft),
   onChatOpen: chatOpenSignal.on,
   onEditorBrowser: native.onEditorBrowser,
   /* Editor failing to start leaves no page to tell: the app shows that itself (src/main.mjs) */

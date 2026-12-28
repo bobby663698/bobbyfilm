@@ -1,6 +1,8 @@
 /** Small, shared UI preferences kept under one key so panels remember their state across restarts. */
 export type UiPrefs = {
   memoryOpen?: boolean;
+  /** which way of working the window is in (editor-ui work-mode.ts keeps it here, beside the other preferences) */
+  mode?: 'chat' | 'studio';
 };
 
 const KEY = 'bobbyfilm.ui.v1';
