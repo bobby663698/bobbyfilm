@@ -31,6 +31,7 @@ import { AppMenu } from '@/components/AppMenu';
 import { NotificationsButton } from '@/components/Notifications';
 import { DesktopWorkbenchTabs } from '@/components/DesktopWorkbenchTabs';
 import { ProjectNavigator, type SidePage } from '@/components/DesktopNavigation';
+import { useWorkMode, type WorkMode } from '@/lib/work-mode';
 import { LibraryPage } from '@/components/LibraryPage';
 import { ArchivedChats } from '@/components/ArchivedChats';
 import { SearchPalette } from '@/components/SearchPalette';
@@ -309,6 +310,7 @@ export function DesktopHeader({ frame, navigation, menu, home = false, children 
   const id = React.useId();
   const { open, docked, dismissPreview } = sidebar;
   const chatOpen = Boolean(frame.chat?.open);
+  const [workMode, chooseWorkMode] = useWorkMode();
 
   /* The sidebar's pages, right of it in place of the chat and the editor: the projects or the Community, one at a time. */
   const pluginsWindow = usePluginsWindow();
@@ -342,6 +344,26 @@ export function DesktopHeader({ frame, navigation, menu, home = false, children 
     setLibrary(false);
     setChatsOf(projectId);
   };
+  /* Chat / Studio, chosen at the sidebar's top: the conversation fills the workspace, or the editor does. The
+     editor is never taken down by the choice (ProjectFrame keeps it mounted, hidden while Chat is chosen), and no
+     project is made or opened: the one that was open stays the one that is. */
+  const appliedMode = React.useRef<WorkMode | null>(null);
+  React.useEffect(() => {
+    if (appliedMode.current === workMode) return;
+    const first = appliedMode.current === null;
+    appliedMode.current = workMode;
+    if (workMode === 'chat') {
+      closePlugins();
+      setLibrary(false);
+      setChatsOf(null);
+      setProjectsOpen(false);
+      editorHost?.panel?.setOpen(true);
+      if (home) setHomeChat?.(true);
+    } else if (!first) {
+      editorHost?.panel?.setOpen(false);
+      if (home) { setHomeChat?.(false); setProjectsOpen(true); }
+    }
+  }, [workMode, home, setProjectsOpen, setHomeChat]);
   /* the window's one history (lib/side-history): Back or Forward to a page not shown shows it; to a conversation, opens
      it (in its project's tab) */
   const showRef = React.useRef(showPage);
@@ -473,6 +495,7 @@ export function DesktopHeader({ frame, navigation, menu, home = false, children 
       data-editor-host-panel aria-label={t('projectBrowser.sidebar')} className={tabStyles.sidebar}
       style={{ paddingTop: DESKTOP_TITLEBAR_HEIGHT, width: docked ? workspaceLeft : PROJECT_SIDEBAR_WIDTH }}>
       <ProjectNavigator projectId={frame.projectId} onDismiss={dismissPreview} page={page}
+        workMode={workMode} onWorkMode={chooseWorkMode}
         onPage={next => { dismissPreview(); showPage(next); }} onArchived={id => { dismissPreview(); showArchived(id); }} onRename={renameProject} onSearch={() => setSearching(true)}
         footer={<><AppMenu sidebar onSettings={frame.setSettingsOpen} /><NotificationsButton /></>} />
       {/* the sidebar's top drags the window, as the rest of the bar does */}

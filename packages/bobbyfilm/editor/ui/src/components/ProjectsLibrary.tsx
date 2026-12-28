@@ -577,7 +577,7 @@ export function ProjectsPopover({
               </header>}
               {lib.loaded ? (
               <ProjectsView
-                {...(embedded ? { firstStarts: <ProjectStarts {...ways} />, barEnd: <NewProjectButton {...ways} />, onFolder: setFolderShown } : {})}
+                {...(embedded ? { firstStarts: <ProjectStarts {...ways} />, barEnd: lib.projects.length || lib.folders.length ? <NewProjectButton {...ways} /> : undefined, onFolder: setFolderShown } : {})}
                 shown={view === 'projects'}
                 onBin={() => setView('recycle')}
                   display={display} onDisplay={setDisplay} navigation={projectNavigation}

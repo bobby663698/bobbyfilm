@@ -19,6 +19,7 @@ import { useT } from '@/i18n';
 import { batchMap } from '@/lib/batch-map';
 import { decodes, type PlayCheck } from '@/lib/decodes';
 import { editorHost, type EditorCommand } from '@/lib/host';
+import { useWorkMode } from '@/lib/work-mode';
 import { linkOfCommand, parseLink, routeLink } from '@/lib/links';
 import { commandOfOwn, exampleFolder, referenceOf, editorRefOf } from '@/lib/own-references';
 import type { Reference } from '@/lib/references';
@@ -327,7 +328,13 @@ export function useProjectFrame(projectId: string) {
   const kept = [...shown.held].flatMap(([name, own]) => (own.kept ? [name] : []));
   const layout = useLayout({ dockSidebar: projectSidebar.docked, keptOpen: shown.keptOpen, kept, noBench: shown.noBench, among: shown.among, specs: shown.specs, inPage: shown.inPage, rearranging, hideEditor });
   const chatOpen = layout.chat?.open;
-  React.useEffect(() => { if (!chatOpen) setHideEditor(false); }, [chatOpen]);
+  /* Chat fills the workspace (the editor hidden underneath, still mounted); Studio shows the editor. The app's own
+     hide-editor command still works while Studio is chosen: this only follows the mode chosen at the sidebar's top. */
+  const [workMode] = useWorkMode();
+  React.useEffect(() => {
+    if (!chatOpen) { setHideEditor(false); return; }
+    setHideEditor(workMode === 'chat');
+  }, [chatOpen, workMode, projectId]);
 
   /* ── the library: what its pane shows of the project, whichever workbench is shown (shell/library) ── */
   const library = useLibraryShown(projectId, { listing, mediaSources, mediaMade, toast, showing: shown.showing, openLibrary: layout.openLibrary });

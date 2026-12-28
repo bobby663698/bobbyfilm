@@ -24,6 +24,7 @@ import { editorHost, type HostConversationEdit, type HostConversationList, type 
 import { openProject } from '@/lib/navigate';
 import { renameProjectError } from '@/lib/rename-error';
 import { useCollapsedSidebarSections, useOpenProjects } from '@/lib/sidebar-state';
+import type { WorkMode } from '@/lib/work-mode';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ContextMenu, type ContextMenuEntry } from './ContextMenu';
 import { COMMUNITY_ICON as Community } from './feature-kinds';
@@ -219,10 +220,13 @@ function ConversationRow({ projectId, session, active, draft = false, onOpen, on
   </div>;
 }
 
-export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchived, onRename, onSearch, footer }: {
+export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchived, onRename, onSearch, footer, workMode, onWorkMode }: {
   projectId: string;
   onDismiss(): void;
   page: SidePage | null;
+  /** Chat: the conversation fills the workspace; Studio: the editor does (lib/work-mode) */
+  workMode: WorkMode;
+  onWorkMode(mode: WorkMode): void;
   /** show a page (null: back to the project) */
   onPage(page: SidePage | null): void;
   /** show a project's archived conversations (its More's Archived) */
@@ -403,6 +407,13 @@ export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchive
     </button>
   );
   return <section className={styles.panel} data-project-navigator aria-label={t('launcher.projects')}>
+    <div className={styles.workMode} role="group" aria-label={t('desktopNavigation.workMode')} data-work-mode={workMode}>
+      {(['chat', 'studio'] as const).map((mode) => (
+        <button key={mode} type="button" data-work-mode-option={mode} aria-pressed={workMode === mode} onClick={() => onWorkMode(mode)}>
+          {t(mode === 'chat' ? 'desktopNavigation.modeChat' : 'desktopNavigation.modeStudio')}
+        </button>
+      ))}
+    </div>
     <button type="button" className={styles.search} data-navigation-search aria-haspopup="dialog" aria-keyshortcuts="Meta+K" onClick={onSearch}>
       <Search size={15} aria-hidden /><span>{t('desktopNavigation.search')}</span><kbd>{SEARCH_KEY}</kbd>
     </button>

@@ -16,7 +16,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { FilmPage, FrameError, launch } from '../lib/host.mjs';
 import { BrowserMemoryError, memoryError } from 'bobbyfilm/kernel/browser-memory';
-import { FILM_FILE } from '../lib/film-doc.mjs';
+import { FILM_FILE, readFilmFile } from '../lib/film-doc.mjs';
 import { clipKind } from 'bobbyfilm/kernel/media-kind';
 import { browserCopies, madeCopy } from 'bobbyfilm/kernel/seekable';
 import { filmVideos } from '../lib/film-videos.mjs';
@@ -213,9 +213,15 @@ export async function pageFrame(root, base, rel, ms, width, overrides = null, si
     /* its facts, learnt on the way: the editor asks them of every page, and need not have it opened again for them */
     if (facts && current && rel !== FILM_PAGE && !tweaks) await keepFacts(root, rel, { facts }, deps).catch(() => {});
     if (rel === FILM_PAGE) {
-      /* the whole film's length, learnt on the way: the projects list shows it while bobbyfilm.html is as it was then
-         (project-facts.mjs) */
-      if (Number.isFinite(duration)) await writeProjectFacts(root, { duration }, { [FILM_FILE]: info });
+      /* the whole film's length and how many clips it holds, learnt on the way: the projects list and the home's cards
+         show them while bobbyfilm.html is as it was then (project-facts.mjs) */
+      let clips;
+      try {
+        const film = readFilmFile(await readFile(join(root, FILM_FILE), 'utf8'));
+        if (film.doc?.tracks) clips = film.doc.tracks.reduce((n, track) => n + track.clips.length, 0);
+      } catch { /* not read as a film: the length alone is kept */ }
+      const facts = { ...(Number.isFinite(duration) ? { duration } : {}), ...(clips != null ? { clips } : {}) };
+      if (Object.keys(facts).length) await writeProjectFacts(root, facts, { [FILM_FILE]: info });
       /* the film's poster, kept as its last whatever bobbyfilm.html becomes (filmPoster) */
       if (ms < 0 && w === POSTER_W) await writeAtomic(join(root, TOOL_DIR, 'cache', ms === FIRST_FRAME ? FILM_FIRST : FILM_POSTER), jpeg);
     }
