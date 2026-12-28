@@ -353,3 +353,9 @@
 - 服务路由：`packages/bobbyfilm/editor/server/analysis-route.mjs` 新增 `POST /api/analyze`（`op: speech|scenes|beats|effects|color`），路径经 `readable()` 限制在项目内，FFmpeg 失败返回真实 422 原因，不伪造结果；模块置于 `plugins/film/server/` 避免打包时重复。
 - 验证：分析路由与检测/效果/配色/能力应用/速度曲线合计 30/30；`plugins/tsconfig.json` 0 错；五语 4885 词一致、377 文件齐全、2766/530 导入全导出。
 - 待续：08 蒙版关键帧与钢笔跟踪的逐帧渲染接线，07/09/10/11 的滤镜链在 FFmpeg 导出图的实际生效与装机实测。
+
+### V2 第 2 批 · 04 Remake 与 05 Avatar（2026-12-28）
+- 04 Remake：新增 `packages/bobbyfilm/editor/server/remake-route.mjs` 并挂载到 `server.mjs`（`GET/POST /api/remake`、`POST /api/remake/analyze`、`POST /api/remake/timeline`）。`sourceKind` 拒绝 file://、盘符与路径穿越；`sampleReference` 用真实 FFmpeg 64×64 RGB 帧做 0.5 s 采样并计算亮度/饱和/主色相/帧差，`shotsFromSamples` 结合切点生成 `shots[]`（start/end/shotType/motion/palette/pace，保守推断不宣称人脸识别）；`parseRemake` 校验并保存 `remake.json`（含 fps 与时间单位）；`planRemakeTimeline` 只从本项目素材生成可编辑片段，`referenceMediaUsed/audioFromReference/captionsFromReference` 均为 false；受限链接明确返回 422 `LINK_NOT_DOWNLOADED`，不伪造分析。
+- 05 Avatar：新增 `packages/bobbyfilm/editor/server/avatar-route.mjs` 并挂载（`GET/POST /api/avatar`、`POST /api/avatar/align`、`POST /api/avatar/to-cut`）。`voiceOwner` 将 Lily 与新主播声音分开；草稿必须带真实授权范围 `license.scope` 与语言，并限定项目内已授权照片；`avatarKey` 幂等键防同草稿重复扣费；`alignAvatarSubtitles` 按实际生成音频时长对齐词级时间并输出 WebVTT，保证末句不被截断；`planAvatarToCut` 分别标明生成音频与原声来源；服务不可用时保留草稿与真实失败原因，不模拟生成结果。
+- 验证：`remake-route.test.mjs` 4/4、`avatar-route.test.mjs` 4/4、服务端回归 13/13；`server.mjs` 语法检查通过。
+- 待续：04/05 的桌面对话与界面选择器、真实授权服务调用与导出样本实测（缺账号与授权素材时保持未测）。
