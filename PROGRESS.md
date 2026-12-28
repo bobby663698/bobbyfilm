@@ -242,3 +242,19 @@
 - 说明：第 0 批无产品代码改动，不重新打包、不重复装机；本轮只新增两份文档与进度记录。
 - 提交与同步：`57aaa0a`（文档与进度），GitHub main `f87a9fcd0a11`；复跑 `health-check.mjs` 11/11 PASS（`phase0-health.log`），C 盘 4.65 GB。
 - 异常与恢复：提交前发现 79 个 `skills` 跟踪文件在工作区被删（`packages/bobbyfilm/skills/bundled` 66 个、`plugins/*/skills` 13 个），原因未定位，已 `git checkout --` 从 HEAD 全部恢复，工作区干净，目录内容与 HEAD 一致。
+
+### V2 第 1 批（进行中）· 画布 `rev` 与 `canvas apply --base` 冲突保护（U2）
+- 画布每块板都有 `rev`：`boards.mjs` 新增 `revOf(canvas)`（节点、连线、名称的短哈希，内容相同则相同）；`GET/PUT projects/<p>/boards/<id>` 与 `canvas` 路由的返回带 `rev`；`agent` 路由不带步骤时返回 `{ ok, canvas, rev }`。
+- `POST /api/plugins/canvas/agent` 新增 `base`：与当前 `rev` 不一致时不写入任何内容，返回 `{ ok:false, code:3, conflict:true, rev, canvas }`（当前板与 rev 供重读）；`base` 非字符串按错命令 `code:2`。不带 `base` 行为不变。
+- `bobbyfilm canvas apply --base <rev>`：`plugin.json` 的 `apply` 输入新增 `base`（`canvas read` 描述注明带 `rev`）；`actions.mjs` 抽出 `laySteps(ask, ops, base)`：冲突（code 3）时重读一次当前板并把步骤落到最新板上（保留用户改动），若期间又变则不再重试、返回失败并说明未写入；`add` 自动带上读到的 `rev`。
+- 测试：`plugins/canvas/test/boards.test.mjs` 新增 rev 稳定性/变化、陈旧 base 拒绝且不写入、用户位移保留、匹配 base 应用后 rev 前进、无 base 照旧、非字符串 base 用例，12/12 PASS（原 11 条中 1 条 GET 断言补 `rev` 字段）；新增 `plugins/canvas/test/lay-steps.test.mjs` 4/4 PASS（陈旧重读一次、再次变化放弃、其他错误不重试、重读失败原样返回）；画布插件全部测试 37 PASS / 2 SKIP / 0 FAIL；`tsc -p plugins --noEmit` 0 错；`packages/bobbyfilm/src/plugins.test.mjs` 21/21 PASS。
+- 未做（第 1 批其余）：01 Chat/Studio 双模式与首页、02 Assets 七类素材库（F16/F17）、03 连接器逐项核对（P1 `home`）、画布视角持久化/10 倍画幅/存入素材库、社区刷新与最后成功时间。
+
+### V2 第 1 批 · 画布并发写入返修（Codex 交接两项，2026-12-28）
+- 交接来源：`C:/Users/JIKU/Documents/ChatGPT/AI剪辑/outputs/BobbyFilm_联合交付_V2/交接给WorkBuddy.md`（第 0 批核对 + 第 1 批交互原型），复现脚本 `work/bobby_v2/qa_canvas.mjs`。
+- 返修 1（旧窗口覆盖新节点）：`PUT projects/<p>/boards/<id>` 接受 `base`（读取时拿到的 `rev`）；与当前 `rev` 不符时不写入，返回 `{ stale: true, canvas, rev }`（当前内容与 rev）；前端 `CanvasView.putBoard` 原本已按此契约三路合并 `mergeCanvasDocs` 后重试，缺的是服务端校验，现已补上。不带 `base` 的 PUT 仍直接写入（兼容旧调用）。`base` 非字符串 400。
+- 返修 2（同名副本接收原板操作）：`rev` 改为 `<board>:<16位hash>`（`revOf(canvas, board)`），同内容的不同板 rev 不同；`POST agent` 新增 `board`，且 `base` 自带板名（`boardOfRev`）：未显式给 `board` 时按 `base` 的板名定位目标，给 `board` 但与 `base` 板名不符则 `code:2` 拒绝；板不存在 `code:2`。读返回 `board` 与 `rev`；冲突 `code:3` 也带 `board`。命令行 `laySteps` 冲突重读固定同一目标板（`board ?? answer.board`），重试带同一板名；`add` 带读到的 `board` 与 `rev`；`read/apply` 输出含 `board` 与 `rev`。
+- 串行化：`boards.mjs` 按板文件加锁（`locked(boardFile)`），PUT 与 agent 写入的“读-校验-写”各自在锁内完成。
+- 测试：`plugins/canvas/test/boards.test.mjs` 新增 PUT 旧 base 拒绝且返回当前板/rev、合并后重写、无 base 照旧、并发两写只中一个另一被拒且拿到当前板、同内容副本 rev 不同、切换后 agent 操作落在读入的板上、`board` 与 `base` 不符拒绝、两块新空板各自 rev、板不存在/非法 base 拒绝；`plugins/canvas/test/lay-steps.test.mjs` 覆盖重读与重试固定同一板（含显式 board）；`plugins/canvas/src/lib/canvas.test.ts` 新增 `mergeCanvasDocs` 三路合并用例（窗口移动保留、代理节点保留、双方删除语义）。画布插件全套 65 PASS / 2 SKIP / 0 FAIL；`tsc -p plugins --noEmit` 0 错；`plugins.test.mjs` 21/21。
+- 用 Codex 复现脚本复跑（`node work/bobby_v2/qa_canvas.mjs`，2026-12-28）：`staleUI.revAfter === revBefore`、`ids` 含 `current`、`lostNote: false`；`switchExactCopy.sameContents: false`、`targetRev` 为副本自身 rev、`main` 含 `afterSwitch` 且 `copy` 未变（操作发往读入的 main，不再落到副本）；`agentWithStaleBase.code: 3`、`agentWithCurrentBase.ids: [first, current]`。
+- 说明：以上为源码修复，未重新打包安装版（第 1 批未完成，统一打包时带入）；Codex 交接其余条目（工作台原型集成、67 行差异表更新、连接器 114 项、素材库/社区设计、主播预检）待后续批次处理。

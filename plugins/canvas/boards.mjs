@@ -13,9 +13,11 @@
  * from the group's corner; one an agent put there names it (`by`). A cut (`cut`) is the order what is wired into it
  * goes onto the timeline in. An edge goes from one node to another, `order` its place among those into that node.
  *
- *   GET projects/<p>/boards/main                  → { nodes, edges, name? }
- *   PUT projects/<p>/boards/main { nodes, edges } → { nodes, edges, name? }: the whole board, as kept (the board in
- *                                                   Editor writes it)
+ *   GET projects/<p>/boards/main                  → { nodes, edges, name?, rev }
+ *   PUT projects/<p>/boards/main { nodes, edges, base? } → { nodes, edges, name?, rev }: the whole board, as kept (the
+ *                                                   board in Editor writes it); `base`: the rev it was read as, and if the
+ *                                                   board is no longer at it, nothing is written and `{ stale: true, canvas, rev }`
+ *                                                   comes back to merge with (a write without `base` writes as it is)
  *
  * A project can have more boards than one: the first is `.bobbyfilm/canvas.json` (`main`), the others
  * `.bobbyfilm/canvases/<id>.json`, each with its `name` (none: "Canvas 1"…, as Editor numbers them).
@@ -29,8 +31,14 @@
  * An agent changes it a step at a time (`bobbyfilm canvas`, canvas.mjs), each step checked and all of them kept or none
  * (applyCanvasOps): the board shown in Editor takes them at once (the plugin's event, `{ changed: true }`).
  *
- *   POST agent { folder, ops?, by? } → { ok: true, canvas, added } or { ok: false, text }
+ *   POST agent { folder, ops?, by?, base?, board? } → { ok: true, canvas, rev, board, added } or { ok: false, code, text }
+ *   (code 3: the board moved on from `base`; nothing taken, `rev`, `board` and `canvas` as they are now)
+ *
+ * Every board read carries its `rev` (`<board>:<hash>`, naming the board it was read from): whoever writes hands it
+ * back as `base`, so a write thought out on an older board (or on another board with the same contents) never lands
+ * over what changed meanwhile. A board's check-and-write is one at a time (locked per board).
  */
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpError, TOOL_DIR, isProjectFolder, json, moveToTrash, readJson, writeAtomic } from 'bobbyfilm/plugin-server';
@@ -186,6 +194,41 @@ export async function readCanvas(root, board = MAIN_BOARD) {
   } catch { return { nodes: [], edges: [] }; }
 }
 
+/**
+ * A board's revision: its id and a short hash of what it holds (nodes, wires, name). The same while the board holds
+ * the same; a copy of it is another board, so it has a revision of its own (`main:…` against `k3x9:…`) even with the
+ * same contents. Whoever read a board hands its revision back as `base` when writing (`PUT`, an agent's steps): a
+ * write over a revision the board no longer has is refused, and the board as it is now comes back to merge with.
+ * @param {Canvas} canvas @param {string} [board] @returns {string}
+ */
+export function revOf(canvas, board = MAIN_BOARD) {
+  const { nodes, edges, name } = canvas;
+  const hash = createHash('sha256').update(JSON.stringify({ board, nodes, edges, ...(name ? { name } : {}) })).digest('hex').slice(0, 16);
+  return `${board}:${hash}`;
+}
+
+/** The board a revision names (`main:3f9a…` → `main`), or null when it names none (not a revision of ours). @param {unknown} rev */
+export function boardOfRev(rev) {
+  if (typeof rev !== 'string') return null;
+  const [board, hash, more] = rev.split(':');
+  return more === undefined && hash && /^[0-9a-f]{16}$/.test(hash) && (board === MAIN_BOARD || BOARD_ID.test(board)) ? board : null;
+}
+
+/**
+ * One board's check-and-write at a time: a write reads the board, compares its revision and saves it without another
+ * write to the same board slipping in between (two windows, a window and an agent).
+ */
+const boardLocks = new Map();
+/** @template T @param {string} key @param {() => Promise<T>} run @returns {Promise<T>} */
+function locked(key, run) {
+  const before = boardLocks.get(key) ?? Promise.resolve();
+  const next = before.then(run);
+  const tail = next.then(() => {}, () => {});
+  boardLocks.set(key, tail);
+  void tail.then(() => { if (boardLocks.get(key) === tail) boardLocks.delete(key); });
+  return next;
+}
+
 /** The board kept; written without a name, it keeps the one it has. @param {string} root @param {unknown} canvas @param {string} [board] @returns {Promise<Canvas>} */
 export async function writeCanvas(root, canvas, board = MAIN_BOARD) {
   if (!isRecord(canvas) || !Array.isArray(canvas.nodes)) throw new HttpError(400, 'canvas: { nodes: [{ id, x, y, text | path }], edges: [{ id, from, to }] }');
@@ -227,8 +270,24 @@ export async function canvasRoute(req, res, root, rest) {
   if (head === 'canvas') {
     const board = id === undefined ? MAIN_BOARD : decodeURIComponent(id);
     if (!(await isBoard(root, board))) throw new HttpError(404, 'no such canvas');
-    if (req.method === 'GET') { shown.set(root, board); json(res, 200, await readCanvas(root, board)); return true; }
-    if (req.method === 'PUT') { json(res, 200, await writeCanvas(root, await readJson(req), board)); return true; }
+    if (req.method === 'GET') { const canvas = await readCanvas(root, board); shown.set(root, board); json(res, 200, { ...canvas, rev: revOf(canvas, board) }); return true; }
+    if (req.method === 'PUT') {
+      /* `base`: the revision this write was made over. Changed since (an agent's steps, another window): nothing is
+         written, and the board as it is now comes back (`stale`) for the caller to merge its changes into. */
+      const body = await readJson(req);
+      const written = await locked(boardFile(root, board), async () => {
+        const now = await readCanvas(root, board);
+        const rev = revOf(now, board);
+        if (isRecord(body) && body.base !== undefined) {
+          if (typeof body.base !== 'string') throw new HttpError(400, 'base is the board rev as read (a string)');
+          if (body.base !== rev) return { stale: /** @type {const} */ (true), canvas: now, rev };
+        }
+        const kept = await writeCanvas(root, body, board);
+        return { ...kept, rev: revOf(kept, board) };
+      });
+      json(res, 200, written);
+      return true;
+    }
     return false;
   }
   if (id === undefined) {
@@ -492,29 +551,50 @@ function settle(nodes, added) {
 }
 
 /**
- * The plugin's `agent` route (its command, with Editor's key): `{ folder, ops?, by? }` → the board after the steps,
- * kept and shown at once (`changed`), or why not. Without steps: the board as it is.
+ * The plugin's `agent` route (its command, with Editor's key): `{ folder, ops?, by?, base?, board? }` → the board
+ * after the steps, kept and shown at once (`changed`), or why not. Without steps: the board as it is, with its `rev`
+ * and `board` (its id).
+ * `base`: the `rev` the steps were thought out on (it names its board too: `main:…`); when that board is no longer at
+ * it, nothing is taken (`code: 3`, the board and its `rev` as they are now, for the caller to read and lay its steps on
+ * again). `board`: the board to read or take the steps on, instead of the one the person has in front of them; `base`
+ * naming another board than `board` is refused rather than sent to the wrong one.
  * @param {import('bobbyfilm/plugin-server').Req} req @param {import('bobbyfilm/plugin-server').Res} res @param {(root: string) => void} changed
  */
 export async function agentCanvasRoute(req, res, changed) {
   if (req.method !== 'POST') throw new HttpError(404, 'no such API');
-  const body = /** @type {{ folder?: unknown, ops?: unknown, by?: unknown }} */ (await readJson(req));
+  const body = /** @type {{ folder?: unknown, ops?: unknown, by?: unknown, base?: unknown, board?: unknown }} */ (await readJson(req));
   const root = resolve(String(body.folder ?? ''));
   /* a project, film or none (src/project-folder.mjs): a board needs no film */
   if (!isProjectFolder(root)) return json(res, 200, { ok: false, code: 2, text: `${root} is not a project; \`bobbyfilm open\` makes one` });
-  /* the board the person has in front of them */
+  /* the board: the one asked for, else the one `base` was read from, else the one the person has in front of them */
+  const asked = body.board;
+  if (asked !== undefined && typeof asked !== 'string') return json(res, 200, { ok: false, code: 2, text: 'board is a canvas id (a string)' });
+  if (body.base !== undefined && typeof body.base !== 'string') return json(res, 200, { ok: false, code: 2, text: 'base is the board rev as read (a string)' });
+  const named = boardOfRev(body.base);
+  if (typeof body.base === 'string' && body.base.includes(':') && !named) return json(res, 200, { ok: false, code: 2, text: `base is not a board rev: ${body.base}` });
+  if (asked !== undefined && named && named !== asked) {
+    return json(res, 200, { ok: false, code: 2, text: `base is from board ${named}, not ${asked}; read the board the steps are for and lay them on that` });
+  }
   const showing = shown.get(root);
-  const board = showing && (await isBoard(root, showing)) ? showing : MAIN_BOARD;
-  const canvas = await readCanvas(root, board);
-  if (body.ops === undefined) return json(res, 200, { ok: true, canvas, added: [] });
-  try {
+  const wanted = /** @type {string} */ (asked ?? named ?? (showing && (await isBoard(root, showing)) ? showing : MAIN_BOARD));
+  if (!(await isBoard(root, wanted))) return json(res, 200, { ok: false, code: 2, text: `no such canvas: ${wanted}` });
+  const board = wanted;
+  /* the read, and the steps with the board's check-and-write, one at a time on it */
+  const outcome = await locked(boardFile(root, board), async () => {
+    const canvas = await readCanvas(root, board);
+    const rev = revOf(canvas, board);
+    if (body.ops === undefined) return { ok: true, canvas, rev, board, added: [] };
+    if (body.base !== undefined && body.base !== rev) {
+      return { ok: false, code: 3, conflict: true, rev, board, canvas, text: `the board changed since rev ${String(body.base)} (it is at ${rev} now); read it again and lay the steps on the board as it is` };
+    }
     const exists = async (/** @type {string} */ path) => Boolean((await stat(join(root, path)).catch(() => null))?.isFile());
     const after = await applyCanvasOps(canvas, body.ops, { by: body.by, exists });
     const kept = await writeCanvas(root, after.canvas, board);
-    changed(root);
-    return json(res, 200, { ok: true, canvas: kept, added: after.added });
-  } catch (e) {
-    if (!(e instanceof CanvasOpError)) throw e;
-    return json(res, 200, { ok: false, code: 2, text: e.message });
-  }
+    return { ok: true, canvas: kept, rev: revOf(kept, board), board, added: after.added };
+  }).catch((e) => {
+    if (e instanceof CanvasOpError) return { ok: false, code: 2, text: e.message };
+    throw e;
+  });
+  if (outcome.ok && body.ops !== undefined) changed(root);
+  json(res, 200, outcome);
 }
