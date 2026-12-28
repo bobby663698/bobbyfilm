@@ -175,3 +175,37 @@ test('D07: undoing an assistant b-roll keeps the subtitles the person changed af
   assert.equal(back.tracks[1].clips[0].src, 'subs/corrected.html', 'the later hand edit stays');
   assert.equal(back.tracks[2].clips[0].id, 'title', 'the locked tail is untouched');
 });
+
+test('F16: a library thing put in (filter layer, sticker, new title line, a template) and undone leaves every original object as it was', () => {
+  const f = film(
+    [{ src: 'v.mp4', id: 'v', time: [0, 9] }],
+    [{ src: 'saved/bobbyfilm/text-title/files/title.html', id: 'title', overrides: [{ at: '#t', text: 'Montaigne BB' }] }],
+    [{ src: 'talk.wav', id: 'w' }],
+  );
+  /* a filter layer over the film, from the playhead, on a track of its own at the top */
+  const filterLayer: Op[] = [{ op: 'insert', clip: { src: 'saved/bobbyfilm/filters/mono/files/index.html', style: 'backdrop-filter: grayscale(1)' } as never, at: 9.1, track: { insert: 0 } }];
+  /* a sticker in its box, on a new track at the top */
+  const sticker: Op[] = [{ op: 'insert', clip: { src: 'saved/bobbyfilm/stickers/heart/files/heart.html', box: { x: 636, y: 378, w: 648, h: 324 }, size: { w: 648, h: 324 } } as never, at: 8.5, track: { insert: 0 } }];
+  /* a new line of words in a library style */
+  const titleLine: Op[] = [{ op: 'insert', clip: { src: 'saved/bobbyfilm/text-neon/files/index.html', box: { x: 496, y: 465, w: 929, h: 151 }, size: { w: 929, h: 151 }, overrides: [{ at: '#t', text: 'Montaigne BB' }] } as never, at: 8.867, track: { insert: 0 } }];
+  /* a template: its page and its music, on new tracks from the playhead */
+  const template: Op[] = [
+    { op: 'insert', clip: { src: 'saved/bobbyfilm/templates/opening/files/opening.html', time: [0, 4] } as never, at: 8, track: { insert: 0 } },
+    { op: 'insert', clip: { src: 'saved/bobbyfilm/audio/music/calm.mp3', time: [0, 4] } as never, at: 8, track: { insert: 0 } },
+  ];
+  /* a library text look put on the existing title, and a new line added to the same film */
+  const look = props(['title', 'overrides', [{ at: '#t', text: 'Montaigne BB' }, { at: ':root', '--font': 'serif' }]]);
+  const lineAndLook: Op[] = [...titleLine, ...props(['title', 'overrides', [{ at: '#t', text: 'Montaigne BB', '--color': '#ff0' }]])];
+  for (const ops of [filterLayer, sticker, titleLine, template, look, lineAndLook]) {
+    const after = roundTrip(f, ops);
+    /* the film's own clips are all still there, with their own sources, and the add shows on top of them */
+    for (const [id, src] of [['v', 'v.mp4'], ['title', 'saved/bobbyfilm/text-title/files/title.html'], ['w', 'talk.wav']] as const) {
+      const kept = after.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
+      assert.ok(kept, `original ${id} kept after the add`);
+      assert.equal(kept.src, src);
+    }
+    /* the other clips' own fields did not change under the add */
+    assert.deepEqual(after.tracks.flatMap((t) => t.clips).find((c) => c.id === 'v'), f.tracks[0]!.clips[0]);
+    assert.deepEqual(after.tracks.flatMap((t) => t.clips).find((c) => c.id === 'w'), f.tracks[2]!.clips[0]);
+  }
+});

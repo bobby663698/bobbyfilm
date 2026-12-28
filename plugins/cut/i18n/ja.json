@@ -12,6 +12,12 @@
     "pickClips": "再生ヘッドを映像クリップに置くか、タイムラインでクリップを選んでください。",
     "play": "再生",
     "previewRetry": "再試行",
+    "targetClip": "現在のクリップ",
+    "targetClips": "選択中の {n} クリップ",
+    "targetCut": "現在のカット",
+    "targetPlayhead": "再生ヘッド {time}",
+    "targetTextNew": "新しいタイトル · 再生ヘッド {time}",
+    "targetTexts": "選択中の {n} 字幕",
     "seek": "再生位置"
   },
   "assetGeneration": {

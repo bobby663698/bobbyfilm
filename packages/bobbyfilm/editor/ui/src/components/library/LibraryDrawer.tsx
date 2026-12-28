@@ -38,11 +38,12 @@ import { ADD_COLOR, AudioArtwork, FOOT_ROOM, HereButton, MiniPlayer, MusicCard, 
 import { Empty, EmptyIcon } from './icons';
 import { CategoryMark, useCategoryName, usePluginTabs, withTabs } from './plugin-tabs';
 import { PluginSurface } from '../surfaces';
-import { SourceBadge, sourcesIn, type Source } from './SourceChips';
+import { SourceBadge, SourceChips, sourcesIn, type Source } from './SourceChips';
 import { useSavedLooks } from '@/lib/saved-looks';
 import { arrangedCategories } from '@/lib/library-categories';
 import { PLAIN } from '@/lib/plain-picture';
 import { isClipMotion } from '@/lib/library';
+import { ASSET_CLASSES, assetSourcesIn, searchAssets, type AssetClass, type AssetSource, type MineAsset } from '@/lib/asset-search';
 import { usePart } from '@/editor/parts';
 import { hideItems, setPackName, useHiddenItems, useLibraryArrangement, usePackNames } from './arrangement';
 import { Tooltip } from '../Tooltip';
@@ -247,6 +248,10 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
   const [query, setQuery] = React.useState('');
   /* the source the list is narrowed to (SourceChips), all of them by default */
   const [source, setSource] = React.useState<Source | ''>('');
+  /* the unified search (a word typed in the box): the class, source and favorites it is narrowed to, all by default */
+  const [uClass, setUClass] = React.useState<AssetClass | ''>('');
+  const [uSource, setUSource] = React.useState<AssetSource | ''>('');
+  const [uFav, setUFav] = React.useState(false);
   const [picked, setPicked] = React.useState<string | null>(null);
   const intent = React.useRef(0);
   const tryOut = React.useRef(actions.tryOut);
@@ -334,6 +339,8 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
   React.useLayoutEffect(() => { if (!isShown) closePreview(); }, [isShown, closePreview]);
 
   const q = query.trim().toLowerCase();
+  /* the box emptied: the unified search's filters go with it */
+  React.useEffect(() => { if (!q) { setUClass(''); setUSource(''); setUFav(false); } }, [q]);
   /* the groups all of whose things are stills (the emoji's) */
   const stillGroups = React.useMemo(() => {
     const moving = new Set<string>();
@@ -402,6 +409,15 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
     .filter((f) => !q || f.name.toLowerCase().includes(q)), [mineStarred, starredListing, q]);
   const sources = React.useMemo(() => sourcesIn([...shown.map(sourceOf), ...(starredFiles.length ? ['mine' as const] : [])]), [shown, starredFiles]);
   const items = React.useMemo(() => source && sources.includes(source) ? shown.filter((item) => sourceOf(item) === source) : shown, [source, sources, shown]);
+  /* the person's own files of this computer, read only while a word is searched: the `mine` source of the unified search */
+  const mineListing = useSavedListing(Boolean(q) && isShown, true, { query: q });
+  const mineFiles = React.useMemo<MineAsset[]>(() => (mineListing.ready ? mineListing.files.map((f) => ({ id: f.path, name: f.name, path: f.path })) : []), [mineListing.ready, mineListing.files]);
+  /* a word typed: one search over every category the drawer lists, narrowed by class, source and favorites (lib/asset-search) */
+  const unified = React.useMemo(() => (q ? searchAssets(index?.items ?? [], {
+    query: q, category: uClass, source: uSource, favorites: uFav, favoriteIds: favorites, added, hidden, removed: removedItems, mine: mineFiles,
+  }) : null), [q, index, uClass, uSource, uFav, favorites, added, hidden, removedItems, mineFiles]);
+  /* what the list draws: the unified search's things when a word is typed, else the line's */
+  const listItems = unified ? unified.items : items;
   const mineItems = source && sources.includes(source) && source !== 'mine' ? [] : starredFiles;
   const presetItems = React.useMemo(() => presets.map((p, i): LibraryItem => ({
     id: `presets/${p.id}`, cat: 'text', group: PRESETS, kind: 'textstyle',
@@ -726,7 +742,7 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
   const dragProps = (item: LibraryItem) => ({ onDragStart: dragOf(item, nameOf(item.name, lang)), onDragEnd: () => clearResourceDrag() });
   /* a long list (thousands of sounds) is drawn a page at a time, from its top again when what it lists changes */
   const pageSize = cat === 'sticker' ? STICKER_PAGE : PAGE;
-  const pageKey = JSON.stringify([cat, group, query, source]);
+  const pageKey = JSON.stringify([cat, group, query, source, uClass, uSource, uFav]);
   const [page, setPage] = React.useState({ key: pageKey, count: pageSize });
   const drawn = page.key === pageKey ? page.count : pageSize;
   const list = React.useRef<HTMLDivElement>(null);
@@ -736,7 +752,8 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
     setPage((prior) => prior.key === pageKey ? prior : { key: pageKey, count: pageSize });
   }, [pageKey, pageSize]);
   React.useEffect(() => {
-    if (!isShown || drawn >= items.length || !list.current || !nextPage.current) return;
+    const total = listItems.length + (unified?.mineItems.length ?? 0);
+    if (!isShown || drawn >= total || !list.current || !nextPage.current) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry?.isIntersecting) {
         observer.disconnect();
@@ -745,13 +762,13 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
     }, { root: list.current, rootMargin: `0px 0px ${cat === 'sticker' ? 120 : 600}px` });
     observer.observe(nextPage.current);
     return () => observer.disconnect();
-  }, [isShown, cat, drawn, items.length, pageKey, pageSize]);
+  }, [isShown, cat, drawn, listItems.length, unified?.mineItems.length, pageKey, pageSize]);
   React.useEffect(() => {
     if (!isShown) return;
-    const visible = items.slice(0, drawn);
+    const visible = listItems.slice(0, drawn);
     askHere([...visible.filter(mayNeedFetch).map((i) => i.id),
       ...visible.filter((i) => i.kind === 'group').map(templateExamplePath)]);
-  }, [isShown, items, drawn]);
+  }, [isShown, listItems, drawn]);
 
   /* the side bar of every kind but the voice-over's, the captions' and the cover's (internal/community-library-assets.md):
      its own first (the media's 本片, the text's new line), the starred, making some, then a line for each pack the
@@ -981,6 +998,10 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
     return { transform: `translateY(${by}px)`, transition: 'transform 160ms cubic-bezier(.2,.8,.2,1)' };
   };
   const chipOn = (on: boolean) => `flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] transition ${on ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text)]'}`;
+  /* a chip of the unified search's filters (class, favorites) */
+  const uChip = (key: string, label: string, on: boolean, onPick: () => void) => (
+    <button key={key} type="button" aria-pressed={on} onClick={onPick} className={chipOn(on)}>{label}</button>
+  );
   const groupChip = (id: string, label: string, onPick: () => void) => (
     <button key={id} type="button" aria-pressed={group === id && !q} onClick={onPick} className={chipOn(group === id && !q)}>{label}</button>
   );
@@ -1205,7 +1226,15 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
                   <input
                     value={query}
                     onChange={(e) => { stopHover(); setQuery(e.target.value); }}
-                    placeholder={t('assetDrawer.search').replace('{what}', categoryName(cat))}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Escape') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      /* Esc lets the try go first (nothing written), then empties the box */
+                      if (tried || picked) closePreview();
+                      else if (query) setQuery('');
+                    }}
+                    placeholder={cat === 'voice' ? t('assetDrawer.search').replace('{what}', categoryName(cat)) : t('assetDrawer.searchAll')}
                     className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)]"
                   />
                 </label>
@@ -1213,7 +1242,45 @@ export function LibraryDrawer({ media, mediaScope, onMediaScope, onUpload, onKee
               </div>
               {cat === 'voice' ? <VoicesPane group={group} query={query} favorites={favorites} onServices={onServices} onAll={() => pickGroup('')} speak={speak}
                   onMyVoices={() => pickGroup(MY_VOICES)} projectId={projectId}
-                  player={voicePlayer} previewBar={previewBar} picked={picked} onPick={(id) => { setPicked(id); onPreviewStart(); }} onClosePreview={closePreview} /> : (
+                  player={voicePlayer} previewBar={previewBar} picked={picked} onPick={(id) => { setPicked(id); onPreviewStart(); }} onClosePreview={closePreview} /> : unified ? (
+              <>
+              {/* a word typed: the same box searches every category the drawer lists, narrowed here by class, source, starred */}
+              <div className="flex flex-col gap-1.5 px-3 pb-2" data-asset-search-filters="">
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('assetDrawer.searchCategory')}>
+                  {uChip('', t('assetDrawer.all'), uClass === '', () => setUClass(''))}
+                  {ASSET_CLASSES.filter((c) => (unified.classes[c] ?? 0) > 0 || uClass === c).map((c) => uChip(c, `${t(`assetDrawer.class_${c}`)} ${unified.classes[c] ?? 0}`, uClass === c, () => setUClass(c)))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <SourceChips sources={assetSourcesIn(unified.sources)} value={uSource} onChange={setUSource} />
+                  <button type="button" aria-pressed={uFav} onClick={() => setUFav(!uFav)} className={chipOn(uFav)}>
+                    <Star size={11} fill={uFav ? 'currentColor' : 'none'} aria-hidden />{t('assetDrawer.favorites')} {unified.favorites}
+                  </button>
+                </div>
+              </div>
+              <div ref={list} className={`min-h-0 flex-1 overflow-y-auto px-3 pt-0.5 ${FOOT_ROOM}`}
+                onClick={(e) => { if (e.target === e.currentTarget) closePreview(); }}>
+                {listItems.length || unified.mineItems.length ? (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-x-2.5 gap-y-3">
+                    {unified.mineItems.slice(0, drawn).map((f) => {
+                      const file = mineListing.files.find((x) => x.path === f.path);
+                      return file ? <SavedCard key={f.path} file={file} picked={false}
+                        onPick={() => onPickSaved?.(file)} onAdd={browse ? undefined : () => onAddSaved?.(file)} /> : null;
+                    })}
+                    {listItems.slice(0, drawn).map((it) => (
+                      <Card key={it.id} item={it} lang={lang} picked={picked === it.id} kept={favorites.includes(it.id)}
+                        mark={assetSourcesIn(unified.sources).length > 1}
+                        square={it.cat === 'sticker' || it.kind === 'textstyle' || (ON_FILM.has(it.cat) && it.cat !== 'template')}
+                        here={cardHere(it)} hover={hoverCard(it)} previewing={hoverVisual === it.id}
+                        onPick={() => pick(it)} onAdd={browse ? undefined : () => takeIn(it)} />
+                    ))}
+                  </div>
+                ) : <Empty icon="search" text={t('assetDrawer.nothing').replace('{q}', query.trim())} />}
+                {drawn < listItems.length + unified.mineItems.length ? <div ref={nextPage} className="h-px" aria-hidden /> : null}
+              </div>
+              <MiniPlayer target={previewBar} player={player} name={player.item ? nameOf(player.item.name, lang) : ''} />
+              {menu ? <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}
+              </>
+              ) : (
               <>
               {/* a click on nothing lets the picked thing go */}
               <div

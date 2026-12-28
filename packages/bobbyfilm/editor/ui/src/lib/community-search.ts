@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { onceShared } from './asset-search.ts';
 
 export interface SearchCreator { name: string; displayName: string; avatar: string | null }
 export interface CommunityMatches {
@@ -9,6 +10,17 @@ export interface CommunityMatches {
   creators: SearchCreator[];
 }
 
+const searching = new Map<string, Promise<CommunityMatches>>();
+/** One request for one search while it is in flight: two places asking for the same words at the same moment share it
+ *  (F17). The request is not aborted when one caller goes away: the other still waits on it, and the one gone simply
+ *  drops its answer. Once it settles, the next ask requests again (a failed one too). */
+export function communitySearch(url: string, load: (target: string) => Promise<CommunityMatches> = (target) => fetch(target).then((res) => {
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json() as Promise<CommunityMatches>;
+})): Promise<CommunityMatches> {
+  return onceShared(searching, url, () => load(url));
+}
+
 export function useCommunitySearch(term: string) {
   const [response, setResponse] = React.useState<{ term: string; matches: CommunityMatches | null } | null>(null);
   const [retry, setRetry] = React.useState(0);
@@ -17,9 +29,7 @@ export function useCommunitySearch(term: string) {
     const request = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/community/search?${new URLSearchParams({ q: term })}`, { signal: request.signal });
-        if (!res.ok) throw new Error(String(res.status));
-        const matches: CommunityMatches = await res.json();
+        const matches = await communitySearch(`/api/community/search?${new URLSearchParams({ q: term })}`);
         if (!request.signal.aborted) setResponse({ term, matches });
       } catch {
         if (!request.signal.aborted) setResponse({ term, matches: null });
