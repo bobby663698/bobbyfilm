@@ -359,3 +359,34 @@
 - 05 Avatar：新增 `packages/bobbyfilm/editor/server/avatar-route.mjs` 并挂载（`GET/POST /api/avatar`、`POST /api/avatar/align`、`POST /api/avatar/to-cut`）。`voiceOwner` 将 Lily 与新主播声音分开；草稿必须带真实授权范围 `license.scope` 与语言，并限定项目内已授权照片；`avatarKey` 幂等键防同草稿重复扣费；`alignAvatarSubtitles` 按实际生成音频时长对齐词级时间并输出 WebVTT，保证末句不被截断；`planAvatarToCut` 分别标明生成音频与原声来源；服务不可用时保留草稿与真实失败原因，不模拟生成结果。
 - 验证：`remake-route.test.mjs` 4/4、`avatar-route.test.mjs` 4/4、服务端回归 13/13；`server.mjs` 语法检查通过。
 - 待续：04/05 的桌面对话与界面选择器、真实授权服务调用与导出样本实测（缺账号与授权素材时保持未测）。
+
+### V2 第 4 批 · 12 Screening 与集中返修（2026-12-28）
+- 新增 `plugins/film/server/screening.mjs` 并注册 `plugins/film/server.mjs` 的 `screening` 路由（GET/POST）：三态快捷筛选（todo/working/done）映射到五态内部记录（待审核/需返修/返修中/待复查/已通过）；批注持久化到 `.bobbyfilm/screening.json`，保留作者、来源版本、处理结果、时间码与范围；按选中条目一键生成可读返修单；原版/修改版对比仅在两个不同版本存在时提供，并按两者时长比例映射位置；增量导出只重做新增、损坏或版本变化的输出，入队版本用 `pinQueueVersion` 固定，排队后再编辑仍按入队版本导出。
+- 测试：`screening.test.mjs` 4/4。
+- 待续：独立审片窗口与项目共用数据的界面接线、真实播放器与版本切换实操。
+
+### V2 第 4 批 · 13 检查器与界面（2026-12-28）
+- `plugins/cut/src/components/inspector-color.tsx` 在「基本」页顶部新增快速调色：亮度（exposure）、对比度（contrast）、饱和度（saturation）三滑块，与完整调色共用同一组 `Adjust` 键与 `.ctf` 文件；按住对比按钮显示无调色原片、松开恢复当前已保存调色；每项单项还原、全部还原、批量应用到其他片段；完整面板隐藏重复的三项滑块避免双份控件。五语新增 `quickColor/quickCompare/quickResetOne/quickResetAll` 文案。
+- 验证：`tsc -p plugins/tsconfig.json` 0 错；五语检查一致。
+
+### V2 第 4 批 · 14 性能与稳定性（2026-12-28）
+- 新增 `packages/bobbyfilm/editor/server/performance-bench.mjs`：`hardwareProfile`/`detectHardware` 依据真实 `ffmpeg -hwaccels` 选择 d3d11va/qsv/dxva2 或诚实降级软件；`adaptiveConcurrency` 按可用内存与重负载调整并发；`measureLaunch` 区分首个可见窗口与可交互响应并带超时与关闭清理；`measureSeek` 记录真实逐点定位/取帧耗时与峰值 RSS，失败如实标注；`cleanupResources` 统一清理子进程、计时器与关闭回调。
+- 测试：`performance-bench.test.mjs` 4/4。
+- 待续：同机同项目冷/热启动、4K 拖动、HEVC 多机位与 GPU 抠像导出的实测记录。
+
+### V2 第 4 批 · 15 版本、项目与任务（2026-12-28）
+- 无 Git 电脑也能保存/恢复历史：新增 `apps/desktop/scripts/portable-git.mjs` 查找并打包便携 Git（132 MB）到 `resources/runtime/git`；`release.mjs` 支持 `BOBBYFILM_GIT_DIR` 与 `BOBBYFILM_SKIP_RUNTIME=git`；`installer.nsh` 卸载时清理该目录；`history-store.mjs` 新增 `gitBinary()` 优先使用 `BOBBYFILM_GIT` / 安装包内 `runtime/git/cmd/git.exe`，`gitRun`、`readBlobs`、`fetch-repo.mjs` 与 `history-migrate.mjs` 全部改走它；`main.mjs` 把安装包内 Git 路径通过环境传入编辑器与 `bobbyfilm` 命令。空 PATH 下实测版本历史仍可用。
+- 恢复前保留当前内容：`checkoutVersion` 新增 `keepCurrent`，在恢复前把未提交内容提交为「恢复前备份」版本；`server.mjs` 透传该选项。
+- 缓存范围与 30 天恢复：新增 `cache-scope.mjs`（`cleanupScope`/`cleanCache`/`pruneDeletedVersions`），清理前列出可重建缓存与可释放空间，排除原片、工程、字幕、有效成片与仍可恢复的历史；删除版本记录保留 30 天。服务端新增 `/history/cache-scope` GET/POST。
+- 测试：`history-git-binary.test.mjs` 2/2、`cache-scope.test.mjs` 3/3；历史回归 30/30（修正 `history.test.mjs` 中一处未排序的期望数组）。
+- 待续：损坏时间线隔离并找回最近有效版本的界面流程、任务中心逐条操作与旧项目逻辑分类关联。
+
+### V2 第 4 批 · 16 字幕、模型和兼容性（2026-12-28）
+- 字幕命令：新增 `plugins/film/server/captions-command.mjs` 与 `plugins/film/actions.mjs#captions`、`plugins/film/plugin.json` 注册（第 9 个本地工具，FEATURES.md 同步 9 项）：词级时间生成 WebVTT/SRT 与随成片 TXT 口播稿；Node 内置 `TextDecoder('gb18030')` 解码 GBK/GB2312/GB18030，无需 iconv；解析保留 WebVTT 头部与首条、韩语词间空格、同起点双行字幕；同起点并行词独立分组不合并。测试 `captions-command.test.mjs` 3/3。
+- 兼容性：新增 `plugins/film/server/compatibility.mjs`：剪映/CapCut 草稿对 MKV/FLV 中兼容 H.264/HEVC 视频免转码判定；ffprobe 额外输出容错解析不中断预览；Seedance 2.6 Volcengine/OpenRouter 与 480p→720p 提示、阿里音乐不静默切换其他付费服务。测试 `compatibility.test.mjs` 3/3。
+- 模型下载与离线加载沿用既有 `local-models.mjs` / `library.mjs`（按需下载、校验和、失败重试、缓存离线可用），本轮验证现有测试通过。
+- 待续：真实多语字幕样本核听、Final Cut Pro 标题实测与本地人声修复导出实测。
+
+### V2 第 3 批 · 08 蒙版关键帧、钢笔与跟踪（2026-12-28）
+- 新增 `plugins/cut/src/lib/mask-tracking.ts`：全部蒙版字段关键帧插值 `maskAtTime`、钢笔路径简化与闭合 SVG 输出 `simplifyPenPath`/`penPathSvg`、按样本框平滑跟踪并保留手动偏移 `trackMask`、逐帧遮挡/交叉/离画重入检查 `checkMaskFrames`。测试 `mask-tracking.test.ts` 4/4；`tsc -p plugins` 0 错。
+- 待续：钢笔绘制与跟踪结果在播放器/导出链路的逐帧接线与实拍样本复核。
