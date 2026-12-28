@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  HOST_AUTOCUT_FILE, groupAssets, planRoughCut, mapCaptionTime, crossCheckCaptions,
+  planHostLook, planHostAudio, planProductInsert, planDeliveryCheck, readHostAutocut, hostAutocutRoute,
+} from './host-autocut.mjs';
+
+const t = () => ({ status: 200, body: null, setHeader() {}, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); return this; } });
+
+test('grouping keeps 0759/0760 independent and traceable, merges only on real evidence', () => {
+  const out = groupAssets([
+    { id: '0759', file: '0759.mp4', product: 'A', language: 'zh', recordedAt: '2026-12-08T10:00:00Z', transcript: '这款包容量很大可以装下手机', standalone: true },
+    { id: '0760', file: '0760.mp4', product: 'A', language: 'zh', recordedAt: '2026-12-08T10:01:00Z', transcript: '这款包容量很大可以装下手机', standalone: true },
+    { id: '0761', file: '0761.mp4', product: 'A', language: 'zh', recordedAt: '2026-12-08T10:02:00Z', transcript: '这款包容量很大可以装下手机' },
+    { id: '0762', file: '0762.mp4', product: 'A', language: 'zh', recordedAt: '2026-12-08T10:02:30Z', transcript: '这款包容量很大可以装下手机' },
+    { id: '0763', file: '0763.mp4', product: 'B', language: 'zh', recordedAt: '2026-12-08T10:02:45Z', transcript: '这款包容量很大可以装下手机' },
+  ]);
+  assert.equal(out.ok, true);
+  assert.equal(out.groups.length, 4, 'standalone 0759/0760 and B-product stay separate; 0761+0762 merge');
+  assert.deepEqual(out.groups[0].members, ['0759']);
+  assert.deepEqual(out.groups[1].members, ['0760']);
+  assert.ok(out.groups[2].members.includes('0761') && out.groups[2].members.includes('0762'));
+  assert.equal(out.groups[2].review, true);
+  assert.ok(out.suggestions.some((s) => s.action === 'keep-separate' && s.targets.includes('0759')));
+  assert.ok(out.groups.every((g) => g.sources.length === g.members.length));
+  assert.equal(out.traceability.sourceMediaUntouched, true);
+});
+
+test('rough cut keeps complete Q&A and silent body display, marks doubts review, never destroys source', () => {
+  const out = planRoughCut([
+    { id: 'a', file: 'a.mp4', startMs: 0, endMs: 900, category: 'slate', reason: '开拍口令', confidence: 0.98 },
+    { id: 'b', file: 'a.mp4', startMs: 900, endMs: 3000, category: 'pause', reason: '口播回答', confidence: 0.99, context: { completeQuestion: true, correctAnswer: true } },
+    { id: 'c', file: 'a.mp4', startMs: 3000, endMs: 5200, category: 'pause', reason: '无口播上身展示', confidence: 0.99, context: { upperBodyDisplay: true, showsRatio: true } },
+    { id: 'd', file: 'a.mp4', startMs: 5200, endMs: 6500, category: 'retake', reason: '疑似改口', confidence: 0.61 },
+  ]);
+  assert.equal(out.summary.remove, 1);
+  assert.equal(out.summary.keep, 2);
+  assert.equal(out.summary.review, 1);
+  assert.equal(out.points.find((p) => p.id === 'a').action, 'remove');
+  assert.equal(out.points.find((p) => p.id === 'b').action, 'keep');
+  assert.equal(out.points.find((p) => p.id === 'c').action, 'keep');
+  assert.equal(out.points.find((p) => p.id === 'd').keepByDefault, true);
+  assert.ok(out.points.every((p) => p.undoable && !p.destructive));
+  assert.equal(mapCaptionTime(out.points, ['a'], 1200), 300, 'captions after an accepted removal shift back');
+  assert.equal(mapCaptionTime(out.points, [], 1200), 1200, 'unaccepted points do not move captions');
+});
+
+test('caption cross-check flags numbers, amounts, years, negations and glossary without guessing', () => {
+  const out = crossCheckCaptions({
+    txt: '这款包三千八百元，2025年新款，不是小号',
+    glossary: ['经典款'],
+    recognized: [
+      { start: 0, end: 2, text: '这款包三千八佰元' },
+      { start: 2, end: 4, text: '2025年新款，不是小号，经典款' },
+      { start: 4, end: 5, text: '' },
+    ],
+  });
+  assert.equal(out.cues[0].status, 'review');
+  assert.ok(out.cues[0].issues.some((i) => i.type === 'amount' || i.type === 'number'));
+  assert.equal(out.cues[1].status, 'review', 'glossary term absent from TXT is flagged, not guessed');
+  assert.ok(out.cues[1].issues.some((i) => i.type === 'glossary'));
+  assert.equal(out.cues[2].status, 'empty');
+  assert.equal(out.pending, 3);
+  assert.equal(crossCheckCaptions({ txt: '2025年新款，不是小号', recognized: [{ start: 0, end: 1, text: '2025年新款，不是小号' }] }).cues[0].status, 'ok');
+  assert.equal(out.originalWordingPreserved, true);
+});
+
+test('look, audio, product and delivery checks respect guardrails and evidence boundary', () => {
+  const look = planHostLook({ skin: { l: 60, a: 12 }, bag: { l: 45, a: 5 }, exposure: 0.2 }, { beautyStrength: 0.9, stabilize: true });
+  assert.ok(look.beauty.strength <= 0.15);
+  assert.equal(look.guardrails.openingQuestionKeepHost, true);
+  assert.equal(look.guardrails.forcedBagInsert, false);
+  assert.equal(look.adjust.stabilization, true);
+
+  const audio = planHostAudio({ spans: [[0.2, 3.4], [4.1, 8.0]], duration: 10 }, { fadeOutSec: 0.9 });
+  assert.deepEqual(audio.tracks, ['voice', 'music', 'sfx']);
+  assert.equal(audio.speechSpans, 2);
+  assert.ok(audio.music.duckingKeys.length >= 2);
+  assert.equal(audio.music.fadeOutSec, 0.9);
+
+  const products = planProductInsert({
+    transcript: '看这个五金和包扣',
+    research: [
+      { id: 'p1', source: '项目内实拍-01', purpose: '本件五金特写', kind: 'this_item', cropKey: 'crop-a', keyword: '五金' },
+      { id: 'p2', source: '项目内实拍-01', purpose: '充当另一角度', kind: 'same_model_other', cropKey: 'crop-a', keyword: '包扣' },
+      { id: 'p3', source: '', purpose: '网络图片', kind: 'unconfirmed' },
+    ],
+  });
+  assert.equal(products.inserts.length, 1);
+  assert.equal(products.inserts[0].insertAt > 0, true);
+  assert.equal(products.rejected.length, 2, 'duplicate crop and missing source are rejected');
+
+  const delivery = planDeliveryCheck({
+    items: [
+      { id: 'f1', kind: 'exposure', file: 'a.mp4', startMs: 1200, endMs: 1800, evidence: 'frame-sample' },
+      { id: 'f2', kind: 'abrupt_cut', file: 'b.mp4', startMs: 3000, endMs: 3200, evidence: null },
+    ],
+    unrunChecks: ['主观听音'],
+  });
+  assert.equal(delivery.findings[0].status, 'flagged');
+  assert.equal(delivery.findings[1].status, 'pending');
+  assert.equal(delivery.pending, 2);
+  assert.ok(delivery.unrunChecks.includes('主观听音'));
+});
+
+test('route persists stage results and keeps rough-cut decisions undoable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bf-host-autocut-'));
+  try {
+    const req = { method: 'POST', body: null, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({
+      stage: 'all',
+      input: {
+        group: [{ id: '0759', file: '0759.mp4', product: 'A', standalone: true }],
+        'rough-cut': [{ id: 'a', startMs: 0, endMs: 900, category: 'slate', confidence: 0.98 }],
+        captions: { txt: '你好', recognized: [{ start: 0, end: 1, text: '你好' }] },
+      },
+    })); } };
+    const res = t();
+    assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut'), true);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.result['rough-cut'].points.length, 1);
+
+    const saved = await readHostAutocut(dir);
+    assert.equal(saved.ok, true);
+    assert.equal(saved.doc.version, 1);
+    assert.equal(typeof (await readFile(join(dir, HOST_AUTOCUT_FILE), 'utf8')), 'string');
+
+    const req2 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId: 'a', decision: 'accept' })); } };
+    const res2 = t();
+    assert.equal(await hostAutocutRoute(req2, res2, dir, 'host-autocut/decision'), true);
+    assert.equal(res2.body.decisions.a, 'accept');
+    assert.equal(res2.body.undoable, true);
+
+    const req3 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId: 'a', decision: 'undo' })); } };
+    const res3 = t();
+    assert.equal(await hostAutocutRoute(req3, res3, dir, 'host-autocut/decision'), true);
+    assert.equal(res3.body.decisions.a, 'undo');
+
+    const req4 = { method: 'GET' };
+    const res4 = t();
+    assert.equal(await hostAutocutRoute(req4, res4, dir, 'host-autocut'), true);
+    assert.equal(res4.body.doc.decisions.a, 'undo');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
