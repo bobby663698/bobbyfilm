@@ -276,9 +276,10 @@ export function ClipColorSection({ clips, host, t }: { clips: readonly ColorClip
         <>
           <Segmented label={t('plugin.cut.inspector.colorPages.curves')} value={channel} small onChange={setChannel}
             options={RGB_CURVES.map((k) => ({ value: k, label: <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full" style={{ background: CHANNEL[k] }} />{t(`plugin.cut.inspector.curveKeys.${k}`)}</span> }))} />
-          <CurveEditor key={`${first.id}-${channel}`} kind={channel} points={curves[channel]} histogram={null}
-            onPreview={(p) => show(curveAt(channel, p))} onCommit={(p) => { void write(curveAt(channel, p)); }} />
-          <p className="text-[10.5px] leading-[15px] text-[var(--text-faint)]">{t('plugin.cut.inspector.curveHint')}</p>
+          <div title={t('plugin.cut.inspector.curveHint')}>
+            <CurveEditor key={`${first.id}-${channel}`} kind={channel} points={curves[channel]} histogram={null}
+              onPreview={(p) => show(curveAt(channel, p))} onCommit={(p) => { void write(curveAt(channel, p)); }} />
+          </div>
         </>
       ) : null}
 

@@ -6403,14 +6403,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         <Wrench size={13} />
                         <span>{t('plugin.cut.capability.label')}</span>
                       </button> : null}
-                      <button type="button" data-review-center-button="" aria-pressed={reviewCenterOpen}
+                      {devCapabilities ? <button type="button" data-review-center-button="" aria-pressed={reviewCenterOpen}
                         title={t('plugin.cut.reviewCenter.title')}
                         aria-label={t('plugin.cut.reviewCenter.title')}
                         onClick={() => setReviewCenterOpen((on) => !on)}
                         className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${reviewCenterOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
                         <ScanEye size={13} />
                         <span>{t('plugin.cut.reviewCenter.title')}</span>
-                      </button>
+                      </button> : null}
                     </>}
                   />
                 </div>
