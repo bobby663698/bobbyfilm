@@ -22,7 +22,7 @@ export function SourceChips({ sources, value, onChange }: { sources: Source[]; v
     </button>
   );
   return (
-    <div className="flex flex-wrap gap-1.5 px-3 pb-2" role="group" aria-label={t('assetDrawer.source')}>
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('assetDrawer.source')}>
       {chip('', t('assetDrawer.all'))}
       {sources.map((s) => chip(s, t(`assetDrawer.source_${s}`)))}
     </div>

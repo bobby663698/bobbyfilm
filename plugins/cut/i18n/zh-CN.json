@@ -12,6 +12,12 @@
     "pickClips": "把播放头放到画面片段上，或在时间线上选中片段。",
     "play": "播放",
     "previewRetry": "重试",
+    "targetClip": "当前片段",
+    "targetClips": "已选 {n} 个片段",
+    "targetCut": "当前剪点",
+    "targetPlayhead": "播放头 {time}",
+    "targetTextNew": "新标题 · 播放头 {time}",
+    "targetTexts": "已选 {n} 条字幕",
     "seek": "拖动进度"
   },
   "assetGeneration": {

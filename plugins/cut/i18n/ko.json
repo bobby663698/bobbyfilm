@@ -12,6 +12,12 @@
     "pickClips": "재생 헤드를 화면 클립에 두거나 타임라인에서 클립을 선택하세요.",
     "play": "재생",
     "previewRetry": "다시 시도",
+    "targetClip": "현재 클립",
+    "targetClips": "선택한 클립 {n}개",
+    "targetCut": "현재 컷",
+    "targetPlayhead": "재생 헤드 {time}",
+    "targetTextNew": "새 제목 · 재생 헤드 {time}",
+    "targetTexts": "선택한 자막 {n}개",
     "seek": "재생 위치"
   },
   "assetGeneration": {

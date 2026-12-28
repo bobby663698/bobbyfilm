@@ -12,6 +12,12 @@
     "pickClips": "Put the playhead on a picture clip, or pick one on the timeline.",
     "play": "Play",
     "previewRetry": "Try again",
+    "targetClip": "Current clip",
+    "targetClips": "{n} clips picked",
+    "targetCut": "Current cut",
+    "targetPlayhead": "Playhead {time}",
+    "targetTextNew": "New title · playhead {time}",
+    "targetTexts": "{n} captions picked",
     "seek": "Move through it"
   },
   "assetGeneration": {

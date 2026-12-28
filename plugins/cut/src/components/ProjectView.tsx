@@ -5969,6 +5969,19 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   });
   const generationActions = useSteady(assetGeneration);
   const libraryActions = useSteady({ ...library.actions, ...(LIBRARY_GENERATION_ENABLED ? { generation: generationActions } : {}) });
+  /* what a thing tried from the assets drawer would be put on, said beside its name over the picture: the clips
+     picked (or the one at the playhead), the cut nearest, the playhead; the project's name before it */
+  const libraryTarget = (item: LibraryItem): string => {
+    const secs = Math.max(0, Math.floor(snapToFrame(timeRef.current) / 1000));
+    const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+    const what = item.cat === 'transition' || item.kind === 'fade' ? t('plugin.cut.assetDrawer.targetCut')
+      : item.kind === 'textstyle' || item.kind === 'textmotion'
+        ? (selectedClips.length ? t('plugin.cut.assetDrawer.targetTexts').replace('{n}', String(selectedClips.length)) : t('plugin.cut.assetDrawer.targetTextNew').replace('{time}', clock))
+      : item.kind === 'look' || item.kind === 'motion'
+        ? (selectedClips.length ? t('plugin.cut.assetDrawer.targetClips').replace('{n}', String(selectedClips.length)) : t('plugin.cut.assetDrawer.targetClip'))
+      : t('plugin.cut.assetDrawer.targetPlayhead').replace('{time}', clock);
+    return [title, what].filter(Boolean).join(' · ');
+  };
   const shellLibrary = useSteady({
     add: (file: WorkspaceResource, saved: boolean) => { if (saved) void placeSaved(file, { atPlayhead: true }); else void addMedia(file, { atPlayhead: true }); },
     pickedPath: pickedMedia?.path ?? null, pickedSaved, pickedFrom: pickedFrom?.project ?? null,
@@ -6327,7 +6340,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                           </Preview>
                           {/* a thing of the library tried from the assets drawer: over the picture, nothing written */}
                           {libraryTrial && !fullscreen ? <LibraryTrial key={libraryTrialRound} item={libraryTrial} frame={libraryFrame}
-                            target={libraryPreviewBar} onLetGo={() => dismissLibraryPreview.current()} onTemplateState={onTemplateState}
+                            target={libraryPreviewBar} targetLabel={libraryTarget(libraryTrial)} onLetGo={() => dismissLibraryPreview.current()} onTemplateState={onTemplateState}
                             onDownloadFailed={onLibraryDownloadFailed} /> : null}
                         </div>
                         {!viewerReady && !empty && !previewError && !filmProblem ? (

@@ -12,6 +12,12 @@
     "pickClips": "Pon el cabezal sobre un clip de imagen o elige uno en la línea de tiempo.",
     "play": "Reproducir",
     "previewRetry": "Reintentar",
+    "targetClip": "Clip actual",
+    "targetClips": "{n} clips elegidos",
+    "targetCut": "Corte actual",
+    "targetPlayhead": "Cabezal {time}",
+    "targetTextNew": "Título nuevo · cabezal {time}",
+    "targetTexts": "{n} subtítulos elegidos",
     "seek": "Avanzar"
   },
   "assetGeneration": {

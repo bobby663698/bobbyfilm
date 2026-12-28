@@ -24,22 +24,25 @@ const MOTION_SECONDS = 2.6;
 
 export type TemplatePreviewState = 'failed' | null;
 
-export function LibraryTrial({ item, frame = null, target, onLetGo, onTemplateState, onDownloadFailed }: {
+export function LibraryTrial({ item, frame = null, target, targetLabel = null, onLetGo, onTemplateState, onDownloadFailed }: {
   item: LibraryItem;
   frame?: string | null;
   target: HTMLDivElement | null;
+  /** what it would be put on, said beside its name over the picture: the clip, the cut, or the playhead */
+  targetLabel?: string | null;
   onLetGo: () => void;
   onTemplateState: (id: string, state: TemplatePreviewState) => void;
   onDownloadFailed: () => void;
 }) {
   const lang = useLanguage();
-  if (item.kind === 'group') return <TemplateTrial item={item} target={target} onLetGo={onLetGo} onState={onTemplateState} onFailed={onDownloadFailed} />;
+  if (item.kind === 'group') return <TemplateTrial item={item} target={target} targetLabel={targetLabel} onLetGo={onLetGo} onState={onTemplateState} onFailed={onDownloadFailed} />;
   const name = nameOf(item.name, lang);
   return <>
     <PictureTrial item={item} frame={frame} onLetGo={onLetGo} />
     {target ? createPortal(
       <div className={`${PANE_BAR} px-3`} data-library-picture-bar="">
         <span className="truncate text-[12px] text-[var(--text)]" title={name}>{name}</span>
+        {targetLabel ? <span data-library-target="" className="ml-auto shrink-0 truncate pl-2 text-[11px] text-[var(--text-muted)]" title={targetLabel}>{targetLabel}</span> : null}
       </div>, target,
     ) : null}
   </>;
@@ -98,8 +101,8 @@ function PictureTrial({ item, frame, onLetGo }: { item: LibraryItem; frame: stri
 const clock = (s: number) => { const n = Math.max(0, Math.floor(s)); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
 
 /** A template plays over the film while its transport replaces the one beneath the viewer. */
-function TemplateTrial({ item, target, onLetGo, onState, onFailed }: {
-  item: LibraryItem; target: HTMLDivElement | null;
+function TemplateTrial({ item, target, targetLabel = null, onLetGo, onState, onFailed }: {
+  item: LibraryItem; target: HTMLDivElement | null; targetLabel?: string | null;
   onLetGo: () => void;
   onState: (id: string, state: TemplatePreviewState) => void;
   onFailed: () => void;
@@ -184,6 +187,7 @@ function TemplateTrial({ item, target, onLetGo, onState, onFailed }: {
             : playing || loading ? <Pause size={PANE_ICON} fill="currentColor" /> : <Play size={PANE_ICON} fill="currentColor" />}
         </button>
         <span className="min-w-0 max-w-[36%] truncate text-[12px]" title={name}>{name}</span>
+        {targetLabel ? <span data-library-target="" className="min-w-0 shrink truncate text-[11px] text-[var(--text-muted)]" title={targetLabel}>{targetLabel}</span> : null}
         <span data-template-trial-time="" className="shrink-0 text-[var(--text-muted)]">{clock(time)}</span>
         <input
           type="range"
