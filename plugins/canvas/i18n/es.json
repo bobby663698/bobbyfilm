@@ -861,6 +861,16 @@
     "removeWire": "Eliminar conexión",
     "resizeCard": "Arrastra para cambiar el tamaño de la tarjeta",
     "saveFailed": "No se pudo guardar el lienzo: {error}",
+    "conflict": {
+      "title": "El lienzo también cambió en otro lugar",
+      "body": "Otra ventana o la IA cambió el lienzo en el mismo sitio que tú. Tu cambio sigue aquí; elige qué lado se queda y luego se guarda.",
+      "mine": "Conservar mis cambios",
+      "theirs": "Usar lo más reciente",
+      "wire": "Conexión",
+      "both-changed": "Cambiado de forma distinta en ambos lados",
+      "deleted-there": "Lo cambiaste tú; se eliminó en otro lugar",
+      "deleted-here": "Lo eliminaste tú; se cambió en otro lugar"
+    },
     "selectAll": "Seleccionar todo",
     "side": {
       "in": "Añadir una referencia: arrastra una conexión o haz clic para elegir",

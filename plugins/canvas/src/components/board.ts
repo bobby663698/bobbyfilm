@@ -322,8 +322,8 @@ export function keepLastModel(kind: MakeKind, choice: { via: string; model?: str
   try { localStorage.setItem(LAST_KEY, JSON.stringify(all)); } catch { /* not kept */ }
 }
 
-/** each project's board shown now (which of its boards, and how what is made comes onto it) */
-export const shownBoards = new Map<string, { board: string; take: (node: string, made: Made) => void }>();
+/** each project's board shown now (which of its boards, and how what is made comes onto it; `kindOf`, what kind of making node one is, as it was asked) */
+export const shownBoards = new Map<string, { board: string; take: (node: string, made: Made) => void; kindOf?: (node: string) => MakeKind | undefined }>();
 let runsVersion = 0;
 const runWatchers = new Set<() => void>();
 export const runsChanged = () => { runsVersion += 1; for (const watch of runWatchers) watch(); };
@@ -339,6 +339,9 @@ export async function startRun(project: string, folder: string, node: string, re
   runs.set(id, run);
   runErrors.delete(id);
   runsChanged();
+  /* what kind of making node it is as it is asked (the board is shown now; it may be gone by the time it is made) */
+  const showing = shownBoards.get(project);
+  const kind = showing?.board === board ? showing.kindOf?.(node) : undefined;
   try {
     const pending = recovery ? await pendingCanvasMedia([folder,board,node,recovery.scope],request,pick) : null;
     if (pending?.resumed) recovery?.onResumed?.();
@@ -353,9 +356,8 @@ export async function startRun(project: string, folder: string, node: string, re
     const shown = shownBoards.get(project);
     if (shown?.board === board) shown.take(node, made);
     else {
-      /* the board closed, or another shown, meanwhile: written into it as kept */
-      const doc = readCanvasDoc(await canvasApi.canvas(project, board));
-      await canvasApi.putCanvas(project, { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) }, board);
+      /* the board closed, or another shown, meanwhile: onto the board as it is now, over the rev read, only its node */
+      await landMade(project, board, node, kind, made);
     }
     pending?.finish();
     return true;
@@ -367,6 +369,25 @@ export async function startRun(project: string, folder: string, node: string, re
     if (runs.get(id) === run) runs.delete(id);
     runsChanged();
   }
+}
+
+/**
+ * A made file onto its node on the board as it is now (the board closed, or another shown, meanwhile): read with its
+ * `rev`, written over that rev, read again once if the board moved on. Only the node it was made for is touched, and
+ * only if it is still a making node of the same kind (`kind`): gone, replaced by another, or changed to another kind,
+ * the file stays in the project (assets/) for the person to claim, and nothing on the board is overwritten.
+ */
+async function landMade(project: string, board: string, node: string, kind: MakeKind | undefined, made: Made): Promise<boolean> {
+  for (let tries = 0; tries < 2; tries++) {
+    const raw = await canvasApi.canvas(project, board);
+    const doc = readCanvasDoc(raw);
+    const target = doc.nodes.find((n) => n.id === node);
+    if (!target?.make || (kind && target.make !== kind)) return false;
+    const next = { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) };
+    const written = await canvasApi.putCanvas(project, next, board, raw.rev);
+    if (!written.stale) return true;
+  }
+  return false;
 }
 
 /**

@@ -17,7 +17,7 @@
  * Its keys are its own: Editor's shortcuts leave them alone (`data-editor-canvas`, typing-target.ts).
  */
 import React from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesState, useReactFlow, useStoreApi, useUpdateNodeInternals,
   type Connection, type Edge, type FinalConnectionState,
@@ -31,8 +31,8 @@ import { ContextMenu, type ContextMenuEntry } from 'bobbyfilm/editor/ui';
 import { BoardSwitcher, boardName, nextBoardName } from './boards';
 import {
   askedNode, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
-  mergeCanvasDocs, nextOrder, readCanvasDoc, redo, remember, reorder, undo, withVersion,
-  type CanvasDoc, type CanvasHistory, type MakeInput, type MediaOf,
+  mergeCanvasDocsDetailed, nextOrder, readCanvasDoc, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
+  type CanvasDoc, type CanvasHistory, type MakeInput, type MediaOf, type MergeConflict,
 } from '../lib/canvas';
 import { defaultVoice, serviceOf, voicesOf } from './voices';
 import { builtInTemplates, type CanvasTemplate } from '../lib/canvas-templates';
@@ -180,6 +180,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /* the board as last read or written here, with its revision: what a write goes over, and what a change made
      elsewhere since (an agent's steps, another window) is merged from (lib/canvas mergeCanvasDocs) */
   const base = React.useRef<{ board: string; doc: CanvasDoc; rev?: string } | null>(null);
+  /* what changed on both sides in the same place: kept as ours here, not written until the person picks a side */
+  const [conflict, setConflict] = React.useState<HeldConflict | null>(null);
+  const conflictRef = React.useRef<HeldConflict | null>(null);
+  const holdConflict = React.useCallback((held: HeldConflict) => { conflictRef.current = held; setConflict(held); }, []);
   /* the board's writes, one after the other */
   const saving = React.useRef<Promise<unknown>>(Promise.resolve());
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -249,10 +253,11 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
 
   /**
    * `doc` written as `board` over the revision last read or written here. Changed since (an agent's steps, another
-   * window): what is there now and `doc` are merged (what both changed, `doc`'s) and written over it, again until it
-   * lands. What was written, and whether that is `doc` or a merge.
+   * window): what is there now and `doc` are merged field by field and written over it, again until it lands. What
+   * both sides changed in the same place is kept as ours in the merged board, not written: it is held for the person
+   * to pick a side (`held`). What was written (or held), and whether that is `doc` or a merge.
    */
-  const putBoard = async (board: string, doc: CanvasDoc): Promise<{ doc: CanvasDoc; merged: boolean }> => {
+  const putBoard = async (board: string, doc: CanvasDoc): Promise<{ doc: CanvasDoc; merged: boolean; held?: boolean }> => {
     let mine = doc;
     for (let tries = 0; tries < 5; tries++) {
       const had = base.current?.board === board ? base.current : null;
@@ -262,8 +267,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         return { doc: mine, merged: mine !== doc };
       }
       const theirs = readCanvasDoc(r.canvas);
-      mine = mergeCanvasDocs(had?.doc ?? theirs, mine, theirs);
+      const merged = mergeCanvasDocsDetailed(had?.doc ?? theirs, mine, theirs);
       base.current = { board, doc: theirs, rev: r.rev };
+      if (merged.conflicts.length) {
+        holdConflict({ doc: merged.doc, theirs, conflicts: merged.conflicts });
+        return { doc: merged.doc, merged: true, held: true };
+      }
+      mine = merged.doc;
     }
     throw new Error('the canvas kept changing as it was written');
   };
@@ -272,6 +282,17 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const next = saving.current.then(() => putBoard(board, doc)).then(({ doc: written }) => { if (boardRef.current === board) saved.current = canvasKey(written); });
     saving.current = next.catch(() => {});
     return next;
+  };
+  /** the person picked a side for what collided: the board with that side, written over the revision last read */
+  const settleConflict = (side: 'mine' | 'theirs') => {
+    const held = conflictRef.current;
+    if (!held) return;
+    conflictRef.current = null;
+    setConflict(null);
+    const finalDoc = resolveMergeConflicts(held.doc, held.theirs, held.conflicts, side);
+    willChange();
+    show(finalDoc, selectedIds());
+    void writeNow(boardRef.current, finalDoc).catch((e: unknown) => onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e))));
   };
 
   /* the project the boards are kept in: this one, or the one this timeline is a part of (the server says, `home`) */
@@ -348,7 +369,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const key = `${projectId}/${boardId}/${loads}`;
     /* StrictMode replays setup before the first request resolves. Reuse only that in-flight read, never a stale board. */
     if (pendingBoard.current?.key !== key) {
-      const request = { key,promise:canvasApi.canvas(projectId,boardId) };
+      const request = { key,promise:canvasApi.canvas(projectId,boardId,true) };
       pendingBoard.current = request;
       const settled = () => { if (pendingBoard.current === request) pendingBoard.current = null; };
       void request.promise.then(settled,settled);
@@ -408,14 +429,20 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       void loadBoards();
     }
     const board = boardRef.current;
-    void canvasApi.canvas(projectId, board).then((raw) => {
+    void canvasApi.canvas(projectId, board, true).then((raw) => {
       if (boardRef.current !== board) return;
       const theirs = readCanvasDoc(raw);
       const had = base.current?.board === board ? base.current : null;
       base.current = { board, doc: theirs, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
       saved.current = canvasKey(theirs);
       /* the person's own since: kept over it (written once shown, the save below finding it is not what is there) */
-      const doc = reset || !had ? theirs : mergeCanvasDocs(had.doc, docNow(), theirs);
+      const merged = reset || !had ? null : mergeCanvasDocsDetailed(had.doc, docNow(), theirs);
+      const doc = merged?.doc ?? theirs;
+      if (merged?.conflicts.length) {
+        /* the same place changed on both sides: shown as merged (ours kept), not written until the person picks */
+        holdConflict({ doc, theirs, conflicts: merged.conflicts });
+        saved.current = canvasKey(doc);
+      }
       if (canvasKey(doc) === canvasKey(docNow())) return;
       if (!reset) willChange();
       const before = new Set(now.current.nodes.map((n) => n.id));
@@ -463,7 +490,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         saved.current = canvasKey(written);
         /* merged with a change made elsewhere meanwhile: shown, with what was done here since it was sent on top */
         if (!merged) return;
-        const shownNow = mergeCanvasDocs(sent, docNow(), written);
+        const back = mergeCanvasDocsDetailed(sent, docNow(), written);
+        const shownNow = back.doc;
+        if (back.conflicts.length) {
+          /* the same place changed again while saving: held, as ours, until the person picks a side */
+          holdConflict({ doc: shownNow, theirs: written, conflicts: back.conflicts });
+          saved.current = canvasKey(shownNow);
+        }
         if (canvasKey(shownNow) === canvasKey(docNow())) return;
         willChange();
         show(shownNow, selectedIds());
@@ -1556,7 +1589,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     shownBoards.set(projectId, { board: boardId, take: (id, made) => {
       willChange();
       setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' ? { ...n, data: withVersion(n.data, made) } : n)));
-    } });
+    }, kindOf: (id) => { const n = now.current.nodes.find((one) => one.id === id); return n?.type === 'make' ? (n.data as MakeData).make : undefined; } });
     return () => { shownBoards.delete(projectId); };
   }, [projectId, boardId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2336,6 +2369,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
             style={{ left: cutAt.x, top: cutAt.y }}><Scissors size={15} /></button>
         ) : null}
         {viewed ? <Viewer file={viewed} sources={sources} onClose={() => setViewing(null)} /> : null}
+        {conflict ? <ConflictDialog held={conflict} onPick={settleConflict} /> : null}
         {!fitted ? <CanvasLoading /> : null}
         <input ref={pickerRef} type="file" multiple hidden />
       </div>
@@ -2398,6 +2432,44 @@ function kindByName(path: string): WorkspaceResource['kind'] {
 
 const NOTHING = new Set<string>();
 const NO_FILES: ReadonlyMap<string, WorkspaceResource> = new Map();
+
+/** A board change made elsewhere that collided with one made here: the merged board (ours kept) and what collided. */
+type HeldConflict = { doc: CanvasDoc; theirs: CanvasDoc; conflicts: MergeConflict[] };
+
+/** What collided, shown by what the card says, for the person to pick which side stays. */
+function ConflictDialog({ held, onPick }: { held: HeldConflict; onPick: (side: 'mine' | 'theirs') => void }) {
+  const t = useT();
+  const label = (c: MergeConflict) => {
+    if (c.type === 'edge') return t('plugin.canvas.canvas.conflict.wire');
+    const n = held.doc.nodes.find((one) => one.id === c.id) ?? held.theirs.nodes.find((one) => one.id === c.id);
+    const words = (n?.text ?? n?.title ?? n?.path?.split('/').pop() ?? n?.group ?? n?.id ?? c.id).trim();
+    return words.length > 48 ? `${words.slice(0, 47)}…` : words;
+  };
+  return createPortal(
+    <div className="cv-fade fixed inset-0 z-[2200] flex items-center justify-center bg-black/80 p-6">
+      <div role="dialog" aria-label={t('plugin.canvas.canvas.conflict.title')}
+        className="cv-grow w-[min(520px,calc(100vw-48px))] overflow-hidden rounded-[20px] bg-[var(--cv-modal)] text-[var(--cv-ink)] shadow-[var(--cv-float-shadow)]">
+        <div className="px-5 pt-5 text-[15px] font-medium">{t('plugin.canvas.canvas.conflict.title')}</div>
+        <div className="px-5 pt-2 text-[13px] leading-relaxed text-[var(--cv-ink-2)]">{t('plugin.canvas.canvas.conflict.body')}</div>
+        <ul className="mx-5 mt-4 max-h-[240px] overflow-y-auto rounded-[12px] bg-[var(--cv-card)] px-3 py-1 text-[13px] ring-1 ring-[var(--cv-float-line)]">
+          {held.conflicts.map((c, i) => (
+            <li key={`${c.type}:${c.id}:${i}`} className="flex flex-col gap-0.5 border-b !border-[var(--cv-float-line)] py-2 last:border-b-0">
+              <span className="truncate text-[var(--cv-ink)]">{label(c)}</span>
+              <span className="text-[12px] text-[var(--cv-ink-2)]">{t(`plugin.canvas.canvas.conflict.${c.kind}`)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end gap-2 px-5 py-5">
+          <button type="button" onClick={() => onPick('theirs')}
+            className="h-9 rounded-[10px] px-3 text-[13px] text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)]">{t('plugin.canvas.canvas.conflict.theirs')}</button>
+          <button type="button" onClick={() => onPick('mine')}
+            className="h-9 rounded-[10px] bg-[var(--cv-ink)] px-3 text-[13px] text-[var(--cv-modal)] transition hover:opacity-90">{t('plugin.canvas.canvas.conflict.mine')}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
 const NONE = new Map<string, number>();
 
 /**

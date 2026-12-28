@@ -23,8 +23,10 @@ export interface CanvasMade { path: string; make: 'image' | 'video' | 'sfx' | 'm
 export type BoardPut = { nodes: unknown; edges: unknown; rev?: string; stale?: undefined } | { stale: true; canvas: { nodes: unknown; edges: unknown }; rev: string };
 
 export const canvasApi = {
-  /** a board (`.bobbyfilm/canvas.json` the first, `main`), read and written whole; `rev`, the revision read or written */
-  canvas: (id: string, board = 'main') => canvas.get<{ nodes: unknown; edges: unknown; rev?: string }>(`${p(id)}/boards/${one(board)}`),
+  /** a board (`.bobbyfilm/canvas.json` the first, `main`), read and written whole; `rev`, the revision read or written.
+      `show`: the person has this board in front of them (opened or switched to): the board an agent's steps without
+      one go to. A read for data leaves that as it was. */
+  canvas: (id: string, board = 'main', show = false) => canvas.get<{ nodes: unknown; edges: unknown; rev?: string }>(`${p(id)}/boards/${one(board)}${show ? '?show=1' : ''}`),
   /** written over `base`, the revision it was read as: changed since, it is not written, and what is there comes back
       (`stale`) to be merged with (boards.mjs) */
   putCanvas: (id: string, doc: { nodes: unknown[]; edges: unknown[] }, board = 'main', base?: string) =>

@@ -43,12 +43,12 @@ export default (editor) => {
   };
   const board = (/** @type {string} */ id) => encodeURIComponent(id);
   return {
-    'GET /projects/:project/boards': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases')),
-    'POST /projects/:project/boards': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases')),
-    'GET /projects/:project/boards/:board': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), `canvas/${board(params.board)}`)),
-    'PUT /projects/:project/boards/:board': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), `canvas/${board(params.board)}`)),
-    'PATCH /projects/:project/boards/:board': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), `canvases/${board(params.board)}`)),
-    'DELETE /projects/:project/boards/:board': async ({ req, res, params }) => answered(await canvasRoute(req, res, await root(params.project), `canvases/${board(params.board)}`)),
+    'GET /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),
+    'POST /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),
+    'GET /projects/:project/boards/:board': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), `canvas/${board(params.board)}`, url)),
+    'PUT /projects/:project/boards/:board': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), `canvas/${board(params.board)}`, url)),
+    'PATCH /projects/:project/boards/:board': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), `canvases/${board(params.board)}`, url)),
+    'DELETE /projects/:project/boards/:board': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), `canvases/${board(params.board)}`, url)),
 
     'GET /projects/:project/made': async ({ req, res, params, url }) => answered(await canvasMadeRoute(req, res, await root(params.project), 'canvas-made', url)),
     'GET /projects/:project/made/file': async ({ req, res, params, url }) => answered(await canvasMadeRoute(req, res, await root(params.project), 'canvas-made/file', url)),

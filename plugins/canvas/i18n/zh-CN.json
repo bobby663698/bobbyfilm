@@ -861,6 +861,16 @@
     "removeWire": "删除连线",
     "resizeCard": "拖动调整卡片大小",
     "saveFailed": "画布没能保存：{error}",
+    "conflict": {
+      "title": "画布在别处也被改了",
+      "body": "另一窗口或 AI 同时改了画布的同一处。你的修改还在，先选择保留哪一边，再保存。",
+      "mine": "保留我的修改",
+      "theirs": "采用最新版本",
+      "wire": "连线",
+      "both-changed": "两边改成了不同内容",
+      "deleted-there": "你改了它，别处删除了它",
+      "deleted-here": "你删除了它，别处改了它"
+    },
     "selectAll": "全选",
     "side": {
       "in": "添加参考：拖出连线，或点击选择",

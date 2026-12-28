@@ -147,10 +147,10 @@ test('a project has as many canvases as are made: named, copied, renamed, the fi
   const trash = mkdtempSync(join(tmpdir(), 'bf-trash-'));
   const before = process.env.BOBBYFILM_TRASH_DIR;
   process.env.BOBBYFILM_TRASH_DIR = trash;
-  const call = async (method, rest, body) => {
+  const call = async (method, rest, body, show = false) => {
     const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method });
     const res = { status: 0, body: '', writeHead(s) { res.status = s; }, end(b) { res.body = b; } };
-    const was = await canvasRoute(/** @type {any} */ (req), /** @type {any} */ (res), root, rest);
+    const was = await canvasRoute(/** @type {any} */ (req), /** @type {any} */ (res), root, rest, show ? new URL(`http://local/${rest}?show=1`) : undefined);
     return was ? JSON.parse(res.body) : null;
   };
   try {
@@ -163,7 +163,7 @@ test('a project has as many canvases as are made: named, copied, renamed, the fi
     assert.deepEqual((await call('GET', 'canvases')).boards, [{ id: 'main', nodes: 1 }, { id: copy.id, name: 'Shots', nodes: 1 }, { id: empty.id, nodes: 0 }]);
     /* written without a name, a board keeps its name; every read carries the board's rev */
     await call('PUT', `canvas/${copy.id}`, { nodes: [], edges: [] });
-    const readBack = await call('GET', `canvas/${copy.id}`);
+    const readBack = await call('GET', `canvas/${copy.id}`, undefined, true);
     assert.equal(typeof readBack.rev, 'string');
     assert.deepEqual({ ...readBack, rev: undefined }, { nodes: [], edges: [], name: 'Shots', rev: undefined });
     assert.deepEqual(await call('PATCH', `canvases/${copy.id}`, { name: 'Storyboard' }), { id: copy.id, name: 'Storyboard' });
@@ -381,5 +381,38 @@ test('a copy of a board is a board of its own: its rev differs, and an agent\'s 
     assert.equal(gone.code, 2);
     const badBase = await c.agent({ base: 'not-a-rev:zz', ops: [{ op: 'add', kind: 'note', text: 'x' }] });
     assert.equal(badBase.code, 2);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a read for data does not change the board the person has in front of them; only the page's own read (show=1) does", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-show-'));
+  writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
+  const call = async (method, rest, body, show = false) => {
+    const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method });
+    const res = { status: 0, body: '', writeHead(s) { res.status = s; }, end(b) { res.body = b; } };
+    const was = await canvasRoute(/** @type {any} */ (req), /** @type {any} */ (res), root, rest, show ? new URL(`http://local/${rest}?show=1`) : undefined);
+    return was ? JSON.parse(res.body) : null;
+  };
+  const agentRead = async (extra = {}) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ folder: root, ...extra }))]), { method: 'POST' });
+    const res = { status: 0, body: '', writeHead(s) { res.status = s; }, end(b) { res.body = b; } };
+    await agentCanvasRoute(/** @type {any} */ (req), /** @type {any} */ (res), () => {});
+    return JSON.parse(res.body);
+  };
+  try {
+    await writeCanvas(root, { nodes: [{ id: 'm', x: 0, y: 0, text: 'main' }], edges: [] });
+    const copy = await call('POST', 'canvases', { name: '副本', from: 'main' });
+    /* the person opens the copy: the page's read says so */
+    await call('GET', `canvas/${copy.id}`, undefined, true);
+    const active = await agentRead();
+    assert.equal(active.board, copy.id);
+    /* a background read of the main board (a making node landing, an agent's check) changes nothing */
+    await call('GET', 'canvas/main');
+    const after = await agentRead();
+    assert.equal(after.board, copy.id, 'the background read left the shown board as it was');
+    assert.equal(after.rev, active.rev);
+    /* the person switches back to main: the page's read says so */
+    await call('GET', 'canvas/main', undefined, true);
+    assert.equal((await agentRead()).board, 'main');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
