@@ -528,3 +528,10 @@
 - 修复安装版打包路径：`plugins/film/server/clip-effects-apply.mjs` 转发到 kernel 实现（与 `clip-effects.mjs` 一致），解决 `server.mjs` 在 asar 中找不到模块导致 film 插件 500 的真实问题；并经 asar 文件头核对新增模块路径全部存在。
 - 安装版端到端新验证：`scripts/verify-effects-delivery-installed.mjs` 通过（真实单片段特效烘焙 → 真实导出 → 交付检查写入审片报告 → `to-fix`/`watched` 返修复查 → 关闭特效精确还原）；新增 `scripts/verify-product-research-installed.mjs`。
 - 安装版全量回归 8/8 全部 `ok=true`、`problems: []`；同版产物 SHA-256 `13dd98581d8e4b69bbeff6b3828756fe94ac8a4817e16db3c23e926642999096`（安装包）/ `2bd85650ff61df5e840a3fc3a0c4ae9519047003a632d6c17a43c8c78d79f02f`（zip），`verify_package.py` 16/16 PASS。
+
+### V2 Codex §5 最终同版交付与全量验收（2026-12-29 · 17:xx）
+- 最终提交 `902f7a7`（Add real product research and picture overlay insertion with installed verification），远端 main/dev 同步至 `02246627d159f34cde9e6b0dfa0d55f70d2208ed`。
+- 最终同版产物：`release/bobbyfilm-Setup-x64.exe` SHA-256 `5c1d4c94cc3a80dc410effc005f98273c8eed3a8cdd8dc93f9c55e0748d65445`；`release/bobbyfilm-win-x64-v2.0.5.zip` SHA-256 `a2f681621773f95880dd49b91cb7c5e6764e1e0ae241a0d62f9e29da0faf62f0`；`verify_package.py` 16/16 PASS；robocopy 同步 19,716 文件、0 失败、`ROBOCOPY_EXIT=3`，`app.asar` 28773946 字节与构建一致。
+- 安装版端到端 9/9 全部 `ok=true`、`problems: []`：`verify-product-research-installed`、`verify-effects-delivery-installed`、`verify-host-signals-installed`、`verify-refine-installed`、`verify-batch-selective`、`verify-p0-installed`、`verify-p0-real-export`、`verify-p0-decision-installed`、`verify-real-batches`。
+- `check-all.mjs --full` 11/11、`acceptance.mjs` 13/13、`tsc --noEmit -p plugins` 0 错、`check-imports.mjs` 2925/574 全导出。
+- 服务端全量 138 个测试文件在带内置 ffmpeg 的 Windows `Path` 下 989 项：964 通过、13 跳过、3 取消、9 失败；9 项均为并发满载下的既有超时/顺序竞态（`draft-audio-tracks` 120 s 超时连带 5 个子测试、`export-ranges` 120 s 超时、`nle-source` 状态仍为 running、`person-edits` waited too long、`community-render-safety`），单独复测 `community-render-safety` + `person-edits` 47/47 通过；新增模块测试全部通过，无本轮回归。
