@@ -502,3 +502,9 @@
 - 补齐「主播自动画面处理 / 声音处理 / 自动交付前检查」真实信号层：新增 `host-media-analyze.mjs`，用 FFmpeg 真实解码 RGB 帧测曝光、暗部、偏灰、中心偏红偏黄、8×8 指纹突变（突兀剪口）与重复镜头；用 `astats` + `highpass` + `silencedetect` 测 RMS/峰值/底噪/高频能量/真实说话区间/无声结尾；`scanDelivery` 把真实画面、声音与字幕问题（空白、重复、时间错位、重叠）转为带文件与毫秒时间点的 findings，`evidence` 取 `program`/`frame-sample`，主观项（连续观看、主观听音、用户认可）保持 pending。
 - `host-autocut.mjs` 新增 `stage=picture-measure`、`audio-measure`、`delivery-scan` 路由，用 `planHostLook`/`planHostAudio` 把真实测量转为保守调整建议，明确 `writtenToFilm:false`（未擅自改工程）。
 - 单测：`host-autocut.test.mjs` 9/9（新增 VTT/SRT/GBK、自比拒绝、独立原稿漏句、路由持久化），`host-media-analyze.test.mjs` 4/4（真实 FFmpeg 过曝/暗/偏色/剪口/重复镜头、真实 WAV 无声尾、字幕问题、路由实测）；`check-all.mjs` 全 PASS，`tsc --noEmit -p plugins` 0 错。
+
+### V2 Codex §5 蒙版跟踪、镜头节拍切分与误报修复（2026-12-29 · 16:xx）
+- 修复真实 0759 素材上的交付检查误报：`host-media-analyze.mjs` 重复镜头由单帧指纹阈值改为「两帧序列匹配 + 剪切边界证据」，同一静态镜头不再刷屏（0759 从 29 条误报降为 2 条真实发现：偏暗 6.5 s、中心偏红偏黄 2 s）；`host-autocut.mjs#planCaptionProofread` 增加跨 cue 滑动窗口相似度，避免把跨多条字幕的英文句子误报漏句。
+- 新增 `mask-tracking.mjs` + `stage=mask-track`：钢笔/多边形点与 SVG 路径解析；FFmpeg 解码真实灰度帧，模板 SAD 逐帧跟随；遮挡置信度低时保持上一位置不跳变，离画标 `offscreen`，重入标 `reacquired`，`manualFixes` 可手动修正；输出可编辑关键帧与位移表达式，明确 `semanticSegmentation:false`、`exportReady:false`。单测 2/2（真实运动视频 + 真实遮挡区间 + 手动修正 + 路由）。
+- 新增 `film-split.mjs` + `stage=analysis-cut`：`detectScenes`/`detectBeats` 的真实检测结果或人工调整后的切点接入真实工程切分，拆分 `<video>` 的 `#t=`/`at`、保持总时长与字幕不变，备份原工程可精确撤销。单测 2/2。
+- 修复 `shot-detect.mjs#detectScenes` 真实缺陷：本机 ffmpeg 的 `showinfo` 不输出 `lavfi.scene_score`，导致 `parseSceneScores` 恒为空；改用 `select='gt(scene,…)',metadata=print:key=lavfi.scene_score`，真实红→蓝切点检出 `0.400000`；`remake-route.test.mjs` 6/6 通过。

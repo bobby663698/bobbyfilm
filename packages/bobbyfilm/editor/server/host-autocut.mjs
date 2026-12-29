@@ -17,6 +17,9 @@ import { ffmpegBin } from './ffmpeg-bin.mjs';
 import { readable } from './project-paths.mjs';
 import { readVtt } from '../../src/webvtt.mjs';
 import { measurePicture, measureAudio, scanDelivery } from './host-media-analyze.mjs';
+import { trackMask } from './mask-tracking.mjs';
+import { detectScenes, detectBeats } from './shot-detect.mjs';
+import { planFilmSplit, applyFilmSplit, undoFilmSplit } from './film-split.mjs';
 
 const FILM_FILE = 'bobbyfilm.html';
 
@@ -349,15 +352,25 @@ export function planCaptionProofread(input = {}) {
   const sentences = txt.split(/[。！？!?；;\n]+/).map((s) => s.trim()).filter((s) => normalize(s).length >= 4);
   const joined = normalize(cues.map((c) => String(c?.text ?? '')).join(' '));
   const cueTexts = cues.map((c) => normalize(c?.text));
+  /** Similarity over sliding windows also matches a sentence split across several caption cues. */
+  const windowSimilar = (/** @type {string} */ norm, /** @type {string} */ all) => {
+    const len = norm.length;
+    if (!len || all.length < Math.floor(len * 0.6)) return false;
+    const step = Math.max(1, Math.floor(len / 4));
+    for (let at = 0; at + Math.floor(len * 0.6) <= all.length; at += step) {
+      if (similarity(norm, all.slice(at, at + len)) >= 0.8) return true;
+    }
+    return false;
+  };
   /** @type {Array<{ text: string, reason: string }>} */
   const missingSentences = [];
   if (checked.independent) {
     for (const s of sentences) {
       const norm = normalize(s);
       const chunk = norm.slice(0, Math.min(8, norm.length));
-      /* Similarity avoids reporting a flagged spelling/amount difference as a missing sentence. */
+      /* Similarity avoids reporting a flagged spelling/amount difference or a multi-cue line as missing. */
       const covered = joined.includes(norm) || (chunk.length >= 6 && joined.includes(chunk))
-        || cueTexts.some((ct) => similarity(norm, ct) >= 0.75);
+        || cueTexts.some((ct) => similarity(norm, ct) >= 0.75) || windowSimilar(norm, joined);
       if (!covered) missingSentences.push({ text: s, reason: '独立原稿里的句子未在字幕中出现，回听确认是否漏句' });
     }
   }
@@ -804,6 +817,38 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         const proof = await proofreadCaptionsFromFiles(root, stageInput(stage, input));
         if (!proof.ok) throw new HttpError(422, proof.reason);
         result = proof;
+      } else if (stage === 'analysis-cut') {
+        const payload = stageInput(stage, input);
+        const file = String(payload?.file ?? payload?.source ?? '').trim();
+        const mode = String(payload?.mode ?? 'scenes');
+        const manual = Array.isArray(payload?.cuts) ? payload.cuts.map(num).filter(Number.isFinite) : null;
+        /** @type {any} */
+        let detected = null;
+        if (payload.undo !== true && !manual?.length) {
+          if (!file) throw new HttpError(422, 'NEED_FILE_OR_CUTS');
+          const abs = readable(root, file);
+          detected = mode === 'beats'
+            ? detectBeats(abs, { minGap: num(payload?.minGap) || undefined })
+            : detectScenes(abs, { threshold: num(payload?.threshold) || undefined, flashGap: num(payload?.flashGap) || undefined });
+          if (!detected.ok) throw new HttpError(422, detected.reason);
+        }
+        const cuts = manual?.length ? manual
+          : (detected ? (mode === 'beats' ? detected.beats : (detected.cuts ?? []).map((/** @type {any} */ c) => c.t)) : []);
+        if (payload.undo === true) result = await undoFilmSplit(root);
+        else if (payload.apply === true) result = await applyFilmSplit(root, cuts, { src: payload.src });
+        else {
+          const filmText = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
+          result = await planFilmSplit(filmText, cuts, { src: payload.src });
+        }
+        result.detected = detected ? { mode, cuts, note: detected.note, flashes: detected.flashes } : null;
+        result.manualAdjusted = Boolean(manual?.length);
+      } else if (stage === 'mask-track') {
+        const payload = stageInput(stage, input);
+        const file = String(payload?.file ?? payload?.source ?? '').trim();
+        if (!file) throw new HttpError(422, 'NEED_FILE');
+        const tracked = trackMask(readable(root, file), payload);
+        if (!tracked.ok) throw new HttpError(422, tracked.reason);
+        result = tracked;
       } else if (stage === 'picture-measure' || stage === 'audio-measure' || stage === 'delivery-scan') {
         const payload = stageInput(stage, input);
         const file = String(payload?.file ?? payload?.source ?? '').trim();

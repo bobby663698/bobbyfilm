@@ -47,7 +47,7 @@ function fingerprint(bytes, off) {
     }
   }
   const mean = grid.reduce((a, b) => a + b, 0) / 64;
-  return grid.map((v) => (v / cnt[0] >= mean ? 1 : 0)).join('');
+  return grid.map((v, i) => (v / cnt[i] >= mean ? 1 : 0)).join('');
 }
 
 /** Hamming distance between two 64-bit fingerprints. */
@@ -125,13 +125,26 @@ export function measurePicture(file, opts = {}) {
     const d = fingerprintDistance(prints[i - 1], prints[i]);
     if (d > cutBits) issues.push({ kind: 'abrupt_cut', atSec: frames[i].t, endSec: frames[i].t + r3(1 / fps), value: d, note: '相邻采样帧构图突变，回看剪口是否突兀' });
   }
-  for (let i = 0; i < prints.length; i++) {
-    for (let j = i + 2; j < prints.length; j++) {
-      if (frames[j].t - frames[i].t < 1) continue;
-      const d = fingerprintDistance(prints[i], prints[j]);
-      if (d <= dupBits) issues.push({ kind: 'duplicate_shot', atSec: frames[i].t, endSec: frames[j].t, value: d, note: '间隔采样帧构图高度一致，疑似重复镜头' });
+  /* Repeated shots are matched as a short fingerprint SEQUENCE with a real cut boundary on at least one side:
+     a single static frame shared by a long still shot is not a repeated insert. */
+  const win = 2;
+  for (let i = 0; i + win <= prints.length; i++) {
+    let matched = false;
+    for (let j = i + win + 1; j + win <= prints.length; j++) {
+      if (frames[j].t - frames[i].t < 2) continue;
+      const d0 = fingerprintDistance(prints[i], prints[j]);
+      const d1 = fingerprintDistance(prints[i + 1], prints[j + 1]);
+      if (d0 > dupBits || d1 > dupBits) continue;
+      const leftEdge = j > 0 ? fingerprintDistance(prints[j - 1], prints[j]) : 0;
+      const rightEdge = i + win < prints.length ? fingerprintDistance(prints[i + win - 1], prints[i + win]) : 0;
+      if (leftEdge <= dupBits && rightEdge <= dupBits) continue;
+      issues.push({ kind: 'duplicate_shot', atSec: frames[i].t, endSec: r3(frames[j + win - 1].t),
+        value: Math.max(d0, d1), note: '两段带剪切边界的采样序列构图高度一致，疑似重复插入镜头' });
+      i = j + win - 1;
+      matched = true;
       break;
     }
+    if (matched && issues.filter((x) => x.kind === 'duplicate_shot').length >= 8) break;
   }
   return {
     ok: true, file, duration: r3(count / fps), frames: count, fps, mean: avg,
