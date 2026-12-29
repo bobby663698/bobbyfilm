@@ -27,15 +27,22 @@ const key = new URL(url).searchParams.get('key');
 if (!key) throw new Error('Editor key missing from installed page URL');
 
 const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
-  const res = await fetch(`${EDITOR}${path}`, {
-    method,
-    headers: { 'x-editor-key': key, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const text = await res.text();
-  let data;
-  try { data = JSON.parse(text); } catch { data = text; }
-  return { status: res.status, data };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${EDITOR}${path}`, {
+        method,
+        headers: { 'x-editor-key': key, connection: 'close', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      return { status: res.status, data };
+    } catch (e) {
+      const code = String(/** @type {any} */ (e)?.cause?.code ?? /** @type {any} */ (e)?.message ?? e);
+      if (attempt === 1 || !/ECONNRESET|fetch failed|socket hang up/i.test(code)) throw e;
+    }
+  }
 };
 
 /** Real 16 kHz mono WAV with two 440 Hz speech-like bursts separated by digital silence. */
