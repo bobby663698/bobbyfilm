@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   HOST_AUTOCUT_FILE, groupAssets, planRoughCut, detectRoughCutsFromMedia, mapCaptionTime, crossCheckCaptions,
+  parseCaptionCues, planCaptionProofread, proofreadCaptionsFromFiles, findCaptionFiles,
   planHostLook, planHostAudio, planProductInsert, planDeliveryCheck, readHostAutocut, hostAutocutRoute,
 } from './host-autocut.mjs';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
@@ -273,5 +274,66 @@ test('accepting a rough cut edits the real film, shifts VTT cues, restores on un
     assert.equal(undone.applied.filmChanged, true);
     assert.equal(await readFile(join(dir, 'bobbyfilm.html'), 'utf8'), originalFilm);
     assert.equal(await readFile(join(dir, 'captions/a.vtt'), 'utf8'), originalVtt);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('caption proofreading parses real VTT/SRT/GBK, never compares a caption with itself, and flags missing sentences', async () => {
+  const vtt = 'WEBVTT\n\n00:00:00.500 --> 00:00:02.000\n这款包三千八佰元，不是小号\n\n00:00:02.000 --> 00:00:04.000\n2025年新款，经典款容量很大\n';
+  const srt = '1\n00:00:00,500 --> 00:00:02,000\n这款包三千八佰元\n\n2\n00:00:02,000 --> 00:00:04,000\n不是小号\n';
+  assert.equal(parseCaptionCues(vtt).length, 2);
+  assert.equal(parseCaptionCues(vtt)[0].start, 0.5);
+  assert.equal(parseCaptionCues(srt)[1].text, '不是小号');
+
+  const dir = await mkdtemp(join(tmpdir(), 'bf-caption-proof-'));
+  try {
+    await mkdir(join(dir, 'captions'), { recursive: true });
+    await writeFile(join(dir, 'captions', '0759.vtt'), vtt, 'utf8');
+    await writeFile(join(dir, 'captions', '0759.srt'), srt, 'utf8');
+    await writeFile(join(dir, 'script.txt'), '这款包三千八百元，不是小号。2025年新款，经典款容量很大。今天下单送小礼物。\n', 'utf8');
+    await writeFile(join(dir, 'gbk.txt'), Buffer.from([0xC4, 0xE3, 0xBA, 0xC3]));
+
+    const files = await findCaptionFiles(dir);
+    assert.ok(files.includes('captions/0759.vtt') && files.includes('script.txt'));
+    assert.equal((await proofreadCaptionsFromFiles(dir)).captionPath, 'captions/0759.vtt');
+
+    const checked = await proofreadCaptionsFromFiles(dir, { captionPath: 'captions/0759.vtt', txtPath: 'script.txt', glossary: ['经典款'] });
+    assert.equal(checked.ok, true);
+    assert.equal(checked.captionEncoding, 'utf-8');
+    assert.equal(checked.textEncoding, 'utf-8');
+    assert.equal(checked.independent, true);
+    assert.equal(checked.provenance, 'user-txt:script.txt');
+    assert.equal(checked.cues[0].status, 'review', 'amount disagreement is flagged, never corrected by guessing');
+    assert.ok(checked.cues[0].issues.some((i) => i.type === 'amount' || i.type === 'number'));
+    assert.equal(checked.missingSentences.length, 1, 'sentence absent from captions is reported for listening review');
+    assert.match(checked.missingSentences[0].text, /小礼物/);
+    assert.equal(checked.originalCaptionFileUntouched, true);
+    assert.equal(await readFile(join(dir, 'captions', '0759.vtt'), 'utf8'), vtt);
+
+    const gbk = await proofreadCaptionsFromFiles(dir, { captionPath: 'captions/0759.srt', txtPath: 'gbk.txt' });
+    assert.equal(gbk.textEncoding, 'gbk');
+    assert.equal(gbk.scriptText, '你好');
+
+    const noScript = await proofreadCaptionsFromFiles(dir, { captionPath: 'captions/0759.vtt' });
+    assert.equal(noScript.independent, false);
+    assert.equal(noScript.provenance, 'no-independent-script');
+    assert.ok(noScript.cues.every((c) => c.status !== 'ok'), 'no self-comparison false pass');
+    assert.equal(noScript.missingSentences.length, 0);
+
+    const selfPath = await proofreadCaptionsFromFiles(dir, { captionPath: 'captions/0759.vtt', txtPath: 'captions/0759.vtt' });
+    assert.equal(selfPath.selfComparisonRejected, true);
+    assert.equal(selfPath.independent, false);
+    const selfText = await proofreadCaptionsFromFiles(dir, { txt: parseCaptionCues(vtt).map((c) => c.text).join(' ') });
+    assert.equal(selfText.selfComparisonRejected, true);
+    assert.equal(selfText.independent, false);
+    assert.equal(planCaptionProofread({ cues: parseCaptionCues(vtt) }).independent, false);
+
+    const res = t();
+    const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({
+      stage: 'caption-proofread', input: { captionPath: 'captions/0759.vtt', txtPath: 'script.txt' },
+    })); } };
+    assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut'), true);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.result.captionPath, 'captions/0759.vtt');
+    assert.equal((await readHostAutocut(dir)).doc.result['caption-proofread'].pending, res.body.result.pending);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

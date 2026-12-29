@@ -496,3 +496,9 @@
 - 新增 `scripts/verify-batch-selective.mjs` 用真实批量引擎 + FFmpeg 生成真实 MP4 验证 Codex 第七节四个选择性场景，`ok=true`、`problems: []`：14 条仅改第 06 条其余 13 条交付文件字节不变；60 条选 3 预览 / 改 2 条其余 58 条不变；取消 1 项、制造 2 项失败仅重试失败 2 项；中断运行任务在重启后恢复为 waiting 并续跑完成。
 - 同版重打包、覆盖安装与全量回归：安装包 `c721c3cbb6a4aa4bebd892582f02e1672fd2cb65909753ac9770dfd1bf712eb2`、zip `2716e5d13a31a4f79aec3a7aff34c1f53e5b78e8b942fdbf160663f8fdd9c157`；安装目录 `F:/新建文件夹/bobbyfilm`。`check-all.mjs --full` 11/11、`verify_release.mjs --pages` 21/21、`acceptance.mjs` 13/13、`verify-ui-cdp.mjs` 全通过、`verify-p0-installed/real-export/decision-installed` 与 `verify-real-batches` 均 `ok=true`、`problems: []`；核心服务端 44/44、UI/plugins `tsc` 0 错、导入 2890/565 全导出。
 - 性能同版复测：冷 `3411/6526 ms`、热 `1668/4081 ms`（1 s / 3 s 目标仍未达，如实保留）；4K 拖动 1711 ms / 46 MB、`hevc_nvenc ok=true`、`d3d11va`、并发 4/1/1；`reg.exe` 安全策略拦截如实保留证据边界。
+
+### V2 Codex §5 主播真实信号补齐（2026-12-29 · 15:xx）
+- 补齐「主播字幕智能校对」真实文件链路：`host-autocut.mjs` 新增 `parseCaptionCues`（WebVTT 经 `readVtt`、SRT 手写时间戳解析）、`planCaptionProofread`（独立原稿句子漏句检测 + 相似度容错避免把已标记的金额/错字当漏句）、`decodeText`（UTF-8/GBK）、`findCaptionFiles`、`proofreadCaptionsFromFiles`；新增 `stage=caption-proofread` 路由，读取项目内真实 VTT/SRT 与独立 TXT，禁止把字幕文件自身或同文本当参照（否则 `independent=false`、不标 `ok`），不改写原字幕；阶段结果合并保存，保留已有粗剪决策与结果。
+- 补齐「主播自动画面处理 / 声音处理 / 自动交付前检查」真实信号层：新增 `host-media-analyze.mjs`，用 FFmpeg 真实解码 RGB 帧测曝光、暗部、偏灰、中心偏红偏黄、8×8 指纹突变（突兀剪口）与重复镜头；用 `astats` + `highpass` + `silencedetect` 测 RMS/峰值/底噪/高频能量/真实说话区间/无声结尾；`scanDelivery` 把真实画面、声音与字幕问题（空白、重复、时间错位、重叠）转为带文件与毫秒时间点的 findings，`evidence` 取 `program`/`frame-sample`，主观项（连续观看、主观听音、用户认可）保持 pending。
+- `host-autocut.mjs` 新增 `stage=picture-measure`、`audio-measure`、`delivery-scan` 路由，用 `planHostLook`/`planHostAudio` 把真实测量转为保守调整建议，明确 `writtenToFilm:false`（未擅自改工程）。
+- 单测：`host-autocut.test.mjs` 9/9（新增 VTT/SRT/GBK、自比拒绝、独立原稿漏句、路由持久化），`host-media-analyze.test.mjs` 4/4（真实 FFmpeg 过曝/暗/偏色/剪口/重复镜头、真实 WAV 无声尾、字幕问题、路由实测）；`check-all.mjs` 全 PASS，`tsc --noEmit -p plugins` 0 错。

@@ -9,12 +9,14 @@
  */
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
 import { readable } from './project-paths.mjs';
+import { readVtt } from '../../src/webvtt.mjs';
+import { measurePicture, measureAudio, scanDelivery } from './host-media-analyze.mjs';
 
 const FILM_FILE = 'bobbyfilm.html';
 
@@ -305,6 +307,159 @@ export function crossCheckCaptions(input) {
   return {
     ok: true, cues, pending: cues.filter((c) => c.status !== 'ok').length,
     originalWordingPreserved: true, independent, referenceSource,
+  };
+}
+
+/** Parse a real WebVTT or SRT caption file into `{ id, start, end, text }` cues (seconds). */
+export function parseCaptionCues(text) {
+  const raw = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  if (/^WEBVTT/i.test(raw)) {
+    return (readVtt(raw).cues ?? []).map((c, i) => ({
+      id: String(c.id || `cue-${i + 1}`), start: num(c.start), end: num(c.end), text: String(c.text ?? '').trim(),
+    }));
+  }
+  const stamp = (/** @type {string} */ s) => {
+    const m = /^(\d+):(\d{1,2}):(\d{2})[,.](\d{1,3})/.exec(s.trim());
+    return m ? ((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000 + +m[4].padEnd(3, '0').slice(0, 3)) / 1000 : NaN;
+  };
+  /** @type {Array<{ id: string, start: number, end: number, text: string }>} */
+  const out = [];
+  for (const block of raw.split(/\n{2,}/).filter(Boolean)) {
+    const lines = block.split('\n');
+    const at = lines.findIndex((l) => l.includes('-->'));
+    if (at < 0) continue;
+    const [a, b] = lines[at].split('-->').map(stamp);
+    const textLines = lines.slice(at + 1).join(' ').trim();
+    if (Number.isFinite(a) && Number.isFinite(b) && textLines) out.push({ id: String(lines[0]?.trim() || `cue-${out.length + 1}`), start: a, end: b, text: textLines });
+  }
+  return out;
+}
+
+/**
+ * Cross-check real captions against an independent user TXT / ASR script and a brand glossary:
+ * numbers, amounts, years, negations, glossary terms and missing sentences are flagged for listening review.
+ * Without an independent source, nothing is marked `ok` (no self-comparison false pass).
+ * @param {{ cues?: any[], txt?: string, glossary?: string[], crossTerms?: string[], independent?: boolean }} input
+ */
+export function planCaptionProofread(input = {}) {
+  const cues = Array.isArray(input?.cues) ? input.cues : [];
+  const txt = String(input?.txt ?? '');
+  const checked = crossCheckCaptions({ recognized: cues, txt, glossary: input?.glossary, crossTerms: input?.crossTerms, independent: input?.independent });
+  const normalize = (/** @type {string} */ s) => String(s ?? '').replace(/[\s，,。.!！?？；;：:、"'“”‘’（）()【】\[\]<>]/g, '');
+  const sentences = txt.split(/[。！？!?；;\n]+/).map((s) => s.trim()).filter((s) => normalize(s).length >= 4);
+  const joined = normalize(cues.map((c) => String(c?.text ?? '')).join(' '));
+  const cueTexts = cues.map((c) => normalize(c?.text));
+  /** @type {Array<{ text: string, reason: string }>} */
+  const missingSentences = [];
+  if (checked.independent) {
+    for (const s of sentences) {
+      const norm = normalize(s);
+      const chunk = norm.slice(0, Math.min(8, norm.length));
+      /* Similarity avoids reporting a flagged spelling/amount difference as a missing sentence. */
+      const covered = joined.includes(norm) || (chunk.length >= 6 && joined.includes(chunk))
+        || cueTexts.some((ct) => similarity(norm, ct) >= 0.75);
+      if (!covered) missingSentences.push({ text: s, reason: '独立原稿里的句子未在字幕中出现，回听确认是否漏句' });
+    }
+  }
+  return {
+    ...checked,
+    missingSentences,
+    sentenceCount: sentences.length,
+    pending: checked.pending + missingSentences.length,
+    provenance: checked.independent ? checked.referenceSource : 'no-independent-script',
+  };
+}
+
+/** Decode UTF-8 (with or without BOM) or GBK text from a real project file. */
+function decodeText(buf) {
+  const utf8 = new TextDecoder('utf-8').decode(buf);
+  if (!utf8.includes('\uFFFD')) return { text: utf8.replace(/^\uFEFF/, ''), encoding: 'utf-8' };
+  try { return { text: new TextDecoder('gbk').decode(buf).replace(/^\uFEFF/, ''), encoding: 'gbk' }; }
+  catch { return { text: utf8.replace(/^\uFEFF/, ''), encoding: 'utf-8' }; }
+}
+
+/** List caption/script files inside a project (never `.bobbyfilm/` or backup folders). */
+export async function findCaptionFiles(root, depth = 3) {
+  /** @type {string[]} */
+  const out = [];
+  const skip = new Set(['.bobbyfilm', 'host-autocut-backup', 'node_modules', '.git']);
+  /** @param {string} dir @param {number} level */
+  const walk = async (dir, level) => {
+    if (level > depth) return;
+    /** @type {any[]} */
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (skip.has(e.name)) continue;
+      const rel = relative(root, join(dir, e.name)).split(/[\\/]+/).join('/');
+      if (e.isDirectory()) await walk(join(dir, e.name), level + 1);
+      else if (e.isFile() && /\.(?:vtt|srt|txt)$/i.test(e.name)) out.push(rel);
+    }
+  };
+  await walk(root, 0);
+  return out;
+}
+
+/**
+ * Proofread real project captions against an independent script, never comparing a caption file with itself.
+ * Reads VTT/SRT (UTF-8 or GBK) and an optional independent TXT file; never rewrites the caption file.
+ * @param {string} root @param {any} [input]
+ */
+export async function proofreadCaptionsFromFiles(root, input = {}) {
+  const available = await findCaptionFiles(root);
+  const captionCandidates = available.filter((f) => /\.(?:vtt|srt)$/i.test(f));
+  let captionPath = String(input?.captionPath ?? '').trim();
+  if (!captionPath) {
+    captionPath = captionCandidates.find((f) => /\.vtt$/i.test(f)) ?? captionCandidates[0] ?? '';
+  }
+  if (!captionPath) return { ok: false, reason: 'NO_CAPTION_FILE', available };
+  let captionBuf;
+  try { captionBuf = await readFile(readable(root, captionPath)); }
+  catch (e) { return { ok: false, reason: `CAPTION_READ_FAILED: ${/** @type {any} */ (e)?.message ?? e}`, captionPath, available }; }
+  const captionDecoded = decodeText(captionBuf);
+  const cues = parseCaptionCues(captionDecoded.text);
+  if (!cues.length) return { ok: false, reason: 'NO_CAPTION_CUES', captionPath, captionEncoding: captionDecoded.encoding, available };
+
+  let txt = String(input?.txt ?? '');
+  let txtPath = String(input?.txtPath ?? '').trim();
+  let textEncoding = null;
+  let referenceSource = txt.trim() ? 'user-txt' : 'none';
+  if (txtPath) {
+    try {
+      const decoded = decodeText(await readFile(readable(root, txtPath)));
+      txt = decoded.text;
+      textEncoding = decoded.encoding;
+      referenceSource = `user-txt:${txtPath}`;
+    } catch (e) {
+      return { ok: false, reason: `SCRIPT_READ_FAILED: ${/** @type {any} */ (e)?.message ?? e}`, txtPath, captionPath, available };
+    }
+  }
+  const norm = (/** @type {string} */ s) => String(s ?? '').replace(/[\s，,。.!！?？；;：:、"'“”‘’（）()【】\[\]<>\uFEFF]/g, '');
+  const selfComparison = Boolean(txt.trim() && (
+    (txtPath && resolve(readable(root, txtPath)) === resolve(readable(root, captionPath)))
+    || norm(txt) === norm(cues.map((c) => c.text).join(' '))
+  ));
+  const independent = input?.independent === false ? false : Boolean(txt.trim()) && !selfComparison;
+  const plan = planCaptionProofread({
+    cues,
+    txt: independent ? txt : '',
+    glossary: input?.glossary,
+    crossTerms: input?.crossTerms,
+    independent,
+  });
+  return {
+    ...plan,
+    referenceSource: independent ? referenceSource : 'no-independent-script',
+    provenance: independent ? referenceSource : 'no-independent-script',
+    selfComparisonRejected: selfComparison,
+    captionPath,
+    captionEncoding: captionDecoded.encoding,
+    textPath: txtPath || null,
+    textEncoding,
+    scriptText: independent ? txt : '',
+    availableFiles: available,
+    originalCaptionFileUntouched: true,
+    reviewedAt: new Date().toISOString(),
   };
 }
 
@@ -645,13 +800,55 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         }
         result = planRoughCut(suggestions?.length ? suggestions : detected, !Array.isArray(payload) && isRecord(payload) ? payload : {});
         if (detected.length) result.detectedFromMedia = { file: source, suggestions: detected };
+      } else if (stage === 'caption-proofread') {
+        const proof = await proofreadCaptionsFromFiles(root, stageInput(stage, input));
+        if (!proof.ok) throw new HttpError(422, proof.reason);
+        result = proof;
+      } else if (stage === 'picture-measure' || stage === 'audio-measure' || stage === 'delivery-scan') {
+        const payload = stageInput(stage, input);
+        const file = String(payload?.file ?? payload?.source ?? '').trim();
+        if (!file) throw new HttpError(422, 'NEED_FILE');
+        const abs = readable(root, file);
+        if (stage === 'picture-measure') {
+          const measured = measurePicture(abs, payload);
+          if (!measured.ok) throw new HttpError(422, measured.reason);
+          const avg = measured.mean;
+          const look = planHostLook({
+            exposure: avg.luma, saturation: avg.sat,
+            skin: { l: avg.centerR - avg.centerB, a: avg.centerR - avg.centerG },
+            target: { exposure: 0.5, saturation: 0.35, skin: { l: 0, a: 0 } },
+          }, payload);
+          result = { ...measured, lookSuggestion: look, writtenToFilm: false };
+        } else if (stage === 'audio-measure') {
+          const measured = measureAudio(abs, payload);
+          if (!measured.ok) throw new HttpError(422, measured.reason);
+          const audio = planHostAudio({ spans: measured.speechSpans, duration: measured.duration }, payload);
+          result = { ...measured, audioSuggestion: audio, writtenToFilm: false };
+        } else {
+          const picture = payload.skipPicture ? null : measurePicture(abs, payload);
+          const audio = payload.skipAudio ? null : measureAudio(abs, payload);
+          if (picture && !picture.ok) throw new HttpError(422, picture.reason);
+          if (audio && !audio.ok) throw new HttpError(422, audio.reason);
+          let cues = Array.isArray(payload.cues) ? payload.cues : [];
+          const captionPath = String(payload.captionPath ?? '').trim();
+          if (!cues.length && captionPath) {
+            cues = parseCaptionCues(decodeText(await readFile(readable(root, captionPath))).text);
+          }
+          result = scanDelivery({ picture, audio, cues, file, unrunChecks: payload.unrunChecks });
+        }
       } else if (Object.prototype.hasOwnProperty.call(STAGES, stage)) {
         result = /** @type {any} */ (STAGES[/** @type {keyof typeof STAGES} */ (stage)])(stageInput(stage, input));
       } else throw new HttpError(422, `unknown stage: ${stage}`);
       if (body.save !== false) {
+        const prev = await readHostAutocut(root);
+        const prevDoc = prev.ok && isRecord(prev.doc) ? prev.doc : null;
+        const prevResult = isRecord(prevDoc?.result)
+          ? prevDoc.result
+          : (prevDoc?.stage && isRecord(prevDoc?.result) ? { [prevDoc.stage]: prevDoc.result } : {});
         const doc = {
           version: 1, savedAt: new Date().toISOString(), stage,
-          result, decisions: isRecord(body.decisions) ? body.decisions : {},
+          result: stage === 'all' ? result : { ...prevResult, [stage]: result },
+          decisions: isRecord(body.decisions) ? body.decisions : (isRecord(prevDoc?.decisions) ? prevDoc.decisions : {}),
         };
         await mkdir(dirname(hostPath(root)), { recursive: true });
         await writeAtomic(hostPath(root), `${JSON.stringify(doc, null, 2)}\n`);
