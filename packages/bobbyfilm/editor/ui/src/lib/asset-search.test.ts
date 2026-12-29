@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSET_CLASSES, assetClassOf, assetSourceOf, assetSourcesIn, matchesAsset, onceShared, searchAssets } from './asset-search.ts';
+import { libraryDragItem } from './library.ts';
 import type { LibraryItem } from './library.ts';
 
 const item = (over: Partial<LibraryItem> & Pick<LibraryItem, 'id' | 'cat' | 'kind'>): LibraryItem => ({
@@ -23,6 +24,7 @@ const ITEMS: LibraryItem[] = [
   item({ id: 'filters/bw-community', cat: 'filter', kind: 'look', group: 'pack-c', by: 'alice', name: { en: 'Noir' }, tags: ['film'] }),
   item({ id: 'filters/hidden-pack', cat: 'filter', kind: 'look', group: 'pack-h', name: { en: 'Hidden film look' } }),
   item({ id: 'filters/removed', cat: 'filter', kind: 'look', group: 'mono', name: { en: 'Removed film look' } }),
+  item({ id: 'brand/luxury-noir', cat: 'brand', kind: 'look', group: 'kit', name: { en: 'Luxury Noir', zh: '奢华黑金' }, tags: ['brand', 'luxury'] }),
   item({ id: 'captions/thing', cat: 'captions' as LibraryItem['cat'], kind: 'page', group: 'g', name: { en: 'Caption film' } }),
 ];
 
@@ -40,11 +42,10 @@ test('the seven classes of the assets panel each take their categories', () => {
   assert.equal(assetClassOf('transition'), 'effects');
   assert.equal(assetClassOf('template'), 'templates');
   assert.equal(assetClassOf('text'), 'templates');
+  assert.equal(assetClassOf('brand'), 'brand');
   /* the film's own panes are not assets of the panel */
   assert.equal(assetClassOf('captions'), null);
   assert.equal(assetClassOf('cover'), null);
-  /* nothing of the brand kit yet: the class exists, no category holds it */
-  assert.ok(!['media', 'voice', 'music', 'sound', 'sticker', 'filter', 'effect', 'transition', 'template', 'text'].some((cat) => assetClassOf(cat) === 'brand'));
 });
 
 test('one word finds things across categories, in the library only, and leaves out motions, the new line, hidden packs and removed things', () => {
@@ -151,4 +152,22 @@ test('two callers asking for the same search at once share one request; a settle
   await assert.rejects(failed, /offline/);
   assert.equal(running.size, 0);
   assert.equal(await onceShared(running, '/search?q=boom', () => Promise.resolve('ok')), 'ok');
+});
+
+test('built-in brand kits give the brand class real, searchable looks with a grade and a preview filter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const index = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../library/index.json', import.meta.url)), 'utf8'));
+  const kits = (index.items ?? []).filter((it: LibraryItem) => it.cat === 'brand');
+  assert.ok(kits.length >= 3, 'the built-in library ships real brand kits');
+  for (const kit of kits) {
+    assert.equal(kit.kind, 'look');
+    assert.ok(kit.grade && kit.filter, 'each kit has a grade for video and a preview filter');
+    assert.ok(kit.name['zh-CN'] && kit.name.en, 'each kit is named in Chinese and English');
+    assert.equal(libraryDragItem(kit, kit.name.en)?.apply, 'look', 'a kit can be dragged onto a clip and undone');
+  }
+  const hits = searchAssets(kits as LibraryItem[], { query: '黑金', category: 'brand' });
+  assert.equal(hits.items.length, 1);
+  assert.equal(hits.items[0]!.id, 'brand/luxury-noir');
+  assert.equal(hits.classes.brand, 1);
 });

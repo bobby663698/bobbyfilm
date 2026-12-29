@@ -5,7 +5,8 @@
  * search writes nothing, so trying or cancelling a thing never touches a project.
  *
  * The seven classes the panel names: files, characters (voices now, the avatar selector comes with batch 2), brand
- * (no brand kit in this version: it has no items until its data does), music, stickers, effects and templates.
+ * (the built-in brand kits: colour grades and palettes that can be tried, applied, dragged onto clips and undone),
+ * music, stickers, effects and templates.
  * The voices and the person's own files are listed by their own panes (VoicesPane, the media pane), so a class with
  * nothing in the index shows no chip.
  */
@@ -22,7 +23,7 @@ export const ASSET_CLASSES: readonly AssetClass[] = ['files', 'characters', 'bra
 const CLASS_CATS: Readonly<Record<AssetClass, readonly string[]>> = {
   files: ['media'],
   characters: ['voice'],
-  brand: [],
+  brand: ['brand'],
   music: ['music', 'sound'],
   stickers: ['sticker'],
   effects: ['filter', 'effect', 'transition'],

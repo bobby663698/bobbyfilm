@@ -258,6 +258,123 @@
         "particles",
         "ambient"
       ]
+    },
+    {
+      "id": "brand/luxury-noir",
+      "cat": "brand",
+      "group": "kit",
+      "kind": "look",
+      "name": {
+        "en": "Luxury Noir",
+        "zh-CN": "奢华黑金",
+        "ja": "ラグジュアリー・ノワール",
+        "ko": "럭셔리 누아르",
+        "es": "Lujo Noir"
+      },
+      "grade": {
+        "sat": 0.94,
+        "mix": [
+          1.04,
+          0.02,
+          0.0,
+          0,
+          0.01,
+          1.0,
+          0.01,
+          0,
+          0.0,
+          0.01,
+          0.94,
+          0
+        ]
+      },
+      "filter": "contrast(1.06) saturate(0.94) brightness(0.98)",
+      "about": "Deep blacks, restrained colour and warm leather highlights for luxury goods and handbag close-ups.",
+      "tags": [
+        "brand",
+        "luxury",
+        "leather",
+        "noir",
+        "contrast"
+      ]
+    },
+    {
+      "id": "brand/atelier-warm",
+      "cat": "brand",
+      "group": "kit",
+      "kind": "look",
+      "name": {
+        "en": "Atelier Warm",
+        "zh-CN": "暖调工坊",
+        "ja": "アトリエ・ウォーム",
+        "ko": "아틀리에 웜",
+        "es": "Atelier Cálido"
+      },
+      "grade": {
+        "sat": 1.08,
+        "mix": [
+          1.03,
+          0.01,
+          0.0,
+          0.01,
+          0.0,
+          1.01,
+          0.0,
+          0,
+          0.0,
+          0.0,
+          0.96,
+          0
+        ]
+      },
+      "filter": "brightness(1.04) saturate(1.08) sepia(0.04)",
+      "about": "Warm skin tones and natural wood and leather colours for lifestyle presenter footage.",
+      "tags": [
+        "brand",
+        "warm",
+        "lifestyle",
+        "skin",
+        "presenter"
+      ]
+    },
+    {
+      "id": "brand/studio-clean",
+      "cat": "brand",
+      "group": "kit",
+      "kind": "look",
+      "name": {
+        "en": "Studio Clean",
+        "zh-CN": "清透棚拍",
+        "ja": "スタジオ・クリーン",
+        "ko": "스튜디오 클린",
+        "es": "Estudio Limpio"
+      },
+      "grade": {
+        "sat": 0.96,
+        "mix": [
+          1.02,
+          0.0,
+          0.01,
+          0,
+          0.0,
+          1.02,
+          0.01,
+          0,
+          0.0,
+          0.01,
+          1.02,
+          0
+        ]
+      },
+      "filter": "brightness(1.06) contrast(1.03) saturate(0.96)",
+      "about": "Neutral, even colour for product catalogue and e-commerce shots with accurate hardware and stitching.",
+      "tags": [
+        "brand",
+        "clean",
+        "studio",
+        "ecommerce",
+        "product"
+      ]
     }
   ]
 }

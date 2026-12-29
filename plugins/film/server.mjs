@@ -395,17 +395,23 @@ export default (editor) => {
   const RENDER_ASIDE = '.bobbyfilm-render-aside-';
   /** @type {Map<string, { root: string, aside: string }>} */
   const rendersAside = new Map();
-  const settleRenderAside = (job) => {
+  const settleRenderAside = async (job) => {
     const kept = rendersAside.get(job.id);
-    if (!kept || job.status === 'waiting' || job.status === 'running') return;
+    if (!kept || job.status === 'waiting' || job.status === 'running') return false;
     rendersAside.delete(job.id);
-    void settleAside(kept.root, kept.aside, job.status === 'done');
+    await settleAside(kept.root, kept.aside, job.status === 'done');
+    return true;
   };
   const exports = exportQueue = createExports({ onChange: (job) => {
     batchQueue?.jobChanged(job);
     const at = exportRoots.get(job.project);
+    /* a failed or cancelled community render restores the previous delivered video BEFORE listeners are told it
+       ended: otherwise a listener that sees `failed` can check the project folder and find the old render missing */
+    if (rendersAside.has(job.id) && job.status !== 'waiting' && job.status !== 'running') {
+      void settleRenderAside(job).then(() => { if (at) editor.emit(at, { type: 'export', job }); });
+      return;
+    }
     if (at) editor.emit(at, { type: 'export', job });
-    settleRenderAside(job);
   } });
   const batches = batchQueue = createBatches({
     exports,
@@ -493,7 +499,7 @@ export default (editor) => {
         if (existsSync(join(project.path, aside))) {
           rendersAside.set(job.id, { root: project.path, aside });
           /* one that ended as it was asked for: its end is not told again */
-          if (job.status !== 'waiting' && job.status !== 'running') { rendersAside.delete(job.id); void settleAside(project.path, aside, job.status === 'done'); }
+          if (job.status !== 'waiting' && job.status !== 'running') { rendersAside.delete(job.id); await settleAside(project.path, aside, job.status === 'done'); }
         }
         return job;
       }));

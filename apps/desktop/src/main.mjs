@@ -970,11 +970,19 @@ async function openTabs() {
   const front = tabs.activeId();
   for (const t of tabs.list()) if (t.id !== front) tabs.close(t.id, { keepOnSidebar: true });
   if (front) tabs.close(front, { keepOnSidebar: true });
-  /* the first page drawn: the window is of use, on the projects page */
-  void showPage(HOME).then((shown) => {
-    launched(shown ? 'first page drawn' : 'first page not drawn');
-    if (shown) launched('main interactive');
-  });
+  /* the first page drawn: the window is of use, on the projects page. When Editor came up already, HOME was
+     prepared in parallel with this project-list read, so do not replace a painted frame with a second one. */
+  const homeShown = pagePresentation?.wantedId() === HOME || pagePresentation?.currentId() === HOME;
+  if (homeShown) {
+    launched('first page drawn');
+    launched('main interactive');
+    tellTabs();
+  } else {
+    void showPage(HOME).then((shown) => {
+      launched(shown ? 'first page drawn' : 'first page not drawn');
+      if (shown) launched('main interactive');
+    });
+  }
   tellTabs();
 }
 
@@ -1300,6 +1308,9 @@ async function runEditor(env, ffmpegSetup) {
   startedAt = Date.now();
   editor = next;
   launched('Editor started');
+  /* The projects page only needs Editor's origin and key, not the disk scan of all projects. Start painting it
+     while /api/projects is still being read so the first interactive frame is not held back by that scan. */
+  if (!tabs) void showPage(HOME).then((shown) => { if (shown) launched('first page drawn'); });
   /* a Editor started again hears where the agents are working */
   tellWorking(localAgents?.working() ?? []);
   /* the first time, the tabs (and the editors left in windows of their own); a Editor started again: each page stays where it was */
@@ -1373,8 +1384,8 @@ async function start() {
   const launch = await updates.installAtLaunch({ language: state.language });
   if (launch.installing) { launched('installing an update first'); return; }
   launched('update to install looked for');
-  /* Windows' registered apps, read from now on: the first look at the agents and a conversation reopened at once wait for them */
-  if (windows) void firstWindowsApps();
+  /* Windows' registered apps are read after the first frame: the initial query spawns three cmd.exe / reg.exe
+     processes and competes with window creation and Editor startup. Callers that need the list await it on demand. */
 
   /* The login shell's environment is read only after the window is up: on Windows it spawns cmd.exe / reg query,
      which competes with window creation and Editor startup (and can be blocked by a locked-down runner). It is
@@ -1454,6 +1465,9 @@ async function start() {
     if (ownGit) target.BOBBYFILM_GIT = ownGit;
   };
   withRuntime(env);
+  launched('runtime environment ready');
+
+  launched('before window creation');
 
   const display = screen.getPrimaryDisplay().workArea;
   const width = Math.min(1480, display.width);
@@ -2225,6 +2239,7 @@ async function start() {
       } : null,
     })));
   }
+  launched('before window show');
   win.show();
   launched('window visible');
   launched('window shown');
@@ -2242,7 +2257,10 @@ async function start() {
   /* Start the login-shell registry read only after Editor's own process is up. On Windows it spawns cmd.exe /
      reg.exe (and can be blocked by a locked-down runner); starting it beside Editor competed for CPU and delayed
      the first interactive frame. Agents started later still read the shell environment themselves. */
-  setTimeout(() => { void whenShellEnv().then(mergeShell).catch(() => {}); }, 3500).unref?.();
+  setTimeout(() => {
+    void whenShellEnv().then(mergeShell).catch(() => {});
+    if (windows) void firstWindowsApps();
+  }, 3500).unref?.();
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
   if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {

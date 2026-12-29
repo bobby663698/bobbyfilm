@@ -16,3 +16,11 @@ test('the toolbox shows the target instance details and invalidates a preview on
   assert.match(src, /setUndoSnapshot\(null\)/, 'a stale undo snapshot must not survive a selection change');
   assert.match(src, /data-capability-target/, 'the target details must be visible in the interface');
 });
+
+test('the toolbox wires the real-signal actions to their backend calls', () => {
+  for (const name of ['autoDuck', 'autoColor', 'clipEffects', 'opticalFlow', 'disableClipEffects']) {
+    assert.match(src, new RegExp(`word\\('${name}'`), `${name} has a visible human label`);
+  }
+  assert.match(src, /disabled=\{applying\}/, 'real backend actions cannot be double-submitted');
+  assert.match(src, /setUndoSnapshot/, 'applied real actions offer an undo');
+});

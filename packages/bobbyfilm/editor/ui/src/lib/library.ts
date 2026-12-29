@@ -27,7 +27,7 @@ export const BUILT_IN = 'bobbyfilm';
 /** How a Community sticker moves while it is shown: the same keyframes on its page and its tile (globals.css). */
 export type StickerIdle = 'bounce' | 'wiggle' | 'pulse' | 'float' | 'spin' | 'pop';
 
-export type LibraryCategory = 'transition' | 'effect' | 'filter' | 'text' | 'sticker' | 'sound' | 'music' | 'template';
+export type LibraryCategory = 'brand' | 'transition' | 'effect' | 'filter' | 'text' | 'sticker' | 'sound' | 'music' | 'template';
 export type LibraryNames = Partial<Record<Language, string>> & { en: string };
 
 export interface LibraryItem {
