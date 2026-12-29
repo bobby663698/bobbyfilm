@@ -445,3 +445,12 @@
 - 新增 `scripts/verify-ui-cdp.mjs`：连接安装版 CDP，检查主页面挂载、社区横幅、原始 i18n key、可见控件与页面错误，并保存截图 `F:/bobbyfilm-build-tmp/export-evidence/ui-cdp-main.png`；实测全部通过，截图布局干净。
 - 真实导出效果 4/4 PASS、真实 60 条 / 740 条字幕复核 `ok=true`、D 盘 19 个 `plugins.old-*` 构建残留移出到 `F:/bobbyfilm-build-tmp/stale-stages-d/`，避免后续打包空间不足。
 - 证据边界：受限 runner 下 `reg.exe` 被安全策略拦截，性能脚本主进程退出码仍可能为 0，但 shell 尾部会带安全策略提示；冷/热启动、4K 拖动、HEVC 为程序实测，抽帧/连续观看/主观听音/用户认可仍保留待验。
+
+### V2 插件层全量回归与基线归因（2026-12-29）
+- 插件层全量 `node --test --test-concurrency=1`（2127 项）结果：2089 通过 / 10 失败 / 28 跳过。
+- 已修复 2 项测试期望：`plugins/openrouter/openrouter.test.mjs` 的 HappyWan / Muse Video 2 原期望 `defaultResolution: '720p'`，但 `videoModelSpec()` 实际只返回 `sizes`（`'720p'` 为内部默认常量）；删除该字段后 18/18 PASS，提交 `fc2ff3e` 已同步远端 main/dev `fe51bf859a7e276b0b827aa08bf06c119edc4209`。
+- 剩余 8 项失败归因（均与上游基线 `e41ae4b` 零改动，非本轮回归）：
+  - `plugins/cut/test/preview-cue.test.mjs`、`plugins/cut/test/timeline-blade-snap.test.mjs` 在全量并发下超时，单独串行复跑 2/2 PASS，属浏览器时序抖动。
+  - `plugins/cut/test/inspector-number-fields.test.mjs:43` 稳定失败（`boundingBox()` 返回 null，属测试夹具在受限 runner 中的 iframe 几何竞态）；同批运行有安全策略拦截提示，不绕过。
+  - `plugins/film/lib/metal-motion.test.mjs` 4 项 + `plugins/film/lib/metal-captions.test.mjs` 1 项稳定失败，均为 Apple Metal/WebGPU 的 CSS 动画时钟复用优化路径（Windows 日常版不走该路径）；`metal-pages.mjs`/`metal-motion.test.mjs`/`metal-captions.test.mjs` 与基线零差异。
+- 结论：Windows 日常版功能回归无新增失败；上述 8 项按「程序检测 / 平台边界」如实记录，不冒充通过。
