@@ -15,9 +15,23 @@ import { pluginApi } from '@/lib/plugin-api';
 import { useT } from '@/i18n';
 import { LARGE_DIALOG, LARGE_DIALOG_SURFACE } from './dialog-chrome';
 
-type Shot = { start: number; end: number; shotType: string; motion: string; pace: number; palette: string[] };
-type RemakeDoc = { ok: boolean; reason?: string; shots: Shot[]; sampled?: number; assets?: string[] };
-type RemakePlan = { ok: boolean; reason?: string; clips: Array<{ src: string; at: number; time: [number, number]; shotType?: string }>; duration?: number; note?: string };
+type Shot = {
+  start: number; end: number; shotType: string; motion: string; pace: number; palette: string[];
+  composition?: { centroid: [number, number]; dominant: string };
+  subtitleLayout?: { bottomLuma: number; bottomContrast: number; safe: boolean; textColor: string };
+  grade?: { eq: string };
+};
+type RemakeDoc = {
+  ok: boolean; reason?: string; shots: Shot[]; sampled?: number; assets?: string[];
+  cuts?: number[]; autoDetected?: boolean; stats?: Record<string, number>;
+  grade?: { css: Record<string, string>; eq: string };
+};
+type RemakePlan = {
+  ok: boolean; reason?: string;
+  clips: Array<{ src: string; at: number; time: [number, number]; shotType?: string; style?: string }>;
+  duration?: number; note?: string; excludedAssets?: string[]; referenceExcluded?: boolean;
+  canvas?: { w: number; h: number; fps?: number } | null;
+};
 
 const inputStyle: React.CSSProperties = {
   width: '100%', padding: '7px 9px', borderRadius: 7, border: '1px solid var(--border)',
@@ -99,10 +113,13 @@ export function RemakeAvatarDialog({ open, projectId, onClose, onDone }: {
     if (!selected || !refPath.trim() || busy) return;
     setBusy(true); setError(''); setResult('');
     try {
-      const out = await call<RemakeDoc>(`${base}/remake/analyze`, { method: 'POST', json: { path: refPath.trim(), assets, fps: 30 } });
+      const ref = refPath.trim();
+      /* Only the project's other assets are candidates: the reference itself is never a source for the new timeline. */
+      const candidates = assets.filter((a) => a !== ref);
+      const out = await call<RemakeDoc>(`${base}/remake/analyze`, { method: 'POST', json: { path: ref, assets: candidates, fps: 30 } });
       setDoc(out);
       if (!out.ok) setError(out.reason ?? x('failed'));
-      else setResult(`${x('shots')}: ${out.shots.length}`);
+      else setResult(`${x('shots')}: ${out.shots.length} · ${x('cuts')}: ${out.cuts?.length ?? 0} · ${x('excluded')}: ${ref}`);
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
@@ -110,14 +127,19 @@ export function RemakeAvatarDialog({ open, projectId, onClose, onDone }: {
     if (!selected || !assets.length || busy) return;
     setBusy(true); setError(''); setResult('');
     try {
-      const plan = await call<RemakePlan>(`${base}/remake/timeline`, { method: 'POST', json: { assets, fps: 30 } });
+      const ref = refPath.trim();
+      const plan = await call<RemakePlan>(`${base}/remake/timeline`, {
+        method: 'POST', json: { assets, exclude: ref ? [ref] : [], fps: 30 },
+      });
       if (!plan.ok) { setError(plan.reason ?? x('failed')); return; }
-      const ops = [
-        { op: 'stage', w: 1920, h: 1080 },
-        ...plan.clips.map((c) => ({ op: 'insert', clip: { src: c.src, at: c.at, time: c.time }, at: c.at })),
-      ];
-      await pluginApi('film').request(`${base}/edit`, { method: 'POST', json: { base: null, ops } });
-      setResult(`${x('timelineDone')} · ${plan.clips.length} · ${plan.duration ?? 0}s`);
+      /* No `stage` op: the project's current canvas, frame rate and existing edits stay untouched. */
+      const ops = plan.clips.map((c) => ({
+        op: 'insert',
+        clip: { src: c.src, at: c.at, time: c.time, ...(c.style ? { style: c.style } : {}) },
+        at: c.at,
+      }));
+      if (ops.length) await pluginApi('film').request(`${base}/edit`, { method: 'POST', json: { base: null, ops } });
+      setResult(`${x('timelineDone')} · ${plan.clips.length} · ${plan.duration ?? 0}s · ${x('excluded')}: ${(plan.excludedAssets ?? []).length}`);
       onDone?.(selected);
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
@@ -157,7 +179,8 @@ export function RemakeAvatarDialog({ open, projectId, onClose, onDone }: {
       });
       if (!out.ok || !out.clip) { setError(out.reason ?? x('failed')); return; }
       const clip = { src: out.clip.src, at: out.clip.at, ...(out.clip.time ? { time: out.clip.time } : {}) };
-      await pluginApi('film').request(`${base}/edit`, { method: 'POST', json: { base: null, ops: [{ op: 'stage', w: 1920, h: 1080 }, { op: 'insert', clip, at: clip.at }] } });
+      /* Keep the existing canvas and edits: no `stage` op is written. */
+      await pluginApi('film').request(`${base}/edit`, { method: 'POST', json: { base: null, ops: [{ op: 'insert', clip, at: clip.at }] } });
       setResult(`${x('cutDone')} · ${JSON.stringify(out.provenance)}`);
       onDone?.(selected);
     } catch (e) { fail(e); } finally { setBusy(false); }
@@ -217,6 +240,9 @@ export function RemakeAvatarDialog({ open, projectId, onClose, onDone }: {
               {doc.shots.map((s, i) => <div key={i} style={{ padding: '3px 2px', color: 'var(--text-muted)' }}>
                 {x('shotLine').replace('{n}', String(i + 1)).replace('{start}', String(s.start)).replace('{end}', String(s.end)).replace('{type}', s.shotType).replace('{motion}', s.motion).replace('{pace}', String(s.pace))}
                 {s.palette?.length ? <span style={{ marginLeft: 6 }}>{s.palette.join(' ')}</span> : null}
+                {s.composition ? <span style={{ marginLeft: 6 }}>{s.composition.dominant}</span> : null}
+                {s.subtitleLayout ? <span style={{ marginLeft: 6 }}>{x(s.subtitleLayout.safe ? 'subtitleSafe' : 'subtitleAvoid')}</span> : null}
+                {s.grade ? <span style={{ marginLeft: 6, fontFamily: 'monospace' }}>{s.grade.eq}</span> : null}
               </div>)}
             </div> : null}
           </> : null}

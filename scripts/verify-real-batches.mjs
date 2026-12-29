@@ -116,15 +116,16 @@ for (const batch of BATCHES) {
   }
 }
 
+/* No pre-filled standalone / product / language / recordedAt: grouping must infer from the real records alone. */
 const assets = videos.map((v, i) => ({
   id: `${v.batch}-${String(i + 1).padStart(2, '0')}`,
   file: v.file,
   batch: v.batch,
-  product: `batch-${v.batch}`,
-  language: /英文|日语/.test(v.file) ? (/日语/.test(v.file) ? 'ja' : 'en') : 'zh',
-  recordedAt: `2026-12-${v.batch.slice(2)}T10:00:00Z`,
+  media: v.media,
+  cueCount: v.cueCount,
+  firstCue: v.firstCue,
+  lastCue: v.lastCue,
   transcript: v.transcript,
-  standalone: /0759|0760/.test(v.file),
 }));
 const grouped = groupAssets(assets);
 const g759 = grouped.groups.find((g) => g.sources.some((s) => s.includes('0759')));
