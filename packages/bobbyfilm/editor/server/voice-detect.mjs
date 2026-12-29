@@ -5,6 +5,7 @@
  * gets the real reason and the existing keyframes stay untouched.
  */
 import { spawnSync } from 'node:child_process';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
@@ -86,7 +87,7 @@ export function planDuckingKeys(spans, opts = {}) {
  * @param {string} file @param {{ noise?: string, silenceDuration?: number, duration?: number, ffmpeg?: string, signal?: AbortSignal }} [opts]
  */
 export function detectSpeech(file, opts = {}) {
-  const bin = opts.ffmpeg || process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const bin = opts.ffmpeg || ffmpegBin();
   const noise = typeof opts.noise === 'string' && /^-\d+(?:\.\d+)?(?:dB)?$/.test(opts.noise) ? opts.noise : '-35dB';
   const d = num(opts.silenceDuration) > 0 ? opts.silenceDuration : 0.2;
   const args = ['-hide_banner', '-nostats', '-i', file, '-af', `silencedetect=noise=${noise}:d=${d}`, '-f', 'null', '-'];

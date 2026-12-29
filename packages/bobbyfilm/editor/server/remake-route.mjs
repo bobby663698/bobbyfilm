@@ -13,6 +13,7 @@ import { HttpError, json, readJson } from './http.mjs';
 import { readable } from './files.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { autoColor } from './auto-color.mjs';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 export const REMAKE_FILE = 'remake.json';
 const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -142,7 +143,7 @@ export function shotsFromSamples(samples, cuts = []) {
 }
 
 /** Decode real RGB frames at 0.5 s from a local reference video via FFmpeg (64×64 thumbnails). */
-export function sampleReference(file, ffmpeg = process.env.BOBBYFILM_FFMPEG || 'ffmpeg') {
+export function sampleReference(file, ffmpeg = ffmpegBin()) {
   const run = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', 'fps=2,scale=64:64,format=rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, timeout: 180000 });
   if (run.error) return { ok: false, reason: String(run.error.message || run.error) };
   if (run.status !== 0) return { ok: false, reason: String((run.stderr ?? '').toString('utf8')).trim().split(/\r?\n/).at(-1) || `ffmpeg exited ${run.status}` };
@@ -200,7 +201,7 @@ export function sampleReference(file, ffmpeg = process.env.BOBBYFILM_FFMPEG || '
  * @param {string} file @param {string} ffmpeg
  * @param {readonly { t: number, motion: number }[]} [samples]
  */
-export function detectSceneCuts(file, ffmpeg = process.env.BOBBYFILM_FFMPEG || 'ffmpeg', samples = []) {
+export function detectSceneCuts(file, ffmpeg = ffmpegBin(), samples = []) {
   const run = spawnSync(ffmpeg, [
     '-hide_banner', '-loglevel', 'info', '-i', file,
     '-vf', "select='gt(scene,0.25)',showinfo", '-f', 'null', '-',
@@ -360,7 +361,7 @@ export async function remakeRoute(req, res, root, rest) {
     const sampled = sampleReference(src);
     if (!sampled.ok) throw new HttpError(422, sampled.reason);
     const explicit = Array.isArray(body.cuts) ? body.cuts.map(Number).filter((t) => Number.isFinite(t)) : null;
-    const cuts = explicit ?? detectSceneCuts(src, process.env.BOBBYFILM_FFMPEG || 'ffmpeg', sampled.samples);
+    const cuts = explicit ?? detectSceneCuts(src, ffmpegBin(), sampled.samples);
     const shots = shotsFromSamples(sampled.samples, cuts);
     const doc = parseRemake({
       sourceUrl,

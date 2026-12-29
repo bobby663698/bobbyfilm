@@ -5,6 +5,7 @@
  * runner; a failed probe returns the real reason, never fabricated cuts or beats.
  */
 import { spawnSync } from 'node:child_process';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
@@ -117,7 +118,7 @@ function runFfmpeg(bin, args, signal) {
  * @param {string} file @param {{ threshold?: number, flashGap?: number, ffmpeg?: string, signal?: AbortSignal }} [opts]
  */
 export function detectScenes(file, opts = {}) {
-  const bin = opts.ffmpeg || process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const bin = opts.ffmpeg || ffmpegBin();
   const threshold = num(opts.threshold) > 0 ? Math.min(1, opts.threshold) : 0.3;
   const run = runFfmpeg(bin, ['-hide_banner', '-nostats', '-i', file, '-vf', `select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-'], opts.signal);
   if (!run.ok) return run;
@@ -129,7 +130,7 @@ export function detectScenes(file, opts = {}) {
  * @param {string} file @param {{ minGap?: number, ffmpeg?: string, signal?: AbortSignal }} [opts]
  */
 export function detectBeats(file, opts = {}) {
-  const bin = opts.ffmpeg || process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const bin = opts.ffmpeg || ffmpegBin();
   const run = runFfmpeg(bin, ['-hide_banner', '-nostats', '-i', file, '-af', 'astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level', '-f', 'null', '-'], opts.signal);
   if (!run.ok) return run;
   return beatCuts(parseEnergy(run.text), { minGap: opts.minGap });

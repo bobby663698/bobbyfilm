@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 export const HOST_AUTOCUT_FILE = 'host-autocut.json';
 const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -87,10 +88,11 @@ export function groupAssets(items, opts = {}) {
     const distinctTopic = Boolean(ownTopic) && sameProductPeers.some((p) => topicOf(p.file) && topicOf(p.file) !== ownTopic);
     const autoStandalone = it.standalone === true || (!similarSpeech && distinctTopic && complete(it));
     const role = it.role
-      || (String(it.language ?? '') && peers.some((p) => productOf(p) === ownProduct && p.language && p.language !== it.language) ? '同款不同语言'
-        : similarSpeech ? '重拍'
-          : num(it.media?.durationMs) >= 20_000 || num(it.durationMs) >= 20_000 ? '主拍'
-            : sameProductPeers.length ? '补拍' : '独立成片');
+      || (autoStandalone ? '独立成片'
+        : String(it.language ?? '') && peers.some((p) => productOf(p) === ownProduct && p.language && p.language !== it.language) ? '同款不同语言'
+          : similarSpeech ? '重拍'
+            : num(it.media?.durationMs) >= 20_000 || num(it.durationMs) >= 20_000 ? '主拍'
+              : sameProductPeers.length ? '补拍' : '独立成片');
     return {
       id: `g${i + 1}`,
       members: [String(it.id ?? it.file ?? `item-${i + 1}`)],
@@ -148,7 +150,7 @@ export function groupAssets(items, opts = {}) {
  * @param {string} file @param {{ ffmpeg?: string, minSilenceSec?: number }} [opts]
  */
 export function detectRoughCutsFromMedia(file, opts = {}) {
-  const ffmpeg = opts.ffmpeg || process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const ffmpeg = opts.ffmpeg || ffmpegBin();
   const minSilence = clamp(num(opts.minSilenceSec) || 0.6, 0.2, 10);
   const run = spawnSync(ffmpeg, [
     '-hide_banner', '-loglevel', 'info', '-i', file,
