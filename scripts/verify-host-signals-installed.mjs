@@ -94,8 +94,30 @@ check(delivery.ok === true, 'delivery scan', 'not ok');
 check(delivery.unrunChecks?.includes('连续观看') && delivery.unrunChecks?.includes('主观听音'), 'subjective checks pending', JSON.stringify(delivery.unrunChecks));
 check((delivery.findings ?? []).every((f) => Number.isFinite(f.startMs) && (f.evidence === 'program' || f.evidence === 'frame-sample')), 'timecoded program findings', JSON.stringify(delivery.findings?.slice(0, 2)));
 
+/* Real mask tracking on 0759 pixels. */
+const mask = await stage('mask-track', {
+  file: 'assets/0759.mp4', fps: 4, searchRadius: 12,
+  path: [{ x: 0.35, y: 0.2 }, { x: 0.65, y: 0.2 }, { x: 0.65, y: 0.55 }, { x: 0.35, y: 0.55 }],
+});
+check(mask.ok === true && mask.frames >= 4, 'mask track frames', JSON.stringify(mask));
+check((mask.keyframes ?? []).length >= 2, 'mask keyframes', String(mask.keyframes?.length));
+check(mask.semanticSegmentation === false && mask.exportExpression?.exportReady === false, 'mask honest boundary', 'claimed more than measured');
+
+/* Real scene/beat detection with editable cut preview (no project overwrite). */
+const filmHtml = '<!doctype html><html><body><section>\n'
+  + '  <video id="v1" src="assets/0759.mp4#t=0,14" at="0"></video>\n'
+  + '</section><track kind="captions" src="captions/0759.vtt"></body></html>\n';
+await writeFile(join(root, 'bobbyfilm.html'), filmHtml, 'utf8');
+const cuts = await stage('analysis-cut', { file: 'assets/0759.mp4', mode: 'scenes' });
+check(cuts.ok === true && Array.isArray(cuts.detected?.cuts), 'scene detection', JSON.stringify(cuts.detected));
+const manualCuts = await stage('analysis-cut', { cuts: [3, 7] });
+check(manualCuts.ok === true && manualCuts.manualAdjusted === true && manualCuts.segments?.length === 3, 'manual cut preview', JSON.stringify(manualCuts.segments));
+check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') === filmHtml, 'preview did not write film', 'changed');
+
 const report = {
   ok: problems.length === 0, problems, pid, root,
+  maskTrack: { frames: mask.frames, keyframes: mask.keyframes?.length, summary: mask.summary },
+  analysisCut: { detected: cuts.detected?.cuts?.length, manualSegments: manualCuts.segments?.length },
   captionProofread: { cueCount: proof.cues?.length, pending: proof.pending, missingSentences: proof.missingSentences, provenance: proof.provenance, noScriptProvenance: noScript.provenance },
   picture: { frames: pic.frames, duration: pic.duration, mean: pic.mean, issues: pic.issues, adjust: pic.lookSuggestion?.adjust },
   audio: { duration: aud.duration, rmsDb: aud.rmsDb, highRatioDb: aud.highRatioDb, speechSpans: aud.speechSpans?.length, silentTail: aud.silentTail, issues: aud.issues },

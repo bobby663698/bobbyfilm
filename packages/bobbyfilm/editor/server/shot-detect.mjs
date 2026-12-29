@@ -120,7 +120,8 @@ function runFfmpeg(bin, args, signal) {
 export function detectScenes(file, opts = {}) {
   const bin = opts.ffmpeg || ffmpegBin();
   const threshold = num(opts.threshold) > 0 ? Math.min(1, opts.threshold) : 0.3;
-  const run = runFfmpeg(bin, ['-hide_banner', '-nostats', '-i', file, '-vf', `select='gt(scene,${threshold})',showinfo`, '-f', 'null', '-'], opts.signal);
+  const run = runFfmpeg(bin, ['-hide_banner', '-nostats', '-i', file, '-vf',
+    `select='gt(scene,${threshold})',metadata=print:key=lavfi.scene_score`, '-f', 'null', '-'], opts.signal);
   if (!run.ok) return run;
   return splitScenes(parseSceneScores(run.text), { flashGap: opts.flashGap, minScore: threshold });
 }
