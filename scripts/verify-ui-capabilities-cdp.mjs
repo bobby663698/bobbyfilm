@@ -133,6 +133,9 @@ const classChips = await page.locator('[data-asset-search-filters]').innerText()
 check(/品牌\s*[1-9]/.test(classChips), 'brand class chip has real items', classChips.replace(/\s+/g, ' ').slice(0, 120));
 const kitCards = await page.locator('[data-library-card^="brand/"]').count();
 check(kitCards > 0, 'built-in brand kit listed in unified search', `${kitCards} card(s)`);
+const kit = page.locator('[data-library-card="brand/luxury-noir"]').first();
+check(await kit.count() === 1, 'specific brand/luxury-noir card locked', 'missing');
+check(await kit.locator('button[aria-label="用到所选片段（没选就用到播放头下的片段）"]').count() === 1, 'brand card has real apply action', 'missing');
 check(!/plugin\.cut\.assetDrawer|plugin\.cut\.capability/.test(await page.locator('[data-editor-library]').innerText().catch(() => '')), 'no raw library i18n key');
 await page.keyboard.press('Escape').catch(() => {});
 

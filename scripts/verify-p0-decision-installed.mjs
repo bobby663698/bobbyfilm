@@ -14,6 +14,9 @@ const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/p0-decision-installed.json';
 const REAL = 'E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/1223';
 const VIDEO = '05_0759_Lady Dior_名字的来历.mp4';
 const SRT = '字幕/05_0759_Lady Dior_名字的来历.srt';
+const REAL_0149 = 'E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/1208';
+const VIDEO_0149 = '20_0149_LV两款老花背包对比.mp4';
+const SRT_0149 = '字幕/20_0149_LV两款老花背包对比.srt';
 const problems = [];
 const check = (ok, label, detail) => { if (!ok) problems.push(`${label}: ${detail}`); };
 
@@ -110,13 +113,81 @@ check(undone.status === 200 && undone.data.applied?.filmChanged === true, 'undo 
 check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') === beforeFilm, 'original film restored', 'differs');
 check(await readFile(join(root, 'captions', '0759.vtt'), 'utf8') === beforeVtt, 'original captions restored', 'differs');
 
+/* Pair 0759 opening protection with 0149 slate removal on REAL 0149 footage and its REAL SRT.
+   The auto detector uses ffmpeg silence/black detection: 0149's Chinese "开始" slate is spoken continuously with
+   the Japanese opening question, so auto detection is honestly 0. The cut below uses the human-reviewed timecode
+   from the independent review checklist (0.2–0.38 s) and is labelled as such — never as automatic recognition. */
+const video149 = join(root, 'assets', '0149.mp4');
+try { await stat(video149); } catch { await copyFile(join(REAL_0149, VIDEO_0149), video149); }
+const srt149 = await readFile(join(REAL_0149, SRT_0149), 'utf8');
+const vtt149 = `WEBVTT\n\n${srt149.replace(/^\uFEFF/, '').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`;
+await writeFile(join(root, 'captions', '0149.vtt'), vtt149, 'utf8');
+const film149 = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1080, height=1920"></head>'
+  + '<body><section>\n  <video id="v149" src="assets/0149.mp4#t=0,8"></video>\n'
+  + '</section><section><track kind="captions" src="captions/0149.vtt"></section></body></html>\n';
+await writeFile(join(root, 'bobbyfilm.html'), film149, 'utf8');
+/* Fresh backup snapshot so 0149's undo restores the 0149 film, not the earlier 0759 film. */
+await rm(join(root, 'host-autocut-backup'), { recursive: true, force: true });
+const auto149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`, {
+  stage: 'rough-cut', input: { file: 'assets/0149.mp4' },
+});
+check(auto149.status === 200 && auto149.data.ok, '0149 auto detect from real media', JSON.stringify(auto149.data).slice(0, 260));
+const detected149 = auto149.data.result?.detectedFromMedia?.suggestions ?? [];
+check(detected149.length === 0, '0149 slate has no measurable silence: no false auto cut', `${detected149.length} auto suggestions`);
+const planned149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`, {
+  stage: 'rough-cut', input: { suggestions: [
+    { id: 'cut-0149-slate', file: 'assets/0149.mp4', startMs: 200, endMs: 310, category: 'slate',
+      reason: '0149 开拍中文口令「开始」，独立复核清单区间 0.2–0.38 s；保守取 0.200–0.310 s 以保住 0.310 s 日语首问首音',
+      confidence: 0.98, evidence: 'reviewed-timecode:0149' },
+  ] },
+});
+check(planned149.status === 200 && planned149.data.ok, '0149 reviewed-slate plan', JSON.stringify(planned149.data).slice(0, 260));
+const cut149 = (planned149.data.result?.points ?? []).find((p) => p.action === 'remove');
+check(Boolean(cut149 && cut149.startMs === 200 && cut149.endMs === 310), '0149 real slate timecodes', JSON.stringify(cut149));
+const beforeFilm149 = await readFile(join(root, 'bobbyfilm.html'), 'utf8');
+const beforeVtt149 = await readFile(join(root, 'captions', '0149.vtt'), 'utf8');
+const accepted149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, {
+  pointId: cut149.id, decision: 'accept',
+});
+check(accepted149.status === 200 && accepted149.data.applied?.filmChanged === true, '0149 accept edits project film', JSON.stringify(accepted149.data).slice(0, 320));
+check(Boolean(accepted149.data.exportJobId), '0149 accept queues real export', JSON.stringify({ id: accepted149.data.exportJobId, error: accepted149.data.exportError }));
+check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') !== beforeFilm149, '0149 film timeline changed', 'unchanged');
+check(await readFile(join(root, 'captions', '0149.vtt'), 'utf8') !== beforeVtt149, '0149 caption VTT retimed', 'unchanged');
+let job149 = null;
+if (accepted149.data.exportJobId) {
+  const deadline = Date.now() + 8 * 60_000;
+  while (Date.now() < deadline) {
+    const queue = await api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/exports?view=queue`);
+    job149 = (queue.data.exports ?? []).find((j) => j.id === accepted149.data.exportJobId);
+    if (job149 && !['waiting', 'running', 'preparing'].includes(job149.status)) break;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  check(job149?.status === 'done', '0149 queued export finishes', JSON.stringify({ status: job149?.status, error: job149?.error }).slice(0, 260));
+}
+const undone149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, {
+  pointId: cut149.id, decision: 'undo',
+});
+check(undone149.status === 200 && undone149.data.applied?.filmChanged === true, '0149 undo restores film', JSON.stringify(undone149.data).slice(0, 260));
+check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') === beforeFilm149, '0149 original film restored', 'differs');
+check(await readFile(join(root, 'captions', '0149.vtt'), 'utf8') === beforeVtt149, '0149 original captions restored', 'differs');
+await writeFile(join(root, 'bobbyfilm.html'), beforeFilm, 'utf8');
+await writeFile(join(root, 'captions', '0759.vtt'), beforeVtt, 'utf8');
+
 const report = {
   at: new Date().toISOString(), projectId: pid, projectPath: root,
-  detected: detected.length, detectionNote: '0759 连续口播，默认 0.6 s 静音阈值下无自动废镜头；自动检测由真实静音视频单元测试覆盖',
+  detected: detected.length, detectionNote: '0759 连续口播，默认 0.6 s 静音阈值下无自动废镜头；开头有效表达受保护，手工点仅验证操作链路',
   points: points.length, acceptedPoint: cut,
   export: { jobId: accepted.data.exportJobId, status: job?.status, output: job?.outputs?.[0] },
   filmChanged: afterFilm !== beforeFilm, vttRetimed: afterVtt !== beforeVtt,
   restored: (await readFile(join(root, 'bobbyfilm.html'), 'utf8')) === beforeFilm,
+  pairing0149: {
+    autoDetected: detected149.length,
+    autoRecognition: false,
+    evidenceKind: 'human-reviewed-timecode (independent checklist 0.2–0.38 s; conservative 0.200–0.310 s cut preserving the Japanese first question at 0.310 s)',
+    cut: cut149,
+    export: { jobId: accepted149.data.exportJobId, status: job149?.status, output: job149?.outputs?.[0] },
+    restored: (await readFile(join(root, 'bobbyfilm.html'), 'utf8')) === beforeFilm,
+  },
   problems, ok: problems.length === 0,
 };
 await mkdir(join(OUT, '..'), { recursive: true });

@@ -11,7 +11,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -21,7 +21,7 @@ const arg = (/** @type {string} */ name, /** @type {string} */ fallback) => {
 };
 const ROOT = resolve(arg('--repo', join(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..')));
 const OUT = resolve(arg('--out-dir', join(ROOT, 'acceptance-out')));
-const DEFAULT_BUILD = 'F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe';
+const DEFAULT_BUILD = join(ROOT, 'release', 'bobbyfilm-Setup-x64.exe');
 const BUILD = arg('--build', process.env.BOBBYFILM_BUILD || (existsSync(DEFAULT_BUILD) ? DEFAULT_BUILD : ''));
 const INSTALL = arg('--install', process.env.BOBBYFILM_INSTALL || 'F:/新建文件夹/bobbyfilm');
 const ONLY = arg('--case', 'all');
@@ -41,36 +41,68 @@ const gitCommit = () => {
     return ref ? readFileSync(join(ROOT, '.git', ref[1]), 'utf8').trim().slice(0, 40) : head.slice(0, 40);
   } catch { return ''; }
 };
+/** Real volume free/total bytes, with a native statfs fallback when the PowerShell runner is restricted. */
 const volumes = () => {
-  try {
-    return spawnSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_LogicalDisk | ForEach-Object { '{0} {1} {2}' -f $_.DeviceID,$_.FreeSpace,$_.Size }"], { encoding: 'utf8', timeout: 15000 }).stdout.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+  const ps = spawnSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_LogicalDisk | ForEach-Object { '{0} {1} {2}' -f $_.DeviceID,$_.FreeSpace,$_.Size }"], { encoding: 'utf8', timeout: 15000 });
+  if (ps.status === 0 && ps.stdout) {
+    const got = ps.stdout.trim().split(/\r?\n/).filter(Boolean).map((line) => {
       const [deviceId, free, total] = line.split(/\s+/);
-      return { deviceId, freeBytes: Number(free) || 0, totalBytes: Number(total) || 0 };
-    });
-  } catch { return []; }
+      return { deviceId, freeBytes: Number(free) || 0, totalBytes: Number(total) || 0, source: 'Win32_LogicalDisk' };
+    }).filter((v) => v.deviceId && v.totalBytes > 0);
+    if (got.length) return got;
+  }
+  const got = [];
+  for (const drive of 'CDEFGH') {
+    try {
+      const s = statfsSync(`${drive}:\\`);
+      const totalBytes = Number(s.blocks) * Number(s.bsize);
+      const freeBytes = Number(s.bavail) * Number(s.bsize);
+      if (totalBytes > 0) got.push({ deviceId: `${drive}:`, freeBytes, totalBytes, source: 'statfsSync' });
+    } catch { /* drive not present */ }
+  }
+  return got;
 };
 const add = (/** @type {string} */ id, /** @type {string} */ name, /** @type {string} */ status, /** @type {string} */ detail = '', /** @type {number} */ elapsedMs = 0, /** @type {string} */ evidence = '') => {
   rows.push({ id, name, status, elapsedMs: Math.round(elapsedMs * 10) / 10, detail, evidence });
   console.log(`[${status.toUpperCase().padEnd(7)}] ${id} ${name}${elapsedMs ? ` (${Math.round(elapsedMs)} ms)` : ''}`);
   if (detail && status === 'failed') console.log(`         ${detail}`);
 };
+mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, 'raw'), { recursive: true });
 /** @param {string[]} nodeArgs */
-const runNode = (nodeArgs) => spawnSync(process.execPath, nodeArgs, { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
+const runNode = (nodeArgs) => {
+  const env = { ...process.env };
+  if (nodeArgs.includes('--test')) {
+    env.NODE_OPTIONS = [env.NODE_OPTIONS?.replace(/--test-reporter=\S+/g, ''), '--test-reporter=tap'].filter(Boolean).join(' ').trim();
+  }
+  return spawnSync(process.execPath, nodeArgs, { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024, env });
+};
 /** @param {string} script @param {string | null} pattern */
 const runTest = (script, pattern = null) => {
   const args = ['--test', ...(pattern ? ['--test-name-pattern', pattern] : []), script];
   const r = runNode(args);
   const out = (r.stdout || '') + (r.stderr || '');
   const counts = Object.fromEntries([...out.matchAll(/^# (tests|pass|fail|skipped) (\d+)/gm)].map((m) => [m[1], Number(m[2])]));
-  const summary = `${counts.tests ?? 0} tests, ${counts.pass ?? 0} pass, ${counts.fail ?? 0} fail, ${counts.skipped ?? 0} skipped`;
-  return { ok: r.status === 0 && (counts.fail ?? 0) === 0 && (counts.pass ?? 0) > 0, status: r.status, summary, output: out, args };
+  if (counts.pass === undefined) {
+    counts.pass = (out.match(/^ok \d+ -/gm) ?? []).length;
+    counts.fail = (out.match(/^not ok \d+ -/gm) ?? []).length;
+    counts.tests = counts.pass + counts.fail;
+  }
+  let rawPath = '';
+  if (counts.pass === 0 || r.status !== 0) {
+    rawPath = join(OUT, 'raw', `${basename(script)}-${Date.now()}.tap.log`);
+    writeFileSync(rawPath, out, 'utf8');
+  }
+  const summary = `${counts.tests ?? 0} tests, ${counts.pass ?? 0} pass, ${counts.fail ?? 0} fail, ${counts.skipped ?? 0} skipped`
+    + (rawPath ? ` [raw: ${rawPath}]` : '');
+  return { ok: r.status === 0 && (counts.fail ?? 0) === 0 && (counts.pass ?? 0) > 0, status: r.status, summary, output: out, args, rawPath };
 };
-const step = (/** @type {string} */ id, /** @type {string} */ name, /** @type {() => { ok: boolean, summary: string, output?: string, args?: string[] }} */ action) => {
+const step = (/** @type {string} */ id, /** @type {string} */ name, /** @type {() => { ok: boolean, summary: string, output?: string, args?: string[], rawPath?: string }} */ action) => {
   if (ONLY !== 'all' && ONLY !== id) { add(id, name, 'not-run', 'filtered by --case'); return; }
   const t0 = Date.now();
   try {
     const r = action();
-    add(id, name, r.ok ? 'passed' : 'failed', r.summary, Date.now() - t0, (r.args || []).join(' '));
+    add(id, name, r.ok ? 'passed' : 'failed', r.summary, Date.now() - t0, [(r.args || []).join(' '), r.rawPath].filter(Boolean).join(' | '));
   } catch (e) {
     add(id, name, 'failed', String(/** @type {any} */ (e)?.message ?? e), Date.now() - t0);
   }
@@ -179,6 +211,7 @@ const lines = [
   `Commit: ${report.commit || '(none)'}`,
   `Install: ${INSTALL}`,
   `Host: ${report.host.user}@${report.host.machine} ${process.platform} ${process.version}`,
+  `Volumes: ${vol.map((v) => `${v.deviceId} free ${(v.freeBytes / 1e9).toFixed(2)} GB / ${(v.totalBytes / 1e9).toFixed(2)} GB (${v.source})`).join('; ') || '(not readable)'}`,
   `Elapsed: ${report.elapsedSec} s`,
   `Counts: passed=${counts.passed} failed=${counts.failed} not-run=${counts['not-run']} blocked=${counts.blocked}`,
   ...rows.map((r) => `[${r.status}] ${r.id} ${r.name} - ${r.detail}`),

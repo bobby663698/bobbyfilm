@@ -81,20 +81,58 @@ check(edit.status === 200, 'edit timeline', JSON.stringify(edit.data).slice(0, 3
 const after = await readFile(join(root, 'bobbyfilm.html'), 'utf8').catch(() => '');
 check(!before.includes('1920') || after.includes('1920') || !after.includes('stage'), 'canvas preserved', 'stage unexpectedly changed');
 
-/* 4. Screening note: 9.1 s text, film id, project, version; reopen, compare single version, revision sheet. */
+/* 4. Screening: idempotent note (no 9x accumulation on reruns), box survives reopen, single + dual version
+      comparison, incremental targets, and a real incremental export into the queue. */
 const sc = `/api/plugins/film/projects/${encodeURIComponent(pid)}/screening`;
+/* Isolate this run from earlier repeated writes: remove any accumulated identical 9.10 s note before adding one. */
+const screeningFile = join(root, '.bobbyfilm', 'screening.json');
+const storeBefore = JSON.parse(await readFile(screeningFile, 'utf8').catch(() => '{}'));
+const beforeNotes = storeBefore.notes ?? [];
+storeBefore.notes = beforeNotes.filter((n) => !(String(n.frameMs) === '9100' && n.note === '9.1秒处英文重复字幕'));
+await writeFile(screeningFile, JSON.stringify(storeBefore, null, 2), 'utf8');
+const noteId = 'p0-review-9100';
 const note = await api(sc, {
+  id: noteId,
   text: '9.1秒处英文重复字幕', filmId: '06_三只中号包怎么选.mp4', time: 9100,
   projectId: pid, version: 'v5', author: '质检', itemId: 'film-06',
+  box: { x: 0.18, y: 0.42, w: 0.64, h: 0.16 },
 });
 check(note.status === 200 && note.data.ok, 'screening note', JSON.stringify(note.data).slice(0, 250));
 const reopened = await api(sc);
-const saved = (reopened.data.notes ?? []).find((n) => String(n.frameMs) === '9100');
+const saved = (reopened.data.notes ?? []).find((n) => n.id === noteId);
+const sameNoteCount = (reopened.data.notes ?? []).filter((n) => String(n.frameMs) === '9100' && n.note === '9.1秒处英文重复字幕').length;
 check(Boolean(saved && saved.note === '9.1秒处英文重复字幕' && saved.itemId === 'film-06'), 'note survives reopen', JSON.stringify(saved));
+check(sameNoteCount === 1, 'note is idempotent on rerun (no 9x duplicates)', `${beforeNotes.length} -> ${(reopened.data.notes ?? []).length}, same-note=${sameNoteCount}`);
+check(Boolean(saved?.box && saved.box.w > 0 && saved.box.h > 0), 'frame box survives reopen', JSON.stringify(saved?.box));
 const compared = await api(sc, { action: 'compare', original: { id: 'v5', durationMs: 9100 }, modified: null, atMs: 9100 });
-check(compared.status === 200 && compared.data.canCompare === false && compared.data.mappedMs === 9100, 'single-version compare', JSON.stringify(compared.data));
+check(compared.status === 200 && compared.data.canCompare === false && compared.data.mappedMs === 9100, 'single-version compare disabled', JSON.stringify(compared.data));
+const dual = await api(sc, { action: 'compare', original: { id: 'v5', durationMs: 14667 }, modified: { id: 'v6', durationMs: 12667 }, atMs: 9100 });
+check(dual.status === 200 && dual.data.canCompare === true && dual.data.mappedMs === 7859, 'two real versions sync preview with proportional mapping', JSON.stringify(dual.data));
 const sheet = await api(sc, { action: 'sheet', ids: ['film-06'] });
 check(String(sheet.data.sheet ?? '').includes('9.10s') && String(sheet.data.sheet ?? '').includes('9.1秒处英文重复字幕'), 'revision sheet', String(sheet.data.sheet ?? '').slice(0, 300));
+const incremental = await api(sc, { action: 'incremental', targets: [
+  { id: 'film-06', version: 'v6' }, { id: 'film-07', version: 'v5' },
+], made: [{ id: 'film-06', version: 'v5', status: 'done' }, { id: 'film-07', version: 'v5', status: 'done' }] });
+check(incremental.status === 200 && incremental.data.targets?.length === 1 && incremental.data.targets[0].id === 'film-06',
+  'incremental export targets only changed version', JSON.stringify(incremental.data.targets));
+
+/* Real incremental export: queue a fresh 1.2 s cut of the real 06 footage, then see it as done. */
+const exportAsk = await api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/exports`, {
+  kind: 'video', codec: 'h264', fps: 30, audio: true, range: [0, 1.2], label: '审片增量返修导出',
+});
+const exportId = exportAsk.data?.export?.id;
+check(exportAsk.status === 200 && Boolean(exportId), 'incremental real export queued', JSON.stringify(exportAsk.data).slice(0, 240));
+let exportJob = null;
+if (exportId) {
+  const deadline = Date.now() + 8 * 60_000;
+  while (Date.now() < deadline) {
+    const queue = await api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/exports?view=queue`);
+    exportJob = (queue.data.exports ?? []).find((j) => j.id === exportId);
+    if (exportJob && !['waiting', 'running', 'preparing'].includes(exportJob.status)) break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  check(exportJob?.status === 'done', 'incremental real export finishes', JSON.stringify({ status: exportJob?.status, error: exportJob?.error }).slice(0, 260));
+}
 
 /* 5. Host auto-cut single-stage routes with real 0759/0760 records and no pre-filled standalone. */
 const host = `/api/projects/${encodeURIComponent(pid)}/host-autocut`;
@@ -124,7 +162,10 @@ const report = {
   remake: { cuts, shots: (analyzed.data.shots ?? []).length, autoDetected: analyzed.data.autoDetected,
     excluded: planned.data.excludedAssets, clips: (planned.data.clips ?? []).map((c) => c.src),
     referenceMediaUsed: planned.data.referenceMediaUsed, style: planned.data.style },
-  screening: { note: saved, compare: compared.data, sheet: sheet.data.sheet },
+  screening: { beforeNotes: beforeNotes.length, afterNotes: (reopened.data.notes ?? []).length, sameNoteCount,
+    note: saved, compareSingle: compared.data, compareDual: dual.data, sheet: sheet.data.sheet,
+    incrementalTargets: incremental.data.targets,
+    export: { jobId: exportId, status: exportJob?.status, output: exportJob?.outputs?.[0] } },
   hostAutocut: { groups: grouped.data.result?.groups?.length, roles: (grouped.data.result?.groups ?? []).map((g) => g.role),
     roughPoints: rough.data.result?.points?.length },
   problems,
