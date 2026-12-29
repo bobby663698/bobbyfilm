@@ -158,7 +158,7 @@ async function settle(/** @type {string} */ root, stable = false, tries = 0) {
  * Editor's, not the person's. Null when nothing changed.
  * @template {{ value: FilmValue }} R
  * @param {string} root @param {(value: FilmValue, current: Awaited<ReturnType<typeof readProjectFilm>>) => R | null} change
- * @param {{ ops?: Op[], undo?: boolean, by?: 'editor' }} [edit]
+ * @param {{ ops?: Op[], undo?: boolean, by?: 'editor', exactText?: string }} [edit]
  * @returns {Promise<(R & { text: string, rev: string, current: Awaited<ReturnType<typeof readProjectFilm>> }) | null>}
  */
 export function changeProjectFilm(root, change, edit = {}) {
@@ -167,7 +167,9 @@ export function changeProjectFilm(root, change, edit = {}) {
       const current = await settle(root);
       const made = change(/** @type {FilmValue} */ (structuredClone(current.value ?? EMPTY_FILM)), current);
       if (!made) return null;
-      const text = filmHtml(made.value, current.text);
+      /* An exact undo snapshot is written back byte for byte: re-rendering with the current film as a layout
+         reference can carry over comments, <style> keyframes or lead text left by the undone edit. */
+      const text = typeof edit.exactText === 'string' ? edit.exactText : filmHtml(made.value, current.text);
       if (await replaceIfStill(join(root, FILM_FILE), current.text, text)) {
         const rev = revOf(text);
         remember(root, rev, text);

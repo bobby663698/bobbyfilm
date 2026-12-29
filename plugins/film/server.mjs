@@ -1262,7 +1262,7 @@ export default (editor) => {
       }
       const before = readFilmFile(body.text);
       if (!before.value || !before.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
-      return await changeProjectFilm(at, () => ({ value: before.value, doc: before.doc }), { undo: true });
+      return await changeProjectFilm(at, () => ({ value: before.value, doc: before.doc }), { undo: true, exactText: body.text });
     },
     'POST /projects/:project/capability/:name': async ({ req, params }) => {
       const body = /** @type {any} */ (await editor.readJson(req));
