@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
@@ -20,6 +20,7 @@ import { measurePicture, measureAudio, scanDelivery } from './host-media-analyze
 import { trackMask } from './mask-tracking.mjs';
 import { detectScenes, detectBeats } from './shot-detect.mjs';
 import { planFilmSplit, applyFilmSplit, undoFilmSplit } from './film-split.mjs';
+import { buildReviewReport, proposeCueLayout, sha256File, analyzeAudio } from './host-review-advisor.mjs';
 
 const FILM_FILE = 'bobbyfilm.html';
 
@@ -181,10 +182,10 @@ export function detectRoughCutsFromMedia(file, opts = {}) {
       if (end > silenceStart) suggestions.push({
         id: `silence-${suggestions.length + 1}`, file,
         startMs: r3(silenceStart * 1000), endMs: r3(end * 1000),
-        category: silenceStart < 2 ? 'slate' : 'pause',
-        reason: silenceStart < 2 ? '开拍口令或起手空白（实测静音）' : '实测无声片段，可能是试背或停顿',
+        category: silenceStart < 2 ? 'opening-pause' : 'pause',
+        reason: silenceStart < 2 ? '开头静音或起手空白（实测静音），默认待看，保护有效首句' : '实测无声片段，可能是试背或停顿',
         confidence: 0.9, evidence: 'ffmpeg:silencedetect',
-        context: { upperBodyDisplay: false },
+        context: { upperBodyDisplay: false, openingProtection: silenceStart < 2 },
       });
       silenceStart = null;
     }
@@ -199,7 +200,18 @@ export function detectRoughCutsFromMedia(file, opts = {}) {
       });
     }
   }
-  return { ok: true, suggestions, source: file };
+  const audio = analyzeAudio(file);
+  if (audio.ok) {
+    for (const [i, e] of (audio.early ?? []).entries()) suggestions.push({
+      id: `slate-burst-${i + 1}`, file,
+      startMs: r3(e.start * 1000), endMs: r3(e.end * 1000),
+      category: 'slate',
+      reason: `实测开头 ${e.start.toFixed(2)}–${e.end.toFixed(2)} 秒孤立短声，随后 ${(e.next - e.end).toFixed(2)} 秒停顿再起声；区分场外口令与有效首句，默认待看`,
+      confidence: 0.8, evidence: 'ffmpeg:rms-burst',
+      context: { completeQuestion: false, openingProtection: true, autoDetectedBurst: true },
+    });
+  }
+  return { ok: true, suggestions, source: file, audioBursts: audio.ok ? audio.early : [], rmsThresholdDbfs: audio.ok ? audio.rms_threshold_dbfs : null };
 }
 
 /**
@@ -222,6 +234,10 @@ export function planRoughCut(suggestions, opts = {}) {
     let action = 'remove', reason = String(s.reason ?? '可回看的删留建议');
     if (ctx.completeQuestion === true || ctx.correctAnswer === true) { action = 'keep'; reason = '保留完整提问与正确回答'; }
     else if (ctx.upperBodyDisplay === true && (ctx.showsRatio === true || ctx.showsCarry === true)) { action = 'keep'; reason = '上身展示交代比例或背法，即使无口播也保留'; }
+    else if (s.category === 'slate' || s.category === 'opening-pause' || ctx.openingProtection === true) {
+      if (ctx.userConfirmedSlate === true) { action = 'remove'; reason = '人工确认的开拍口令，按已核对时间点处理'; }
+      else { action = 'review'; reason = '开场疑似口令或空白，默认待看，保护有效首句与提问画面'; }
+    }
     else if (conf < threshold) { action = 'review'; reason = '存疑片段默认保留，可回看后决定'; }
     if (KEEP.has(reason)) action = 'keep';
     points.push({
@@ -812,7 +828,40 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
           detected = found.suggestions;
         }
         result = planRoughCut(suggestions?.length ? suggestions : detected, !Array.isArray(payload) && isRecord(payload) ? payload : {});
-        if (detected.length) result.detectedFromMedia = { file: source, suggestions: detected };
+        if (detected.length) result.detectedFromMedia = {
+          file: source, suggestions: detected, project: basename(resolve(root)),
+          versionHash: sha256File(readable(root, source)), timeline: 'seconds_on_input', allowAutoCut: false,
+        };
+      } else if (stage === 'review-suggestions') {
+        const payload = stageInput(stage, input);
+        const file = String(payload?.file ?? payload?.media ?? payload?.source ?? '').trim();
+        if (!file) throw new HttpError(422, 'NEED_FILE');
+        const abs = readable(root, file);
+        const transcript = String(payload?.transcript ?? '').trim() ? readable(root, String(payload.transcript)) : null;
+        const captionPath = String(payload?.captionPath ?? '').trim() ? readable(root, String(payload.captionPath)) : null;
+        try {
+          result = await buildReviewReport(abs, {
+            project: String(payload?.project ?? '') || basename(resolve(root)),
+            sha256: String(payload?.sha256 ?? '').trim() || undefined,
+            transcript, captionPath,
+            motion: payload?.motion !== false, audio: payload?.audio !== false,
+          });
+        } catch (e) { throw new HttpError(422, String(/** @type {any} */ (e)?.message ?? e)); }
+        if (!result.ok) throw new HttpError(422, result.reason);
+        result.project = String(payload?.project ?? '') || basename(resolve(root));
+        result.inputFile = file;
+        result.versionHash = result.sha256;
+        result.singleItemPreview = { supported: true, allowAutoCut: false, decisions: ['accept', 'restore', 'undo'] };
+      } else if (stage === 'cue-layout') {
+        const payload = stageInput(stage, input);
+        let cues = Array.isArray(payload?.cues) ? payload.cues : [];
+        const captionPath = String(payload?.captionPath ?? '').trim();
+        if (!cues.length && captionPath) {
+          const decoded = decodeText(await readFile(readable(root, captionPath)));
+          cues = parseCaptionCues(decoded.text);
+        }
+        result = { ok: true, captionPath: captionPath || null, cueCount: cues.length,
+          proposals: proposeCueLayout(cues), allowAutoCut: false, originalCaptionFileUntouched: true };
       } else if (stage === 'caption-proofread') {
         const proof = await proofreadCaptionsFromFiles(root, stageInput(stage, input));
         if (!proof.ok) throw new HttpError(422, proof.reason);

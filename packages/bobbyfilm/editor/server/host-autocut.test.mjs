@@ -33,7 +33,8 @@ test('grouping keeps 0759/0760 independent and traceable, merges only on real ev
 
 test('rough cut keeps complete Q&A and silent body display, marks doubts review, never destroys source', () => {
   const out = planRoughCut([
-    { id: 'a', file: 'a.mp4', startMs: 0, endMs: 900, category: 'slate', reason: '开拍口令', confidence: 0.98 },
+    { id: 'a', file: 'a.mp4', startMs: 0, endMs: 900, category: 'slate', reason: '开拍口令', confidence: 0.98,
+      context: { userConfirmedSlate: true } },
     { id: 'b', file: 'a.mp4', startMs: 900, endMs: 3000, category: 'pause', reason: '口播回答', confidence: 0.99, context: { completeQuestion: true, correctAnswer: true } },
     { id: 'c', file: 'a.mp4', startMs: 3000, endMs: 5200, category: 'pause', reason: '无口播上身展示', confidence: 0.99, context: { upperBodyDisplay: true, showsRatio: true } },
     { id: 'd', file: 'a.mp4', startMs: 5200, endMs: 6500, category: 'retake', reason: '疑似改口', confidence: 0.61 },
@@ -182,7 +183,8 @@ test('single-stage routes accept wrapped payloads and 0759/0760 are recognised a
 
     const cut = await post({
       stage: 'rough-cut',
-      input: { suggestions: [{ id: 'a', startMs: 0, endMs: 900, category: 'slate', confidence: 0.98 }] },
+      input: { suggestions: [{ id: 'a', startMs: 0, endMs: 900, category: 'slate', confidence: 0.98,
+        context: { userConfirmedSlate: true } }] },
     });
     assert.equal(cut.ok, true);
     assert.equal(cut.result.points.length, 1);
@@ -237,7 +239,8 @@ test('accepting a rough cut edits the real film, shifts VTT cues, restores on un
       return res.body;
     };
     await post({ stage: 'rough-cut', input: { suggestions: [
-      { id: 'a', startMs: 1000, endMs: 3000, category: 'slate', reason: '开拍口令', confidence: 0.98 },
+      { id: 'a', startMs: 1000, endMs: 3000, category: 'slate', reason: '开拍口令', confidence: 0.98,
+        context: { userConfirmedSlate: true } },
       { id: 'b', startMs: 4000, endMs: 5000, category: 'pause', reason: '口播回答', confidence: 0.99,
         context: { completeQuestion: true, correctAnswer: true } },
     ] } });
@@ -336,4 +339,45 @@ test('caption proofreading parses real VTT/SRT/GBK, never compares a caption wit
     assert.equal(res.body.result.captionPath, 'captions/0759.vtt');
     assert.equal((await readHostAutocut(dir)).doc.result['caption-proofread'].pending, res.body.result.pending);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('opening slate is review-only unless human-confirmed, and review-suggestions binds version hash without auto-cut', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(join(tmpdir(), 'bf-review-advisor-'));
+  try {
+    await mkdir(join(dir, 'captions'), { recursive: true });
+    await writeFile(join(dir, 'captions/a.vtt'), 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nThere is no doubt.\n\n00:00:01.000 --> 00:00:01.180\nです。\n');
+    const post = async (body) => {
+      const res = t();
+      const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
+      assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut'), true);
+      return res.body;
+    };
+    const auto = await post({ stage: 'rough-cut', input: { suggestions: [
+      { id: 'opening', startMs: 0, endMs: 2000, category: 'slate', reason: '疑似口令', confidence: 0.98 },
+      { id: 'burst', startMs: 200, endMs: 380, category: 'slate', reason: '声学孤立短声', confidence: 0.8,
+        evidence: 'ffmpeg:rms-burst', context: { autoDetectedBurst: true } },
+    ] } });
+    assert.ok(auto.result.points.every((p) => p.action === 'review'), 'no auto-remove on opening flags');
+
+    const layout = await post({ stage: 'cue-layout', input: { captionPath: 'captions/a.vtt' } });
+    assert.equal(layout.ok, true);
+    assert.equal(layout.result.allowAutoCut, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('screening compareVersions uses real action anchors and deletion spans, not only total duration ratio', async () => {
+  const { compareVersions } = await import('./screening.mjs');
+  const original = { id: 'v5', durationMs: 14667, anchors: [
+    { label: 'A', atMs: 3200 }, { label: 'B', atMs: 9100 }, { label: 'C', atMs: 14000 }] };
+  const modified = { id: 'v6', durationMs: 12667, anchors: [
+    { label: 'A', atMs: 3200 }, { label: 'B', atMs: 7100 }, { label: 'C', atMs: 12000 }] };
+  const c = compareVersions(original, modified);
+  assert.equal(c.alignment, 'anchors');
+  assert.equal(c.mapPosition(9100), 7100);
+  assert.notEqual(c.mapPosition(9100), Math.round(9100 * 12667 / 14667));
+  const s = compareVersions({ id: 'v5', durationMs: 14667 }, { id: 'v6', durationMs: 12667, deletedSpans: [[5000, 7000]] });
+  assert.equal(s.alignment, 'deleted-spans');
+  assert.equal(s.mapPosition(9100), 7100);
 });

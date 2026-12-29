@@ -94,27 +94,82 @@ export function revisionSheet(store, ids = null) {
   return lines.join('\n') + '\n';
 }
 
-/** Original/modified comparison exists only when two distinct versions are present; duration changes are mapped proportionally. */
+const anchorsOf = (/** @type {any} */ v) => (Array.isArray(v?.anchors) ? v.anchors : [])
+  .filter(isRecord)
+  .map((x) => ({ atMs: ms(x.atMs), label: text(x.label) || text(x.id), actionStartMs: ms(x.actionStartMs), actionEndMs: ms(x.actionEndMs) }))
+  .filter((x) => x.label && x.atMs >= 0)
+  .sort((x, y) => x.atMs - y.atMs);
+
+/**
+ * Original/modified comparison exists only when two distinct versions are present.
+ * When both versions carry labelled action anchors (or deletion spans), align by the matching action
+ * instead of only scaling by total duration; otherwise fall back to proportional mapping.
+ */
 export function compareVersions(original, modified) {
   const a = isRecord(original) ? original : null;
   const b = isRecord(modified) ? modified : null;
   if (!a || !b || !text(a.id) || !text(b.id) || text(a.id) === text(b.id)) {
     return {
-      canCompare: false, reason: 'single-version', original: a, modified: b,
+      canCompare: false, reason: 'single-version', original: a, modified: b, alignment: 'none',
       mapPosition: (/** @type {number} */ atMs) => ms(atMs),
     };
   }
   const ad = ms(a.durationMs), bd = ms(b.durationMs);
+  const aa = anchorsOf(a), ba = anchorsOf(b);
+  const byLabel = new Map(ba.map((x) => [x.label, x]));
+  const pairs = aa.filter((x) => byLabel.has(x.label)).map((x) => ({ from: x, to: byLabel.get(x.label) }));
+  const deletedA = Array.isArray(a.deletedSpans) ? a.deletedSpans : [];
+  const deletedB = Array.isArray(b.deletedSpans) ? b.deletedSpans : [];
+  const useAnchors = pairs.length >= 2;
+  const useDeletions = !useAnchors && (deletedA.length > 0 || deletedB.length > 0);
+  const shiftSpans = (/** @type {any[]} */ spans) => spans
+    .map((s) => Array.isArray(s) ? [ms(s[0]), ms(s[1])] : [ms(s?.startMs), ms(s?.endMs)])
+    .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && y > x)
+    .sort((x, y) => x[0] - y[0]);
   return {
     canCompare: true,
     original: a,
     modified: b,
+    alignment: useAnchors ? 'anchors' : useDeletions ? 'deleted-spans' : (ad === bd ? 'identity' : 'proportional'),
+    anchorPairs: pairs,
     mapPosition: (/** @type {number} */ atMs) => {
-      if (!ad || !bd || ad === bd) return ms(atMs);
-      return Math.min(bd, Math.round(ms(atMs) * bd / ad));
+      const t = ms(atMs);
+      if (useAnchors) {
+        let prev = pairs[0], next = pairs.at(-1);
+        for (let i = 0; i < pairs.length; i++) {
+          if (pairs[i].from.atMs <= t) prev = pairs[i];
+          if (pairs[i].from.atMs >= t) { next = pairs[i]; break; }
+        }
+        if (prev === next && t >= prev.from.atMs) {
+          const w = prev.from.actionEndMs - prev.from.actionStartMs;
+          if (w > 0 && t <= prev.from.actionEndMs) {
+            const rel = clamp01((t - prev.from.actionStartMs) / w);
+            return Math.min(bd, Math.round(prev.to.actionStartMs + rel * Math.max(1, prev.to.actionEndMs - prev.to.actionStartMs)));
+          }
+          return Math.min(bd, Math.round(prev.to.atMs + (t - prev.from.atMs)));
+        }
+        if (prev.from.atMs === next.from.atMs) return Math.min(bd, next.to.atMs);
+        const rel = clamp01((t - prev.from.atMs) / Math.max(1, next.from.atMs - prev.from.atMs));
+        return Math.min(bd, Math.round(prev.to.atMs + rel * (next.to.atMs - prev.to.atMs)));
+      }
+      if (useDeletions) {
+        const spans = [...shiftSpans(deletedA), ...shiftSpans(deletedB)].sort((x, y) => x[0] - y[0]);
+        /** @type {number[][]} */
+        const merged = [];
+        for (const [x, y] of spans) {
+          const last = merged.at(-1);
+          if (last && x <= last[1]) last[1] = Math.max(last[1], y);
+          else merged.push([x, y]);
+        }
+        const removed = merged.reduce((n, [x, y]) => n + (t >= y ? y - x : t > x ? t - x : 0), 0);
+        return Math.min(bd, Math.max(0, Math.round(t - removed)));
+      }
+      if (!ad || !bd || ad === bd) return Math.min(bd || t, t);
+      return Math.min(bd, Math.round(t * bd / ad));
     },
   };
 }
+const clamp01 = (/** @type {number} */ x) => Math.min(1, Math.max(0, x));
 
 /** Choose which outputs need to be redone: changed version, broken output, or no output yet. */
 export function incrementalTargets(targets, made = []) {
@@ -136,6 +191,24 @@ export function incrementalTargets(targets, made = []) {
 /** Pin a queued job to its version at queue time, so later edits cannot change what it exports. */
 export function pinQueueVersion(job, currentVersion) {
   return { ...(isRecord(job) ? job : {}), queuedVersion: text(job?.queuedVersion) || text(currentVersion) || null };
+}
+
+/** Read the saved evidence-only host review suggestions bound to this project's screening entry. */
+export async function readReviewSuggestions(root) {
+  try {
+    const raw = JSON.parse(await readFile(join(root, 'host-autocut.json'), 'utf8'));
+    const rec = raw?.result?.['review-suggestions'] ?? (raw?.stage === 'review-suggestions' ? raw.result : null);
+    if (!isRecord(rec)) return null;
+    return {
+      project: rec.project ?? null, media: rec.media ?? null, sha256: rec.sha256 ?? null,
+      transcriptSha256: rec.transcriptSha256 ?? null, transcriptBinding: rec.transcriptBinding ?? 'none',
+      timeline: rec.timeline ?? 'seconds_on_input', precision: rec.precision ?? 'none',
+      allowAutoCut: false, pointWords: rec.pointWords ?? 0, coverage: rec.coverage ?? {},
+      items: Array.isArray(rec.items) ? rec.items : [],
+      cueLayout: Array.isArray(rec.cueLayout) ? rec.cueLayout : [],
+      protection: rec.protection ?? null, savedAt: raw.savedAt ?? null,
+    };
+  } catch { return null; }
 }
 
 /** Read the project's screening store. */
@@ -169,11 +242,15 @@ export async function screeningRoute(req, res, root, rest, readJson) {
   const store = await readScreening(root);
   if (req.method === 'GET') {
     const filter = url.searchParams.get('filter') ?? store.filter;
-    send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter) });
+    send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter), suggestions: await readReviewSuggestions(root) });
     return true;
   }
   if (req.method === 'POST') {
     const body = await readJson(req) ?? {};
+    if (body.action === 'suggestions') {
+      send(200, { ok: true, suggestions: await readReviewSuggestions(root) });
+      return true;
+    }
     if (body.action === 'sheet') {
       send(200, { ok: true, sheet: revisionSheet(store, body.ids) });
       return true;
