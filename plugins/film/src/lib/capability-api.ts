@@ -128,6 +128,16 @@ export function capabilityApi(project: string) {
         return { ok: false, reason: err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'COLOR_FAILED'), message: err?.message ?? String(e) };
       }
     },
+    /** Real clip-scoped effects: bake denoise/deflicker/motion blur/optical-flow slow motion for one clip. */
+    async clipEffects(input: unknown, rev: string): Promise<CapabilityResult> {
+      try {
+        const value = await film.post<unknown>(`${base}/clip-effects`, { ...(typeof input === 'object' && input ? input : {}), base: rev });
+        return { ok: true, value };
+      } catch (e) {
+        const err = e as { status?: number; message?: string; data?: { reason?: string } };
+        return { ok: false, reason: err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'EFFECT_FAILED'), message: err?.message ?? String(e) };
+      }
+    },
     /** Take back one apply with the snapshot the apply returned. */
     async undo(snapshot: CapabilityUndo, rev: string): Promise<CapabilityResult> {
       try {
