@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sourceKind, parseRemake, shotsFromSamples, planRemakeTimeline, readRemake, remakeRoute } from './remake-route.mjs';
+import { sourceKind, parseRemake, shotsFromSamples, sampleReference, detectSceneCuts, planRemakeTimeline, readRemake, remakeRoute } from './remake-route.mjs';
 
 const doc = (over = {}) => ({
   sourceUrl: 'assets/reference.mp4', assets: ['assets/a.mp4', 'assets/b.mp4'], fps: 30, timeUnit: 's',
@@ -84,5 +84,61 @@ test('route persists remake.json and refuses a remote link without a downloaded 
     assert.equal(await remakeRoute(r4.req, r4.res, dir, 'remake/analyze'), true);
     assert.equal(r4.res.status, 422);
     assert.equal(r4.res.payload.reason, 'LINK_NOT_DOWNLOADED');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('reference and its duplicate copies are excluded before clips are chosen; grade and canvas travel with clips', () => {
+  const parsed = parseRemake(doc({
+    sourceUrl: 'assets/06_reference.mp4',
+    shots: [
+      { start: 0, end: 2, shotType: 'medium', motion: 'steady', palette: ['#804020'], pace: 0.5,
+        composition: { centroid: [0.5, 0.4], dominant: 'center', zones: [0.1, 0.2, 0.1, 0.2, 0.6, 0.2, 0.1, 0.2, 0.1] },
+        subtitleLayout: { bottomLuma: 0.2, bottomContrast: 0.05, safe: true, textColor: '#ffffff', outline: '2px rgba(0,0,0,0.65)' },
+        grade: { ok: true, css: { '--fx-brightness': '102%', '--fx-contrast': '101%', '--fx-saturate': '103%', '--fx-hue': '0deg' }, eq: 'eq=brightness=0.01:contrast=1.01:saturation=1.03' } },
+    ],
+    grade: { ok: true, css: { '--fx-brightness': '100%', '--fx-contrast': '100%', '--fx-saturate': '100%', '--fx-hue': '0deg' }, eq: 'eq=brightness=0:contrast=1:saturation=1' },
+  }));
+  const plan = planRemakeTimeline(parsed, {
+    assets: ['assets/06_reference.mp4', 'assets/copies/06_reference.mp4', 'assets/07.mp4', 'assets/08.mp4'],
+    fps: 25, canvas: { w: 1080, h: 1920, fps: 25 },
+  });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.excludedAssets, ['assets/06_reference.mp4', 'assets/copies/06_reference.mp4']);
+  assert.equal(plan.referenceExcluded, true);
+  assert.equal(plan.referenceMediaUsed, false);
+  assert.deepEqual(plan.clips.map((c) => c.src), ['assets/07.mp4']);
+  assert.equal(plan.fps, 25);
+  assert.deepEqual(plan.canvas, { w: 1080, h: 1920, fps: 25 });
+  assert.match(plan.clips[0].style, /--fx-brightness: 102%/);
+  assert.equal(plan.clips[0].composition.dominant, 'center');
+  assert.equal(plan.clips[0].subtitleLayout.safe, true);
+  assert.equal(planRemakeTimeline(parsed, { assets: ['assets/06_reference.mp4'] }).reason, 'NO_PROJECT_ASSETS');
+});
+
+test('scene cuts are detected automatically from a real multi-shot video', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const ffmpeg = process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const dir = await mkdtemp(join(tmpdir(), 'bf-remake-cuts-'));
+  try {
+    const file = join(dir, 'three-shots.mp4');
+    const run = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'color=red:s=160x90:r=10:d=1',
+      '-f', 'lavfi', '-i', 'color=green:s=160x90:r=10:d=1',
+      '-f', 'lavfi', '-i', 'color=blue:s=160x90:r=10:d=1',
+      '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', file], { encoding: 'utf8' });
+    if (run.status !== 0) throw new Error(run.stderr || 'ffmpeg failed');
+    const sampled = sampleReference(file, ffmpeg);
+    assert.equal(sampled.ok, true);
+    assert.equal(sampled.samples[0].zones.length, 9);
+    assert.ok(sampled.samples[0].bottomLuma >= 0);
+    const cuts = detectSceneCuts(file, ffmpeg, sampled.samples);
+    assert.ok(cuts.length >= 2, `expected at least 2 scene cuts, got ${JSON.stringify(cuts)}`);
+    const shots = shotsFromSamples(sampled.samples, cuts);
+    assert.ok(shots.shots.length >= 3, `expected at least 3 shots, got ${shots.shots.length}`);
+    assert.ok(shots.shots.every((s) => s.grade && s.grade.eq && s.composition && s.subtitleLayout));
+    assert.ok(shots.stats.luma > 0 && shots.grade.ok);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

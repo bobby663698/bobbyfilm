@@ -468,3 +468,11 @@
 - 性能最终实测（热缓存，`F:/bobbyfilm-build-tmp/export-evidence/performance.json`）：冷可见 1662 ms / 可交互 3455 ms，热可见 1398 ms / 可交互 3608 ms；4K 拖动 1510 ms / 54 MB；HEVC `hevc_nvenc` 编码与拖动成功；硬件 `d3d11va`、并发 4/1/1。冷/热启动 1 s / 3 s 目标仍未达标，如实记录，未以程序检测冒充达成。
 - 证据边界：受限 runner 下 `reg.exe` 被安全策略拦截（性能脚本主进程退出码 0，shell 尾部附提示）；`trash.test.mjs` Windows 回收站 COM 校验属沙箱边界；抽帧/连续观看/主观听音/用户认可四项仍待人工复核。
 - 版本历史空项目「这个版本暂时无法预览，请重试」经核对源码 `plugins/film/src/history/VersionPreview.tsx`：无 `bobbyfilm.html` 时 `projectCalls.read` 如实失败，属真实无内容提示，非 UI 缺陷。
+
+### V2 Codex 独立初验 P0 整改（2026-12-29 · 10:xx）
+- 对照 Codex 27 项与 5 个 P0 逐项核对源码，确认 P0 五项全部属实；重复字幕定位为 `scripts/verify-real-export.mjs` 证据脚本对已有硬字幕的 0759 再次烧录 SRT，需用当前安装版真实导出复核。
+- P0-01 Remake：`remake-route.mjs` 新增 `detectSceneCuts`（FFmpeg `select=gt(scene,0.25),showinfo` + 0.5s 运动突变）、3×3 构图与字幕安全区分析、`autoColor` 调色参数、`isReferenceCopy` 参考片及副本排除、`downloadReference` 可读链接下载、工程 canvas/fps 透传；`RemakeAvatarDialog.tsx` 去掉硬编码 1920×1080 `stage` 指令，保留当前画幅与已有编辑，写入 clip `style` 调色。真实 06 参考片实测自动检测 6 个切点 / 7 镜头，参考片及副本被排除，clips 全来自 07/01，带调色与 1080×1920 画布。
+- P0-02 审片：`screening.mjs` 三态映射改为待审核=pending+recheck、需返修=needsFix+fixing、已通过=approved；`compareVersions` 单版本提供恒等 `mapPosition` 消除 `TypeError`；`upsertNote` 兼容 `{text,filmId,time}` 等格式，`validNote` 拒绝空正文/无效时间，返修单绑定项目/影片/版本/时间/作者/处理状态；`ScreeningWindow.tsx` 重构为左缩略图 + 中 9:16 连续播放器 + 右字幕/批注，播放时间自动绑定、字幕点击跳转、画框范围、真实双版本画面同步对比、单版本隐藏对比入口、四档 AI 范围、增量导出保护未选中与已确认条目；`ReviewCenter.tsx` 接入 `startExports` 真正入队。
+- P0-03 启动：`main.mjs` 把菜单构建移到窗口显示之后，Windows 登录 shell 注册表读取延后 1500 ms 再异步合并，避免与 Editor 启动争抢 CPU。
+- P0-04/05 主播归组与粗剪：`host-autocut.mjs` 新增 `stageInput` 规范化单步入口包装数据；`groupAssets` 从真实文件名/长度/首尾字幕/口播自动识别独立成片与主拍/补拍/重拍/同款不同语言，不预填 standalone；新增 `detectRoughCutsFromMedia` 用真实 FFmpeg `silencedetect`/`blackdetect` 输出带时间码的废镜头建议；`verify-real-batches.mjs` 去掉预填答案，真实 60 条自动归组仍得 60 组，0759/0760 各自独立，`problems: []`。
+- 回归：P0 相关服务端 37/37 PASS；UI/plugins `tsc --noEmit` 0 错；`verify_app.py` 21/21 PASS。

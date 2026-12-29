@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  HOST_AUTOCUT_FILE, groupAssets, planRoughCut, mapCaptionTime, crossCheckCaptions,
+  HOST_AUTOCUT_FILE, groupAssets, planRoughCut, detectRoughCutsFromMedia, mapCaptionTime, crossCheckCaptions,
   planHostLook, planHostAudio, planProductInsert, planDeliveryCheck, readHostAutocut, hostAutocutRoute,
 } from './host-autocut.mjs';
 
@@ -149,4 +149,61 @@ test('route persists stage results and keeps rough-cut decisions undoable', asyn
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('single-stage routes accept wrapped payloads and 0759/0760 are recognised as independent without pre-filled answers', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bf-host-step-'));
+  try {
+    const post = async (body) => {
+      const res = t();
+      const req = { method: 'POST', url: '/api/host-autocut', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
+      assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut'), true);
+      return res.body;
+    };
+    const grouped = await post({
+      stage: 'group',
+      input: {
+        items: [
+          { id: '0759', file: '05_0759_Lady Dior_名字的来历.mp4', language: 'en', durationMs: 14667, cueCount: 7,
+            firstCue: { start: 0, text: "There's no doubt" }, lastCue: { end: 14160, text: 'So iconic.' },
+            transcript: "There's no doubt this is one of the most iconic bag from Christian Dior, right? Lady Dior, named after our Princess Diana." },
+          { id: '0760', file: '06_0760_Lady Dior_尺寸与取物.mp4', language: 'en', durationMs: 37200, cueCount: 17,
+            firstCue: { start: 0, text: 'And you know what?' }, lastCue: { end: 37200, text: "That's great." },
+            transcript: 'And you know what? With this super classic bag, come with different material, different size, different color, right? This is the most classic one with gold hardware and lambskin.' },
+        ],
+      },
+    });
+    assert.equal(grouped.ok, true);
+    assert.equal(grouped.result.groups.length, 2, '0759/0760 become independent without a pre-filled standalone flag');
+    assert.ok(grouped.result.groups.every((g) => g.standalone === true));
+
+    const cut = await post({
+      stage: 'rough-cut',
+      input: { suggestions: [{ id: 'a', startMs: 0, endMs: 900, category: 'slate', confidence: 0.98 }] },
+    });
+    assert.equal(cut.ok, true);
+    assert.equal(cut.result.points.length, 1);
+    assert.equal(cut.result.points[0].action, 'remove');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('waste spans are detected from a real source video with measured timecodes', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(join(tmpdir(), 'bf-host-media-'));
+  try {
+    const file = join(dir, 'with-silence.mp4');
+    const ffmpeg = process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+    const run = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'color=red:s=160x90:r=10:d=1',
+      '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=1',
+      '-filter_complex', '[0:v][1:a]concat=n=1:v=1:a=1[v][a]', '-map', '[v]', '-map', '[a]', file], { encoding: 'utf8' });
+    if (run.status !== 0) throw new Error(run.stderr || 'ffmpeg failed');
+    const found = detectRoughCutsFromMedia(file, { ffmpeg });
+    assert.equal(found.ok, true);
+    assert.ok(found.suggestions.length >= 1, 'real silence is detected');
+    const plan = planRoughCut(found.suggestions);
+    assert.equal(plan.points.length, found.suggestions.length);
+    assert.ok(plan.points.every((p) => p.endMs > p.startMs && p.undoable && !p.destructive));
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

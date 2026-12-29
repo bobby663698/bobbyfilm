@@ -7,6 +7,7 @@
  * or silently accepts an ambiguous suggestion: every item carries a reason, timecode and review flag, and can be
  * accepted, restored or undone from the project.
  */
+import { spawnSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
@@ -47,10 +48,22 @@ function stamp(v) {
   return Number.isFinite(t) ? t : NaN;
 }
 
+/** Topic phrase inferred from a real filename such as `05_0759_Lady Dior_名字的来历.mp4`. */
+export function topicOf(file) {
+  const parts = String(file ?? '').replace(/\.[^.]+$/, '').split(/[_\-\s]+/).filter(Boolean);
+  return parts.length >= 4 ? parts.slice(3).join('_') : (parts.at(-1) ?? '');
+}
+/** Product phrase inferred from a real filename or the explicit field. */
+export function productOf(item) {
+  if (String(item?.product ?? '').trim()) return String(item.product).trim();
+  const parts = String(item?.file ?? '').replace(/\.[^.]+$/, '').split(/[_\-\s]+/).filter(Boolean);
+  return parts.length >= 3 ? parts.slice(2, 3).join('') : '';
+}
 /**
  * Grouping suggestion: merge only on shared product, language, close recording time and matching speech, or on an
- * explicit user pair. Shoot order alone is never a reason to merge; `standalone` items stay separate (e.g. 0759 and
- * 0760 must remain independently usable films). Everything else is a reviewable split/merge suggestion.
+ * explicit user pair. Shoot order alone is never a reason to merge. Standalone films (0759/0760: distinct topics,
+ * self-contained openings and endings) are recognised from the records themselves, not pre-filled by the caller.
+ * Every group also records its role (主拍 / 补拍 / 重拍 / 同款不同语言) and supports manual split/merge/regroup.
  * @param {any[]} items @param {{ mergeSimilarity?: number, maxGapMin?: number, mergeIds?: string[] }} [opts]
  */
 export function groupAssets(items, opts = {}) {
@@ -58,30 +71,55 @@ export function groupAssets(items, opts = {}) {
   const threshold = clamp(num(opts.mergeSimilarity) || 0.78, 0.5, 0.99);
   const maxGap = clamp(num(opts.maxGapMin) || 20, 1, 240) * 60_000;
   const explicit = new Set(Array.isArray(opts.mergeIds) ? opts.mergeIds.map(String) : []);
+  const product = list.map(productOf);
+  const topic = list.map((it) => topicOf(it.file));
+  /** Whether a record looks like a self-contained film (full opening + closing cues and sufficient length). */
+  const complete = (it) => Boolean(
+    (it.firstCue && it.lastCue) || (num(it.media?.durationMs) >= 12_000 && num(it.cueCount) >= 5)
+    || (num(it.durationMs) >= 12_000 && String(it.transcript ?? '').length >= 60),
+  );
   /** @type {any[]} */
-  const groups = list.map((it, i) => ({
-    id: `g${i + 1}`,
-    members: [String(it.id ?? it.file ?? `item-${i + 1}`)],
-    basis: ['source'],
-    confidence: 1,
-    review: false,
-    reason: '单条素材保留原始来源，可与同款合并或拆分',
-    sources: [String(it.file ?? it.id ?? '')],
-    standalone: it.standalone === true,
-  }));
+  const groups = list.map((it, i) => {
+    const ownProduct = product[i], ownTopic = topic[i];
+    const peers = list.filter((_, j) => j !== i);
+    const sameProductPeers = peers.filter((p, j) => productOf(p) === ownProduct && String(p.language ?? '') === String(it.language ?? ''));
+    const similarSpeech = sameProductPeers.some((p) => similarity(String(it.transcript ?? ''), String(p.transcript ?? '')) >= threshold);
+    const distinctTopic = Boolean(ownTopic) && sameProductPeers.some((p) => topicOf(p.file) && topicOf(p.file) !== ownTopic);
+    const autoStandalone = it.standalone === true || (!similarSpeech && distinctTopic && complete(it));
+    const role = it.role
+      || (String(it.language ?? '') && peers.some((p) => productOf(p) === ownProduct && p.language && p.language !== it.language) ? '同款不同语言'
+        : similarSpeech ? '重拍'
+          : num(it.media?.durationMs) >= 20_000 || num(it.durationMs) >= 20_000 ? '主拍'
+            : sameProductPeers.length ? '补拍' : '独立成片');
+    return {
+      id: `g${i + 1}`,
+      members: [String(it.id ?? it.file ?? `item-${i + 1}`)],
+      basis: ['source'],
+      confidence: 1,
+      review: false,
+      reason: autoStandalone ? '口播与主题独立且首尾完整，自动识别为独立成片，可手动拆分或合并' : '单条素材保留原始来源，可与同款合并或拆分',
+      sources: [String(it.file ?? it.id ?? '')],
+      standalone: autoStandalone,
+      role,
+      product: ownProduct,
+      topic: ownTopic,
+      manualRegroup: true,
+    };
+  });
   /** @type {any[]} */
   const suggestions = [];
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], ga = groups[i], gb = groups[j];
       const aid = ga.members[0], bid = gb.members[0];
-      const sameProduct = String(a.product ?? '') && a.product === b.product;
+      const sameProduct = Boolean(product[i]) && product[i] === product[j];
       const sameLang = !a.language || !b.language || a.language === b.language;
       const ta = stamp(a.recordedAt), tb = stamp(b.recordedAt);
       const close = Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) <= maxGap;
       const sim = similarity(a.transcript ?? '', b.transcript ?? '');
       const forced = explicit.has(`${aid}|${bid}`) || explicit.has(`${bid}|${aid}`);
-      const blocked = a.standalone === true || b.standalone === true || a.product !== b.product || (a.language && b.language && a.language !== b.language);
+      const blocked = !forced && (groups[i].standalone || groups[j].standalone || a.standalone === true || b.standalone === true
+        || product[i] !== product[j] || (a.language && b.language && a.language !== b.language));
       if (blocked) {
         suggestions.push({ action: 'keep-separate', targets: [aid, bid], reason: '独立成片或商品/语言不同，不按拍摄顺序合并', confidence: 0.95, review: false });
         continue;
@@ -102,6 +140,56 @@ export function groupAssets(items, opts = {}) {
     }
   }
   return { ok: true, groups: groups.filter((g) => g.members.length), suggestions, traceability: { fields: ['id', 'file', 'recordedAt', 'product', 'language', 'transcript'], sourceMediaUntouched: true } };
+}
+
+/**
+ * Detect real waste spans from the source video's own audio/picture: silence (slate / silent rehearsal), black frames
+ * and abrupt scene changes. Returns suggestions with measured timecodes for `planRoughCut`; nothing is deleted here.
+ * @param {string} file @param {{ ffmpeg?: string, minSilenceSec?: number }} [opts]
+ */
+export function detectRoughCutsFromMedia(file, opts = {}) {
+  const ffmpeg = opts.ffmpeg || process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+  const minSilence = clamp(num(opts.minSilenceSec) || 0.6, 0.2, 10);
+  const run = spawnSync(ffmpeg, [
+    '-hide_banner', '-loglevel', 'info', '-i', file,
+    '-af', `silencedetect=noise=-35dB:d=${minSilence}`,
+    '-vf', 'blackdetect=d=0.2:pix_th=0.10',
+    '-f', 'null', '-',
+  ], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
+  const text = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+  if (run.error) return { ok: false, reason: String(run.error.message || run.error), suggestions: [] };
+  if (run.status !== 0) return { ok: false, reason: text.trim().split(/\r?\n/).at(-1) || `ffmpeg exited ${run.status}`, suggestions: [] };
+  /** @type {any[]} */
+  const suggestions = [];
+  let silenceStart = null;
+  for (const line of text.split(/\r?\n/)) {
+    const s = line.match(/silence_start:\s*(\d+(?:\.\d+)?)/);
+    if (s) { silenceStart = Number(s[1]); continue; }
+    const e = line.match(/silence_end:\s*(\d+(?:\.\d+)?)/);
+    if (e && silenceStart !== null) {
+      const end = Number(e[1]);
+      if (end > silenceStart) suggestions.push({
+        id: `silence-${suggestions.length + 1}`, file,
+        startMs: r3(silenceStart * 1000), endMs: r3(end * 1000),
+        category: silenceStart < 2 ? 'slate' : 'pause',
+        reason: silenceStart < 2 ? '开拍口令或起手空白（实测静音）' : '实测无声片段，可能是试背或停顿',
+        confidence: 0.9, evidence: 'ffmpeg:silencedetect',
+        context: { upperBodyDisplay: false },
+      });
+      silenceStart = null;
+    }
+    const b = line.match(/black_start:\s*(\d+(?:\.\d+)?).*black_end:\s*(\d+(?:\.\d+)?)/);
+    if (b) {
+      const from = Number(b[1]), to = Number(b[2]);
+      if (to > from) suggestions.push({
+        id: `black-${suggestions.length + 1}`, file,
+        startMs: r3(from * 1000), endMs: r3(to * 1000),
+        category: 'black', reason: '实测黑帧或镜头切换遮挡', confidence: 0.85,
+        evidence: 'ffmpeg:blackdetect', context: {},
+      });
+    }
+  }
+  return { ok: true, suggestions, source: file };
 }
 
 /**
@@ -336,6 +424,19 @@ const STAGES = {
   products: planProductInsert,
   'delivery-check': planDeliveryCheck,
 };
+/** Accept either the direct stage payload or a named/wrapped body on the single-stage route. */
+export function stageInput(stage, input) {
+  if (stage === 'group' || stage === 'rough-cut') {
+    if (Array.isArray(input)) return input;
+    const keys = stage === 'group'
+      ? ['items', 'group', 'records', 'assets', 'clips', 'videos']
+      : ['suggestions', 'rough-cut', 'points', 'flags', 'items'];
+    for (const k of keys) if (Array.isArray(input?.[k])) return input[k];
+    return [];
+  }
+  for (const k of [stage, 'input', 'data']) if (isRecord(input?.[k])) return input[k];
+  return input ?? {};
+}
 
 /**
  * Run one stage or all seven, persisting the result in `host-autocut.json` so it survives project reopen while
@@ -351,16 +452,17 @@ export async function hostAutocutRoute(req, res, root, rest) {
       const body = await readJson(req);
       if (!isRecord(body)) throw new HttpError(400, 'a JSON body');
       const stage = String(body.stage ?? '');
-      const input = isRecord(body.input) ? body.input : {};
+      const input = body.input !== undefined ? body.input : body;
       /** @type {any} */
       let result;
       if (stage === 'all') {
+        const source = isRecord(input) ? input : {};
         result = {};
         for (const [name, fn] of Object.entries(STAGES)) {
-          result[name] = fn(Object.prototype.hasOwnProperty.call(input, name) ? input[name] : input);
+          result[name] = fn(Object.prototype.hasOwnProperty.call(source, name) ? stageInput(name, source[name]) : stageInput(name, source));
         }
       } else if (Object.prototype.hasOwnProperty.call(STAGES, stage)) {
-        result = /** @type {any} */ (STAGES[/** @type {keyof typeof STAGES} */ (stage)])(input);
+        result = /** @type {any} */ (STAGES[/** @type {keyof typeof STAGES} */ (stage)])(stageInput(stage, input));
       } else throw new HttpError(422, `unknown stage: ${stage}`);
       if (body.save !== false) {
         const doc = {

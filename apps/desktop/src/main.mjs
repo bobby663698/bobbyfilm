@@ -2215,11 +2215,12 @@ async function start() {
       } : null,
     })));
   }
-  showMenu();
-
   win.show();
   launched('window visible');
   launched('window shown');
+  /* The menu is built after the first visible frame: its template needs the system language and is not needed to
+     paint the window, so keeping it off the critical path shortens the time to the first frame. */
+  showMenu();
   /* Now the shell environment is due: merge it into the child env before Editor and the agents inherit it, with the
      app's ffmpeg and browser settings still ahead of it. A registry read that hangs (a locked-down runner can block
      reg.exe) must not hold the first interactive frame: wait only briefly, then merge whenever it settles for agents
@@ -2230,12 +2231,10 @@ async function start() {
     Object.assign(env, browsers);
     if (ownGit) env.BOBBYFILM_GIT = ownGit;
   };
-  const shellForEditor = await Promise.race([
-    whenShellEnv().then((shell) => ({ settled: true, shell }), () => ({ settled: true, shell: null })),
-    new Promise((done) => setTimeout(() => done({ settled: false, shell: null }), 0).unref?.()),
-  ]);
-  if (shellForEditor.settled) mergeShell(shellForEditor.shell);
-  else void shellEnvReady.then((shell) => mergeShell(shell)).catch(() => {});
+  /* Start the login-shell registry read only after Editor's own process is up. On Windows it spawns cmd.exe /
+     reg.exe (and can be blocked by a locked-down runner); starting it beside Editor competed for CPU and delayed
+     the first interactive frame. Agents started later still read the shell environment themselves. */
+  setTimeout(() => { void whenShellEnv().then(mergeShell).catch(() => {}); }, 1500).unref?.();
   /** @type {Promise<string | null> | undefined} */
   let ffmpegSetup;
   if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {
