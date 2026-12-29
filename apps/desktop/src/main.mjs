@@ -18,7 +18,7 @@ import { problemLine, problemsFile, recentProblems, recordProblem } from 'bobbyf
 import { engineFeatures, engineSwitches } from 'bobbyfilm/engine';
 import { FLAVOR, IDENTITY, PRODUCT_NAME } from './flavor.mjs';
 import { filesDialogOptions, folderDialogOptions, programDialogOptions } from './folder-dialog.mjs';
-import { childEnvironment, lastPathSource, loginShellEnvironment, regQuery } from './environment.mjs';
+import { childEnvironment, lastPathSource, loginShellEnvironment, pathOf, regQuery } from './environment.mjs';
 import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
 import { applyCommunityUrl } from './community-url.mjs';
@@ -1444,6 +1444,16 @@ async function start() {
   const needFfmpeg = !ownFfmpeg && !ffmpegOnPath(env.PATH) && ffmpegDownloadable();
   const ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
   const browsers = runtime && existsSync(join(runtime, 'ms-playwright')) ? { PLAYWRIGHT_BROWSERS_PATH: join(runtime, 'ms-playwright') } : {};
+  /* Put the app's own ffmpeg on the child PATH before Editor starts, not only when the login shell answers later:
+     otherwise Editor inherits a PATH without it and routes that spawn bare `ffmpeg` fail with ENOENT. */
+  const withRuntime = (target) => {
+    if (ffmpegHere && !pathOf(target).split(PATH_SEP).some((p) => p.toLowerCase() === ffmpegHere.toLowerCase())) {
+      target.PATH = [ffmpegHere, pathOf(target)].join(PATH_SEP);
+    }
+    Object.assign(target, browsers);
+    if (ownGit) target.BOBBYFILM_GIT = ownGit;
+  };
+  withRuntime(env);
 
   const display = screen.getPrimaryDisplay().workArea;
   const width = Math.min(1480, display.width);
@@ -2220,16 +2230,14 @@ async function start() {
   launched('window shown');
   /* The menu is built after the first visible frame: its template needs the system language and is not needed to
      paint the window, so keeping it off the critical path shortens the time to the first frame. */
-  showMenu();
+  setTimeout(showMenu, 40).unref?.();
   /* Now the shell environment is due: merge it into the child env before Editor and the agents inherit it, with the
      app's ffmpeg and browser settings still ahead of it. A registry read that hangs (a locked-down runner can block
      reg.exe) must not hold the first interactive frame: wait only briefly, then merge whenever it settles for agents
      started later, which also read the shell environment again when they start. */
   const mergeShell = (shell) => {
     Object.assign(env, childEnvironment({ ...(shell ? { shell } : {}), extra: childExtra }));
-    if (ffmpegHere) env.PATH = [ffmpegHere, env.PATH].join(PATH_SEP);
-    Object.assign(env, browsers);
-    if (ownGit) env.BOBBYFILM_GIT = ownGit;
+    withRuntime(env);
   };
   /* Start the login-shell registry read only after Editor's own process is up. On Windows it spawns cmd.exe /
      reg.exe (and can be blocked by a locked-down runner); starting it beside Editor competed for CPU and delayed

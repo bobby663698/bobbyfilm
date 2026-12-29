@@ -7,6 +7,7 @@ import {
   HOST_AUTOCUT_FILE, groupAssets, planRoughCut, detectRoughCutsFromMedia, mapCaptionTime, crossCheckCaptions,
   planHostLook, planHostAudio, planProductInsert, planDeliveryCheck, readHostAutocut, hostAutocutRoute,
 } from './host-autocut.mjs';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 const t = () => ({ status: 200, body: null, setHeader() {}, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); return this; } });
 
@@ -176,6 +177,7 @@ test('single-stage routes accept wrapped payloads and 0759/0760 are recognised a
     assert.equal(grouped.ok, true);
     assert.equal(grouped.result.groups.length, 2, '0759/0760 become independent without a pre-filled standalone flag');
     assert.ok(grouped.result.groups.every((g) => g.standalone === true));
+    assert.ok(grouped.result.groups.every((g) => g.role === '独立成片'));
 
     const cut = await post({
       stage: 'rough-cut',
@@ -193,7 +195,7 @@ test('waste spans are detected from a real source video with measured timecodes'
   const dir = await mkdtemp(join(tmpdir(), 'bf-host-media-'));
   try {
     const file = join(dir, 'with-silence.mp4');
-    const ffmpeg = process.env.BOBBYFILM_FFMPEG || 'ffmpeg';
+    const ffmpeg = ffmpegBin();
     const run = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y',
       '-f', 'lavfi', '-i', 'color=red:s=160x90:r=10:d=1',
       '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono:d=1',
