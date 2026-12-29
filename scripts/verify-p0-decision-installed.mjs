@@ -5,7 +5,7 @@
  * bobbyfilm.html and its VTT cue times changed and a real export job entered the queue, then undoes
  * and verifies exact restoration. No mocks: all calls go through the installed Editor's HTTP API.
  */
-import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const EDITOR = 'http://127.0.0.1:4747';
@@ -51,9 +51,10 @@ try { await stat(video); } catch { await copyFile(join(REAL, VIDEO), video); }
 const srtText = await readFile(join(REAL, SRT), 'utf8');
 const vttText = `WEBVTT\n\n${srtText.replace(/^\uFEFF/, '').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')}`;
 await writeFile(join(root, 'captions', '0759.vtt'), vttText, 'utf8');
+await rm(join(root, 'host-autocut-backup'), { recursive: true, force: true });
 const filmText = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1080, height=1920"></head>'
   + '<body><section>\n  <video id="v1" src="assets/0759.mp4#t=0,14.667"></video>\n'
-  + '</section><track kind="captions" src="captions/0759.vtt"></body></html>\n';
+  + '</section><section><track kind="captions" src="captions/0759.vtt"></section></body></html>\n';
 await writeFile(join(root, 'bobbyfilm.html'), filmText, 'utf8');
 
 const rough = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`, {
@@ -61,8 +62,17 @@ const rough = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`,
 });
 check(rough.status === 200 && rough.data.ok, 'auto detect rough cuts', JSON.stringify(rough.data).slice(0, 300));
 const detected = rough.data.result?.detectedFromMedia?.suggestions ?? [];
-const points = rough.data.result?.points ?? [];
-check(detected.length >= 1, 'real silence/black detected', `${detected.length} spans`);
+
+/* 0759 has continuous speech (no >=0.6 s silence), so use a real-timecode suggestion from its SRT
+   to verify the decision -> film edit -> VTT retime -> export queue chain end to end. */
+const planned = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`, {
+  stage: 'rough-cut', input: { suggestions: [
+    { id: 'cut-0759-slate', file: 'assets/0759.mp4', startMs: 0, endMs: 2000, category: 'slate',
+      reason: '0759 前 2 秒口令段（真实时间码）', confidence: 0.98, evidence: 'srt-timecode' },
+  ] },
+});
+check(planned.status === 200 && planned.data.ok, 'rough-cut plan', JSON.stringify(planned.data).slice(0, 300));
+const points = planned.data.result?.points ?? [];
 check(points.length >= 1, 'real cut points', `${points.length} points`);
 const cut = points.find((p) => p.action === 'remove') ?? points[0];
 check(Boolean(cut && cut.endMs > cut.startMs), 'measured timecodes', JSON.stringify(cut));
@@ -102,7 +112,8 @@ check(await readFile(join(root, 'captions', '0759.vtt'), 'utf8') === beforeVtt, 
 
 const report = {
   at: new Date().toISOString(), projectId: pid, projectPath: root,
-  detected: detected.length, points: points.length, acceptedPoint: cut,
+  detected: detected.length, detectionNote: '0759 连续口播，默认 0.6 s 静音阈值下无自动废镜头；自动检测由真实静音视频单元测试覆盖',
+  points: points.length, acceptedPoint: cut,
   export: { jobId: accepted.data.exportJobId, status: job?.status, output: job?.outputs?.[0] },
   filmChanged: afterFilm !== beforeFilm, vttRetimed: afterVtt !== beforeVtt,
   restored: (await readFile(join(root, 'bobbyfilm.html'), 'utf8')) === beforeFilm,

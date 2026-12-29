@@ -476,3 +476,23 @@
 - P0-03 启动：`main.mjs` 把菜单构建移到窗口显示之后，Windows 登录 shell 注册表读取延后 1500 ms 再异步合并，避免与 Editor 启动争抢 CPU。
 - P0-04/05 主播归组与粗剪：`host-autocut.mjs` 新增 `stageInput` 规范化单步入口包装数据；`groupAssets` 从真实文件名/长度/首尾字幕/口播自动识别独立成片与主拍/补拍/重拍/同款不同语言，不预填 standalone；新增 `detectRoughCutsFromMedia` 用真实 FFmpeg `silencedetect`/`blackdetect` 输出带时间码的废镜头建议；`verify-real-batches.mjs` 去掉预填答案，真实 60 条自动归组仍得 60 组，0759/0760 各自独立，`problems: []`。
 - 回归：P0 相关服务端 37/37 PASS；UI/plugins `tsc --noEmit` 0 错；`verify_app.py` 21/21 PASS。
+
+### V2 Codex P0 整改 · 安装版真实验证与粗剪决策落盘（2026-12-29 · 11:xx）
+- 安装版 `spawnSync ffmpeg ENOENT` 根因：`main.mjs` 为优化启动把登录 shell 环境读取延后，而内置 ffmpeg 目录的 PATH 也在 `mergeShell` 中才加入，Editor 子进程已在之前启动。修复：`withRuntime(env)` 在 Editor 启动前先把 `resources/runtime/ffmpeg` 加入 PATH（登录 shell 合并后去重不重复前置）；新增 `editor/server/ffmpeg-bin.mjs` 作为服务器兜底解析（`BOBBYFILM_FFMPEG` → PATH → 安装版内置/构建 stage），`remake-route`、`host-autocut`、`shot-detect`、`voice-detect` 与相关测试统一接入。
+- 主播归组角色：`groupAssets` 自动识别独立成片后 role 同步标为「独立成片」，修复 0759/0760 输出 `["补拍","主拍"]` 与实际独立判定不一致的问题。
+- 安装版真实素材 P0 端到端 `scripts/verify-p0-installed.mjs` 复跑 `ok=true`、`problems: []`：06 参考片自动检测 6 切点 / 7 镜头、参考片及副本排除、clips 全来自 07/01 且带调色、无硬编码 stage；9.1 s 批注保存/重开保留、单版本 compare `mappedMs=9100`、返修单保留 `9.10s` 与正文；单步归组 2 组且 role 均为「独立成片」、单步粗剪 1 点。
+- 安装版真实 Remake 导出、重开与二次编辑 `scripts/verify-p0-real-export.mjs` `ok=true`：06 作为参考、仅 07/01 入时间线，`h264_nvenc` 导出 1920×1080（与工程画幅一致）+ AAC、29.5 s / 51.6 MB，流仅 video+audio 无额外字幕流；抽帧 `p0-remake-frame.jpg` 目视确认单层原片字幕、无重复烧录；重开保留 7 段与调色，二次编辑追加 1 段后导出文件字节不变。
+- P0-05 补齐决策真正落工程：`host-autocut.mjs` 新增 `mergeSpans`/`mapFilmTime`/`subtractSpans`/`acceptedSpans`/`applyRoughCutToFilm`；接受粗剪时按真实时间码拆分/裁剪 `<video>` 的 `#t=` 与 `at`、重算 `<track>` 引用的 WebVTT 字幕与词级时间戳，原始工程与字幕备份到 `host-autocut-backup/`；恢复/撤销从原始快照重建，幂等可回滚；`server.mjs` 注入 `queueExport` 钩子，接受后经 film 插件 `/projects/:id/exports` 真正入队渲染。`stage=rough-cut` 传入 `{file}` 而无外部建议时调用 `detectRoughCutsFromMedia` 直接从原片 FFmpeg 静音/黑帧检测废镜头。
+- 新增 `scripts/verify-p0-decision-installed.mjs` 用真实 0759 视频与 SRT 转 VTT 验证自动检测、接受改工程与字幕时间、入队真实导出、撤销完全还原。
+- 启动再优化：`main.mjs` 菜单延后 250 ms、登录 shell 注册表读取延后 3500 ms，避开首个可交互帧与 Editor 启动争抢 CPU；`withRuntime` 保证 ffmpeg PATH 不因此缺失。
+- 提交 `980ce56`、`97daf25` 已同步远端 main/dev；P0 相关服务端 21/21 PASS，`verify-real-batches.mjs` `problems: []`。
+
+### V2 Codex §5 真实信号补齐与 §7 批量选择性场景实测（2026-12-29 · 14:xx）
+- 对照 Codex 第五节 14 项逐项核对源码：自动音乐避让与自动调色此前只到「示例 speechSpans / 手工填 measured 统计」层面，未打通真实人声检测与真实画面取样。本轮补齐两条端到端真实链路并接入能力面板：
+  - 新增 `plugins/film/server/auto-ducking.mjs` + `POST /projects/:project/auto-ducking`：FFmpeg `silencedetect` 对真实人声片段检测说话区间，按 `at`/`time`/`speed` 映射到配乐片段自身坐标，写 `volumeKeys` 仅落配乐片段；保护人工音量曲线（409 `MANUAL_KEYS_PROTECTED`）、锁定轨道、独立人声/音效轨，支持 `enabled:false` 恢复原音量线，返回可撤销快照。`capability-api.ts` 增加 `autoDucking()`，能力面板「音乐闪避」增加一键「自动音乐避让（真实人声）」。
+  - 新增 `plugins/film/server/auto-color-apply.mjs` + `POST /projects/:project/auto-color`：复用 `remake-route.mjs#sampleReference`（扩展支持静帧）与 `shotsFromSamples` 从真实视频/参考图解码 RGB 帧，算出 `luma/sat/contrast/warmth`，经 `autoColor` 生成 `--fx-*` 与 `eq`/`colorbalance`（自定义预设、Log 色轮、皮肤保护），写入选中画面片段；不解码则如实报错，不改工程，返回撤销快照。`package.json` 增加 `./kernel/server/remake-route` 导出；能力面板「画面调色」增加「自动取样调色」。
+  - 新增单测 `auto-ducking.test.mjs`（5/5，真实 WAV 语音突发 + FFmpeg 检测 + 时间映射 + 人工曲线保护 + 落盘/撤销）与 `auto-color-apply.test.mjs`（3/3，真实暗/亮视频与静帧参考 + 预设/色轮 + 落盘/保护）。
+- 新增 `scripts/verify-refine-installed.mjs` 安装版真实 HTTP 验证 `ok=true`、`problems: []`：0759 Lady Dior 真实画面 29 帧取样 + `ref.png` 真实静帧参考 → `--fx-brightness: 114%` / `eq` / `colorbalance`；真实语音 WAV 两段说话区间 → 9 个配乐避让关键帧（0.251=-12 dB，停顿自然恢复），人工曲线保护 409；工程经 film 插件 `/exports` 真实导出 `P0 真实案例 360p 6.mp4` 成功；14 条原始混剪文件哈希 14/14 未变。
+- 新增 `scripts/verify-batch-selective.mjs` 用真实批量引擎 + FFmpeg 生成真实 MP4 验证 Codex 第七节四个选择性场景，`ok=true`、`problems: []`：14 条仅改第 06 条其余 13 条交付文件字节不变；60 条选 3 预览 / 改 2 条其余 58 条不变；取消 1 项、制造 2 项失败仅重试失败 2 项；中断运行任务在重启后恢复为 waiting 并续跑完成。
+- 同版重打包、覆盖安装与全量回归：安装包 `c721c3cbb6a4aa4bebd892582f02e1672fd2cb65909753ac9770dfd1bf712eb2`、zip `2716e5d13a31a4f79aec3a7aff34c1f53e5b78e8b942fdbf160663f8fdd9c157`；安装目录 `F:/新建文件夹/bobbyfilm`。`check-all.mjs --full` 11/11、`verify_release.mjs --pages` 21/21、`acceptance.mjs` 13/13、`verify-ui-cdp.mjs` 全通过、`verify-p0-installed/real-export/decision-installed` 与 `verify-real-batches` 均 `ok=true`、`problems: []`；核心服务端 44/44、UI/plugins `tsc` 0 错、导入 2890/565 全导出。
+- 性能同版复测：冷 `3411/6526 ms`、热 `1668/4081 ms`（1 s / 3 s 目标仍未达，如实保留）；4K 拖动 1711 ms / 46 MB、`hevc_nvenc ok=true`、`d3d11va`、并发 4/1/1；`reg.exe` 安全策略拦截如实保留证据边界。

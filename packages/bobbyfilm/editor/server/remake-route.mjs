@@ -142,9 +142,13 @@ export function shotsFromSamples(samples, cuts = []) {
   return { ok: true, shots, sampled: sorted.length, stats, grade };
 }
 
-/** Decode real RGB frames at 0.5 s from a local reference video via FFmpeg (64×64 thumbnails). */
-export function sampleReference(file, ffmpeg = ffmpegBin()) {
-  const run = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', 'fps=2,scale=64:64,format=rgb24', '-f', 'rawvideo', '-'], { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, timeout: 180000 });
+/** Decode real RGB frames at 0.5 s from a local reference video or still image via FFmpeg (64×64 thumbnails). */
+export function sampleReference(file, ffmpeg = ffmpegBin(), opts = {}) {
+  const still = opts?.still === true;
+  const args = still
+    ? ['-hide_banner', '-loglevel', 'error', '-loop', '1', '-t', '0.5', '-i', file, '-vf', 'fps=2,scale=64:64,format=rgb24', '-f', 'rawvideo', '-']
+    : ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', 'fps=2,scale=64:64,format=rgb24', '-f', 'rawvideo', '-'];
+  const run = spawnSync(ffmpeg, args, { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024, timeout: 180000 });
   if (run.error) return { ok: false, reason: String(run.error.message || run.error) };
   if (run.status !== 0) return { ok: false, reason: String((run.stderr ?? '').toString('utf8')).trim().split(/\r?\n/).at(-1) || `ffmpeg exited ${run.status}` };
   const bytes = run.stdout ?? Buffer.alloc(0);

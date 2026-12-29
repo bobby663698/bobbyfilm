@@ -220,6 +220,44 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
     onResult?.('undo', r.value);
   };
 
+  /* One real step: FFmpeg detects speech on the voice clip, then only the music clip gets editable volume keys. */
+  const autoDuck = async () => {
+    setApplying(true); setError(''); setResult(undefined);
+    const r = await api.autoDucking({ voiceClipId: selectedClipId || undefined, musicLevel: -12 }, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('applyFailed', '应用失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
+      ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
+    setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    ownApplyRev.current = typeof (r.value as { rev?: unknown })?.rev === 'string' ? (r.value as { rev: string }).rev : null;
+    setResult(r.value);
+    loadClips();
+    onResult?.('audio.ducking', r.value);
+  };
+
+  /* One real step: sample actual video/reference frames and write the measured --fx-* grade to selected clips. */
+  const autoColor = async () => {
+    setApplying(true); setError(''); setResult(undefined);
+    const r = await api.autoColor({ clipIds: selectedClipId ? [selectedClipId] : [] }, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('applyFailed', '应用失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
+      ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
+    setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    ownApplyRev.current = typeof (r.value as { rev?: unknown })?.rev === 'string' ? (r.value as { rev: string }).rev : null;
+    setResult(r.value);
+    loadClips();
+    onResult?.('color.adjust', r.value);
+  };
+
   return (
     <section ref={sectionRef} data-capability-toolbox="" className="flex h-full min-h-0 flex-col gap-2 px-1 text-sm">
       <header className="flex items-center justify-between">
@@ -269,6 +307,16 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
               </button>
               <button type="button" onClick={() => { setInput(sampleText(chosen)); setResult(undefined); setError(''); }}
                 className="rounded border border-[var(--border)] px-2 py-1 text-xs">{x('reset')}</button>
+              {chosen.name === 'audio.ducking' ? <button type="button" disabled={applying} onClick={() => void autoDuck()}
+                className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-50"
+                title={word('autoDuckHint', '从真实人声检测说话区间，只压低配乐，保护人工音量线与独立音轨')}>
+                {applying ? x('running') : word('autoDuck', '自动音乐避让（真实人声）')}
+              </button> : null}
+              {chosen.name === 'color.adjust' ? <button type="button" disabled={applying} onClick={() => void autoColor()}
+                className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-50"
+                title={word('autoColorHint', '从真实画面取样计算亮度、对比与饱和度，写入选中片段')}>
+                {applying ? x('running') : word('autoColor', '自动取样调色')}
+              </button> : null}
             </div>
             <button type="button" onClick={() => setAdvanced((v) => !v)}
               className="self-start text-xs text-[var(--text-faint)] underline">
