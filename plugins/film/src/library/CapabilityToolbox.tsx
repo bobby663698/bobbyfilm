@@ -95,6 +95,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
   const [applyable, setApplyable] = React.useState<Set<string>>(new Set());
   const [applying, setApplying] = React.useState(false);
   const [undoSnapshot, setUndoSnapshot] = React.useState<CapabilityUndo | null>(null);
+  const [clipEffectOn, setClipEffectOn] = React.useState(false);
   const previewOf = React.useRef<{ rev: string; targetId: string } | null>(null);
   /* the rev our own apply just produced: loading the clips changes rev and must not wipe its own undo snapshot */
   const ownApplyRev = React.useRef<string | null>(null);
@@ -216,6 +217,7 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
       return;
     }
     setUndoSnapshot(null);
+    setClipEffectOn(false);
     loadClips();
     onResult?.('undo', r.value);
   };
@@ -256,6 +258,47 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
     setResult(r.value);
     loadClips();
     onResult?.('color.adjust', r.value);
+  };
+
+  /* One real step: bake the FFmpeg effect chain for ONE selected clip, keep its film span, and allow turning it off. */
+  const applyClipEffects = async (effects: Record<string, unknown>) => {
+    if (!selectedClipId) { setError(word('noClipSelected', '请先在时间线上选中一个片段。')); return; }
+    setApplying(true); setError(''); setResult(undefined);
+    const r = await api.clipEffects({ clipId: selectedClipId, effects }, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('applyFailed', '应用失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
+      ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
+    setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    ownApplyRev.current = typeof (r.value as { rev?: unknown })?.rev === 'string' ? (r.value as { rev: string }).rev : null;
+    setResult(r.value);
+    setClipEffectOn(true);
+    loadClips();
+    onResult?.('clip-effects', r.value);
+  };
+
+  const disableClipEffects = async () => {
+    if (!selectedClipId) return;
+    setApplying(true); setError(''); setResult(undefined);
+    const r = await api.clipEffects({ clipId: selectedClipId, enabled: false }, rev);
+    setApplying(false);
+    if (!r.ok) {
+      setError(r.reason === 'CONFLICT' ? word('conflict', '工程已变，请重新点一次应用。') : `${word('applyFailed', '应用失败')}${r.message ? `：${r.message}` : ''}`);
+      loadClips();
+      return;
+    }
+    const snapshot = r.value && typeof r.value === 'object' && 'undo' in r.value
+      ? (r.value as { undo?: CapabilityUndo }).undo : undefined;
+    setUndoSnapshot(snapshot && typeof snapshot.text === 'string' && typeof snapshot.rev === 'string' ? snapshot : null);
+    ownApplyRev.current = typeof (r.value as { rev?: unknown })?.rev === 'string' ? (r.value as { rev: string }).rev : null;
+    setResult(r.value);
+    setClipEffectOn(false);
+    loadClips();
+    onResult?.('clip-effects', r.value);
   };
 
   return (
@@ -317,6 +360,21 @@ export function CapabilityToolbox({ projectId, selectedClipId = null, selectionT
                 title={word('autoColorHint', '从真实画面取样计算亮度、对比与饱和度，写入选中片段')}>
                 {applying ? x('running') : word('autoColor', '自动取样调色')}
               </button> : null}
+              {chosen.name === 'anim.motionBlur' ? <button type="button" disabled={applying} onClick={() => void applyClipEffects({ denoise: 3, deflicker: 5, motionBlur: true, shutter: 0.5, samples: 4 })}
+                className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-50"
+                title={word('clipEffectsHint', '只对选中片段真实烘焙降噪、去闪烁、运动模糊与快门角，时间线位置不变，可关闭与撤销')}>
+                {applying ? x('running') : word('clipEffects', '片段级特效烘焙')}
+              </button> : null}
+              {chosen.name === 'effect.frameInterp' ? <button type="button" disabled={applying} onClick={() => void applyClipEffects({ opticalFlow: true, slowFactor: 0.5, fps: 30 })}
+                className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-50"
+                title={word('opticalFlowHint', '本机有 minterpolate 时用真实光流插值做单片段慢动作，并保持片段在片长中的位置不变')}>
+                {applying ? x('running') : word('opticalFlow', '光流慢动作（单片段）')}
+              </button> : null}
+              {clipEffectOn && selectedClipId && (chosen.name === 'anim.motionBlur' || chosen.name === 'effect.frameInterp')
+                ? <button type="button" disabled={applying} onClick={() => void disableClipEffects()}
+                  className="rounded border border-[var(--border)] px-2 py-1 text-xs disabled:opacity-50">
+                  {word('disableClipEffects', '关闭该片段特效')}
+                </button> : null}
             </div>
             <button type="button" onClick={() => setAdvanced((v) => !v)}
               className="self-start text-xs text-[var(--text-faint)] underline">

@@ -515,3 +515,10 @@
 - 安装：NSIS 静默覆盖在本机返回退出码 2 未写入，沿用同版交付的 robocopy 同步 win-unpacked → `F:/新建文件夹/bobbyfilm`：19,706 文件复制、0 失败，`ROBOCOPY_EXIT=3`，`app.asar` 28770068 字节与构建一致。
 - 最终安装版端到端（真实 0759/混剪素材，全部 `ok=true`、`problems: []`）：`verify-host-signals-installed`（字幕校对/画面/声音/交付/蒙版跟踪/镜头切分）、`verify-refine-installed`（真实语音避让+取样调色+真实导出+14 条原片不变）、`verify-batch-selective`（14 条改 1、60 条选 3 改 2、取消/失败/仅重试、中断恢复）、`verify-p0-installed`、`verify-p0-real-export`、`verify-p0-decision-installed`、`verify-real-batches`。
 - 稳定性：`verify-refine-installed.mjs` 的 HTTP 客户端偶发 undici keep-alive `ECONNRESET`，改为 `connection: close` + 仅连接层瞬断重试一次（非功能绕过），复跑 `ok=true`。
+
+### V2 Codex §5 片段级特效真实烘焙与交付检查接入审片/返修（2026-12-29 · 17:xx）
+- 新增 `packages/bobbyfilm/editor/server/clip-effects-apply.mjs` + `POST /projects/:project/clip-effects`：把 `planClipEffects` 的降噪、去闪烁、运动模糊、快门角与本机 `minterpolate` 光流慢动作真实烘焙为**单片段**派生视频（`assets/bobbyfilm-clip-effects/`），时间线取材段与片长保持不变，邻片段与原素材不变；特效配置写入 `data-bobbyfilm-clip-effects`，支持独立关闭、按原 `src/time/speed` 精确恢复、撤销快照与真实导出。单测 3/3（含真实光流慢动作、锁定轨道/过期编辑保护）。
+- `CapabilityToolbox.tsx` / `capability-api.ts` 新增「片段级特效烘焙」「光流慢动作（单片段）」「关闭该片段特效」入口。
+- 新增 `plugins/film/server/delivery-review.mjs` + `POST /projects/:project/reviews/:outputId/delivery`：对已登记成片做真实 `measurePicture`/`measureAudio`/`scanDelivery`，把带影片与毫秒时间点、证据边界的发现追加到同一文件哈希的审片报告；随后经既有 `PATCH /reviews/:outputId/findings/:findingId` 标 `to-fix`（返修）与 `watched`/`listened`（复查）。单测 2/2（真实暗场视频 → 发现 → 返修/复查 → 持久化）。
+- 新增 `scripts/verify-effects-delivery-installed.mjs` 安装版端到端验证脚本。
+- `check-all.mjs`、`tsc --noEmit -p plugins`、`check-imports.mjs` 全通过。

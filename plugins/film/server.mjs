@@ -77,6 +77,7 @@ import { names as capabilityNames, invoke as invokeCapability } from './server/c
 import { APPLYABLE, clipsOf, planApply } from './server/capability-apply.mjs';
 import { autoDuckingRoute } from './server/auto-ducking.mjs';
 import { autoColorRoute } from './server/auto-color-apply.mjs';
+import { clipEffectsRoute } from './server/clip-effects-apply.mjs';
 import { revOf } from './server/film.mjs';
 import { readFilmFile } from './lib/film-doc.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
@@ -89,6 +90,7 @@ import { serveOutputMedia as reviewServeMedia } from './server/review-media.mjs'
 import { timeMapping as reviewTimeMapping } from './server/review-mapping.mjs';
 import { linkFindings as reviewLinkFindings } from './server/review-link.mjs';
 import { readReviews, reportsOf, saveReport, reviewFor, markOnLive, appendFindings } from './server/review-store.mjs';
+import { scanOutputForReview } from './server/delivery-review.mjs';
 import { readVtt as reviewReadVtt } from 'bobbyfilm/kernel/webvtt';
 import { TIMELINES, TimelineError, createTimeline, deleteTimeline, listTimelines, makeMainTimeline, orderTimelines, renameTimeline, timelineEntries, timelineOuter } from './server/timelines.mjs';
 import { designedCoverFrame, retryFilmFrames } from './server/pageframes.mjs';
@@ -963,6 +965,28 @@ export default (editor) => {
       const saved = await appendFindings(at, params.outputId, body.hash, RULE_VERSION, findings);
       return { report: saved.report, added: saved.added };
     },
+    /* 自动交付前检查 → 审片：对已登记成片做真实画面/声音测量，把带时间点与证据的发现追加到同一摘要的审片报告；
+       之后用 PATCH /reviews/:outputId/findings/:findingId 标 to-fix（返修）或 watched/listened（复查）。 */
+    'POST /projects/:project/reviews/:outputId/delivery': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      if (!isRecord(body) || typeof body.hash !== 'string') throw new editor.HttpError(400, 'delivery: { hash }');
+      const job = exports.list(params.project).find((j) => j.id === params.outputId);
+      if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
+      const file = String(job.outputs?.[0] ?? job.out ?? '');
+      if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
+      const actual = await reviewHash(file);
+      if (body.hash !== actual) throw new editor.HttpError(409, '成片已变化，请重新审片后再做交付检查。', 'STALE_REPORT');
+      const { live } = await reviewFor(at, params.outputId, actual, RULE_VERSION);
+      if (!live) throw new editor.HttpError(409, '还没有这份成片的审片报告，请先点审片。', 'NO_REPORT');
+      const output = isRecord(live.output) ? live.output : null;
+      const { scan, findings } = scanOutputForReview(file, {
+        hash: actual, rule: RULE_VERSION, output,
+        skipPicture: body.skipPicture === true, skipAudio: body.skipAudio === true,
+      });
+      const saved = await appendFindings(at, params.outputId, actual, RULE_VERSION, findings);
+      return { report: saved.report, added: saved.added, scan, file };
+    },
     /* 回到时间线：核对报告的工程版本与导出区间，决定能否把成片时间映射回工程时间。 */
     'GET /projects/:project/reviews/:outputId/mapping': async ({ params, url }) => {
       const at = await root(params.project);
@@ -1193,6 +1217,17 @@ export default (editor) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
       return await autoColorRoute(req, res, at, body, {
+        readFilm: readProjectFilm,
+        editFilm: editProjectFilm,
+        revOf,
+      });
+    },
+    /* Real clip-scoped effects: bake denoise/deflicker/motion blur/shutter/optical-flow slow motion for ONE clip
+       into a project-local derived video, then write the derived src and settings through one undoable edit. */
+    'POST /projects/:project/clip-effects': async ({ req, res, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      return await clipEffectsRoute(req, res, at, body, {
         readFilm: readProjectFilm,
         editFilm: editProjectFilm,
         revOf,
