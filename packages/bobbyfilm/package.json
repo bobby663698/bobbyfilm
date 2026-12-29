@@ -58,6 +58,7 @@
     "./kernel/seekable": "./src/seekable.mjs",
     "./kernel/server/atomic": "./editor/server/atomic.mjs",
     "./kernel/server/auto-color": "./editor/server/auto-color.mjs",
+    "./kernel/server/remake-route": "./editor/server/remake-route.mjs",
     "./kernel/server/captions-command": "./editor/server/captions-command.mjs",
     "./kernel/server/clip-effects": "./editor/server/clip-effects.mjs",
     "./kernel/server/compatibility": "./editor/server/compatibility.mjs",

@@ -108,6 +108,26 @@ export function capabilityApi(project: string) {
         return { ok: false, reason, message: err?.message ?? String(e) };
       }
     },
+    /** Real automatic music ducking: FFmpeg speech detection on the voice clip -> volumeKeys on the music clip only. */
+    async autoDucking(input: unknown, rev: string): Promise<CapabilityResult> {
+      try {
+        const value = await film.post<unknown>(`${base}/auto-ducking`, { ...(typeof input === 'object' && input ? input : {}), base: rev });
+        return { ok: true, value };
+      } catch (e) {
+        const err = e as { status?: number; message?: string; data?: { reason?: string } };
+        return { ok: false, reason: err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'DUCK_FAILED'), message: err?.message ?? String(e) };
+      }
+    },
+    /** Real automatic colour: sample RGB frames from selected clips and an optional reference, write --fx-* grades. */
+    async autoColor(input: unknown, rev: string): Promise<CapabilityResult> {
+      try {
+        const value = await film.post<unknown>(`${base}/auto-color`, { ...(typeof input === 'object' && input ? input : {}), base: rev });
+        return { ok: true, value };
+      } catch (e) {
+        const err = e as { status?: number; message?: string; data?: { reason?: string } };
+        return { ok: false, reason: err?.data?.reason ?? (err?.status === 409 ? 'CONFLICT' : 'COLOR_FAILED'), message: err?.message ?? String(e) };
+      }
+    },
     /** Take back one apply with the snapshot the apply returned. */
     async undo(snapshot: CapabilityUndo, rev: string): Promise<CapabilityResult> {
       try {

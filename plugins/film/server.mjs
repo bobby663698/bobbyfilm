@@ -75,6 +75,8 @@ import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 /* Batches 2-6: one production entry for the pure decision modules; names are allow-listed inside the bridge. */
 import { names as capabilityNames, invoke as invokeCapability } from './server/capability-bridge.mjs';
 import { APPLYABLE, clipsOf, planApply } from './server/capability-apply.mjs';
+import { autoDuckingRoute } from './server/auto-ducking.mjs';
+import { autoColorRoute } from './server/auto-color-apply.mjs';
 import { revOf } from './server/film.mjs';
 import { readFilmFile } from './lib/film-doc.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
@@ -1174,6 +1176,28 @@ export default (editor) => {
     },
     /* Take back one capability apply by writing back the exact film text captured before it. A snapshot whose hash
        does not match its rev, or a stale base, writes nothing. */
+    /* Real automatic music ducking: FFmpeg speech detection on the voice clip -> editable volumeKeys on the
+       music clip only, protecting manual curves and independent tracks. Registered before capability/:name. */
+    'POST /projects/:project/auto-ducking': async ({ req, res, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      return await autoDuckingRoute(req, res, at, body, {
+        readFilm: readProjectFilm,
+        editFilm: editProjectFilm,
+        revOf,
+      });
+    },
+    /* Real automatic colour: sample RGB frames from the clip(s) and an optional reference video/still,
+       then write editable --fx-* grades to the chosen picture clips as one undoable edit. */
+    'POST /projects/:project/auto-color': async ({ req, res, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      return await autoColorRoute(req, res, at, body, {
+        readFilm: readProjectFilm,
+        editFilm: editProjectFilm,
+        revOf,
+      });
+    },
     'POST /projects/:project/capability/undo': async ({ req, params }) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
