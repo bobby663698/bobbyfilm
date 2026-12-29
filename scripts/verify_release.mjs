@@ -139,8 +139,10 @@ if (PAGES) {
         const raw = info.text.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+){1,4}\b/g) ?? [];
         const allowed = ['bobbyfilm.com', 'bobbyfilm.dev', 'bobbyfilm://', '127.0.0.1', 'localhost', 'example.com',
           'dev.bobbyfilm', 'plugin.cut', 'file.name', 'README.md', 'package.json', 'plugin.json'];
+        /* a real project's clip names (voice.wav, 0759.mp4, canvas.json) are files, not untranslated keys */
+        const FILE_EXT = /\.(?:json|html?|mjs|js|tsx?|css|md|txt|srt|vtt|mp4|mov|mkv|webm|mp3|wav|m4a|aac|png|jpe?g|webp|gif|svg|cube|ya?ml|csv|xml|zip|exe)$/i;
         const rawKeys = [...new Set(raw)].filter((k) => !allowed.some((a) => k.startsWith(a) || k === a))
-          .filter((k) => /^[a-z]/.test(k) && k.includes('.'));
+          .filter((k) => /^[a-z]/.test(k) && k.includes('.') && !FILE_EXT.test(k));
         ok(`no raw i18n key: ${url.slice(0, 50)}`, rawKeys.length === 0, rawKeys.slice(0, 5).join(', '));
         ok(`no page errors: ${url.slice(0, 50)}`, errors.length === 0, errors.join(' | '));
       }

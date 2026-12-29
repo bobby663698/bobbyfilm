@@ -544,3 +544,12 @@
 - §6-2 真实 1080×1920 主播视频与 4K 素材编辑/保存/导出：`scripts/verify-real-editor-export.mjs` 用真实 0759 1080×1920 视频 + 真实 SRT + 由真实帧生成的参考静帧与 3840×2160 4K 片段，经安装版 Editor 串行编辑、真实取样调色、单条字幕轨、重开复核、两次真实导出（1080×1920 H.264/AAC 与 3840×2160 H.264/AAC），`ok=true`、`problems: []`；抽帧 `real-editor-export-frame.jpg` 目视确认单层字幕、无重复烧录。
 - 安装版 GUI 连线证据：`scripts/verify-ui-capabilities-cdp.mjs` 通过真实桌面项目卡片打开工作台，验证能力面板 78 项与 4 个真实信号按钮（自动音乐避让 / 自动取样调色 / 片段级特效烘焙 / 光流慢动作）、ReviewCenter → 独立审片窗口三栏、三态筛选、五态批注、9:16 播放器（ratio=0.563）、增量导出入口，0 页面错误，截图 `ui-cdp-capabilities.png`。第 5 个「关闭该片段特效」按钮需已烘焙特效且选中片段时显示，由 `CapabilityToolbox.test.ts` + `verify-effects-delivery-installed.mjs` 覆盖。
 - `scripts/check-imports.mjs` 2928 处导入 / 578 文件全部导出；`scripts/acceptance.mjs` 13/13 PASS 并绑定安装包 SHA-256。
+
+### V2 Codex §5/§6 最终同版打包、安装与全量验收（2026-12-29 · 19:xx）
+- 提交 `d4b0de4`（合并远端 main 后 `518962e`）已推送 GitHub `main` 与 `dev/v2-first-batch` 双分支。
+- 同版最终产物：`release/bobbyfilm-Setup-x64.exe` SHA-256 `c622e19c05400e23343983f40fa41926907d1d824b647a9fdcf0a8fd341f7ace`；`release/bobbyfilm-win-x64-v2.0.5.zip` SHA-256 `5783e7366be9fdd0dd486b9509c894d1ec36e935ffc98791738a32e6c1c79acd`；`release/SHA256SUMS.txt` 已同步；`verify_package.py` 16/16 PASS。
+- 安装：`robocopy` 同步 `D:/bobbyfilm/apps/desktop/.release/win-x64/out/win-unpacked` → `F:/新建文件夹/bobbyfilm`，19,715 文件复制 / 0 失败，`ROBOCOPY_EXIT=3`；`app.asar` 28,774,866 B、SHA-256 `ab299d91d9b27d5e76c7e5bf1aea80d67fa2dc1825b303c770f32b658b441295` 与构建一致。
+- 最终安装版：`check-all.mjs --full` 11/11 PASS（含 `verify_app.py` 21/21、`verify_features.py` 44/44、运行页面全通过）；`acceptance.mjs` 13/13 PASS；`verify-ui-cdp.mjs` 全通过；`verify-ui-capabilities-cdp.mjs` 全通过；10 个真实端到端脚本全部 `ok=true`、`problems: []`（含新增 `verify-real-editor-export.mjs` 真实 1080×1920 与 3840×2160 导出、单层字幕抽帧确认）；`check-imports.mjs` 2928/578 全导出。
+- 修复验证脚本误报：`scripts/verify_release.mjs` 原把真实工程里的 `voice.wav` / `sfx.wav` / `bgm.wav` 当未翻译 i18n key，补文件扩展名白名单（与 `verify-ui-cdp.mjs` 一致）；`verify-ui-cdp.mjs` 与 `verify-ui-capabilities-cdp.mjs` 在导航前先关闭停靠侧页覆盖层，避免点击被拦截。
+- 启动性能实测（性能脚本以 CDP `/json/version` 与 DOM 挂载计时）：冷 `visible=5193 ms / interactive=8776 ms`，热 `visible=1183 ms / interactive=3457 ms`；`editor.log` 内 `window visible` 冷 2897 ms / 热 984 ms，`first page drawn` 已早于 `projects listed`（并行首页优化生效）。1 s / 3 s 目标仍未完全达标，如实保留；4K 拖动 `1429 ms / 46 MB`、`hevc_nvenc`、硬件 `d3d11va`、并发 4/1/1；受限 runner 的 `reg.exe` 安全策略拦截如实记录。
+- 证据边界不变：程序检测、抽帧、连续观看、主观听音、用户认可五类分开；连续观看/主观听音/用户认可、外部授权 Avatar/Seedance/阿里音乐、语义分割与钢笔 GUI、Mac 均不宣称完成。

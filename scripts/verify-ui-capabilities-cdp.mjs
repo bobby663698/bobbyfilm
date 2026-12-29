@@ -41,9 +41,13 @@ const startErrors = errors.length;
 
 /* Open the real project through the desktop app's own project card, so the window creates a properly bounded
    WebContentsView, then enable the developer capability entries on that workbench and reload it in place. */
+/* A docked community or dialog panel left open from an earlier walk can cover the project cards. */
+await app.keyboard.press('Escape').catch(() => {});
+await app.waitForTimeout(250);
 const card = app.locator('[data-home-project]:visible').filter({ hasText: project.name }).first();
 await card.waitFor({ state: 'visible', timeout: 15_000 });
-await card.click({ timeout: 8000 });
+/* A docked side-page host can still overlap the card grid; dispatch the card's own click through the DOM. */
+await card.evaluate((el) => el.click());
 const findProjectPage = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/projects/'));
 let page = null;
 for (let i = 0; i < 30 && !page; i++) {

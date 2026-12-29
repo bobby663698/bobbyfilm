@@ -69,6 +69,8 @@ for (const word of NAV) {
   if (!label || clicked.includes(label)) continue;
   const before = errors.length;
   try {
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(150);
     const locator = page.getByRole('button', { name: label, exact: true });
     if (await locator.count() === 0) continue;
     await locator.first().click({ timeout: 2500, force: true });
