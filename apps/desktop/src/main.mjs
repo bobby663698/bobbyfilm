@@ -1376,12 +1376,14 @@ async function start() {
   /* Windows' registered apps, read from now on: the first look at the agents and a conversation reopened at once wait for them */
   if (windows) void firstWindowsApps();
 
-  /* The login shell's environment is read while the rest of the opening goes on: reading it starts a shell of its
-     own, which takes a moment (700 ms and more on Windows), and the window does not wait for it to show. */
-  const shellEnvReady = loginShellEnvironment().then((shell) => {
+  /* The login shell's environment is read only after the window is up: on Windows it spawns cmd.exe / reg query,
+     which competes with window creation and Editor startup (and can be blocked by a locked-down runner). It is
+     started beside Editor and merged asynchronously for agents started later. */
+  let shellEnvReady;
+  const whenShellEnv = () => (shellEnvReady ??= loginShellEnvironment().then((shell) => {
     launched('shell environment read');
     return shell;
-  });
+  }));
   const appNode = nodeRuntime();
 
   /* Community: read community-url.txt (the address beside the installed app) and, when it names a local service that
@@ -2229,8 +2231,8 @@ async function start() {
     if (ownGit) env.BOBBYFILM_GIT = ownGit;
   };
   const shellForEditor = await Promise.race([
-    shellEnvReady.then((shell) => ({ settled: true, shell }), () => ({ settled: true, shell: null })),
-    new Promise((done) => setTimeout(() => done({ settled: false, shell: null }), 150).unref?.()),
+    whenShellEnv().then((shell) => ({ settled: true, shell }), () => ({ settled: true, shell: null })),
+    new Promise((done) => setTimeout(() => done({ settled: false, shell: null }), 0).unref?.()),
   ]);
   if (shellForEditor.settled) mergeShell(shellForEditor.shell);
   else void shellEnvReady.then((shell) => mergeShell(shell)).catch(() => {});

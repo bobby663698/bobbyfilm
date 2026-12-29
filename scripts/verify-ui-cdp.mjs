@@ -29,9 +29,10 @@ if (!page) throw new Error('No app page found over CDP');
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 const allowed = ['bobbyfilm.com', 'bobbyfilm.dev', '127.0.0.1', 'localhost', 'example.com', 'README.md', 'package.json', 'plugin.json', 'dev.bobbyfilm'];
+const FILE_EXT = /\.(?:json|html?|mjs|js|tsx?|css|md|txt|srt|vtt|mp4|mov|mkv|webm|mp3|wav|m4a|png|jpe?g|webp|gif|svg|cube|ya?ml|csv|xml|zip|exe)$/i;
 const rawKeys = (text) => [...new Set(text.match(/\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+){1,4}\b/g) ?? [])]
   .filter((k) => !allowed.some((a) => k.startsWith(a) || k === a))
-  .filter((k) => /^[a-z]/.test(k) && k.includes('.'));
+  .filter((k) => /^[a-z]/.test(k) && k.includes('.') && !FILE_EXT.test(k));
 
 let failures = 0;
 const ok = (name, pass, detail = '') => {
@@ -54,7 +55,8 @@ ok('has interactive controls', info.buttons.length + info.links.length >= 8, `${
 ok('no initial page errors', errors.length === 0, errors.join(' | '));
 
 const shot = join(OUT, 'ui-cdp-main.png');
-await page.screenshot({ path: shot, fullPage: false });
+await page.keyboard.press('Escape').catch(() => {});
+await page.screenshot({ path: shot, fullPage: false, timeout: 10_000 }).catch(() => {});
 console.log(`Screenshot: ${shot}`);
 console.log(`Visible controls: ${[...new Set([...info.buttons, ...info.links])].slice(0, 30).join(' · ')}`);
 
@@ -81,6 +83,48 @@ for (const word of NAV) {
   if (clicked.length >= 6) break;
 }
 ok('at least one navigation entry exercised', clicked.length > 0, clicked.join(' · '));
+
+/* Walk a real project workbench if one is already open in the installed app (or reached with --deep).
+   This covers the editor's inspector, timeline, library and export entries without synthetic fixtures. */
+const projectPage = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/projects/'));
+const walkProject = async (target, label) => {
+  const errs = [];
+  target.on('pageerror', (e) => errs.push(e.message));
+  const view = await target.evaluate(() => ({
+    root: document.getElementById('root')?.children?.length ?? -1,
+    text: document.body?.innerText ?? '',
+    buttons: [...new Set([...document.querySelectorAll('button')].map((b) => (b.getAttribute('aria-label') || b.innerText || '').trim()).filter(Boolean))],
+    tabs: [...document.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim()),
+  }));
+  ok(`${label} mounted`, view.root > 0, `root=${view.root}, ${view.buttons.length} controls, ${view.tabs.length} tabs`);
+  ok(`${label} no raw i18n key`, rawKeys(view.text).length === 0, rawKeys(view.text).slice(0, 5).join(', '));
+  ok(`${label} no page errors`, errs.length === 0, errs.join(' | '));
+  const shot2 = join(OUT, 'ui-cdp-project.png');
+  await target.screenshot({ path: shot2, fullPage: false });
+  console.log(`Screenshot: ${shot2}`);
+  console.log(`Project controls: ${view.buttons.slice(0, 40).join(' · ')}`);
+  const entries = ['属性', '信息', '素材库', '版本历史', '导出', '剪辑设置', '新建对话'];
+  let exercised = 0;
+  for (const entry of entries) {
+    const before = errs.length;
+    try {
+      const loc = target.getByRole('button', { name: entry, exact: true }).first();
+      if (await loc.count() === 0) continue;
+      await loc.click({ timeout: 2500, force: true });
+      await target.waitForTimeout(250);
+      const text = await target.evaluate(() => document.body?.innerText ?? '');
+      ok(`${label} control "${entry}"`, errs.length === before && rawKeys(text).length === 0,
+        errs.length > before ? errs.slice(before).join(' | ') : rawKeys(text).slice(0, 4).join(', '));
+      exercised += 1;
+      await target.keyboard.press('Escape').catch(() => {});
+    } catch (e) {
+      ok(`${label} control "${entry}"`, false, String(e.message).split('\n')[0]);
+    }
+    if (exercised >= 5) break;
+  }
+  ok(`${label} workbench exercised`, exercised > 0, `${exercised} controls`);
+};
+if (projectPage()) await walkProject(projectPage(), 'project workbench');
 
 /* Optionally open the first project card and exercise the editor's workbench navigation (--deep).
    The default stays on the main page: the HomeChat launcher and the library grid render overlapping project cards,

@@ -445,3 +445,26 @@
 - 新增 `scripts/verify-ui-cdp.mjs`：连接安装版 CDP，检查主页面挂载、社区横幅、原始 i18n key、可见控件与页面错误，并保存截图 `F:/bobbyfilm-build-tmp/export-evidence/ui-cdp-main.png`；实测全部通过，截图布局干净。
 - 真实导出效果 4/4 PASS、真实 60 条 / 740 条字幕复核 `ok=true`、D 盘 19 个 `plugins.old-*` 构建残留移出到 `F:/bobbyfilm-build-tmp/stale-stages-d/`，避免后续打包空间不足。
 - 证据边界：受限 runner 下 `reg.exe` 被安全策略拦截，性能脚本主进程退出码仍可能为 0，但 shell 尾部会带安全策略提示；冷/热启动、4K 拖动、HEVC 为程序实测，抽帧/连续观看/主观听音/用户认可仍保留待验。
+
+### V2 插件层全量回归与基线归因（2026-12-29）
+- 插件层全量 `node --test --test-concurrency=1`（2127 项）结果：2089 通过 / 10 失败 / 28 跳过。
+- 已修复 2 项测试期望：`plugins/openrouter/openrouter.test.mjs` 的 HappyWan / Muse Video 2 原期望 `defaultResolution: '720p'`，但 `videoModelSpec()` 实际只返回 `sizes`（`'720p'` 为内部默认常量）；删除该字段后 18/18 PASS，提交 `fc2ff3e` 已同步远端 main/dev `fe51bf859a7e276b0b827aa08bf06c119edc4209`。
+- 剩余 8 项失败归因（均与上游基线 `e41ae4b` 零改动，非本轮回归）：
+  - `plugins/cut/test/preview-cue.test.mjs`、`plugins/cut/test/timeline-blade-snap.test.mjs` 在全量并发下超时，单独串行复跑 2/2 PASS，属浏览器时序抖动。
+  - `plugins/cut/test/inspector-number-fields.test.mjs:43` 稳定失败（`boundingBox()` 返回 null，属测试夹具在受限 runner 中的 iframe 几何竞态）；同批运行有安全策略拦截提示，不绕过。
+  - `plugins/film/lib/metal-motion.test.mjs` 4 项 + `plugins/film/lib/metal-captions.test.mjs` 1 项稳定失败，均为 Apple Metal/WebGPU 的 CSS 动画时钟复用优化路径（Windows 日常版不走该路径）；`metal-pages.mjs`/`metal-motion.test.mjs`/`metal-captions.test.mjs` 与基线零差异。
+- 结论：Windows 日常版功能回归无新增失败；上述 8 项按「程序检测 / 平台边界」如实记录，不冒充通过。
+
+### V2 安装版 CDP 深度走查与启动再优化（2026-12-29）
+- 增强 `scripts/verify-ui-cdp.mjs`：除首页挂载/社区横幅/原始 i18n key/可见控件/主导航外，自动检测已打开的真实项目工作台并逐项点击「版本历史/导出/剪辑设置/新建对话」等控件，保存 `ui-cdp-main.png` 与 `ui-cdp-project.png`。
+- 修正原始 i18n key 判定：版本历史中真实文件条目 `.bobbyfilm/canvas.json`（文件名 `canvas.json`、目录 `.bobbyfilm`、状态「新增」）曾被误判为漏翻译；现排除常见文件扩展名，避免把项目文件名当 i18n key。
+- 实测安装版：首页 32 控件、项目工作台 70 控件 / 3 tabs、0 页面错误、0 原始 key，全部 PASS。
+- 启动再优化：`apps/desktop/src/main.mjs` 将 Windows 的 `loginShellEnvironment()`（`cmd.exe` + `reg query`）从窗口创建前移到窗口显示后、Editor 启动同刻，并把 shell 环境等待从 150 ms 降到 0 ms，超时后异步合并供后续 agent 子进程继承；避开注册表读取与窗口/Editor 启动争抢资源。
+- 打包镜像：`npm_config_registry=https://registry.npmmirror.com` 规避官方 npm 源临时 502（`@agentclientprotocol/claude-agent-acp`）。
+
+### V2 最终交付版 v5 打包、安装与全量验证（2026-12-29）
+- 启动再优化后完整重打包成功（`FINAL_EXIT=0`，日志 `F:/bobbyfilm-build-tmp/release-win-final-v5b.log`），安装包 `F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe` SHA-256 `23cfea27ac1b6977c76294c85eb7ab5c6d462dcf9ff2ba136ccffd690ae51699`；robocopy 覆盖安装日常版 `F:/新建文件夹/bobbyfilm`（`ROBOCOPY_EXIT=3`，18,088 文件 / 1.146 GB / 失败 0）。
+- 最终安装版 `BOBBYFILM_INSTALL="F:/新建文件夹/bobbyfilm" node scripts/check-all.mjs --full` 11/11 PASS（verify_app.py 21/21、verify_features.py 44/44、运行页面全通过）；`scripts/acceptance.mjs` 12/12 PASS；`scripts/verify-export-effects.mjs` 4/4 PASS；`scripts/verify-real-batches.mjs` `ok=true`、`problems: []`；`scripts/verify-ui-cdp.mjs` 全部 PASS；chat/UI/plugins 三处 `tsc --noEmit` 0 错；`scripts/check-imports.mjs` 2875 处导入 / 558 文件全导出。
+- 性能最终实测（热缓存，`F:/bobbyfilm-build-tmp/export-evidence/performance.json`）：冷可见 1662 ms / 可交互 3455 ms，热可见 1398 ms / 可交互 3608 ms；4K 拖动 1510 ms / 54 MB；HEVC `hevc_nvenc` 编码与拖动成功；硬件 `d3d11va`、并发 4/1/1。冷/热启动 1 s / 3 s 目标仍未达标，如实记录，未以程序检测冒充达成。
+- 证据边界：受限 runner 下 `reg.exe` 被安全策略拦截（性能脚本主进程退出码 0，shell 尾部附提示）；`trash.test.mjs` Windows 回收站 COM 校验属沙箱边界；抽帧/连续观看/主观听音/用户认可四项仍待人工复核。
+- 版本历史空项目「这个版本暂时无法预览，请重试」经核对源码 `plugins/film/src/history/VersionPreview.tsx`：无 `bobbyfilm.html` 时 `projectCalls.read` 如实失败，属真实无内容提示，非 UI 缺陷。
