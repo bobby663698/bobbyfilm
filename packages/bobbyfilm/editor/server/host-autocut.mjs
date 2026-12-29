@@ -8,12 +8,15 @@
  * accepted, restored or undone from the project.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
+import { readable } from './project-paths.mjs';
+
+const FILM_FILE = 'bobbyfilm.html';
 
 export const HOST_AUTOCUT_FILE = 'host-autocut.json';
 const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -452,12 +455,165 @@ export function stageInput(stage, input) {
   return input ?? {};
 }
 
+/** Merge overlapping removal spans (milliseconds). */
+export function mergeSpans(spans) {
+  const sorted = (Array.isArray(spans) ? spans : [])
+    .map((s) => [Math.max(0, num(s?.startMs)), Math.max(0, num(s?.endMs))])
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  /** @type {number[][]} */
+  const out = [];
+  for (const [a, b] of sorted) {
+    const last = out.at(-1);
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** Film time after removing every accepted span before `ms`. */
+export function mapFilmTime(ms, spans) {
+  let t = num(ms);
+  if (!Number.isFinite(t)) return t;
+  for (const [a, b] of spans) {
+    if (t <= a) break;
+    if (t >= b) t -= b - a;
+    else t = a;
+  }
+  return r3(t);
+}
+
+/** Kept intervals of `[startMs, endMs]` once the accepted removal spans are cut out. */
+export function subtractSpans(startMs, endMs, spans) {
+  /** @type {number[][]} */
+  const kept = [];
+  let at = startMs;
+  for (const [a, b] of spans) {
+    if (b <= at) continue;
+    if (a >= endMs) break;
+    if (a > at) kept.push([at, Math.min(a, endMs)]);
+    at = Math.max(at, b);
+    if (at >= endMs) break;
+  }
+  if (at < endMs) kept.push([at, endMs]);
+  return kept;
+}
+
+/** Accepted removal spans from the saved rough-cut points and their decisions. */
+export function acceptedSpans(doc, decisions = {}) {
+  const rc = doc?.result?.['rough-cut'] ?? (doc?.stage === 'rough-cut' ? doc?.result : null);
+  const points = rc?.points ?? [];
+  return mergeSpans(points.filter((p) => p?.action === 'remove' && decisions[String(p.id)] === 'accept')
+    .map((p) => ({ startMs: p.startMs, endMs: p.endMs })));
+}
+
+const vttStamp = (ms) => {
+  const t = Math.max(0, Math.round(ms));
+  const h = Math.floor(t / 3_600_000), m = Math.floor(t / 60_000) % 60, s = Math.floor(t / 1000) % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(t % 1000).padStart(3, '0')}`;
+};
+const parseStamp = (h, m, s, ms) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(ms);
+const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '';
+
+/**
+ * Apply accepted rough-cut decisions to the real project film: trim/split `<video>` clips, shift their `at`,
+ * rewrite every referenced WebVTT track's cue and word timestamps, and keep an original snapshot for undo.
+ * @param {string} root @param {any} doc @param {Record<string, string>} decisions
+ */
+export async function applyRoughCutToFilm(root, doc, decisions = {}) {
+  const spans = acceptedSpans(doc, decisions);
+  const backupDir = join(root, 'host-autocut-backup');
+  await mkdir(backupDir, { recursive: true });
+  const filmBackup = join(backupDir, 'bobbyfilm.html');
+  let original;
+  try { original = await readFile(filmBackup, 'utf8'); }
+  catch {
+    try { original = await readFile(join(root, FILM_FILE), 'utf8'); }
+    catch { return { applied: false, spans, filmChanged: false, cuesShifted: 0, removedMs: 0, reason: 'NO_FILM' }; }
+    await copyFile(join(root, FILM_FILE), filmBackup);
+  }
+  /* Always rebuild from the original snapshot so accepting, restoring and undoing are idempotent. */
+  let text = original;
+  if (!spans.length) {
+    const current = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
+    const filmChanged = current !== original;
+    if (filmChanged) await writeAtomic(join(root, FILM_FILE), original);
+    let cuesShifted = 0;
+    for (const name of (await readdir(backupDir)).filter((f) => f !== 'bobbyfilm.html')) {
+      const target = join(root, name.replace(/__/g, '/'));
+      const saved = await readFile(join(backupDir, name), 'utf8');
+      if ((await readFile(target, 'utf8').catch(() => '')) !== saved) {
+        await writeAtomic(target, saved);
+        cuesShifted += 1;
+      }
+    }
+    return { applied: true, spans, filmChanged, cuesShifted, removedMs: 0, backupDir };
+  }
+
+  text = text.replace(/<video\b[^>]*>\s*<\/video>/gi, (whole) => {
+    const tag = whole.slice(0, whole.indexOf('>') + 1);
+    const src = attr(tag, 'src');
+    const t = /#t=([\d.]+),([\d.]+)/.exec(src);
+    if (!t) return whole;
+    const from = Number(t[1]), to = Number(t[2]);
+    const atMs = (Number(attr(tag, 'at')) || 0) * 1000;
+    const speed = Number(attr(tag, 'speed')) || 1;
+    if (!(to > from) || !(speed > 0)) return whole;
+    const startMs = atMs, endMs = atMs + ((to - from) / speed) * 1000;
+    const kept = subtractSpans(startMs, endMs, spans);
+    return kept.map(([s, e], i) => {
+      const newAt = mapFilmTime(s, spans) / 1000;
+      const newFrom = from + ((s - startMs) / 1000) * speed;
+      const newTo = from + ((e - startMs) / 1000) * speed;
+      let next = tag.replace(/#t=[\d.]+,[\d.]+/, `#t=${r3(newFrom)},${r3(newTo)}`);
+      if (/\bat="/i.test(next)) next = next.replace(/\bat="[^"]*"/i, `at="${r3(newAt)}"`);
+      else next = next.replace(/^<video\b/i, `<video at="${r3(newAt)}"`);
+      if (kept.length > 1) next = next.replace(/\bid="([^"]*)"/i, (_, id) => `id="${id}-cut${i + 1}"`);
+      return `${next}</video>`;
+    }).join('');
+  });
+  const filmChanged = text !== (await readFile(join(root, FILM_FILE), 'utf8').catch(() => ''));
+  if (filmChanged || !spans.length) await writeAtomic(join(root, FILM_FILE), text);
+
+  let cuesShifted = 0;
+  for (const tag of (filmChanged ? text.matchAll(/<track\b[^>]*>/gi) : [])) {
+    const src = attr(tag[0], 'src');
+    if (!src || src.includes('..') || /^[A-Za-z]:[\\/]/.test(src)) continue;
+    const kind = attr(tag[0], 'kind').toLowerCase();
+    if (kind && kind !== 'captions' && kind !== 'subtitles') continue;
+    const file = join(root, src);
+    const backup = join(backupDir, src.replace(/[\\/]/g, '__'));
+    let vtt;
+    try { vtt = await readFile(backup, 'utf8'); }
+    catch {
+      try { vtt = await readFile(file, 'utf8'); await copyFile(file, backup); }
+      catch { continue; }
+    }
+    const shifted = vtt
+      .replace(/(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})/g,
+        (_, ah, am, as, ams, bh, bm, bs, bms) => {
+          cuesShifted += 1;
+          const a = mapFilmTime(parseStamp(ah, am, as, ams), spans);
+          const b = Math.max(a, mapFilmTime(parseStamp(bh, bm, bs, bms), spans));
+          return `${vttStamp(a)} --> ${vttStamp(b)}`;
+        })
+      .replace(/<(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})>/g,
+        (_, h, m, s, ms) => `<${vttStamp(mapFilmTime(parseStamp(h, m, s, ms), spans))}>`);
+    if (shifted !== vtt) await writeAtomic(file, shifted);
+  }
+  return {
+    applied: true, spans, filmChanged, cuesShifted, backupDir,
+    removedMs: Math.round(spans.reduce((n, [a, b]) => n + (b - a), 0)),
+  };
+}
+
 /**
  * Run one stage or all seven, persisting the result in `host-autocut.json` so it survives project reopen while
  * every suggestion remains editable. Decisions on rough-cut points can be accepted, restored or undone.
  * @param {any} req @param {any} res @param {string} root @param {string} rest
+ * @param {{ queueExport?: () => Promise<string | null> }} [hooks]
  */
-export async function hostAutocutRoute(req, res, root, rest) {
+export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
   if (rest !== 'host-autocut' && !rest.startsWith('host-autocut/')) return false;
   const parts = rest.split('/').filter(Boolean);
   if (parts.length === 1) {
@@ -475,6 +631,20 @@ export async function hostAutocutRoute(req, res, root, rest) {
         for (const [name, fn] of Object.entries(STAGES)) {
           result[name] = fn(Object.prototype.hasOwnProperty.call(source, name) ? stageInput(name, source[name]) : stageInput(name, source));
         }
+      } else if (stage === 'rough-cut') {
+        const payload = stageInput('rough-cut', input);
+        const raw = !Array.isArray(input) && isRecord(input) ? input : {};
+        const suggestions = Array.isArray(payload) ? payload : (Array.isArray(payload?.suggestions) ? payload.suggestions : null);
+        /** @type {any[]} */
+        let detected = [];
+        const source = (Array.isArray(payload) ? raw.file : (payload?.file ?? payload?.source ?? payload?.media)) ?? raw.file ?? null;
+        if (!suggestions?.length && typeof source === 'string' && source.trim()) {
+          const found = detectRoughCutsFromMedia(readable(root, source));
+          if (!found.ok) throw new HttpError(422, found.reason);
+          detected = found.suggestions;
+        }
+        result = planRoughCut(suggestions?.length ? suggestions : detected, !Array.isArray(payload) && isRecord(payload) ? payload : {});
+        if (detected.length) result.detectedFromMedia = { file: source, suggestions: detected };
       } else if (Object.prototype.hasOwnProperty.call(STAGES, stage)) {
         result = /** @type {any} */ (STAGES[/** @type {keyof typeof STAGES} */ (stage)])(stageInput(stage, input));
       } else throw new HttpError(422, `unknown stage: ${stage}`);
@@ -496,12 +666,22 @@ export async function hostAutocutRoute(req, res, root, rest) {
     const pointId = String(body?.pointId ?? '');
     const decision = String(body?.decision ?? '');
     if (!pointId || !['accept', 'restore', 'undo'].includes(decision)) throw new HttpError(400, 'pointId and decision');
-    const points = saved.doc.result?.['rough-cut']?.points || [];
+    const rc = saved.doc.result?.['rough-cut'] ?? (saved.doc.stage === 'rough-cut' ? saved.doc.result : null);
+    const points = rc?.points || [];
     if (!points.some((/** @type {any} */ p) => String(p.id) === pointId)) throw new HttpError(422, 'UNKNOWN_POINT');
     const decisions = { ...(isRecord(saved.doc.decisions) ? saved.doc.decisions : {}), [pointId]: decision };
-    const doc = { ...saved.doc, decisions, savedAt: new Date().toISOString() };
+    /** @type {any} */
+    let applied = { applied: false, spans: [], filmChanged: false, cuesShifted: 0, removedMs: 0 };
+    if (body.apply !== false) applied = await applyRoughCutToFilm(root, saved.doc, decisions);
+    let exportJobId = null, exportError = null;
+    if (decision === 'accept' && applied.filmChanged && body.export !== false && hooks.queueExport) {
+      try { exportJobId = await hooks.queueExport(); }
+      catch (e) { exportError = String(/** @type {any} */ (e)?.message ?? e); }
+    }
+    const doc = { ...saved.doc, decisions, applied, savedAt: new Date().toISOString() };
     await writeAtomic(hostPath(root), `${JSON.stringify(doc, null, 2)}\n`);
-    return jsonThenTrue(res, 200, { ok: true, pointId, decision, decisions, undoable: true });
+    return jsonThenTrue(res, 200, { ok: true, pointId, decision, decisions, undoable: true,
+      applied, exportJobId, exportError });
   }
   return false;
 }
