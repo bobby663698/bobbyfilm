@@ -508,3 +508,10 @@
 - 新增 `mask-tracking.mjs` + `stage=mask-track`：钢笔/多边形点与 SVG 路径解析；FFmpeg 解码真实灰度帧，模板 SAD 逐帧跟随；遮挡置信度低时保持上一位置不跳变，离画标 `offscreen`，重入标 `reacquired`，`manualFixes` 可手动修正；输出可编辑关键帧与位移表达式，明确 `semanticSegmentation:false`、`exportReady:false`。单测 2/2（真实运动视频 + 真实遮挡区间 + 手动修正 + 路由）。
 - 新增 `film-split.mjs` + `stage=analysis-cut`：`detectScenes`/`detectBeats` 的真实检测结果或人工调整后的切点接入真实工程切分，拆分 `<video>` 的 `#t=`/`at`、保持总时长与字幕不变，备份原工程可精确撤销。单测 2/2。
 - 修复 `shot-detect.mjs#detectScenes` 真实缺陷：本机 ffmpeg 的 `showinfo` 不输出 `lavfi.scene_score`，导致 `parseSceneScores` 恒为空；改用 `select='gt(scene,…)',metadata=print:key=lavfi.scene_score`，真实红→蓝切点检出 `0.400000`；`remake-route.test.mjs` 6/6 通过。
+
+### V2 Codex §5 最终同版打包、安装与全量回归（2026-12-29 · 16:xx）
+- 最终提交 `65017b1`（Add real mask tracking, scene/beat film splitting and fix delivery false positives），已同步远端 main/dev `d58e926e44a8826173cef74cca905f288faa3760`。
+- 同版产物：`release/bobbyfilm-Setup-x64.exe` SHA-256 `ac765184a9e12ffa67db094dd2240cb03a6444a16dcc551bfe17b0e1ce967ef1`；`release/bobbyfilm-win-x64-v2.0.5.zip` SHA-256 `e02f9590dcc0f32e5c6bb4b66b8e0a48b66ff92f8e4dc946fae34dd6fd3b0e73`；`verify_package.py` 16/16 PASS。
+- 安装：NSIS 静默覆盖在本机返回退出码 2 未写入，沿用同版交付的 robocopy 同步 win-unpacked → `F:/新建文件夹/bobbyfilm`：19,706 文件复制、0 失败，`ROBOCOPY_EXIT=3`，`app.asar` 28770068 字节与构建一致。
+- 最终安装版端到端（真实 0759/混剪素材，全部 `ok=true`、`problems: []`）：`verify-host-signals-installed`（字幕校对/画面/声音/交付/蒙版跟踪/镜头切分）、`verify-refine-installed`（真实语音避让+取样调色+真实导出+14 条原片不变）、`verify-batch-selective`（14 条改 1、60 条选 3 改 2、取消/失败/仅重试、中断恢复）、`verify-p0-installed`、`verify-p0-real-export`、`verify-p0-decision-installed`、`verify-real-batches`。
+- 稳定性：`verify-refine-installed.mjs` 的 HTTP 客户端偶发 undici keep-alive `ECONNRESET`，改为 `connection: close` + 仅连接层瞬断重试一次（非功能绕过），复跑 `ok=true`。
