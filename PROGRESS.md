@@ -522,3 +522,9 @@
 - 新增 `plugins/film/server/delivery-review.mjs` + `POST /projects/:project/reviews/:outputId/delivery`：对已登记成片做真实 `measurePicture`/`measureAudio`/`scanDelivery`，把带影片与毫秒时间点、证据边界的发现追加到同一文件哈希的审片报告；随后经既有 `PATCH /reviews/:outputId/findings/:findingId` 标 `to-fix`（返修）与 `watched`/`listened`（复查）。单测 2/2（真实暗场视频 → 发现 → 返修/复查 → 持久化）。
 - 新增 `scripts/verify-effects-delivery-installed.mjs` 安装版端到端验证脚本。
 - `check-all.mjs`、`tsc --noEmit -p plugins`、`check-imports.mjs` 全通过。
+
+### V2 Codex §5 商品研究及贴图与安装版路径修复（2026-12-29 · 17:xx）
+- 新增 `packages/bobbyfilm/editor/server/product-research.mjs` + `POST /projects/:project/product-research`：扫描工程内真实图片素材，用 FFmpeg 解码真实 RGB 帧测亮度/饱和度/色相并给出色系标签，按字节 SHA-256 去重；从文件名/口播/字幕定位插入时间，品牌与「本件/同款/比较款」只按显式证据判定，未确认候选保持待核，结构字段一律标 `unverified`；支持真实 `<img>` 时间线插入、替换、隐藏与精确撤销快照。单测 2/2。
+- 修复安装版打包路径：`plugins/film/server/clip-effects-apply.mjs` 转发到 kernel 实现（与 `clip-effects.mjs` 一致），解决 `server.mjs` 在 asar 中找不到模块导致 film 插件 500 的真实问题；并经 asar 文件头核对新增模块路径全部存在。
+- 安装版端到端新验证：`scripts/verify-effects-delivery-installed.mjs` 通过（真实单片段特效烘焙 → 真实导出 → 交付检查写入审片报告 → `to-fix`/`watched` 返修复查 → 关闭特效精确还原）；新增 `scripts/verify-product-research-installed.mjs`。
+- 安装版全量回归 8/8 全部 `ok=true`、`problems: []`；同版产物 SHA-256 `13dd98581d8e4b69bbeff6b3828756fe94ac8a4817e16db3c23e926642999096`（安装包）/ `2bd85650ff61df5e840a3fc3a0c4ae9519047003a632d6c17a43c8c78d79f02f`（zip），`verify_package.py` 16/16 PASS。

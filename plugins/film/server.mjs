@@ -78,6 +78,7 @@ import { APPLYABLE, clipsOf, planApply } from './server/capability-apply.mjs';
 import { autoDuckingRoute } from './server/auto-ducking.mjs';
 import { autoColorRoute } from './server/auto-color-apply.mjs';
 import { clipEffectsRoute } from './server/clip-effects-apply.mjs';
+import { productResearchRoute } from './server/product-research.mjs';
 import { revOf } from './server/film.mjs';
 import { readFilmFile } from './lib/film-doc.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
@@ -1231,6 +1232,16 @@ export default (editor) => {
         readFilm: readProjectFilm,
         editFilm: editProjectFilm,
         revOf,
+      });
+    },
+    /* Real product research: scan local image assets, measure real pixel colour, dedupe by byte hash,
+       propose spoken-time insert points and insert/replace/hide picture overlays through one undoable edit. */
+    'POST /projects/:project/product-research': async ({ req, res, params }) => {
+      const at = await root(params.project);
+      const body = /** @type {any} */ (await editor.readJson(req));
+      return await productResearchRoute(req, res, at, body, {
+        readFilm: readProjectFilm,
+        editFilm: editProjectFilm,
       });
     },
     'POST /projects/:project/capability/undo': async ({ req, params }) => {
