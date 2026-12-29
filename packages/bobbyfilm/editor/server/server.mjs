@@ -1703,8 +1703,19 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     if (await remakeRoute(req, res, project.path, rest)) return;
     /* 05 Avatar: authorised identity/voice draft, audio-aligned subtitles and provenance into Cut */
     if (await avatarRoute(req, res, project.path, rest)) return;
-    /* Batch 5: host video auto-cut suggestions persisted as editable, undoable project state */
-    if (await hostAutocutRoute(req, res, project.path, rest)) return;
+    /* Batch 5: host video auto-cut suggestions persisted as editable, undoable project state;
+       accepting a rough cut writes the project film and queues a real export through the film plugin. */
+    if (await hostAutocutRoute(req, res, project.path, rest, {
+      queueExport: async () => {
+        const ask = { kind: 'video', codec: 'h264', fps: 30, audio: true, hardware: true, label: '主播粗剪接受后导出' };
+        const askReq = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(ask)); } };
+        /** @type {any} */
+        let answer = null;
+        const askRes = { writeHead() {}, end(buf) { try { answer = JSON.parse(String(buf)); } catch { /* no JSON */ } } };
+        await pluginServers.route(askReq, askRes, 'film', ['projects', project.id, 'exports'], new URL('http://127.0.0.1/'));
+        return answer?.export?.id ?? null;
+      },
+    })) return;
     /* Batch 4 · 15: isolate a damaged timeline and recover the last valid version */
     if (await timelineRecoveryRoute(req, res, project.path, rest)) return;
     /* Batch 4 · 15: six logical folders, legacy associations without copying media */

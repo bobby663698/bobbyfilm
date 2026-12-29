@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -207,5 +207,71 @@ test('waste spans are detected from a real source video with measured timecodes'
     const plan = planRoughCut(found.suggestions);
     assert.equal(plan.points.length, found.suggestions.length);
     assert.ok(plan.points.every((p) => p.endMs > p.startMs && p.undoable && !p.destructive));
+    /* The single stage route detects waste spans from the real file when no suggestions are supplied. */
+    const res = t();
+    const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ stage: 'rough-cut', input: { file: 'assets/with-silence.mp4' } })); } };
+    await mkdir(join(dir, 'assets'), { recursive: true });
+    await writeFile(join(dir, 'assets/with-silence.mp4'), await readFile(file));
+    assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut'), true);
+    assert.ok(res.body.result.detectedFromMedia.suggestions.length >= 1);
+    assert.ok(res.body.result.points.length >= 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('accepting a rough cut edits the real film, shifts VTT cues, restores on undo and queues export', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bf-host-apply-'));
+  try {
+    const originalFilm = '<!doctype html><html><body><section>\n'
+      + '  <video id="v1" src="assets/a.mp4#t=0,10"></video>\n'
+      + '  <video id="v2" src="assets/b.mp4#t=0,5" at="10"></video>\n'
+      + '</section><track kind="captions" src="captions/a.vtt"></body></html>\n';
+    const originalVtt = 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nA\n\n00:00:11.000 --> 00:00:13.000\nB\n';
+    await writeFile(join(dir, 'bobbyfilm.html'), originalFilm);
+    await mkdir(join(dir, 'captions'));
+    await writeFile(join(dir, 'captions/a.vtt'), originalVtt);
+    const post = async (body, hooks) => {
+      const res = t();
+      const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } };
+      assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut', hooks), true);
+      return res.body;
+    };
+    await post({ stage: 'rough-cut', input: { suggestions: [
+      { id: 'a', startMs: 1000, endMs: 3000, category: 'slate', reason: '开拍口令', confidence: 0.98 },
+      { id: 'b', startMs: 4000, endMs: 5000, category: 'pause', reason: '口播回答', confidence: 0.99,
+        context: { completeQuestion: true, correctAnswer: true } },
+    ] } });
+
+    let queued = 0;
+    const decision = async (pointId, d, hooks) => {
+      const res = t();
+      const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId, decision: d })); } };
+      assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut/decision', hooks), true);
+      return res.body;
+    };
+    const accepted = await decision('a', 'accept', { queueExport: async () => { queued += 1; return 'job-1'; } });
+    assert.equal(accepted.applied.filmChanged, true);
+    assert.equal(accepted.applied.removedMs, 2000);
+    assert.equal(accepted.exportJobId, 'job-1');
+    assert.equal(queued, 1);
+    const edited = await readFile(join(dir, 'bobbyfilm.html'), 'utf8');
+    assert.match(edited, /#t=0,1/);
+    assert.match(edited, /#t=3,10/);
+    assert.match(edited, /at="1"/);
+    assert.match(edited, /at="8"/);
+    assert.equal((edited.match(/<video\b/g) ?? []).length, (edited.match(/<\/video>/g) ?? []).length);
+    const shifted = await readFile(join(dir, 'captions/a.vtt'), 'utf8');
+    assert.match(shifted, /00:00:00\.000 --> 00:00:01\.000/);
+    assert.match(shifted, /00:00:09\.000 --> 00:00:11\.000/);
+
+    /* Accepting again is idempotent: rebuilt from the original snapshot, not cut twice or exported twice. */
+    await decision('a', 'accept', { queueExport: async () => { queued += 1; return 'job-2'; } });
+    assert.equal(await readFile(join(dir, 'bobbyfilm.html'), 'utf8'), edited);
+    assert.equal(queued, 1);
+
+    /* Undo restores the original film and caption times. */
+    const undone = await decision('a', 'undo');
+    assert.equal(undone.applied.filmChanged, true);
+    assert.equal(await readFile(join(dir, 'bobbyfilm.html'), 'utf8'), originalFilm);
+    assert.equal(await readFile(join(dir, 'captions/a.vtt'), 'utf8'), originalVtt);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
