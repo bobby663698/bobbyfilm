@@ -258,12 +258,16 @@ export function mapCaptionTime(points, acceptedIds, tMs) {
  * Cross-check recognized cues against the user's TXT script and brand/product glossary. Preserves the spoken
  * wording and line breaks of retained cues; never guesses a word, never emits an empty cue, and marks digits,
  * amounts, years, negations and glossary terms for listening review when they disagree.
- * @param {{ recognized?: any[], txt?: string, glossary?: string[] }} input
+ * @param {{ recognized?: any[], txt?: string, glossary?: string[], crossTerms?: string[], independent?: boolean, referenceSource?: string }} input
  */
 export function crossCheckCaptions(input) {
   const txt = String(input?.txt ?? '');
+  const independent = input?.independent !== undefined ? input.independent === true : txt.trim().length > 0;
+  const referenceSource = String(input?.referenceSource ?? '').trim() || (independent ? 'user-txt' : 'none');
   /** @type {string[]} */
   const glossary = (Array.isArray(input?.glossary) ? input.glossary : []).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
+  /** @type {string[]} */
+  const crossTerms = (Array.isArray(input?.crossTerms) ? input.crossTerms : []).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
   const cues = (Array.isArray(input?.recognized) ? input.recognized : []).filter(isRecord).map((c, i) => {
     const text = String(c.text ?? '').trim();
     if (!text) return { id: String(c.id ?? `cue-${i + 1}`), start: num(c.start), end: num(c.end), text: '', status: 'empty', issues: [], confirmed: false, review: true };
@@ -271,24 +275,32 @@ export function crossCheckCaptions(input) {
     const issues = [];
     const check = (kind, re) => {
       for (const m of text.match(re) || []) {
-        if (!txt.includes(m)) issues.push({ type: kind, term: m });
+        if (independent && !txt.includes(m)) issues.push({ type: kind, term: m });
       }
     };
-    check('number', /\d+(?:\.\d+)?|[一二三四五六七八九十百千万两零〇佰仟]+(?=元|块|万|千|年|个|件|天|次)/g);
-    check('amount', /(?:¥|￥)\s*\d+(?:\.\d+)?|[0-9一二三四五六七八九十百千万两零〇佰仟]+(?:\.\d+)?\s*(?:元|块|万|千)/g);
-    check('year', /(?:19|20)\d{2}\s*年?/g);
-    check('negation', /不|没|无|别|非|未|never|not|no\b/gi);
-    for (const term of glossary) if (text.includes(term) && !txt.includes(term)) issues.push({ type: 'glossary', term });
+    if (independent) {
+      check('number', /\d+(?:\.\d+)?|[一二三四五六七八九十百千万两零〇佰仟]+(?=元|块|万|千|年|个|件|天|次)/g);
+      check('amount', /(?:¥|￥)\s*\d+(?:\.\d+)?|[0-9一二三四五六七八九十百千万两零〇佰仟]+(?:\.\d+)?\s*(?:元|块|万|千)/g);
+      check('year', /(?:19|20)\d{2}\s*年?/g);
+      check('negation', /不|没|无|别|非|未|never|not|no\b/gi);
+      for (const term of glossary) if (text.includes(term) && !txt.includes(term)) issues.push({ type: 'glossary', term });
+    }
+    /* Brand/product glossary and cross-film terms are independent sources even without a user TXT script. */
+    for (const term of glossary) if (text.includes(term) && crossTerms.length && !crossTerms.includes(term)) issues.push({ type: 'glossary', term });
+    const status = issues.length ? 'review' : independent ? 'ok' : 'unverified';
     return {
       id: String(c.id ?? `cue-${i + 1}`),
       start: num(c.start), end: num(c.end), text,
-      status: issues.length ? 'review' : 'ok',
+      status,
       issues, confirmed: false, review: issues.length > 0,
       timecode: r3(num(c.start)),
-      expect: issues.length ? '回听确认，不猜词' : '',
+      expect: issues.length ? '回听确认，不猜词' : independent ? '' : '无独立原声识别或用户 TXT，未完成校对',
     };
   });
-  return { ok: true, cues, pending: cues.filter((c) => c.status !== 'ok').length, originalWordingPreserved: true };
+  return {
+    ok: true, cues, pending: cues.filter((c) => c.status !== 'ok').length,
+    originalWordingPreserved: true, independent, referenceSource,
+  };
 }
 
 /**

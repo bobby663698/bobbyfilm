@@ -21,8 +21,9 @@ const arg = (/** @type {string} */ name, /** @type {string} */ fallback) => {
 };
 const ROOT = resolve(arg('--repo', join(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..')));
 const OUT = resolve(arg('--out-dir', join(ROOT, 'acceptance-out')));
-const BUILD = arg('--build', '');
-const INSTALL = arg('--install', '');
+const DEFAULT_BUILD = 'F:/bobbyfilm-build-tmp/release/win-x64/out/bobbyfilm-Setup-x64.exe';
+const BUILD = arg('--build', process.env.BOBBYFILM_BUILD || (existsSync(DEFAULT_BUILD) ? DEFAULT_BUILD : ''));
+const INSTALL = arg('--install', process.env.BOBBYFILM_INSTALL || 'F:/新建文件夹/bobbyfilm');
 const ONLY = arg('--case', 'all');
 const startedAt = new Date();
 const started = Date.now();
@@ -32,6 +33,13 @@ const rows = [];
 const sha256 = (/** @type {string} */ file) => {
   if (!existsSync(file)) return '';
   return createHash('sha256').update(readFileSync(file)).digest('hex');
+};
+const gitCommit = () => {
+  try {
+    const head = readFileSync(join(ROOT, '.git/HEAD'), 'utf8').trim();
+    const ref = /^ref:\s*(.+)$/.exec(head);
+    return ref ? readFileSync(join(ROOT, '.git', ref[1]), 'utf8').trim().slice(0, 40) : head.slice(0, 40);
+  } catch { return ''; }
 };
 const volumes = () => {
   try {
@@ -150,6 +158,8 @@ const report = {
   finishedAt: new Date().toISOString(),
   elapsedSec: Math.round((Date.now() - started) / 100) / 10,
   host: { machine: process.env.COMPUTERNAME || '', user: process.env.USERNAME || '', os: process.platform, node: process.version, repo: ROOT, outputDir: OUT },
+  commit: gitCommit(),
+  install: INSTALL,
   build: BUILD ? { path: BUILD, exists: existsSync(BUILD), sha256: sha256(BUILD), bytes: existsSync(BUILD) ? statSync(BUILD).size : 0 } : null,
   volumes: vol,
   results: rows,
@@ -166,6 +176,8 @@ const textPath = join(OUT, `acceptance-${stamp}.txt`);
 const lines = [
   `BobbyFilm acceptance report ${stamp}`,
   `Build: ${BUILD ? `${BUILD} sha256=${report.build.sha256}` : '(none given)'}`,
+  `Commit: ${report.commit || '(none)'}`,
+  `Install: ${INSTALL}`,
   `Host: ${report.host.user}@${report.host.machine} ${process.platform} ${process.version}`,
   `Elapsed: ${report.elapsedSec} s`,
   `Counts: passed=${counts.passed} failed=${counts.failed} not-run=${counts['not-run']} blocked=${counts.blocked}`,

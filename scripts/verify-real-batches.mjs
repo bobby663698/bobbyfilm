@@ -75,7 +75,6 @@ for (const batch of BATCHES) {
   const srt = (await readdir(subDir)).filter((f) => f.toLowerCase().endsWith('.srt')).sort();
   if (mp4.length !== EXPECTED[batch]) problems.push(`${batch}: expected ${EXPECTED[batch]} clips, got ${mp4.length}`);
   if (srt.length !== mp4.length) problems.push(`${batch}: ${mp4.length} clips vs ${srt.length} SRT`);
-  const allText = [];
   for (let i = 0; i < mp4.length; i++) {
     const stem = mp4[i].replace(/\.mp4$/i, '');
     const sub = srt.find((f) => f.replace(/\.srt$/i, '') === stem);
@@ -92,8 +91,14 @@ for (const batch of BATCHES) {
       problems.push(`${batch}/${sub}: last cue ${lastEnd}ms exceeds video ${media.durationMs}ms`);
     }
     const transcript = cues.map((c) => c.text.replace(/\n/g, ' ')).join(' ');
-    allText.push(transcript);
-    const cross = crossCheckCaptions({ recognized: cues, txt: allText.join(' '), glossary: GLOSSARY });
+    /* Never use the current SRT as its own reference: that would hide every error. Without an independent TXT
+       script or a fresh ASR pass, brand/product terms are cross-checked against the filename and glossary, and
+       the remaining cues stay explicitly `unverified` instead of claiming a passed proofread. */
+    const crossTerms = GLOSSARY.filter((g) => mp4[i].toLowerCase().includes(g.toLowerCase()));
+    const cross = crossCheckCaptions({
+      recognized: cues, txt: '', glossary: GLOSSARY, crossTerms,
+      independent: false, referenceSource: 'no-independent-script',
+    });
     const audio = planHostAudio({
       spans: cues.filter((c) => c.end > c.start).map((c) => [c.start / 1000, c.end / 1000]),
       duration: media.durationMs / 1000,
@@ -150,6 +155,9 @@ const summary = {
   groups: grouped.groups.length,
   standalone: { '0759': g759?.members[0], '0760': g760?.members[0] },
   reviewCues: captions.filter((c) => c.status === 'review').length,
+  unverifiedCues: captions.filter((c) => c.status === 'unverified').length,
+  independentScript: false,
+  referenceSource: 'no-independent-script',
   deliveryPending: delivery.pending,
   evidenceBoundary: delivery.evidenceBoundary,
   problems,
