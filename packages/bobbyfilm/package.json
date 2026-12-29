@@ -63,6 +63,7 @@
     "./kernel/server/clip-effects": "./editor/server/clip-effects.mjs",
     "./kernel/server/clip-effects-apply": "./editor/server/clip-effects-apply.mjs",
     "./kernel/server/host-media-analyze": "./editor/server/host-media-analyze.mjs",
+    "./kernel/server/product-research": "./editor/server/product-research.mjs",
     "./kernel/server/ffmpeg-bin": "./editor/server/ffmpeg-bin.mjs",
     "./kernel/server/compatibility": "./editor/server/compatibility.mjs",
     "./kernel/server/screening": "./editor/server/screening.mjs",

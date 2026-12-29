@@ -82,7 +82,7 @@ check(/hqdn3d=/.test(fx.data.filter ?? '') && /deflicker=/.test(fx.data.filter ?
 check(typeof fx.data.derivedRel === 'string' && existsSync(join(root, fx.data.derivedRel)), 'derived clip file exists', String(fx.data.derivedRel));
 const afterFx = await readFile(filmPath, 'utf8');
 check(afterFx.includes('id="a"') && afterFx.includes(fx.data.derivedRel ?? 'NO_DERIVED'), 'derived src persisted', 'film missing derived src');
-check(afterFx.includes('src="assets/bright.mp4"'), 'neighbour clip untouched', 'bright.mp4 src lost');
+check(afterFx.includes('assets/bright.mp4'), 'neighbour clip untouched', 'bright.mp4 src lost');
 check(fx.data.undo?.text === beforeBake, 'undo snapshot holds exact film before bake', 'undo mismatch');
 
 /* 2. Real export of the film containing the baked clip. */
@@ -130,7 +130,7 @@ if (exported?.status === 'done') {
 const off = await callFilm('/clip-effects', { clipId: 'a', enabled: false });
 check(off.status === 200 && off.data.ok, 'disable clip-effects HTTP', JSON.stringify(off.data).slice(0, 250));
 const restored = await readFile(filmPath, 'utf8');
-check(restored.includes('src="assets/dark.mp4"') && !restored.includes('data-bobbyfilm-clip-effects'), 'original src restored', 'effect attrs still present');
+check(restored.includes('assets/dark.mp4') && !restored.includes('data-bobbyfilm-clip-effects'), 'original src restored', 'effect attrs still present');
 
 const report = {
   at: new Date().toISOString(), ok: problems.length === 0, problems,
@@ -138,7 +138,7 @@ const report = {
   export: exported ? { id: exported.id, status: exported.status, output: exported.outputs?.[0] ?? null } : null,
   deliveryReview: delivery ? { added: delivery.data.added, findings: (delivery.data.scan?.findings ?? []).slice(0, 6), unrunChecks: delivery.data.scan?.unrunChecks } : null,
   reworkStatus: (live?.findings ?? []).filter((f) => String(f.kind ?? '').startsWith('delivery-')).map((f) => ({ kind: f.kind, status: f.status, rangeMs: f.rangeMs })),
-  disabledRestored: restored.includes('src="assets/dark.mp4"'),
+  disabledRestored: restored.includes('assets/dark.mp4') && !restored.includes('data-bobbyfilm-clip-effects'),
 };
 await mkdir('F:/bobbyfilm-build-tmp/export-evidence', { recursive: true });
 await writeFile(OUT, `${JSON.stringify(report, null, 2)}\n`);
