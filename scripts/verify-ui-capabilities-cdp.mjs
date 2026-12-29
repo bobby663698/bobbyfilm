@@ -39,20 +39,28 @@ if (!project) throw new Error('No real project available to open in the GUI');
 const errors = [];
 const startErrors = errors.length;
 
-/* Open the real project through the desktop app's own project card, so the window creates a properly bounded
-   WebContentsView, then enable the developer capability entries on that workbench and reload it in place. */
-/* A docked community or dialog panel left open from an earlier walk can cover the project cards. */
-await app.keyboard.press('Escape').catch(() => {});
-await app.waitForTimeout(250);
-const card = app.locator('[data-home-project]:visible').filter({ hasText: project.name }).first();
-await card.waitFor({ state: 'visible', timeout: 15_000 });
-/* A docked side-page host can still overlap the card grid; dispatch the card's own click through the DOM. */
-await card.evaluate((el) => el.click());
+/* Reuse an already-open project workbench; otherwise open the real project through the desktop app's own
+   project card so the window creates a properly bounded WebContentsView. */
 const findProjectPage = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/projects/'));
-let page = null;
-for (let i = 0; i < 30 && !page; i++) {
-  page = findProjectPage() ?? null;
-  if (!page) await new Promise((r) => setTimeout(r, 300));
+let page = findProjectPage() ?? null;
+if (!page) {
+  /* A docked community or dialog panel left open from an earlier walk can squeeze the home column to zero width.
+     Return to the Projects view before looking for the project cards (do not toggle the sidebar trigger, which
+     itself docks a panel and narrows the column). */
+  await app.keyboard.press('Escape').catch(() => {});
+  await app.waitForTimeout(200);
+  if (!(await app.locator('[data-home-project]:visible').count())) {
+    await app.locator('[data-navigation-page="projects"]').first().evaluate((el) => el.click());
+    await app.waitForTimeout(400);
+  }
+  const card = app.locator('[data-home-project]:visible').filter({ hasText: project.name }).first();
+  await card.waitFor({ state: 'visible', timeout: 15_000 });
+  /* A docked side-page host can still overlap the card grid; dispatch the card's own click through the DOM. */
+  await card.evaluate((el) => el.click());
+  for (let i = 0; i < 30 && !page; i++) {
+    page = findProjectPage() ?? null;
+    if (!page) await new Promise((r) => setTimeout(r, 300));
+  }
 }
 if (!page) throw new Error('Desktop app did not open a project workbench after clicking the real project card');
 page.on('pageerror', (e) => errors.push(e.message));
@@ -99,8 +107,37 @@ check(panelText.includes('78'), 'full capability catalog loaded');
 await page.screenshot({ path: OUT, fullPage: false });
 console.log(`Screenshot: ${OUT}`);
 
+/* 1b. Unified assets search exposes the brand class with real built-in brand kits (Codex §5-01).
+   Open the chat-side library drawer through its 素材 button, then pick a built-in category so the drawer
+   switches from project media to the built-in library and mounts the unified search box. */
+await page.keyboard.press('Escape').catch(() => {});
+/* The chat column may be folded away (editor fullscreen); its 素材 button is then zero-width. */
+if ((await page.locator('#bf-chat').evaluate((el) => el.getBoundingClientRect().width)) < 10) {
+  await page.locator('[data-editor-fullscreen]').evaluate((el) => el.click());
+  await page.waitForTimeout(450);
+}
+await page.evaluate(() => {
+  const e = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.innerText || '').trim() === '素材' && x.getBoundingClientRect().width > 0);
+  e?.click();
+});
+await page.locator('[data-workspace-library]').waitFor({ state: 'visible', timeout: 10_000 });
+await page.evaluate(() => {
+  const e = [...document.querySelectorAll('[data-editor-library] button')].find((x) => x.innerText.trim() === '特效');
+  e?.click();
+});
+const search = page.locator('[data-drawer-search] input');
+await search.waitFor({ state: 'visible', timeout: 10_000 });
+await search.fill('黑金');
+await page.waitForTimeout(300);
+const classChips = await page.locator('[data-asset-search-filters]').innerText();
+check(/品牌\s*[1-9]/.test(classChips), 'brand class chip has real items', classChips.replace(/\s+/g, ' ').slice(0, 120));
+const kitCards = await page.locator('[data-library-card^="brand/"]').count();
+check(kitCards > 0, 'built-in brand kit listed in unified search', `${kitCards} card(s)`);
+check(!/plugin\.cut\.assetDrawer|plugin\.cut\.capability/.test(await page.locator('[data-editor-library]').innerText().catch(() => '')), 'no raw library i18n key');
+await page.keyboard.press('Escape').catch(() => {});
+
 /* 2. ReviewCenter -> independent screening window, with three-column playback and three-state filters. */
-await capButton.evaluate((el) => el.click()).catch(() => {});
+if (!(await panel.isVisible())) await capButton.evaluate((el) => el.click()).catch(() => {});
 await reviewButton.evaluate((el) => el.click());
 await page.locator('[data-review-center-screening]').waitFor({ state: 'visible' });
 await page.locator('[data-review-center-screening]').click();

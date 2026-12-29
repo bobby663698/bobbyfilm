@@ -553,3 +553,7 @@
 - 修复验证脚本误报：`scripts/verify_release.mjs` 原把真实工程里的 `voice.wav` / `sfx.wav` / `bgm.wav` 当未翻译 i18n key，补文件扩展名白名单（与 `verify-ui-cdp.mjs` 一致）；`verify-ui-cdp.mjs` 与 `verify-ui-capabilities-cdp.mjs` 在导航前先关闭停靠侧页覆盖层，避免点击被拦截。
 - 启动性能实测（性能脚本以 CDP `/json/version` 与 DOM 挂载计时）：冷 `visible=5193 ms / interactive=8776 ms`，热 `visible=1183 ms / interactive=3457 ms`；`editor.log` 内 `window visible` 冷 2897 ms / 热 984 ms，`first page drawn` 已早于 `projects listed`（并行首页优化生效）。1 s / 3 s 目标仍未完全达标，如实保留；4K 拖动 `1429 ms / 46 MB`、`hevc_nvenc`、硬件 `d3d11va`、并发 4/1/1；受限 runner 的 `reg.exe` 安全策略拦截如实记录。
 - 证据边界不变：程序检测、抽帧、连续观看、主观听音、用户认可五类分开；连续观看/主观听音/用户认可、外部授权 Avatar/Seedance/阿里音乐、语义分割与钢笔 GUI、Mac 均不宣称完成。
+
+### 最终 GUI 证据补强：统一素材搜索品牌套件（2026-12-29 · 20:xx）
+- `scripts/verify-ui-capabilities-cdp.mjs` 补 Codex §5-01 的安装版真实 GUI 证据：复用已打开的项目工作台（或先回「项目」页展开首页卡片再打开），从聊天栏「素材」入口打开库抽屉并切到内置分类「特效」，在统一搜索框输入「黑金」后真实命中「品牌 1」分类与 `brand/luxury-noir` 卡片，无 `plugin.cut.assetDrawer` 原始 key；同时保留 4 个真实信号按钮、78 项能力目录、ReviewCenter → 独立审片窗口三栏、三态筛选、五态批注、9:16 播放器、0 页面错误。结果 `ok=true problems=0`。
+- 仅验证脚本改动，不涉及源码与安装包；同版哈希不变，`check-all.mjs --full` 11/11 PASS 复核通过。
