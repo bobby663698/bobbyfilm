@@ -10,7 +10,8 @@ const index = /** @type {{ groups: Record<string, { id: string }[]>, items: any[
 const LANGS = ['en', 'zh-CN', 'ja', 'ko', 'es'];
 
 test('the library of BobbyFilm itself is what the editor is made of: the line of words, and an animation\'s "none" for each moment', () => {
-  assert.deepEqual(index.items.map((i) => i.id), ['text/text', 'text/motions/in-none', 'text/motions/loop-none', 'text/motions/out-none', 'motions/glitch', 'motions/neon', 'motions/marquee', 'motions/count', 'motions/bars', 'motions/wipe', 'motions/grid', 'motions/rise']);
+  /* 3 built-in brand kits (unified library search) are shipped beside the text and motion built-ins */
+  assert.deepEqual(index.items.map((i) => i.id), ['text/text', 'text/motions/in-none', 'text/motions/loop-none', 'text/motions/out-none', 'motions/glitch', 'motions/neon', 'motions/marquee', 'motions/count', 'motions/bars', 'motions/wipe', 'motions/grid', 'motions/rise', 'brand/luxury-noir', 'brand/atelier-warm', 'brand/studio-clean']);
   for (const item of index.items) for (const lang of LANGS) assert.ok(item.name?.[lang], `${item.id} has no ${lang} name`);
   /* the line of words, its page and typefaces there */
   const about = JSON.parse(readFileSync(join(builtInRoot(), 'text/text/saved.json'), 'utf8'));

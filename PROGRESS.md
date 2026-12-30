@@ -612,3 +612,7 @@
 - **桌面端完整测试**：`apps/desktop/src/*.test.mjs` 并行全跑 715 项（701 通过、2 失败、1 取消、11 跳过；日志见 `round-02/desktop-tests.log`，沙箱拦截 `reg.exe`）。3 项 `not ok` 单独复跑全部通过：`agents.test.mjs:725`（Windows 弹窗脚本，11.6 s 内未完成）、`chat-audio-ui.test.mjs:21`（120 s 超时，单独 5/5 通过）、`local-agents-ipc.test.mjs:9`（50 ms 日志写盘等待，并行负载下超时）。结论：0 项确认产品回归，并行失败保留原始日志。
 - **P1-12~20 补充实测**：`round-02/p1-12-20.json` 现 26 项：18 通过、1 失败、7 未验。新增 `bobbyfilm.ui.v1` 真实切换 Chat→重开保住偏好（P1-19c 通过）；P1-12e 应用品牌到片段仍失败，原因是 GUI 打开的首张项目卡属于 P0-05 全批正在改写的工程，待全批结束后用独立专用项目复测。
 - **GitHub 同步**：`git ls-remote` 与 `git push --dry-run` 均正常（本地 `dev/v2-first-batch` ahead 11 / behind 0），实际推送两次分别被 `Empty reply from server` 与 `schannel: server closed abruptly (missing close_notify)` 阻断，未强推、未上传素材凭据；`main` ahead 1 / behind 128 仍保持不快进。
+
+### 夜间开发 Round-09：P2 服务端测试与内置品牌套件期望修正（2026-12-30 · 10:0x）
+- `packages/bobbyfilm/editor/server/*.test.mjs` 368 项：首轮 360 通过、1 失败、7 跳过（日志 `round-02/editor-server-tests.log`）。失败原因：`library.test.mjs` 仍按旧版内置素材清单断言 12 项，而统一素材搜索已实际新增 3 套内置黑金/暖调/极简品牌套件（`brand/luxury-noir`、`brand/atelier-warm`、`brand/studio-clean`）；按已发布真实清单把期望改为 15 项后 8/8 通过，未放宽断言（仍精确 deepEqual）。
+- `scripts/verify-p1-12-20.mjs` 扩展：新增隔离项目真实品牌应用/撤销/重开（避开 P0-05 正在改写的工程）、`bobbyfilm.ui.v1` 重开持久化、工程历史版本保存与检出恢复、P1-15 已安装版效果/避让/信号证据绑定；P1-17 按真实实现登记为「未接入多范围 AI 批改，仅 /assist/preview+commit 与 /capability 修订」。待 P0-05 全批结束后跑最终一轮。
