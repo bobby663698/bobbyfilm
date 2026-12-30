@@ -20,7 +20,7 @@ const FFMPEG = process.env.BOBBYFILM_FFMPEG || 'F:/新建文件夹/bobbyfilm/res
 const PW = process.env.BOBBYFILM_PLAYWRIGHT || 'F:/新建文件夹/bobbyfilm/resources/cli/node_modules/playwright-core';
 const OUT = process.env.BOBBYFILM_EVIDENCE_DIR || 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
 const PROFILE = 'F:/bobbyfilm-build-tmp/isolated-stability';
-const EDITOR_PORT = 9417;
+const EDITOR_PORT = 4747;
 const CDP_PORT = 9416;
 mkdirSync(OUT, { recursive: true });
 mkdirSync(join(PROFILE, 'AppData', 'Roaming'), { recursive: true });
@@ -85,7 +85,6 @@ const startApp = async () => {
   const env = {
     ...process.env,
     BOBBYFILM_HOME: join(PROFILE, 'home'),
-    BOBBYFILM_EDITOR_PORT: String(EDITOR_PORT),
   };
   delete env.BOBBYFILM_EDITOR_KEY;
   child = spawn(APP, [`--remote-debugging-port=${CDP_PORT}`], { stdio: 'ignore', env, windowsHide: false });
@@ -96,7 +95,12 @@ const startApp = async () => {
   if (!ready) throw new Error('isolated Editor health never became ready');
   for (let i = 0; i < 40 && !key; i++) {
     const pages = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
-    key = new URL(pages.find((p) => p.url.includes(String(EDITOR_PORT)))?.url ?? '').searchParams.get('key');
+    for (const page of pages) {
+      const u = String(page?.url ?? '');
+      if (!u || !u.includes(String(EDITOR_PORT))) continue;
+      try { key = new URL(u).searchParams.get('key'); } catch { /* ignore malformed target */ }
+      if (key) break;
+    }
     if (!key) await sleep(250);
   }
   if (!key) throw new Error('Editor key not found on isolated CDP');
@@ -127,7 +131,8 @@ const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => 
   try { data = JSON.parse(text); } catch { data = text; }
   return { status: res.status, data };
 };
-const batchesApi = (pid, path, body, method) => api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/batches${path}`, body, method);
+/* batch routes are mounted at plugin root `/api/plugins/film/batches`, not under `/projects/:project` */
+const batchesApi = (_pid, path, body, method) => api(`/api/plugins/film/batches${path}`, body, method);
 const waitBatch = async (pid, batchId, wanted, ms = 180000) => {
   const end = Date.now() + ms;
   let last = null;
@@ -146,7 +151,7 @@ const check = (ok, label, detail) => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${String(detail).slice(0, 300)}`}`);
 };
 const evidence = { at: new Date().toISOString(), app: APP, profile: PROFILE, editorPort: EDITOR_PORT,
-  isolation: 'daily app closed gracefully before isolated tests and reopened afterwards; BOBBYFILM_HOME + BOBBYFILM_EDITOR_PORT + CDP port',
+  isolation: 'daily app closed gracefully before isolated tests and reopened afterwards; packaged Editor fixed port 4747, BOBBYFILM_HOME + CDP port',
   checks: {}, firstFailures: [] };
 
 try {

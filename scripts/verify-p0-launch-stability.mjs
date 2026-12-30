@@ -91,11 +91,11 @@ for (let i = 0; i < 6; i++) {
   lastProfile = profile;
   mkdirSync(join(profile, 'home'), { recursive: true });
   const cdpPort = portBase + i * 2;
-  const editorPort = portBase + i * 2 + 1;
+  /* Packaged release fixes IDENTITY.editorPort = 4747; BOBBYFILM_EDITOR_PORT is ignored by the desktop main process. */
+  const editorPort = 4747;
   const env = {
     ...process.env,
     BOBBYFILM_HOME: join(profile, 'home'),
-    BOBBYFILM_EDITOR_PORT: String(editorPort),
   };
   delete env.BOBBYFILM_EDITOR_KEY;
   const t0 = performance.now();
@@ -192,7 +192,7 @@ const evidence = {
   app: APP,
   version: (await fetch(`http://127.0.0.1:4747/api/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json()).catch(() => null))?.version ?? null,
   timingContract: 'external controller performance.now() from immediately before spawn to external CDP visible-DOM observation and first real DOM+/api/health operation; no internal startup timestamps used',
-  isolationContract: 'daily app closed gracefully before measurement and reopened afterwards; per-run BOBBYFILM_HOME + BOBBYFILM_EDITOR_PORT + CDP port; cold = fresh editor home, hot = reused previous editor home with warm OS file cache',
+  isolationContract: 'daily app closed gracefully before measurement and reopened afterwards; packaged Editor fixed port 4747, per-run BOBBYFILM_HOME + CDP port; cold = fresh editor home, hot = reused previous editor home with warm OS file cache',
   cold: summaryFor(coldRuns),
   hot: summaryFor(hotRuns),
   runs,

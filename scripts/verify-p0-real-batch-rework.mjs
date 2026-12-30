@@ -28,7 +28,7 @@ const HOME = join(ROOT, 'home');
 const PROJECTS = join(ROOT, 'projects');
 const EXPORTS = join(ROOT, 'exports');
 const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
-const CDP_PORT = 9516, EDITOR_PORT = 9517;
+const CDP_PORT = 9516, EDITOR_PORT = 4747;
 const STAGE = process.env.BOBBYFILM_P05_STAGE || 'all';
 mkdirSync(HOME, { recursive: true });
 mkdirSync(PROJECTS, { recursive: true });
@@ -99,15 +99,11 @@ const reopenDailyApp = async () => {
 };
 const startApp = async () => {
   await closeDailyApp();
+  /* Packaged release fixes IDENTITY.editorPort = 4747; BOBBYFILM_HOME isolates the Editor home without APPDATA overrides. */
   const env = {
     ...process.env,
-    APPDATA: join(ROOT, 'appdata', 'Roaming'),
-    LOCALAPPDATA: join(ROOT, 'appdata', 'Local'),
     BOBBYFILM_HOME: HOME,
-    BOBBYFILM_EDITOR_PORT: String(EDITOR_PORT),
   };
-  mkdirSync(env.APPDATA, { recursive: true });
-  mkdirSync(env.LOCALAPPDATA, { recursive: true });
   child = spawn(APP, [`--remote-debugging-port=${CDP_PORT}`], { stdio: 'ignore', env, windowsHide: false });
   const health = await waitFor(async () => {
     const r = await fetch(`http://127.0.0.1:${EDITOR_PORT}/api/health`, { signal: AbortSignal.timeout(1000) });
@@ -116,7 +112,12 @@ const startApp = async () => {
   if (!health) throw new Error('isolated Editor did not become healthy');
   key = await waitFor(async () => {
     const pages = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
-    return new URL(pages.find((p) => p.url.includes(String(EDITOR_PORT)))?.url ?? '').searchParams.get('key');
+    for (const page of pages) {
+      const u = String(page?.url ?? '');
+      if (!u || !u.includes(String(EDITOR_PORT))) continue;
+      try { const k = new URL(u).searchParams.get('key'); if (k) return k; } catch { /* ignore malformed target */ }
+    }
+    return null;
   }, 20000, 200);
   if (!key) throw new Error('isolated Editor key not found');
   return { pid: child.pid, health };
@@ -200,7 +201,7 @@ const gradeMiddle = (p) => {
 };
 const filmSha = (p) => shaFile(join(p.path, 'bobbyfilm.html'));
 const batchApi = (pid, path, body, method = body === undefined ? 'GET' : 'POST') =>
-  api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/batches${path}`, body, method);
+  api(`/api/plugins/film/batches${path}`, body, method);
 const submitBatch = async (batchId, projects, folder) => {
   const r = await batchApi(projects[0].id, '', { batchId, folder, preset: 'sd', label: `P0-05 ${STAGE} ${batchId}`,
     targets: projects.map((p) => ({ id: p.id, name: p.name })) });
