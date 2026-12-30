@@ -169,8 +169,8 @@ const filmText = (pid) => {
          through the timeline's enabled Undo button, then reopen the project and confirm the restored film. */
       const undoBtn = brandPage.locator('button[aria-label="撤销 (Ctrl+Z)"]').first();
       await undoBtn.waitFor({ state: 'visible', timeout: 10_000 });
-      await undoBtn.evaluate((el) => el.click());
-      await brandPage.waitForTimeout(1200);
+      await undoBtn.click();
+      await brandPage.waitForTimeout(1500);
       const undoneText = filmText(p.id);
       await brandPage.reload({ waitUntil: 'domcontentloaded' });
       await brandPage.waitForTimeout(700);
