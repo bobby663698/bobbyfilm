@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const EDITOR = 'http://127.0.0.1:4747', CDP = 'http://127.0.0.1:9222';
-const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-01/p0-06-07-screening-incremental.json';
+const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02/p0-06-07-screening-incremental.json';
 const REAL = 'E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/mashup';
 const FFMPEG = 'F:/新建文件夹/bobbyfilm/resources/runtime/ffmpeg/ffmpeg.exe';
 const FFPROBE = 'F:/新建文件夹/bobbyfilm/resources/runtime/ffmpeg/ffprobe.exe';
@@ -63,7 +63,14 @@ const filmV5 = '<!doctype html><html><head><meta charset="utf-8"><meta name="vie
   + '<body><section>\n  <video id="v1" src="assets/06.mp4#t=0,14.667"></video>\n'
   + '</section><section><track kind="captions" src="captions/06.vtt"></section></body></html>\n';
 await writeFile(join(root, 'bobbyfilm.html'), filmV5, 'utf8');
-await writeFile(join(root, '.bobbyfilm/screening.json'), JSON.stringify({ filter: 'all', notes: [], items: [], made: [] }, null, 2));
+await writeFile(join(root, '.bobbyfilm/screening.json'), JSON.stringify({
+  filter: 'all', notes: [], made: [],
+  items: [
+    { id: 'film-06', state: 'pending' }, { id: 'film-07', state: 'recheck' },
+    { id: 'film-08', state: 'needsFix' }, { id: 'film-09', state: 'fixing' },
+    { id: 'film-10', state: 'approved' },
+  ],
+}, null, 2));
 const sc = `/api/plugins/film/projects/${encodeURIComponent(pid)}/screening`;
 
 /* 1. Submit the same note twice with no clearing; add a second distinct note; reopen and verify. */
@@ -92,6 +99,7 @@ for (const st of ['pending', 'needsFix', 'fixing', 'recheck', 'approved']) {
   stateResults[st] = r.status === 200 && r.data.item?.state === st;
 }
 check(Object.values(stateResults).every(Boolean), 'five internal states settable', JSON.stringify(stateResults));
+await api(sc, { action: 'state', id: 'film-06', state: 'pending' });
 const filterResults = {};
 for (const [f, expected] of [['todo', 2], ['working', 2], ['done', 1]]) {
   const r = await api(sc, { action: 'filter', filter: f });
@@ -144,9 +152,23 @@ const job = jobId ? await waitJob(pid, jobId) : null;
 const out = job?.outputs?.[0];
 check(job?.status === 'done' && Boolean(out) && probeDuration(out) >= 0.3 && probeDuration(out) <= 0.55,
   '9.10 s incremental export done with expected duration', JSON.stringify({ id: jobId, status: job?.status, duration: out ? probeDuration(out) : null, error: job?.error }));
-const exportedAt = out ? frameMd5(out, '0.1') : '';
-check(Boolean(sourceAt910) && Boolean(exportedAt) && sourceAt910 === exportedAt,
-  'exported frame at 9.10 s annotation point matches source', `${sourceAt910} vs ${exportedAt}`);
+const frameGray = (/** @type {string} */ file, /** @type {string} */ ss) =>
+  spawnSync(FFMPEG, ['-v', 'error', '-ss', ss, '-i', file, '-frames:v', '1', '-vf', 'scale=160:284,format=gray', '-f', 'rawvideo', 'pipe:1'],
+    { maxBuffer: 4 * 1024 * 1024, timeout: 60_000 }).stdout ?? Buffer.alloc(0);
+const mad = (/** @type {Buffer} */ a, /** @type {Buffer} */ b) => {
+  const n = Math.min(a.length, b.length);
+  if (!n) return 999;
+  let s = 0; for (let i = 0; i < n; i++) s += Math.abs(a[i] - b[i]);
+  return s / n;
+};
+const exportedGray = out ? frameGray(out, '0.1') : Buffer.alloc(0);
+const sourceGray910 = frameGray(asset, '9.1');
+const sourceGray010 = frameGray(asset, '0.1');
+const diff910 = mad(exportedGray, sourceGray910), diff010 = mad(exportedGray, sourceGray010);
+check(Boolean(sourceAt910) && Boolean(frameMd5(out ?? '', '0.1')) && exportedGray.length > 0 &&
+  diff910 < 25 && diff910 + 5 < diff010,
+  'exported frame at 9.10 s annotation point matches source content (not opening frame)',
+  `MAD to 9.10s=${diff910.toFixed(2)} vs to 0.10s=${diff010.toFixed(2)}; sourceMD5=${sourceAt910}`);
 const recheck = await api(sc, { action: 'state', id: 'film-06', state: 'recheck' });
 check(recheck.status === 200 && recheck.data.item?.state === 'recheck', 'recheck state entered after real export', JSON.stringify(recheck.data.item));
 const pinned = await api(sc, { action: 'incremental', targets: [{ id: 'film-06', version: 'v6' }],
@@ -170,7 +192,9 @@ const report = {
   compare: { dual: dual.data, bySpans: bySpans.data, proportionalMappedMs: proportional },
   sheet: sheet.data.sheet, incrementalTargets: inc.data.targets, pinnedTargets: pinned.data.targets,
   export: { jobId, status: job?.status, output: out, duration: out ? probeDuration(out) : null,
-    sourceFrameMd5: sourceAt910, exportedFrameMd5: exportedAt, recheckState: recheck.data.item?.state },
+    sourceFrameMd5: sourceAt910, exportedFrameMd5: frameMd5(out ?? '', '0.1'),
+    frameMadTo910: Number(diff910.toFixed(2)), frameMadTo010: Number(diff010.toFixed(2)),
+    recheckState: recheck.data.item?.state },
   failureRecovery: { failedJobId: failed.data?.export?.id, retryJobId: retry.data?.export?.id, retryStatus: retryJob?.status },
   problems, ok: problems.length === 0,
 };

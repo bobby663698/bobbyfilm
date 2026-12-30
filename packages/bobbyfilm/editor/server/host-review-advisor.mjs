@@ -797,6 +797,7 @@ export async function buildReviewReport(file, opts = {}) {
     cueLayout = proposeCueLayout(cues);
   }
   return {
+    ok: true,
     schema: 'bobbyfilm.review-suggestions/1',
     project: opts.project ?? null,
     media: file, sha256, duration: meta.duration, timeline: 'seconds_on_input',

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 
 const EDITOR = 'http://127.0.0.1:4747';
 const CDP = 'http://127.0.0.1:9222';
-const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-01/p0-02-opening-slate.json';
+const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02/p0-02-opening-slate.json';
 const FFMPEG = 'F:/新建文件夹/bobbyfilm/resources/runtime/ffmpeg/ffmpeg.exe';
 const REAL = 'E:/AI剪辑/bobbyfilm-v2-phase0/real-batches/1223';
 const VIDEO = '05_0759_Lady Dior_名字的来历.mp4';
@@ -101,9 +101,11 @@ const review759 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autoc
   stage: 'review-suggestions', input: { file: 'assets/0759.mp4', captionPath: 'captions/0759.vtt', motion: false },
 });
 check(review759.status === 200 && review759.data.ok, '0759 evidence review report', JSON.stringify(review759.data).slice(0, 220));
-const openingItems = (review759.data.result?.items ?? []).filter((/** @type {any} */ i) => i.state === 'protect' && i.start < 2);
-check(openingItems.length > 0 && review759.data.result?.allowAutoCut === false,
-  '0759 opening marked protect, never auto-cut', JSON.stringify(openingItems.slice(0, 2)));
+const openingProtection = review759.data.result?.protection ?? {};
+check(openingProtection.slatePolicy?.includes('默认保护') && openingProtection.noAutoEdit === true
+  && review759.data.result?.allowAutoCut === false
+  && planned759.every((/** @type {any} */ p) => p.action !== 'remove'),
+  '0759 opening marked protect, never auto-cut', JSON.stringify(openingProtection));
 const screening759 = await api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/screening`, { action: 'suggestions' });
 check(screening759.status === 200 && screening759.data.suggestions?.sha256 === review759.data.result?.sha256,
   'review suggestions bound to screening entry', String(screening759.data.suggestions?.sha256 ?? '').slice(0, 16));
@@ -141,9 +143,11 @@ check(wavReview.data.result?.coverage?.picture === false && wavReview.data.resul
 const wavCut = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut`, {
   stage: 'rough-cut', input: { file: 'assets/0149-source.wav' },
 });
-check((wavCut.data.result?.detectedFromMedia?.audioBursts ?? []).length === 1
-  && (wavCut.data.result?.points ?? []).every((/** @type {any} */ p) => p.action !== 'remove'),
-  '0149 auto burst is review-only, not auto-removed', JSON.stringify(wavCut.data.result?.detectedFromMedia?.audioBursts));
+const wavBursts = (wavCut.data.result?.detectedFromMedia?.suggestions ?? []).filter((/** @type {any} */ s) => s.id?.startsWith('slate-burst-'));
+const burstPoint = (wavCut.data.result?.points ?? []).find((/** @type {any} */ p) => p.id === 'slate-burst-1');
+check(wavBursts.length === 1 && wavBursts[0].startMs === 200 && wavBursts[0].endMs === 380
+  && burstPoint?.action === 'review' && burstPoint?.keepByDefault === true,
+  '0149 auto burst is review-only, not auto-removed', JSON.stringify({ burst: wavBursts, point: burstPoint }));
 
 /* 3. 0149 already-cut 61.3 s: negative auto example + human-designated cut, real export and undo. */
 const video149 = join(root, 'assets', '0149.mp4');
@@ -178,8 +182,17 @@ check(Boolean(accepted149.data.exportJobId), '0149 accept queues real export', S
 const job149 = accepted149.data.exportJobId ? await waitJob(pid, accepted149.data.exportJobId) : null;
 check(job149?.status === 'done', '0149 queued export finishes', JSON.stringify({ status: job149?.status, error: job149?.error }));
 const listenBefore = pcm(video149, 3.2), listenAfter = job149?.outputs?.[0] ? pcm(job149.outputs[0], 3.2) : Buffer.alloc(0);
-check(listenAfter.length > 0 && listenAfter.length < listenBefore.length,
-  '0149 exported audio shortened by designated slate cut', `${listenBefore.length} -> ${listenAfter.length} bytes`);
+const shiftedSource = (/** @type {string} */ file, /** @type {number} */ sec) => {
+  const r = spawnSync(FFMPEG, ['-v', 'error', '-ss', String(sec), '-i', file, '-t', String(sec + 3.2), '-vn', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1'],
+    { maxBuffer: 32 * 1024 * 1024, timeout: 60_000 });
+  return r.status === 0 ? (r.stdout ?? Buffer.alloc(0)) : Buffer.alloc(0);
+};
+const listenShifted = shiftedSource(video149, 0.110);
+const corrAligned = correlation(listenShifted, listenAfter);
+const corrUnaligned = correlation(listenBefore, listenAfter);
+check(listenAfter.length > 0 && corrAligned > 0.9 && corrAligned - corrUnaligned > 0.4,
+  '0149 exported audio matches source shifted by designated 110 ms slate cut',
+  `unaligned r=${corrUnaligned.toFixed(4)} aligned r=${corrAligned.toFixed(4)} (${listenBefore.length} -> ${listenAfter.length} bytes)`);
 const undone149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, { pointId: cut149.id, decision: 'undo' });
 check(undone149.status === 200 && undone149.data.applied?.filmChanged === true, '0149 undo restores film', JSON.stringify(undone149.data.applied).slice(0, 220));
 check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') === beforeFilm149, '0149 original film restored', 'differs');
@@ -189,7 +202,7 @@ const report = {
   at: new Date().toISOString(), projectId: pid, projectPath: root,
   opening0759: {
     autoSlateSuggestions: detected759.filter((/** @type {any} */ s) => s.category === 'slate' || s.category === 'opening-pause').length,
-    protectItems: openingItems, screeningBinding: screening759.data.suggestions?.sha256 ?? null,
+    protectItems: openingProtection, screeningBinding: screening759.data.suggestions?.sha256 ?? null,
     firstCue, exportJobId: job759Id, exportStatus: job759?.status, output: export759File,
     openingAudioCorrelation: r4(openingCorr), openingFrameMd5,
   },
