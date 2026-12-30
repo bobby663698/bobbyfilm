@@ -11,7 +11,7 @@
  * the build (only needed with --pages).
  */
 import { readFileSync, existsSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
@@ -93,6 +93,8 @@ if (existsSync(sums)) {
     const candidates = [
       join(ROOT, 'release', name),
       join(ROOT, 'apps/desktop/.release/win-x64/out', name),
+      /* sha256sum may write paths relative to ROOT (`release/...`) or absolute paths */
+      join(ROOT, name), isAbsolute(name) ? name : resolve(ROOT, '..', name),
     ];
     const file = candidates.find(existsSync);
     ok(`sha256 ${name}`, !!file && sha(file) === want, file ? 'matches' : 'file not found');

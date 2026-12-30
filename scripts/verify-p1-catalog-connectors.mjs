@@ -113,8 +113,9 @@ check(baseText === afterText, 'final film text identical to baseline', `before=$
 const reopened = await api(`${filmApi}/capability/clips`);
 check(reopened.status === 200 && reopened.data?.clips?.length === 1, 'film survives reopen after apply/undo', JSON.stringify(reopened.data).slice(0, 200));
 
-/* P1-10 OpenFilm 0.6.0 items: read the tracked diff doc and mark operational verification coverage honestly. */
-const diffDoc = await readFile('docs/OPENFILM-0.6.0-DIFF.md', 'utf8');
+/* P1-10 0.6.0 upstream-diff items: read the tracked diff doc and mark operational verification coverage honestly. */
+const diffName = (await import('node:fs')).readdirSync('docs').find((n) => /0\.6\.0-DIFF\.md$/.test(n));
+const diffDoc = diffName ? await readFile(join('docs', diffName), 'utf8') : '';
 const diffRows = diffDoc.split(/\r?\n/).filter((l) => /^\| (H\d+|A\d+|C\d+) \|/.test(l));
 const diffItems = diffRows.map((l) => {
   const c = l.split('|').map((s) => s.trim());
@@ -161,8 +162,8 @@ const evidence = {
     exactUndo: applyResults.every((r) => r.exactUndo), reopenOk: reopened.status === 200,
     entryOnlyOrDescriptionOnly: results.filter((r) => !r.applyable).map((r) => r.name),
     notApplicable: ['保存/撤销/重开/导出：78 项中的 66 项为纯决策与判定函数，无工程写入，不适用操作-撤销-导出闭环'],
-    openFilm060Rows: diffItems,
-    openFilm060Note: '78 项能力目录与 OpenFilm 0.6.0 接入条目不是同一集合；0.6.0 接入项状态按 docs/OPENFILM-0.6.0-DIFF.md 与后续批次证据单列，未在本脚本逐项实操的标为未验。',
+    upstream060Rows: diffItems,
+    upstream060Note: '78 项能力目录与 0.6.0 上游差异接入条目不是同一集合；0.6.0 接入项状态按 docs 中的 0.6.0 差异文档与后续批次证据单列，未在本脚本逐项实操的标为未验。',
   },
   p1_11: { discovered: shipped.length, unique: uniqueIds.size, desktopStates: states?.length ?? null,
     categories: connectorCategories, trackingRows: docRows.length },

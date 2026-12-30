@@ -600,3 +600,9 @@
 - **P0-05 阶段 B `ok=true`**：选三预览只把 2 条改动送入正式批量队列，两条全长输出完成，未选第三项工程与字幕哈希不变。
 - **P0-05 阶段 C**：60 条核心影片（含 14 条混剪）+ 740 组真实字幕全批全长返修已提交安装版正式队列，逐条导出中；完成前不宣称通过。
 - **离线回归通过**：`verify-export-effects.mjs`（自动配色亮度 121.24→133、片段效果、语音避让、速度曲线 1.27/1.28 s）、`verify-batch-selective.mjs`（含中断恢复 scenarioD）、`verify-real-batches.mjs`（problems=[]，主观项保留未跑）；`check-imports`、`check-main-api`、4 处 `tsc --noEmit`、18/18 单测全部通过。
+
+### 夜间开发 Round-07：缓存失效与验收脚本自纠、P1-12~20 首轮实测（2026-12-30 · 09:5x）
+- **正式源码修复 3（恢复素材后重试）**：`packages/bobbyfilm/src/folder-server.mjs` 对 404 响应补 `cache-control: no-store`，避免浏览器缓存 404 导致文件恢复后仍报 `no such file`；`plugins/film/lib/timeline.mjs` `factsOf()` 对读取失败（`null`）从 `factsBySrc` 逐出，避免同页重试复用旧失败。`plugins/film/lib/host.test.mjs` 新增「缺失文件 404 不缓存、恢复后立即可读」回归，带正确 ffmpeg PATH 复跑 `timeline.test.mjs` 65 项 37 通过 / 28 跳过 / 0 失败（此前 2 项失败是 PATH 未指向安装包内 ffmpeg，并非代码回归）。待新包装机后在 P0-09 隔离脚本复验。
+- **P0-09 证据脚本自纠（不是放宽产品行为）**：`scripts/verify-p0-stability-recovery.mjs` 中 retry/cancel 路由漏传 `POST`、cancel/crash 两处 batchId 漏 `${RUN}`，原误报「重试仍报 no such file」「取消 404」「already-delivered」；已按真实路由修正并要求新 attempt 出现，孤儿进程检查区分即刻与最终观察。待 P0-05 全批结束、重包装机后复跑。
+- **验收脚本修复**：`scripts/verify_release.mjs` 支持 `SHA256SUMS.txt` 中以仓库根为基准的 `release/...` 相对路径；`scripts/verify-p1-catalog-connectors.mjs` 去掉源码层旧品牌残留（改为按文件名匹配 0.6.0 差异文档）。`check-all.mjs` 11/11、`verify_app.py` 21/21、`verify_features.py` 44/44 全部通过；`verify_release.mjs` ALL CHECKS PASSED。
+- **P1-12~20 首轮实测**：新增 `scripts/verify-p1-12-20.mjs`，证据 `round-02/p1-12-20.json`。首轮 25 项：17 通过、1 失败、7 未验。通过项含 11 类 9269 条素材 0 重复、统一搜索去重一致、黑金品牌卡存在且有真实应用按钮、rev/--base 冲突 409、社区自动检查/刷新/157 条真实目录/搜索/断网缓存 7/7、78 项能力目录覆盖登记、离线模型与声音授权真实状态、长任务批次/作业标识、五语文案、用户偏好持久化、项目存储缓存只读核查与项目文件关联。P1-12e 真实应用品牌到片段失败原因：GUI 打开的是 P0-05 全批返修正在改写的第 1 个项目，两者编辑冲突；待全批完成后改用独立专用项目复测。其余 7 项（画布手势/只读区分、专业剪辑逐项导出闭环、Remake/Avatar、AI 批改范围矩阵、完整界面偏好矩阵、30 天恢复/4K 拖动并发）按证据边界如实标未验，不宣称通过。

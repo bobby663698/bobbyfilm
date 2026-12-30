@@ -368,6 +368,24 @@ test('an open-ended media range returns at most 2 MiB', async () => {
   }
 });
 
+test('a file that is missing does not leave a cacheable 404 behind when it is restored', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-host-restore-'));
+  const site = await serve(dir);
+  try {
+    const absent = await fetch(`${site.url}/assets/restored.mp4`);
+    assert.equal(absent.status, 404);
+    assert.equal(absent.headers.get('cache-control'), 'no-store');
+    mkdirSync(join(dir, 'assets'));
+    writeFileSync(join(dir, 'assets', 'restored.mp4'), Buffer.from('restored'));
+    const present = await fetch(`${site.url}/assets/restored.mp4`);
+    assert.equal(present.status, 200);
+    assert.equal(await present.text(), 'restored');
+  } finally {
+    await site.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the served folder is all a page reads: no way out through .., a link or a malformed address', { skip: process.platform === 'win32' && 'links need Developer Mode on Windows' }, async () => {
   const scratch = mkdtempSync(join(tmpdir(), 'bf-host-'));
   const root = join(scratch, 'film');

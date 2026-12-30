@@ -117,7 +117,9 @@ function factsOf(src, needPicture = false) {
   const href = url(src).href;
   const key = needPicture ? `video\0${href}` : href;
   if (!factsBySrc.has(key)) {
-    factsBySrc.set(key, limited(() => new Promise((ok) => {
+    /* A failed read (a file that is temporarily missing) must not be kept for the lifetime of this page:
+       once the file is back, the next load has to be able to read it again. */
+    const p = limited(() => new Promise((ok) => {
       /* a video element reads a sound's length too; its file is let go once read */
       const m = document.createElement('video');
       m.preload = 'metadata'; m.muted = true;
@@ -138,7 +140,11 @@ function factsOf(src, needPicture = false) {
       const facts = new URL(href);
       facts.searchParams.set('film-facts', '1');
       m.src = facts.href;
-    })));
+    })).then((facts) => {
+      if (!facts && factsBySrc.get(key) === p) factsBySrc.delete(key);
+      return facts;
+    });
+    factsBySrc.set(key, p);
   }
   return factsBySrc.get(key);
 }

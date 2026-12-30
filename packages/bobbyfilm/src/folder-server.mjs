@@ -76,7 +76,9 @@ export function folderServer(root, { headers: extraHeaders = {}, parallelMedia =
     const linked = referenceSource(root, asked);
     /* an address of the folder answered by its host before its file */
     if (own?.({ asked, linked, req, res, query })) return true;
-    try { statSync(linked ?? asked); } catch { missed?.(asked); res.writeHead(404, extraHeaders).end('not found'); return true; }
+    /* a 404 must never be cached by the browser: a file that was missing and is restored has to be served at once */
+    const missingHeaders = { ...extraHeaders, 'cache-control': 'no-store' };
+    try { statSync(linked ?? asked); } catch { missed?.(asked); res.writeHead(404, missingHeaders).end('not found'); return true; }
     // a link out of the folder is not followed: a folder from elsewhere (a film cloned, a plugin) can bring one to any
     // of the person's files. Only media the person linked is (src/media-links.mjs)
     let inRoot = Boolean(linked);
@@ -95,7 +97,7 @@ export function folderServer(root, { headers: extraHeaders = {}, parallelMedia =
        pipe to the closed response would throw */
     if (res.destroyed) return true;
     let stat;
-    try { stat = statSync(file); } catch { res.writeHead(404, extraHeaders).end('not found'); return true; }
+    try { stat = statSync(file); } catch { res.writeHead(404, missingHeaders).end('not found'); return true; }
     if (stat.isDirectory()) { res.writeHead(302, { ...extraHeaders, location: `${path}/` }).end(); return true; }
     const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
     // A frozen timeline checks a page on HEAD before opening it. Both answers already have the file's stat.
