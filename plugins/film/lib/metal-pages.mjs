@@ -1,7 +1,7 @@
 // @ts-check
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { FilmPage, HOST_FLAG, watchPagePlanning } from './host.mjs';
+import { FilmPage, HOST_FLAG, MASK_KEY_RUNTIME, watchPagePlanning } from './host.mjs';
 import { pagesAlone } from './compose.mjs';
 import { metalWindows } from './metal-layers.mjs';
 import { overlayHolds } from './css-motion.mjs';
@@ -13,7 +13,7 @@ const MAX_BYTES = 48 * 1024 * 1024;
 
 /** A script or event can modify CSSOM or schedule a callback and then remove the evidence from the markup.
  * Install before loading the authored document, including when the timeline wakes a page again.
- * @param {{host:string, empty:string, paths?:string[]}} [clock] Only the isolated overlay tab sets the initial CSS clock. */
+ * @param {{host:string, hostMask?:string, empty:string, paths?:string[]}} [clock] Only the isolated overlay tab sets the initial CSS clock. */
 export function observePage(clock) {
   if (window === window.top) return;
   let edited = false;
@@ -23,8 +23,12 @@ export function observePage(clock) {
   // checked CSS pages, pause as soon as the parser inserts the page script.
   let primed = !clock || clock.paths?.includes(location.pathname) === false;
   const prime = () => {
-    if (primed || !clock || edited || document.scripts.length !== 2) return;
-    const [host, script] = document.scripts;
+    if (primed || !clock || edited) return;
+    /* Host injects its flag plus the mask-keyframe runtime before the authored page script. */
+    const scripts = [...document.scripts];
+    const hasMask = scripts.length === 3 && clock.hostMask && scripts[1].text === clock.hostMask;
+    if (!hasMask && scripts.length !== 2) return;
+    const [host, script] = hasMask ? [scripts[0], scripts[2]] : scripts;
     if (host.text !== clock.host || script.src || !new RegExp(clock.empty).test(script.text)
       || document.querySelector('iframe, video, audio, object, embed, canvas, svg')
       || /\bon[a-z]+\s*=/i.test(document.documentElement.outerHTML)) return;
@@ -71,8 +75,8 @@ function nextCaption(changes, frame) {
 
 /** Inspect the visible frame after FilmPage.seek has advanced the nested clocks and waited for painted RAF work.
  * A bare no-op page with no source of change can stand until the next clip boundary. Otherwise capture every frame.
- * @param {{ ids: string[], host: string, empty: string, whole?: boolean, cssClock?: boolean, caption?: number }} how */
-export function inspect({ ids, host, empty, whole = false, cssClock = false, caption }) {
+ * @param {{ ids: string[], host: string, hostMask?: string, empty: string, whole?: boolean, cssClock?: boolean, caption?: number }} how */
+export function inspect({ ids, host, hostMask, empty, whole = false, cssClock = false, caption }) {
   if (whole) {
     if (document.getAnimations().length || document.fonts.status !== 'loaded' ||
       document.querySelector('video, canvas, img, svg, embed, object, marquee, link[rel=stylesheet], meta[http-equiv]')) return null;
@@ -104,7 +108,10 @@ export function inspect({ ids, host, empty, whole = false, cssClock = false, cap
     if (doc.readyState !== 'complete' || doc.fonts.status !== 'loaded' || win.location.origin !== location.origin
       || !independent(style) || style.visibility !== 'visible' || !frame.parentElement || !independent(getComputedStyle(frame.parentElement))
       || doc.querySelector('video, audio, iframe, object, embed') || win.__filmEditor) return null;
-    const [first, ...scripts] = [...doc.scripts];
+    const docScripts = [...doc.scripts];
+    /* Authenticate the exact mask-keyframe runtime that the host injects before authored scripts. */
+    const [first, ...scripts] = hostMask && docScripts.length > 2 && docScripts[1].text === hostMask
+      ? [docScripts[0], ...docScripts.slice(2)] : docScripts;
     if (!first || first.text !== host || first.src || win.__filmMetalEdited !== false || scripts.some(s => s.src || unsafe.test(s.text))) return null;
     const scripted = scripts.length !== 1 || !still.test(scripts[0].text);
     if (caption !== undefined && scripted) return null;
@@ -157,7 +164,7 @@ export async function metalPages({ browser, site, entry, scale, fps, end, signal
     owned.newContext = async options => {
       context = await browser.newContext(options);
       signal?.throwIfAborted();
-      await context.addInitScript(observePage, { host: HOST_FLAG, empty: EMPTY_PAGE_FRAME.source, paths: expected?.cssPaths });
+      await context.addInitScript(observePage, { host: HOST_FLAG, hostMask: MASK_KEY_RUNTIME, empty: EMPTY_PAGE_FRAME.source, paths: expected?.cssPaths });
       return context;
     };
     const tab = await FilmPage.open(owned, site.url, entry, { scale, transparent: true, offline: true, overlayFrom: expected ? measured : null });
@@ -212,7 +219,7 @@ export async function metalPages({ browser, site, entry, scale, fps, end, signal
           if (!changed && (active === held || holds?.[f - a])) { indices.push(indices[indices.length - 1]); continue; }
           await tab.seek(t);
           const inspectFrame = (cssClock = false) => watchPagePlanning(tab.page, tab.page.evaluate(inspect,
-            { ids, host: HOST_FLAG, empty: EMPTY_PAGE_FRAME.source, cssClock, caption: changes ? next : undefined }));
+            { ids, host: HOST_FLAG, hostMask: MASK_KEY_RUNTIME, empty: EMPTY_PAGE_FRAME.source, cssClock, caption: changes ? next : undefined }));
           const frame = await inspectFrame();
           signal?.throwIfAborted();
           if (frame?.key === '') { indices.push(-1); held = active; continue; }

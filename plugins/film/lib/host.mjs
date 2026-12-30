@@ -123,7 +123,7 @@ const HOLD_MEDIA = `(()=>{const o=new MutationObserver((list)=>{for(const m of l
 const NO_FILM_REV = createHash('sha256').update('').digest('hex').slice(0, 16);
 const frozenHost = process.platform === 'darwin' || process.platform === 'win32';
 /* Mask keyframes (batch 3 · 08) run on every film.frame(t) in both preview and exact export hosts. */
-const MASK_KEY_RUNTIME = readFileSync(new URL('../server/mask-keyframe-runtime.js', import.meta.url), 'utf8');
+export const MASK_KEY_RUNTIME = readFileSync(new URL('../server/mask-keyframe-runtime.js', import.meta.url), 'utf8');
 const PAGE_INJECT = `<script>${HOST_FLAG}</script><script>${MASK_KEY_RUNTIME}</script>`;
 
 /**

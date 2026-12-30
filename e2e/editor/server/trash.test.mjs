@@ -176,7 +176,16 @@ const win = process.platform === 'win32';
 /* the tests that set the Recycle Bin's own settings (HKCU) run only in CI: a run killed before they are put back
    would leave every delete on the developer's drive permanent */
 const ci = win && !!process.env.CI;
-const ps = (/** @type {string} */ script) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true }).trim();
+const ps = (/** @type {string} */ script) => {
+  /* A runner's PATH need not include WindowsPowerShell or System32, so resolve the interpreter
+     from SystemRoot and put System32 on the child's PATH (the script calls Shell.Application). */
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  const exe = join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return execFileSync(existsSync(exe) ? exe : 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8', windowsHide: true,
+    env: { ...process.env, PATH: [join(systemRoot, 'System32'), process.env.PATH || ''].filter(Boolean).join(';') },
+  }).trim();
+};
 /** A scratch folder, with the real trash in use (no BOBBYFILM_TRASH_DIR). */
 const realTrash = (t) => {
   const root = mkdtempSync(join(tmpdir(), 'bf-win-trash-'));
