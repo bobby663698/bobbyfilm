@@ -411,10 +411,13 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     return { rev: sha256(text), fps, durationSec: durationOfFilm(text) };
   }
 
-  /** A file already delivered for this exact content and settings, still whole on disk. @param {BatchTask} task */
-  async function deliveredFor(task) {
+  /** A file already delivered for this exact content and settings in the same destination folder, still whole on disk.
+   *  A delivery in some other folder cannot be reused: the person asked for the file in *this* folder. */
+  async function deliveredFor(task, folder) {
     if (!reusable(task)) return null;
+    const want = folder ? resolve(folder) : null;
     for (const b of state.batches) {
+      if (want && resolve(b.folder ?? '') !== want) continue;
       for (const other of b.tasks) {
         if (other === task) continue;
         if (other.fingerprint !== task.fingerprint) continue;
@@ -488,7 +491,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         if (info.rev !== task.filmRev) { await block(task, { code: 'source-changed', queuedRev: task.filmRev, currentRev: info.rev, name: project.name }); continue; }
         const fingerprint = await fingerprintOf(project.path, text, task.ask, [queuePath, batch.folder]);
         if (fingerprint !== task.fingerprint) { await block(task, { code: 'media-changed', name: project.name }); continue; }
-        const delivered = await deliveredFor(task);
+        const delivered = await deliveredFor(task, batch.folder);
         if (delivered) {
           task.status = 'exists';
           task.target = delivered;

@@ -624,3 +624,7 @@
 - `plugins/film/lib/*.test.mjs`：434 项（409 通过 / 7 失败 / 18 跳过；其中 4 项并行负载失败单独复跑通过，3 项 `metal-captions.test.mjs` 的 `metalPages.draw()` 返回 null 在单独复跑仍失败，日志 `round-02/film-lib-tests.log`；与本次 404 缓存/恢复源码改动无调用关系，待全批导出结束后低负载复跑确认，保留失败记录不写通过）。
 - `check-imports.mjs` 2962/593 全导出、`check-main-api.mjs` 16/16、`check-all.mjs` 11/11、`verify_app.py` 21/21、`verify_features.py` 44/44、`verify_release.mjs` ALL CHECKS PASSED；18/18 主机判断单测通过。
 - P2「三处类型检查」仍未验：本机无 `typescript` 编译器（`npx tsc` 提示未安装），不宣称通过。
+
+### 夜间开发 Round-11：P0-05 全批完成与跨目录交付复用缺陷修复（2026-12-30 · 10:3x）
+- **P0-05 阶段 C 全批结果**：`round-02/p0-05-real-batch-rework.json` `stages.C_full_60`：60 条核心影片（含 14 条混剪）+ 740 组真实字幕全长输出，`filesOk=60`、`durationOk=60`、总耗时 3644.8 s；严格断言 `ok=false`，因为 57 条 `done` 在 `C-full-60`，3 条 `exists`（`reason: already-delivered`）指向此前 A/B 阶段目录的旧交付文件，而不是本次指定目录。
+- **根因与正式源码修复 4**：`plugins/film/server/batches.mjs` `deliveredFor()` 跨所有批次按指纹复用已交付文件，未校验目标文件夹；同一内容导出到新文件夹时会被误判 `already-delivered`。修为只在 `resolve(batch.folder)` 相同的批次内复用，新增 `plugins/film/server/batches-reliability.test.mjs` R03 回归（3/3 通过，不复用其他目录文件且新目录真实渲染）。待打包装机后对这 3 条以新 batchId 重跑，使 60/60 在 `C-full-60` 目录内完成，并保留原始失败证据。

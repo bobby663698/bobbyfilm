@@ -144,3 +144,34 @@ test('R02/W09: a cancel intent survives a late file; a file without a receipt st
     await third.settleShutdown();
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
+
+test('R03: a delivery already made in another folder is never reused for a different destination', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-r03-'));
+  try {
+    const project = await cardProject(root, 'p1');
+    const outA = join(root, 'outA'), outB = join(root, 'outB');
+    await mkdir(outA); await mkdir(outB);
+    const queuePath = join(root, 'userdata', 'exports-queue.json');
+    /** @type {{ current: any }} */
+    const ref = { current: null };
+    const eng = engine(ref);
+    const batches = createBatches({ exports: eng.api, projectOf: async (id) => (id === project.id ? project : null), queuePath, space: spaceOk });
+    ref.current = batches;
+    const a = await batches.createBatch({ batchId: 'r03-a', folder: outA, preset: 'hd', targets: [{ id: 'p1' }] });
+    await waitFor(() => Boolean(a.tasks[0].attempt?.jobId));
+    const firstFile = await eng.end(a.tasks[0].attempt.jobId);
+    await waitFor(() => a.tasks[0].status === 'done');
+    assert.equal(a.tasks[0].fingerprint, batches.getBatch('r03-a').tasks[0].fingerprint);
+
+    const b = await batches.createBatch({ batchId: 'r03-b', folder: outB, preset: 'hd', targets: [{ id: 'p1' }] });
+    await waitFor(() => ['running', 'exists', 'blocked', 'failed'].includes(b.tasks[0].status));
+    assert.equal(b.tasks[0].status, 'running', 'the requested folder must be rendered, not skipped from another folder');
+    assert.equal(eng.submitted.length, 2, 'the export engine received a submission for the new folder');
+    assert.equal(eng.submitted[1].folder, outB);
+    const secondFile = await eng.end(b.tasks[0].attempt.jobId);
+    await waitFor(() => b.tasks[0].status === 'done');
+    assert.equal(secondFile.startsWith(outB), true, 'the second delivery lands in the asked folder');
+    assert.equal(firstFile.startsWith(outA), true, 'the first delivery is left untouched');
+    await batches.settleShutdown();
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
