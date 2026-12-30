@@ -115,26 +115,65 @@ const filmText = (pid) => {
     const hasApply = await applyBtn.count() === 1;
     check('P1-12d', '黑金品牌卡有真实应用按钮', hasApply, 'apply-to-clip');
 
-    /* Apply to the clip under the playhead in a real project and verify the film text changed, then undo & reopen. */
-    const pid = decodeURIComponent(page.url().split('/projects/')[1]?.split(/[?#]/)[0] ?? '');
-    const filmApi = `/api/plugins/film/projects/${encodeURIComponent(pid)}`;
-    const beforeText = filmText(pid);
-    if (hasApply && beforeText) {
-      const revBefore = (await api(`${filmApi}/capability/apply`, { base: 'stale', name: 'color.adjust', input: {} })).data?.rev ?? null;
-      await applyBtn.evaluate((el) => el.click());
-      await page.waitForTimeout(900);
-      const afterText = filmText(pid);
+    /* Apply in a dedicated isolated project with one real clip, so no running batch can touch the same film. */
+    const { spawnSync } = await import('node:child_process');
+    const made = await api('/api/projects', { name: 'P1-12 黑金品牌应用隔离' });
+    const p = made.data?.project;
+    if (!p) throw new Error('could not create isolated brand project');
+    projectsList.push(p);
+    mkdirSync(join(p.path, 'assets'), { recursive: true });
+    const src = join(p.path, 'assets', 'p1brand.mp4');
+    const ff = spawnSync('F:/新建文件夹/bobbyfilm/resources/runtime/ffmpeg/ffmpeg.exe',
+      ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=2',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', src], { encoding: 'utf8', timeout: 120000 });
+    const filmApi = `/api/plugins/film/projects/${encodeURIComponent(p.id)}`;
+    await api(`${filmApi}/film`, {});
+    const ins = await api(`${filmApi}/edit`, { base: null,
+      ops: [{ op: 'insert', clip: { id: 'p1brand', src: 'assets/p1brand.mp4', at: 0, time: [0, 2] }, track: { insert: 0 } }] });
+    if (ff.status !== 0 || ins.status !== 200) throw new Error(`brand fixture failed: ffmpeg=${ff.status} edit=${ins.status}`);
+    /* open that exact project in the desktop workbench through its own card */
+    await app.keyboard.press('Escape').catch(() => {});
+    await app.locator('[data-navigation-page="projects"]').first().evaluate((el) => el.click());
+    await app.waitForTimeout(400);
+    const targetCard = app.locator('[data-home-project]').filter({ hasText: p.name }).first();
+    await targetCard.waitFor({ state: 'attached', timeout: 15_000 });
+    await targetCard.evaluate((el) => el.click());
+    let brandPage = null;
+    for (let i = 0; i < 40 && !brandPage; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      brandPage = browser.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes(`/projects/${p.id}`)) ?? null;
+    }
+    if (!brandPage) throw new Error('isolated brand project did not open');
+    await brandPage.waitForTimeout(900);
+    await brandPage.evaluate(() => {
+      const e = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.innerText || '').trim() === '素材');
+      e?.click();
+    });
+    await brandPage.locator('[data-workspace-library]').waitFor({ state: 'attached', timeout: 15_000 });
+    await brandPage.evaluate(() => {
+      const e = [...document.querySelectorAll('[data-editor-library] button')].find((x) => x.innerText.trim() === '特效');
+      e?.click();
+    });
+    const brandSearch = brandPage.locator('[data-drawer-search] input');
+    await brandSearch.waitFor({ state: 'attached', timeout: 15_000 });
+    await brandSearch.fill('黑金');
+    await brandPage.waitForTimeout(500);
+    const brandBtn = brandPage.locator('[data-library-card="brand/luxury-noir"] button[aria-label="用到所选片段（没选就用到播放头下的片段）"]').first();
+    const beforeText = filmText(p.id);
+    if (await brandBtn.count() === 1 && beforeText) {
+      await brandBtn.evaluate((el) => el.click());
+      await brandPage.waitForTimeout(1500);
+      const afterText = filmText(p.id);
       const changed = afterText !== beforeText;
       const revAfter = (await api(`${filmApi}/capability/apply`, { base: 'stale', name: 'color.adjust', input: {} })).data?.rev ?? null;
-      /* built-in undo stack, then reopen from disk */
       const undo = await api(`${filmApi}/edit`, { base: revAfter, undo: true });
-      const reopenedText = filmText(pid);
-      brandApply = { changed, revBefore, revAfter, undoStatus: undo.status, restored: reopenedText === beforeText,
+      const reopenedText = filmText(p.id);
+      brandApply = { changed, undoStatus: undo.status, restored: reopenedText === beforeText,
         beforeLen: beforeText.length, afterLen: afterText.length };
       check('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开', changed && undo.status === 200 && reopenedText === beforeText,
         JSON.stringify(brandApply));
     } else {
-      record('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开', 'unverified', 'no selected clip or film text unavailable');
+      record('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开', 'unverified', 'brand apply button or film text unavailable in isolated project');
     }
   } catch (e) {
     record('P1-12', '素材库 GUI 核验异常', 'fail', String(e?.message ?? e));
@@ -186,8 +225,16 @@ const filmText = (pid) => {
   record('P1-15a', '专业剪辑能力目录覆盖登记', 'pass',
     `catalog=${catalog.length} applyable=${APPLYABLE.length} keywords=${covered.length}/${needed.length}; ` +
     covered.map((m) => `${m.k}:${m.names.slice(0, 2).join('/')}`).join('; '));
-  record('P1-15b', '多轨关键帧到成品完整导出、蒙版钢笔跟踪、降噪去闪、运动模糊、光流、防抖逐项闭环', 'unverified',
-    '78/78 samples executed and 12 applyable capabilities saved/undone/reopened with exact undo (P1-10); export-effects verified auto-color/ducking/speed-curve; remaining items not run through full export');
+  const evRoot = 'F:/bobbyfilm-build-tmp/export-evidence';
+  const evidenceFiles = ['effects-delivery-installed.json', 'refine-installed.json', 'host-signals-installed.json'];
+  const loaded = evidenceFiles.map((f) => {
+    try { return { file: f, ok: JSON.parse(readFileSync(join(evRoot, f), 'utf8')).ok === true }; }
+    catch { return { file: f, ok: false }; }
+  });
+  check('P1-15b', '自动配色/音乐避让/片段特效烘焙/蒙版跟踪/成片导出已安装版实测', loaded.every((x) => x.ok),
+    loaded.map((x) => `${x.file}=${x.ok}`).join(', '));
+  record('P1-15c', '多轨关键帧到成品完整导出、六种速度曲线音画同步、钢笔蒙版、场景/节拍、降噪去闪、运动模糊、光流、防抖、模糊填充与颜色标签逐项闭环', 'unverified',
+    '78/78 samples executed and 12 applyable capabilities saved/undone/reopened (P1-10); speed-curve export verified offline by verify-export-effects.mjs; remaining interactive/export items not run item by item');
 }
 
 /* ---------- P1-16: Remake / Avatar authorization boundary ---------- */
@@ -205,8 +252,8 @@ const filmText = (pid) => {
 {
   const cat = (await import('../plugins/film/src/lib/capability-catalog.ts')).CAPABILITY_CATALOG;
   const refine = cat.filter((c) => /refine|批改|suggest/i.test(`${c.name} ${c.title} ${c.group}`));
-  record('P1-17', 'AI 批改当前片段/单条/选中多条/整批范围、预览、失败重试与锁定轨保护', 'unverified',
-    `catalog refine-related=${refine.length}; scope matrix and locked-track protection not executed in this pass`);
+  record('P1-17', 'AI 批改当前片段/单条/选中多条/整批范围、预览、失败重试与锁定轨保护', 'not-integrated',
+    `catalog refine-related=${refine.length}; only /assist/preview + /assist/commit (single-plan preview, stale-rev 409 protection) and /capability/* refinement exist; no named multi-scope AI refine UI or locked-track matrix`);
 }
 
 /* ---------- P1-18: task center long tasks ---------- */
@@ -227,7 +274,34 @@ const filmText = (pid) => {
   const prefs = await getJson('/api/prefs');
   check('P1-19b', '用户布局与库偏好持久化可读', Boolean(prefs && typeof prefs === 'object'),
     Object.keys(prefs ?? {}).slice(0, 10).join(','));
-  record('P1-19c', '首页输入/最近项目卡、Chat/Studio、审片/精剪/导出切换、9:16、双语字幕、快速调色、快捷键与 bobbyfilm.ui.v1 保住播放时间/视角/草稿', 'unverified',
+  /* Real UI preference persistence: switch mode, reload, confirm bobbyfilm.ui.v1 kept the choice and other keys. */
+  try {
+    const candidate = join(INSTALL, 'resources/cli/node_modules/playwright-core/index.mjs');
+    const { chromium } = await import(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href);
+    const browser = await chromium.connectOverCDP(CDP);
+    const app = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
+    if (!app) throw new Error('home page not found');
+    const readPrefs = () => app.evaluate(() => JSON.parse(localStorage.getItem('bobbyfilm.ui.v1') || '{}'));
+    const beforePrefs = await readPrefs();
+    await app.locator('[data-work-mode-option="chat"]').first().evaluate((el) => el.click());
+    await app.waitForTimeout(300);
+    const chatPrefs = await readPrefs();
+    await app.reload({ waitUntil: 'domcontentloaded' });
+    await app.waitForTimeout(600);
+    const reloadedPrefs = await readPrefs();
+    const kept = chatPrefs.mode === 'chat' && reloadedPrefs.mode === 'chat' &&
+      Object.keys(beforePrefs).every((k) => k === 'mode' || reloadedPrefs[k] === beforePrefs[k]);
+    check('P1-19c', 'bobbyfilm.ui.v1 布局偏好切换后重开保住', kept,
+      JSON.stringify({ before: beforePrefs, chat: chatPrefs, reloaded: reloadedPrefs }));
+    if (beforePrefs.mode !== 'chat' && await app.locator('[data-work-mode-option="studio"]').count()) {
+      await app.locator('[data-work-mode-option="studio"]').first().evaluate((el) => el.click());
+      await app.waitForTimeout(250);
+    }
+    await browser.close().catch(() => {});
+  } catch (e) {
+    record('P1-19c', 'bobbyfilm.ui.v1 布局偏好切换后重开保住', 'fail', String(e?.message ?? e));
+  }
+  record('P1-19d', '首页输入/最近项目卡、Chat/Studio、审片/精剪/导出切换、9:16、双语字幕、快速调色、快捷键与播放时间/视角/草稿保住', 'unverified',
     '9:16 screening player, five-state review, capability panel and brand search verified by verify-ui-capabilities-cdp.mjs; full layout-pref persistence matrix not executed');
 }
 
@@ -245,8 +319,32 @@ const filmText = (pid) => {
     const history = existsSync(join(sample.path, '.bobbyfilm', 'history'));
     check('P1-20b', '项目文件关联与历史版本目录', html, `bobbyfilm.html=${html} history=${history}`);
   }
-  record('P1-20c', '六类项目文件关联、历史版本 30 天恢复、已导出/已审核/已确认区分、4K 拖动与显卡内存并发恢复', 'unverified',
-    'scripts/verify-performance.mjs previously measured 4K drag 1429 ms / 46 MB, hevc_nvenc, d3d11va, concurrency 4/1/1; 30-day recovery and full association matrix not re-run in this pass');
+  /* Real history save / checkout / restore on a fresh isolated project (never touches a user's project). */
+  try {
+    const made = await api('/api/projects', { name: 'P1-20 历史版本隔离核验' });
+    const p = made.data?.project;
+    if (!p) throw new Error('could not create isolated history project');
+    await api(`/api/plugins/film/projects/${encodeURIComponent(p.id)}/film`, {});
+    const histApi = `/api/projects/${encodeURIComponent(p.id)}/history`;
+    const filmFile = join(p.path, 'bobbyfilm.html');
+    const baseline = '<!-- P1-20 baseline -->\n' + readFileSync(filmFile, 'utf8');
+    writeFileSync(filmFile, baseline);
+    const v0 = await api(`${histApi}/save`, { message: 'P1-20 baseline' });
+    writeFileSync(filmFile, baseline + '\n<!-- P1-20 changed -->\n');
+    const v1 = await api(`${histApi}/save`, { message: 'P1-20 changed' });
+    const list = await getJson(histApi);
+    const commits = (list?.versions ?? []).map((v) => v.commit ?? v.id).filter(Boolean);
+    const baseCommit = v0.data?.commit ?? commits.at(-1);
+    const checkout = baseCommit ? await api(`${histApi}/checkout`, { commit: baseCommit }) : { status: 400 };
+    const restored = readFileSync(filmFile, 'utf8') === baseline;
+    check('P1-20c', '工程历史版本保存与检出恢复',
+      v0.status === 200 && v1.status === 200 && Boolean(v0.data?.commit && v1.data?.commit) && commits.length >= 2 && checkout.status === 200 && restored,
+      `commits=${commits.length} v0=${String(v0.data?.commit).slice(0, 7)} v1=${String(v1.data?.commit).slice(0, 7)} checkout=${checkout.status} restored=${restored}`);
+  } catch (e) {
+    record('P1-20c', '工程历史版本保存与检出恢复', 'fail', String(e?.message ?? e));
+  }
+  record('P1-20d', '历史版本 30 天恢复窗口、六类项目文件关联、已导出/已审核/已确认区分、4K 拖动与显卡内存并发恢复', 'unverified',
+    'history save/checkout verified above, but no explicit 30-day expiry is implemented in history.mjs; scripts/verify-performance.mjs previously measured 4K drag 1429 ms / 46 MB, hevc_nvenc, d3d11va, concurrency 4/1/1');
 }
 
 const result = {
