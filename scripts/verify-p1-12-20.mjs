@@ -162,16 +162,26 @@ const filmText = (pid) => {
     const beforeText = filmText(p.id);
     if (await brandBtn.count() === 1 && beforeText) {
       await brandBtn.evaluate((el) => el.click());
-      await brandPage.waitForTimeout(1500);
-      const afterText = filmText(p.id);
+      /* Apply and undo write the LUT page and reverse-ops edit asynchronously; poll the real film file
+         instead of a fixed sleep so a slower disk does not read a stale snapshot. */
+      let afterText = '';
+      for (let i = 0; i < 40; i++) {
+        await brandPage.waitForTimeout(200);
+        afterText = filmText(p.id);
+        if (afterText !== beforeText) break;
+      }
       const changed = afterText !== beforeText;
       /* Real editor undo is a reverse-ops edit (the /edit route's `undo` flag needs ops), so take it back
          through the timeline's enabled Undo button, then reopen the project and confirm the restored film. */
       const undoBtn = brandPage.locator('button[aria-label="撤销 (Ctrl+Z)"]').first();
       await undoBtn.waitFor({ state: 'visible', timeout: 10_000 });
       await undoBtn.click();
-      await brandPage.waitForTimeout(1500);
-      const undoneText = filmText(p.id);
+      let undoneText = afterText;
+      for (let i = 0; i < 40; i++) {
+        await brandPage.waitForTimeout(200);
+        undoneText = filmText(p.id);
+        if (undoneText === beforeText) break;
+      }
       await brandPage.reload({ waitUntil: 'domcontentloaded' });
       await brandPage.waitForTimeout(700);
       const reopenedText = filmText(p.id);
