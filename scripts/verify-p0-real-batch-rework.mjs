@@ -30,6 +30,7 @@ const EXPORTS = join(ROOT, 'exports');
 const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
 const CDP_PORT = 9516, EDITOR_PORT = 4747;
 const STAGE = process.env.BOBBYFILM_P05_STAGE || 'all';
+const RUN = Date.now().toString(36);
 mkdirSync(HOME, { recursive: true });
 mkdirSync(PROJECTS, { recursive: true });
 mkdirSync(EXPORTS, { recursive: true });
@@ -176,9 +177,9 @@ const makeProject = async (idx, file, batchDir) => {
     stage: { w: 1080, h: 1920 },
     tracks: [
       { clips: [
-        { id: 'seg-a', src: asset, time: [0, t1], style: baseStyle },
-        { id: 'seg-b', src: asset, time: [t1, t2], style: baseStyle },
-        { id: 'seg-c', src: asset, time: [t2, dur], style: baseStyle },
+        { id: 'seg-a', src: asset, at: 0, time: [0, t1], style: baseStyle },
+        { id: 'seg-b', src: asset, at: t1, time: [t1, t2], style: baseStyle },
+        { id: 'seg-c', src: asset, at: t2, time: [t2, dur], style: baseStyle },
       ] },
       { captions: { src: caption, kind: 'captions' } },
     ],
@@ -273,8 +274,8 @@ try {
       const p = projects[0];
       /* Baseline full-length export before any grade change. */
       const baseFolder = join(EXPORTS, 'A-baseline'); mkdirSync(baseFolder, { recursive: true });
-      const baseBatch = await submitBatch('p05-a-baseline', [p], baseFolder);
-      const baseDone = await waitBatch(p.id, 'p05-a-baseline');
+      const baseBatch = await submitBatch(`p05-${RUN}-a-baseline`, [p], baseFolder);
+      const baseDone = await waitBatch(p.id, `p05-${RUN}-a-baseline`);
       const baseTask = baseDone?.tasks?.[0];
       const baseOut = outputOf(baseTask);
       const basePcm = baseOut && existsSync(baseOut) ? pcm(baseOut) : null;
@@ -283,8 +284,8 @@ try {
 
       const filmAfter = gradeMiddle(p);
       const folder = join(EXPORTS, 'A-single'); mkdirSync(folder, { recursive: true });
-      const queued = await submitBatch('p05-a-single', [p], folder);
-      const done = await waitBatch(p.id, 'p05-a-single');
+      const queued = await submitBatch(`p05-${RUN}-a-single`, [p], folder);
+      const done = await waitBatch(p.id, `p05-${RUN}-a-single`);
       const task = done?.tasks?.[0], out = outputOf(task);
       check(queued.status === 200 && task?.status === 'done' && Boolean(out) && existsSync(out), 'A single-scope full-length rework export done',
         JSON.stringify({ status: task?.status, error: task?.error, out }));
@@ -315,7 +316,7 @@ try {
       check(p.sourceSha256 === shaFile(p.src) && p.srtSha256 === shaFile(p.srt) && p.captionSha256 === shaFile(join(p.path, p.caption)),
         'A original source and caption hashes unchanged', 'exact');
       return { projectId: p.id, name: p.name, sourceDuration: p.duration, modifiedSpan: [p.t1, p.t2],
-        batchId: 'p05-a-single', taskId: task?.taskId, jobId: task?.attempt?.jobId, output: out,
+        batchId: `p05-${RUN}-a-single`, taskId: task?.taskId, jobId: task?.attempt?.jobId, output: out,
         filmShaBefore: p.filmShaBefore, filmShaAfter: filmAfter, baseline: baselineCheck, rework: reworkCheck, audioCorrelation: corr };
     });
   }
@@ -329,8 +330,8 @@ try {
       const before = selected.map((p) => ({ id: p.id, filmSha: filmSha(p), sourceSha: p.sourceSha256, captionSha: p.captionSha256 }));
       const afterHashes = modified.map((p) => ({ id: p.id, filmSha: gradeMiddle(p) }));
       const folder = join(EXPORTS, 'B-select3-modify2'); mkdirSync(folder, { recursive: true });
-      const queued = await submitBatch('p05-b-select3-modify2', modified, folder);
-      const done = await waitBatch(modified[0].id, 'p05-b-select3-modify2');
+      const queued = await submitBatch(`p05-${RUN}-b-select3-modify2`, modified, folder);
+      const done = await waitBatch(modified[0].id, `p05-${RUN}-b-select3-modify2`);
       const tasks = done?.tasks ?? [];
       const outputs = tasks.map((t) => ({ targetId: t.project?.id, taskId: t.taskId, jobId: t.attempt?.jobId,
         status: t.status, output: outputOf(t), duration: outputOf(t) && existsSync(outputOf(t)) ? duration(outputOf(t)) : null,
@@ -342,7 +343,7 @@ try {
       check(filmSha(untouched) === before[2].filmSha && untouched.sourceSha256 === before[2].sourceSha
         && untouched.captionSha256 === before[2].captionSha,
         'B unselected third project and its captions unchanged', untouched.id);
-      return { previewed: before, modified: afterHashes, unselected: untouched.id, batchId: 'p05-b-select3-modify2', outputs };
+      return { previewed: before, modified: afterHashes, unselected: untouched.id, batchId: `p05-${RUN}-b-select3-modify2`, outputs };
     });
   }
 
@@ -350,9 +351,9 @@ try {
     await stageRun('C_full_60', async () => {
       for (const p of projects) if (filmSha(p) === p.filmShaBefore) gradeMiddle(p);
       const folder = join(EXPORTS, 'C-full-60'); mkdirSync(folder, { recursive: true });
-      const queued = await submitBatch('p05-c-full-60', projects, folder);
+      const queued = await submitBatch(`p05-${RUN}-c-full-60`, projects, folder);
       check(queued.status === 200, 'C full 60-film batch accepted by installed formal queue', JSON.stringify(queued.data).slice(0, 200));
-      const done = await waitBatch(projects[0].id, 'p05-c-full-60', 3 * 60 * 60_000);
+      const done = await waitBatch(projects[0].id, `p05-${RUN}-c-full-60`, 3 * 60 * 60_000);
       const tasks = done?.tasks ?? [];
       const byId = new Map(tasks.map((t) => [t.project?.id, t]));
       const doneCount = tasks.filter((t) => t.status === 'done').length;
@@ -377,7 +378,7 @@ try {
       check(filesOk === 60 && durationOk === 60, 'C every output exists with full source duration', `${filesOk} files / ${durationOk} durations`);
       check(projects.every((p) => shaFile(p.src) === p.sourceSha256 && shaFile(p.srt) === p.srtSha256),
         'C all original sources and SRT subtitles byte-identical', '60/60');
-      return { batchId: 'p05-c-full-60', total: tasks.length, done: doneCount, filesOk, durationOk,
+      return { batchId: `p05-${RUN}-c-full-60`, total: tasks.length, done: doneCount, filesOk, durationOk,
         taskJobMap: tasks.map((t) => ({ targetId: t.project?.id, taskId: t.taskId, jobId: t.attempt?.jobId, status: t.status, output: outputOf(t) })),
         samples };
     });
