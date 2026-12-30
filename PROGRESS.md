@@ -594,3 +594,9 @@
 - **安装版隔离契约修正**：`apps/desktop/src/flavor.mjs` 的 `IDENTITY.editorPort` 在 release 固定 4747，`apps/desktop/src/main.mjs` `runEditor()` 直接传该值，故 `BOBBYFILM_EDITOR_PORT` 对安装版无效。三条隔离实测脚本 `verify-p0-launch-stability.mjs` / `verify-p0-real-batch-rework.mjs` / `verify-p0-stability-recovery.mjs` 改用 `BOBBYFILM_HOME` + 自定义 CDP 端口隔离，等待固定 4747；`batches` 路由实际挂在插件根 `/api/plugins/film/batches`（非 `/projects/:project/batches`），脚本据此修正；`batchId` 改为按运行唯一，避免与持久化队列旧记录冲突。
 - **P0-08 实测原始值 `ok=false`**：`round-02/p0-08-09-launch-stability.json`。冷启动可见窗口 5372/4032/3422 ms、首次有效操作 5868/4587/3866 ms；热启动可见窗口 4327/4216/3611 ms、首次有效操作 4828/4745/4122 ms。目标 1000 ms / 3000 ms 均未达；黑屏、健康、正常退出通过；每轮主进程关闭后短暂残留 1 个 utility 进程（随后自行退出）；沙箱安全策略拦截 `reg.exe`。保留真实失败，未放宽目标。
 - **P0-09 实测 `ok=false`**：`round-02/p0-09-stability-recovery.json`。重复 batchId 幂等与冲突 409、并发提交与双批完成、缺素材诚实失败、中断后导出完成均通过；4 项失败如实保留：恢复素材后重试仍报 `film.ready failed: assets/retry.mp4: no such file`（`plugins/film/lib/timeline.mjs` `factsBySrc` 缓存首次 404 未失效，真实产品缺陷）；运行中取消因任务已完成返回 404（时序竞态）；异常退出后同批已交付导致 `already-delivered`；关闭后短暂残留 1 个 utility 进程（随后自行退出）。
+
+### 夜间开发 Round-06：P0-05 阶段 A/B 通过、全批 C 启动与离线回归（2026-12-30 · 09:xx）
+- **P0-05 阶段 A `ok=true`**：`round-02/p0-05-real-batch-rework.json`。首次失败原因：证据脚本构造三段连续 `<video>` 时漏写 `at` 时间线偏移，`durationOfFilm()` 只算出第一段 16.907 s（产品 `filmHtml()` 支持 `at`）；修正模型为 `at:0 / t1 / t2` 并重建 60 个隔离工程后，42.267 s 全长保住、仅 40%–70% 中后段 `seg-b` 视觉变化、首尾帧一致、音频相关 >0.98、原素材与字幕哈希不变。
+- **P0-05 阶段 B `ok=true`**：选三预览只把 2 条改动送入正式批量队列，两条全长输出完成，未选第三项工程与字幕哈希不变。
+- **P0-05 阶段 C**：60 条核心影片（含 14 条混剪）+ 740 组真实字幕全批全长返修已提交安装版正式队列，逐条导出中；完成前不宣称通过。
+- **离线回归通过**：`verify-export-effects.mjs`（自动配色亮度 121.24→133、片段效果、语音避让、速度曲线 1.27/1.28 s）、`verify-batch-selective.mjs`（含中断恢复 scenarioD）、`verify-real-batches.mjs`（problems=[]，主观项保留未跑）；`check-imports`、`check-main-api`、4 处 `tsc --noEmit`、18/18 单测全部通过。
