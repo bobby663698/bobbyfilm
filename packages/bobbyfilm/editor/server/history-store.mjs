@@ -47,7 +47,7 @@ export function gitBinary() {
   const roots = [process.env.BOBBYFILM_GIT_DIR, process.resourcesPath,
     ...(process.env.BOBBYFILM_INSTALL_DIR ? [join(process.env.BOBBYFILM_INSTALL_DIR, 'resources')] : [])].filter(Boolean);
   for (const root of roots) {
-    const candidate = join(root, rel);
+    const candidate = join(String(root), rel);
     if (existsSync(candidate)) return candidate;
   }
   let dir = here;

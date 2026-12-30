@@ -25,8 +25,11 @@ import { buildReviewReport, proposeCueLayout, sha256File, analyzeAudio } from '.
 const FILM_FILE = 'bobbyfilm.html';
 
 export const HOST_AUTOCUT_FILE = 'host-autocut.json';
-const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+/** @param {string} root @param {string} rel @returns {string} */
+const readPath = (root, rel) => /** @type {string} */ (readable(root, rel));
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 const clamp = (/** @type {number} */ n, /** @type {number} */ lo, /** @type {number} */ hi) => Math.min(hi, Math.max(lo, n));
 /** @param {any} res @param {number} status @param {unknown} body */
@@ -59,11 +62,13 @@ function stamp(v) {
 }
 
 /** Topic phrase inferred from a real filename such as `05_0759_Lady Dior_名字的来历.mp4`. */
+/** @param {string} file */
 export function topicOf(file) {
   const parts = String(file ?? '').replace(/\.[^.]+$/, '').split(/[_\-\s]+/).filter(Boolean);
   return parts.length >= 4 ? parts.slice(3).join('_') : (parts.at(-1) ?? '');
 }
 /** Product phrase inferred from a real filename or the explicit field. */
+/** @param {any} item */
 export function productOf(item) {
   if (String(item?.product ?? '').trim()) return String(item.product).trim();
   const parts = String(item?.file ?? '').replace(/\.[^.]+$/, '').split(/[_\-\s]+/).filter(Boolean);
@@ -76,6 +81,7 @@ export function productOf(item) {
  * Every group also records its role (主拍 / 补拍 / 重拍 / 同款不同语言) and supports manual split/merge/regroup.
  * @param {any[]} items @param {{ mergeSimilarity?: number, maxGapMin?: number, mergeIds?: string[] }} [opts]
  */
+/** @param {any} items @param {any} [opts] */
 export function groupAssets(items, opts = {}) {
   const list = (Array.isArray(items) ? items : []).filter(isRecord);
   const threshold = clamp(num(opts.mergeSimilarity) || 0.78, 0.5, 0.99);
@@ -84,7 +90,7 @@ export function groupAssets(items, opts = {}) {
   const product = list.map(productOf);
   const topic = list.map((it) => topicOf(it.file));
   /** Whether a record looks like a self-contained film (full opening + closing cues and sufficient length). */
-  const complete = (it) => Boolean(
+  const complete = (/** @type {any} */ it) => Boolean(
     (it.firstCue && it.lastCue) || (num(it.media?.durationMs) >= 12_000 && num(it.cueCount) >= 5)
     || (num(it.durationMs) >= 12_000 && String(it.transcript ?? '').length >= 60),
   );
@@ -286,20 +292,21 @@ export function mapCaptionTime(points, acceptedIds, tMs) {
  * amounts, years, negations and glossary terms for listening review when they disagree.
  * @param {{ recognized?: any[], txt?: string, glossary?: string[], crossTerms?: string[], independent?: boolean, referenceSource?: string }} input
  */
+/** @param {any} input */
 export function crossCheckCaptions(input) {
   const txt = String(input?.txt ?? '');
   const independent = input?.independent !== undefined ? input.independent === true : txt.trim().length > 0;
   const referenceSource = String(input?.referenceSource ?? '').trim() || (independent ? 'user-txt' : 'none');
   /** @type {string[]} */
-  const glossary = (Array.isArray(input?.glossary) ? input.glossary : []).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
+  const glossary = (/** @type {any[]} */ (Array.isArray(input?.glossary) ? input.glossary : [])).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
   /** @type {string[]} */
-  const crossTerms = (Array.isArray(input?.crossTerms) ? input.crossTerms : []).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
-  const cues = (Array.isArray(input?.recognized) ? input.recognized : []).filter(isRecord).map((c, i) => {
+  const crossTerms = (/** @type {any[]} */ (Array.isArray(input?.crossTerms) ? input.crossTerms : [])).filter((g) => typeof g === 'string' && g.trim()).map((g) => g.trim());
+  const cues = (/** @type {any[]} */ (Array.isArray(input?.recognized) ? input.recognized : [])).filter(isRecord).map((c, i) => {
     const text = String(c.text ?? '').trim();
     if (!text) return { id: String(c.id ?? `cue-${i + 1}`), start: num(c.start), end: num(c.end), text: '', status: 'empty', issues: [], confirmed: false, review: true };
     /** @type {any[]} */
     const issues = [];
-    const check = (kind, re) => {
+    const check = (/** @type {string} */ kind, /** @type {RegExp} */ re) => {
       for (const m of text.match(re) || []) {
         if (independent && !txt.includes(m)) issues.push({ type: kind, term: m });
       }
@@ -324,12 +331,13 @@ export function crossCheckCaptions(input) {
     };
   });
   return {
-    ok: true, cues, pending: cues.filter((c) => c.status !== 'ok').length,
+    ok: true, cues, pending: cues.filter((/** @type {any} */ c) => c.status !== 'ok').length,
     originalWordingPreserved: true, independent, referenceSource,
   };
 }
 
 /** Parse a real WebVTT or SRT caption file into `{ id, start, end, text }` cues (seconds). */
+/** @param {string} text */
 export function parseCaptionCues(text) {
   const raw = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   if (/^WEBVTT/i.test(raw)) {
@@ -400,6 +408,7 @@ export function planCaptionProofread(input = {}) {
 }
 
 /** Decode UTF-8 (with or without BOM) or GBK text from a real project file. */
+/** @param {Buffer | Uint8Array} buf */
 function decodeText(buf) {
   const utf8 = new TextDecoder('utf-8').decode(buf);
   if (!utf8.includes('\uFFFD')) return { text: utf8.replace(/^\uFEFF/, ''), encoding: 'utf-8' };
@@ -408,6 +417,7 @@ function decodeText(buf) {
 }
 
 /** List caption/script files inside a project (never `.bobbyfilm/` or backup folders). */
+/** @param {string} root @param {number} [depth] */
 export async function findCaptionFiles(root, depth = 3) {
   /** @type {string[]} */
   const out = [];
@@ -443,7 +453,7 @@ export async function proofreadCaptionsFromFiles(root, input = {}) {
   }
   if (!captionPath) return { ok: false, reason: 'NO_CAPTION_FILE', available };
   let captionBuf;
-  try { captionBuf = await readFile(readable(root, captionPath)); }
+  try { captionBuf = await readFile(readPath(root, captionPath)); }
   catch (e) { return { ok: false, reason: `CAPTION_READ_FAILED: ${/** @type {any} */ (e)?.message ?? e}`, captionPath, available }; }
   const captionDecoded = decodeText(captionBuf);
   const cues = parseCaptionCues(captionDecoded.text);
@@ -455,7 +465,7 @@ export async function proofreadCaptionsFromFiles(root, input = {}) {
   let referenceSource = txt.trim() ? 'user-txt' : 'none';
   if (txtPath) {
     try {
-      const decoded = decodeText(await readFile(readable(root, txtPath)));
+      const decoded = decodeText(await readFile(readPath(root, txtPath)));
       txt = decoded.text;
       textEncoding = decoded.encoding;
       referenceSource = `user-txt:${txtPath}`;
@@ -465,7 +475,7 @@ export async function proofreadCaptionsFromFiles(root, input = {}) {
   }
   const norm = (/** @type {string} */ s) => String(s ?? '').replace(/[\s，,。.!！?？；;：:、"'“”‘’（）()【】\[\]<>\uFEFF]/g, '');
   const selfComparison = Boolean(txt.trim() && (
-    (txtPath && resolve(readable(root, txtPath)) === resolve(readable(root, captionPath)))
+    (txtPath && resolve(readPath(root, txtPath)) === resolve(readPath(root, captionPath)))
     || norm(txt) === norm(cues.map((c) => c.text).join(' '))
   ));
   const independent = input?.independent === false ? false : Boolean(txt.trim()) && !selfComparison;
@@ -497,13 +507,15 @@ export async function proofreadCaptionsFromFiles(root, input = {}) {
  * texture, hardware and fingers are never smoothed away; the opening question keeps the host on screen.
  * @param {{ skin?: any, bag?: any, exposure?: number, target?: any }} reference @param {any} [opts]
  */
+/** @param {any} reference @param {any} [opts] */
 export function planHostLook(reference, opts = {}) {
   const ref = isRecord(reference) ? reference : {};
   const target = isRecord(ref.target) ? ref.target : {};
-  const delta = (k, fallback = 0) => num(target[k]) - num(ref[k]) || fallback;
+  const delta = (/** @type {string} */ k, fallback = 0) => num(target[k]) - num(ref[k]) || fallback;
   const exposure = clamp(num(target.exposure) - num(ref.exposure), -0.8, 0.8);
   const l = num(ref.skin?.l) ? num(target.skin?.l) - num(ref.skin?.l) : delta('l');
   const a = num(ref.skin?.a) ? num(target.skin?.a) - num(ref.skin?.a) : delta('a');
+  /** @type {Record<string, any>} */
   const adjust = {
     exposure: r3(exposure),
     contrast: 0,
@@ -531,7 +543,7 @@ export function planHostAudio(input, opts = {}) {
     if (isRecord(s)) return { from: num(s.from), to: num(s.to) };
     return null;
   }).filter((s) => s && Number.isFinite(s.from) && Number.isFinite(s.to) && s.from >= 0 && s.to > s.from);
-  const ducking = planDuckingKeys(spans, { duration: num(input?.duration) || undefined });
+  const ducking = planDuckingKeys(/** @type {any} */ (spans), { duration: num(input?.duration) || undefined });
   return {
     ok: true,
     tracks: ['voice', 'music', 'sfx'],
@@ -626,6 +638,7 @@ const STAGES = {
   'delivery-check': planDeliveryCheck,
 };
 /** Accept either the direct stage payload or a named/wrapped body on the single-stage route. */
+/** @param {any} stage @param {any} input */
 export function stageInput(stage, input) {
   if (stage === 'group' || stage === 'rough-cut') {
     if (Array.isArray(input)) return input;
@@ -640,6 +653,7 @@ export function stageInput(stage, input) {
 }
 
 /** Merge overlapping removal spans (milliseconds). */
+/** @param {any} spans */
 export function mergeSpans(spans) {
   const sorted = (Array.isArray(spans) ? spans : [])
     .map((s) => [Math.max(0, num(s?.startMs)), Math.max(0, num(s?.endMs))])
@@ -656,6 +670,7 @@ export function mergeSpans(spans) {
 }
 
 /** Film time after removing every accepted span before `ms`. */
+/** @param {number} ms @param {any} spans */
 export function mapFilmTime(ms, spans) {
   let t = num(ms);
   if (!Number.isFinite(t)) return t;
@@ -668,6 +683,7 @@ export function mapFilmTime(ms, spans) {
 }
 
 /** Kept intervals of `[startMs, endMs]` once the accepted removal spans are cut out. */
+/** @param {number} startMs @param {number} endMs @param {any} spans */
 export function subtractSpans(startMs, endMs, spans) {
   /** @type {number[][]} */
   const kept = [];
@@ -684,20 +700,21 @@ export function subtractSpans(startMs, endMs, spans) {
 }
 
 /** Accepted removal spans from the saved rough-cut points and their decisions. */
+/** @param {any} doc @param {any} [decisions] */
 export function acceptedSpans(doc, decisions = {}) {
   const rc = doc?.result?.['rough-cut'] ?? (doc?.stage === 'rough-cut' ? doc?.result : null);
   const points = rc?.points ?? [];
-  return mergeSpans(points.filter((p) => p?.action === 'remove' && decisions[String(p.id)] === 'accept')
+  return mergeSpans((/** @type {any[]} */ (points)).filter((p) => p?.action === 'remove' && decisions[String(p.id)] === 'accept')
     .map((p) => ({ startMs: p.startMs, endMs: p.endMs })));
 }
 
-const vttStamp = (ms) => {
+const vttStamp = (/** @type {number} */ ms) => {
   const t = Math.max(0, Math.round(ms));
   const h = Math.floor(t / 3_600_000), m = Math.floor(t / 60_000) % 60, s = Math.floor(t / 1000) % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(t % 1000).padStart(3, '0')}`;
 };
-const parseStamp = (h, m, s, ms) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(ms);
-const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '';
+const parseStamp = (/** @type {any} */ h, /** @type {any} */ m, /** @type {any} */ s, /** @type {any} */ ms) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(ms);
+const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '';
 
 /**
  * Apply accepted rough-cut decisions to the real project film: trim/split `<video>` clips, shift their `at`,
@@ -823,27 +840,27 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         let detected = [];
         const source = (Array.isArray(payload) ? raw.file : (payload?.file ?? payload?.source ?? payload?.media)) ?? raw.file ?? null;
         if (!suggestions?.length && typeof source === 'string' && source.trim()) {
-          const found = detectRoughCutsFromMedia(readable(root, source));
-          if (!found.ok) throw new HttpError(422, found.reason);
+          const found = detectRoughCutsFromMedia(readPath(root, source));
+          if (!found.ok) throw new HttpError(422, found.reason ?? "rough cut detection failed");
           detected = found.suggestions;
         }
         result = planRoughCut(suggestions?.length ? suggestions : detected, !Array.isArray(payload) && isRecord(payload) ? payload : {});
         if (detected.length) result.detectedFromMedia = {
           file: source, suggestions: detected, project: basename(resolve(root)),
-          versionHash: sha256File(readable(root, source)), timeline: 'seconds_on_input', allowAutoCut: false,
+          versionHash: sha256File(readPath(root, source)), timeline: 'seconds_on_input', allowAutoCut: false,
         };
       } else if (stage === 'review-suggestions') {
         const payload = stageInput(stage, input);
         const file = String(payload?.file ?? payload?.media ?? payload?.source ?? '').trim();
         if (!file) throw new HttpError(422, 'NEED_FILE');
-        const abs = readable(root, file);
-        const transcript = String(payload?.transcript ?? '').trim() ? readable(root, String(payload.transcript)) : null;
-        const captionPath = String(payload?.captionPath ?? '').trim() ? readable(root, String(payload.captionPath)) : null;
+        const abs = readPath(root, file);
+        const transcript = String(payload?.transcript ?? '').trim() ? readPath(root, String(payload.transcript)) : null;
+        const captionPath = String(payload?.captionPath ?? '').trim() ? readPath(root, String(payload.captionPath)) : null;
         try {
           result = await buildReviewReport(abs, {
             project: String(payload?.project ?? '') || basename(resolve(root)),
             sha256: String(payload?.sha256 ?? '').trim() || undefined,
-            transcript, captionPath,
+            transcript: transcript ?? undefined, captionPath: captionPath ?? undefined,
             motion: payload?.motion !== false, audio: payload?.audio !== false,
           });
         } catch (e) { throw new HttpError(422, String(/** @type {any} */ (e)?.message ?? e)); }
@@ -857,14 +874,14 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         let cues = Array.isArray(payload?.cues) ? payload.cues : [];
         const captionPath = String(payload?.captionPath ?? '').trim();
         if (!cues.length && captionPath) {
-          const decoded = decodeText(await readFile(readable(root, captionPath)));
+          const decoded = decodeText(await readFile(readPath(root, captionPath)));
           cues = parseCaptionCues(decoded.text);
         }
         result = { ok: true, captionPath: captionPath || null, cueCount: cues.length,
           proposals: proposeCueLayout(cues), allowAutoCut: false, originalCaptionFileUntouched: true };
       } else if (stage === 'caption-proofread') {
         const proof = await proofreadCaptionsFromFiles(root, stageInput(stage, input));
-        if (!proof.ok) throw new HttpError(422, proof.reason);
+        if (!proof.ok) throw new HttpError(422, proof.reason ?? "caption proofread failed");
         result = proof;
       } else if (stage === 'analysis-cut') {
         const payload = stageInput(stage, input);
@@ -875,7 +892,7 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         let detected = null;
         if (payload.undo !== true && !manual?.length) {
           if (!file) throw new HttpError(422, 'NEED_FILE_OR_CUTS');
-          const abs = readable(root, file);
+          const abs = readPath(root, file);
           detected = mode === 'beats'
             ? detectBeats(abs, { minGap: num(payload?.minGap) || undefined })
             : detectScenes(abs, { threshold: num(payload?.threshold) || undefined, flashGap: num(payload?.flashGap) || undefined });
@@ -895,18 +912,18 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         const payload = stageInput(stage, input);
         const file = String(payload?.file ?? payload?.source ?? '').trim();
         if (!file) throw new HttpError(422, 'NEED_FILE');
-        const tracked = trackMask(readable(root, file), payload);
-        if (!tracked.ok) throw new HttpError(422, tracked.reason);
+        const tracked = trackMask(readPath(root, file), payload);
+        if (!tracked.ok) throw new HttpError(422, /** @type {{ reason?: string }} */ (tracked).reason ?? 'mask tracking failed');
         result = tracked;
       } else if (stage === 'picture-measure' || stage === 'audio-measure' || stage === 'delivery-scan') {
         const payload = stageInput(stage, input);
         const file = String(payload?.file ?? payload?.source ?? '').trim();
         if (!file) throw new HttpError(422, 'NEED_FILE');
-        const abs = readable(root, file);
+        const abs = readPath(root, file);
         if (stage === 'picture-measure') {
           const measured = measurePicture(abs, payload);
-          if (!measured.ok) throw new HttpError(422, measured.reason);
-          const avg = measured.mean;
+          if (!measured.ok) throw new HttpError(422, measured.reason ?? "picture measurement failed");
+          const avg = /** @type {NonNullable<typeof measured.mean>} */ (measured.mean);
           const look = planHostLook({
             exposure: avg.luma, saturation: avg.sat,
             skin: { l: avg.centerR - avg.centerB, a: avg.centerR - avg.centerG },
@@ -915,18 +932,18 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
           result = { ...measured, lookSuggestion: look, writtenToFilm: false };
         } else if (stage === 'audio-measure') {
           const measured = measureAudio(abs, payload);
-          if (!measured.ok) throw new HttpError(422, measured.reason);
+          if (!measured.ok) throw new HttpError(422, measured.reason ?? "audio measurement failed");
           const audio = planHostAudio({ spans: measured.speechSpans, duration: measured.duration }, payload);
           result = { ...measured, audioSuggestion: audio, writtenToFilm: false };
         } else {
           const picture = payload.skipPicture ? null : measurePicture(abs, payload);
           const audio = payload.skipAudio ? null : measureAudio(abs, payload);
-          if (picture && !picture.ok) throw new HttpError(422, picture.reason);
-          if (audio && !audio.ok) throw new HttpError(422, audio.reason);
+          if (picture && !picture.ok) throw new HttpError(422, picture.reason ?? "picture measurement failed");
+          if (audio && !audio.ok) throw new HttpError(422, audio.reason ?? "audio measurement failed");
           let cues = Array.isArray(payload.cues) ? payload.cues : [];
           const captionPath = String(payload.captionPath ?? '').trim();
           if (!cues.length && captionPath) {
-            cues = parseCaptionCues(decodeText(await readFile(readable(root, captionPath))).text);
+            cues = parseCaptionCues(decodeText(await readFile(readPath(root, captionPath))).text);
           }
           result = scanDelivery({ picture, audio, cues, file, unrunChecks: payload.unrunChecks });
         }

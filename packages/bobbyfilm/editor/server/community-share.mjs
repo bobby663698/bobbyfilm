@@ -1118,8 +1118,8 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
       const facts = await shareable(library, it.path);
       if (facts.problem || !facts.media) throw new HttpError(422, `${it.title} cannot be shared as it is.`, { code: facts.problem ?? 'not-media', item: it.path });
       const ceiling = checkShareCeiling({ bytes: facts.bytes, media: /** @type {string} */ (facts.media), title: it.title });
-      if (!ceiling.ok) throw new HttpError(422, ceiling.message, { code: ceiling.code, item: it.path });
-      let abs = readable(library, libraryRel(it.path));
+      if (!ceiling.ok) throw new HttpError(422, String(ceiling.message ?? ''), { code: ceiling.code, item: String(it.path ?? '') });
+      let abs = readable(library, libraryRel(String(it.path ?? '')));
       let { ext, bytes } = facts;
       /** @type {Record<string, unknown>} */
       let own = {};

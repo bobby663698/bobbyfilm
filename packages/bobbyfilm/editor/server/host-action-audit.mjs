@@ -94,6 +94,6 @@ export function auditHostMedia(file, opts = {}) {
 export function unchangedOtherTracks(before, after, changedTrack) {
   if (!isRec(before) || !isRec(after)) return { ok: false, reason: 'missing snapshots' };
   const tracks = ['voice', 'music', 'sfx', 'captions', 'picture'].filter((t) => t !== changedTrack);
-  const diff = tracks.filter((t) => before[t] !== after[t]);
+  const diff = tracks.filter((t) => /** @type {Record<string, unknown>} */ (before)[t] !== /** @type {Record<string, unknown>} */ (after)[t]);
   return { ok: diff.length === 0, changedTrack, unchanged: tracks.filter((t) => !diff.includes(t)), modified: diff };
 }

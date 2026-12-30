@@ -21,7 +21,7 @@ export function pruneDeletedVersions(records, { now = Date.now(), keepDays = KEE
   const kept = new Map();
   const removed = [];
   for (const [id, entry] of records) {
-    if (Number.isFinite(entry?.at) && now - entry.at > keepDays * DAY_MS) removed.push(id);
+    if (typeof entry?.at === 'number' && Number.isFinite(entry.at) && now - entry.at > keepDays * DAY_MS) removed.push(id);
     else kept.set(id, entry);
   }
   return { kept, removed };

@@ -96,11 +96,11 @@ export async function findLastValidVersion(root) {
   const { versions } = await log(root, { limit: 200 });
   const skipped = [];
   for (const v of versions) {
-    const commit = String(v.commit ?? v.id ?? '');
+    const commit = String(v.commit ?? '');
     if (!commit) continue;
     try {
       const tree = await readVersion(repo, commit);
-      const text = await versionView(repo, tree, null).text(FILM_FILE);
+      const text = await versionView(repo, tree, undefined).text(FILM_FILE);
       const check = validateTimeline(text ?? '');
       if (check.ok) return { ok: true, commit, skipped };
       skipped.push({ commit, reason: check.reason });
@@ -122,12 +122,13 @@ export async function recoverTimeline(root) {
   const found = await findLastValidVersion(root);
   if (!found.ok) return { ok: false, reason: found.reason, isolated: isolated.isolated, skipped: found.skipped };
   /* the damaged film was already put in quarantine; discard the missing-file change so checkout restores the version */
-  const done = await checkoutVersion(root, found.commit, { discard: true });
+  const done = await checkoutVersion(root, String(found.commit), { discard: true });
   return { ok: true, commit: found.commit, isolated: isolated.isolated, item: isolated.item ?? null, skipped: found.skipped, checkout: done };
 }
 
-/** Put a quarantined film document back (for manual review or when a false positive was reported). */
+/** @param {string} root @param {string} name */
 export async function restoreQuarantined(root, name) {
+  /** @type {{ name: string }[]} */
   const items = await readQuarantine(root);
   const item = items.find((x) => x.name === name);
   if (!item || !/^[A-Za-z0-9._-]+-bobbyfilm\.html$/.test(name)) throw new HttpError(404, 'quarantined file not found');

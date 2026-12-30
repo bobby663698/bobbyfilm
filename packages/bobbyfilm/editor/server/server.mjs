@@ -1711,8 +1711,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
         const askReq = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(ask)); } };
         /** @type {any} */
         let answer = null;
-        const askRes = { writeHead() {}, end(buf) { try { answer = JSON.parse(String(buf)); } catch { /* no JSON */ } } };
-        await pluginServers.route(askReq, askRes, 'film', ['projects', project.id, 'exports'], new URL('http://127.0.0.1/'));
+        const askRes = { writeHead() {}, end(/** @type {any} */ buf) { try { answer = JSON.parse(String(buf)); } catch { /* no JSON */ } } };
+        await pluginServers.route(/** @type {any} */ (askReq), /** @type {any} */ (askRes), 'film', ['projects', project.id, 'exports'], new URL('http://127.0.0.1/'));
         return answer?.export?.id ?? null;
       },
     })) return;

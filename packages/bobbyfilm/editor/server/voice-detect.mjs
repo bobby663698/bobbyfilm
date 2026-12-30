@@ -14,6 +14,7 @@ const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
  * Parse `silencedetect` lines into silence and speech intervals. Speech is the complement of silence, with
  * short gaps merged so a pause inside a word does not pump the music.
  * @param {string} text @param {{ duration?: number, minSpeech?: number, mergeGap?: number }} [opts]
+ * @returns {{ ok: true, silences: { from: number, to: number }[], speechSpans: { from: number, to: number }[], duration: number }}
  */
 export function parseSpeech(text, opts = {}) {
   const silences = [];
@@ -54,6 +55,7 @@ export function parseSpeech(text, opts = {}) {
  * Convert speech intervals into editable volume keyframes on a music clip: music dips before speech, stays low
  * through it, and recovers after it. Adjacent intervals closer than `ramp` are merged so the gain never chatters.
  * @param {readonly { from: number, to: number }[]} spans @param {{ musicLevel?: number, ramp?: number, duration?: number }} [opts]
+ * @returns {{ ok: true, keys: (number | string)[][], duck: number, speechSpans: { from: number, to: number }[], note: string }}
  */
 export function planDuckingKeys(spans, opts = {}) {
   const db = num(opts.musicLevel) ? Math.min(0, Math.max(-60, num(opts.musicLevel))) : -12;
@@ -99,5 +101,5 @@ export function detectSpeech(file, opts = {}) {
   const text = `${run.stderr ?? ''}\n${run.stdout ?? ''}`;
   if (run.status !== 0) return { ok: false, reason: text.trim().split(/\r?\n/).at(-1) || `ffmpeg exited ${run.status}` };
   const parsed = parseSpeech(text, { duration: opts.duration });
-  return { ...parsed, ok: true, ...planDuckingKeys(parsed.speechSpans, { duration: parsed.duration }) };
+  return { ...parsed, ...planDuckingKeys(parsed.speechSpans, { duration: parsed.duration }) };
 }

@@ -61,7 +61,7 @@ function runs(mask) {
   }
   return out;
 }
-/** @param {number[]} a */
+/** @param {number[]} a @param {number} p */
 function percentile(a, p) {
   if (!a.length) return 0;
   const s = [...a].sort((x, y) => x - y);
@@ -128,10 +128,14 @@ function toGray(buf) {
  * @param {Float32Array} prev @param {Float32Array} curr
  */
 function localFlow(prev, curr) {
+  /** @type {number[][]} */
+  const xy = [];
   /** @type {number[]} */
-  const xy = [], dy = [], dx = [];
+  const dy = [];
+  /** @type {number[]} */
+  const dx = [];
   const search = 5, half = 3;
-  const errorAt = (ref, mov, x, y, px, py) => {
+  const errorAt = (/** @type {Float32Array} */ ref, /** @type {Float32Array} */ mov, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ px, /** @type {number} */ py) => {
     let err = 0, n = 0;
     for (let oy = -half; oy <= half; oy += 2) {
       const ry = y + oy, my = py + oy;
@@ -178,7 +182,7 @@ function localFlow(prev, curr) {
   return [speed(1), speed(-1), steady, xy.length];
 }
 
-/** Diagnostic: per-frame central light-region area on the input timeline (10 Hz). */
+/** Diagnostic: per-frame central light-region area on the input timeline (10 Hz). @param {string} file */
 export function lightAreaSeries(file) {
   const r = spawnSync(ffmpegBin(), ['-nostdin', '-hide_banner', '-v', 'error', '-xerror', '-threads', '2',
     '-i', file, '-map', '0:v:0', '-an', '-vf', `fps=${FPS},scale=${W}:${H}:flags=area`, '-pix_fmt', 'bgr24', '-f', 'rawvideo', 'pipe:1'],
@@ -239,14 +243,16 @@ function lightMask(frame) {
 /** @param {number[]} mask @param {number} w @param {number} h */
 function largestComponent(mask, w, h) {
   const seen = new Uint8Array(mask.length);
-  let best = [], bestSize = 0;
+  /** @type {number[]} */
+  let best = [];
+  let bestSize = 0;
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i] || seen[i]) continue;
     const comp = [];
     const stack = [i];
     seen[i] = 1;
     while (stack.length) {
-      const p = stack.pop();
+      const p = /** @type {number} */ (stack.pop());
       comp.push(p);
       const x = p % w, y = Math.floor(p / w);
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
@@ -317,7 +323,7 @@ export function inspectMotion(file) {
     const block = down.slice(i, i + FPS);
     const hitIdx = block.map((v, k) => v > 0.02 ? k : -1).filter((k) => k >= 0);
     if (hitIdx.length < 5 || Math.max(...block) < 0.06) continue;
-    const last = i + hitIdx.at(-1);
+    const last = i + (hitIdx.at(-1) ?? 0);
     const stop = Math.min(up.length, last + 3 * FPS);
     if (stop < last + FPS + 3) continue;
     let best = 0, j = last + 3;
@@ -457,6 +463,7 @@ const CLAIM = /\b(?:waterproof|guaranteed|only\s+\d+|scratch[- ]resistant|first\
 const REPAIR = new Set(['sorry', 'ごめん', 'すみません', '重来', '说错了', '不对', '抱歉', '言い直し']);
 const NEAR = new Map([['white', 'right'], ['right', 'white'], ['price', 'prize'], ['prize', 'price'],
   ['leather', 'letter'], ['letter', 'leather'], ['candle', 'handle'], ['handle', 'candle']]);
+/** @type {Record<string, string>} */
 const KIND = {
   slate: '开拍口令待听', burst: '孤立首声', number: '数字改口', restart: '改口重说', repeat: '重复起句',
   near: '近音改口', motion: '突然下坠后回升', object: '浅色物短时出现', detail: '保留配件与结构说明',
@@ -581,7 +588,7 @@ export function deriveReviewSuggestions(m, words, precision = 'word') {
       while (l < i && a - words[l][0] > 5) l++;
       while (rr > i && words[rr][1] - a > 5) rr--;
       const pre = phrase(l, i - 1).match(NUM) || [], post = phrase(i + 1, rr).match(NUM) || [];
-      if (pre.length && post.length && pre.at(-1).toLowerCase() !== post[0].toLowerCase()) {
+      if (pre.length && post.length && pre.at(-1)?.toLowerCase() !== post[0]?.toLowerCase()) {
         span('number', l, rr, `${pre.at(-1)} → ${post[0]}。回听纠正句，另核商品资料，未核实的数量不作卖点。`);
       } else {
         span('restart', Math.max(l, i - 4), Math.min(rr, i + 5), '疑似改口或否定后重述。听完整两句，保留限定、准确的重说和自然呼吸。');
@@ -629,9 +636,11 @@ const CUE_JA = /(?:です|ます|でした|ですね|ですよ|ますね|ます�
 const CUE_STOP = /[.!?。！？…]["”’」]*$/;
 const CUE_TIGHT = /\b(?:a|an|the|this|my|your|of|to|and|for|around|really|very|best|at|in|on|is|are|tiny|little)$/i;
 const plain = (/** @type {string} */ s) => String(s ?? '').split(/\s+/).filter(Boolean).join(' ');
-const charWidth = (/** @type {string} */ s) => [...String(s ?? '')].reduce((n, c) => n + (c.codePointAt(0) > 0x2e80 ? 2 : 1), 0);
+const charWidth = (/** @type {string} */ s) => [...String(s ?? '')].reduce((n, c) => n + ((c.codePointAt(0) ?? 0) > 0x2e80 ? 2 : 1), 0);
 const cross = (/** @type {string} */ text, /** @type {number} */ cut) => {
-  for (const [re, label] of [[CUE_NAME, '品牌或款名'], [CUE_COST, '金额和限定词']]) {
+  /** @type {Array<[RegExp, string]>} */
+  const keys = [[CUE_NAME, '品牌或款名'], [CUE_COST, '金额和限定词']];
+  for (const [re, label] of keys) {
     for (const m of text.matchAll(new RegExp(re.source, 'gi'))) {
       if (m.index < cut && m.index + m[0].length > cut) return `${label}“${m[0]}”`;
     }
@@ -667,7 +676,8 @@ export function proposeCueLayout(cues) {
   const list = Array.isArray(cues) ? cues : [];
   /** @type {any[]} */
   const proposals = [];
-  const pair = (/** @type {number} */ i) => {
+  /** @param {number} i @returns {[number, string[], string] | null} */
+  const pair = (i) => {
     const [left, right] = list.slice(i, i + 2);
     if (!validCue(left) || !validCue(right)) return null;
     const a = plain(left.text), b = plain(right.text);
@@ -725,7 +735,7 @@ export function proposeCueLayout(cues) {
     if (!candidate) { i++; continue; }
     const [count, groups, reason] = candidate;
     const span = list.slice(i, i + count);
-    const start = cue.start, end = span.at(-1).end;
+    const start = cue.start, end = span.at(-1)?.end ?? cue.end;
     const before = span.map((q) => q.text);
     const after = groups.join('\n\n');
     const speed = groups.reduce((n, g) => n + charWidth(plain(g)), 0) / (end - start);
@@ -749,11 +759,11 @@ export function proposeCueLayout(cues) {
 export async function buildReviewReport(file, opts = {}) {
   const probed = probeMedia(file);
   if (!probed.ok) return { ok: false, reason: probed.reason };
-  const { meta } = probed;
+  const meta = /** @type {NonNullable<typeof probed.meta>} */ (probed.meta);
   const sha256 = opts.sha256 || sha256File(file);
   const audio = meta.audio && opts.audio !== false ? analyzeAudio(file) : { ok: true, duration: meta.duration, early: [], quiet: [] };
   const picture = meta.video && opts.motion !== false ? inspectMotion(file) : { ok: true, movement: [] };
-  if (!audio.ok || !picture.ok) return { ok: false, reason: audio.ok ? picture.reason : audio.reason };
+  if (!audio.ok || !picture.ok) return { ok: false, reason: audio.ok ? (/** @type {{ reason?: string }} */ (picture).reason ?? 'motion inspection failed') : (/** @type {{ reason?: string }} */ (audio).reason ?? 'audio analysis failed') };
   const m = { meta, sha256, sound: audio, movement: picture.movement };
   /** @type {Array<[number, number, string, any]>} */
   let words = [];

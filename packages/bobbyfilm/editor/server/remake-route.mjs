@@ -16,13 +16,14 @@ import { autoColor } from './auto-color.mjs';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 export const REMAKE_FILE = 'remake.json';
-const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 /** @param {any} res @param {number} status @param {unknown} body */
 const jsonThenTrue = (res, status, body) => { json(res, status, body); return true; };
 
-/** A readable source: http(s) link or a project-relative file. `file:` and other schemes are refused. */
+/** @param {unknown} url */
 export function sourceKind(url) {
   if (typeof url !== 'string' || !url.trim()) return null;
   const s = url.trim();
@@ -37,6 +38,7 @@ export function sourceKind(url) {
  * Validate and normalise a `remake.json` document. Times are in seconds unless `timeUnit` says `ms`;
  * `fps` is written alongside so a reader never guesses the project's frame rate.
  * @param {unknown} raw
+ * @returns {{ ok: true, sourceUrl: string, sourceKind: string, assets: string[], fps: number, timeUnit: string, shots: any[], grade?: any, canvas?: any, cuts?: number[] } | { ok: false, reason: string }}
  */
 export function parseRemake(raw) {
   if (!isRecord(raw)) return { ok: false, reason: 'INPUT' };
@@ -71,13 +73,13 @@ export function parseRemake(raw) {
 /**
  * Derive shot descriptions from real 0.5 s RGB samples and scene cut times. `frames` are `{ t, luma, sat,
  * hue, motion }` computed from the decoded picture; nothing is invented when there is no sample.
- * @param {readonly { t: number, luma: number, sat: number, hue: number, motion: number }[]} samples
+ * @param {readonly { t: number, luma: number, sat: number, hue: number, motion: number, zones?: number[], bottomLuma?: number, bottomContrast?: number }[]} samples
  * @param {readonly number[]} [cuts]
  */
 export function shotsFromSamples(samples, cuts = []) {
   if (!samples.length) return { ok: true, shots: [], sampled: 0 };
   const sorted = [...samples].sort((a, b) => a.t - b.t);
-  const bounds = [...new Set([sorted[0].t, ...cuts.filter((t) => t > sorted[0].t), sorted.at(-1).t + 0.5])].sort((a, b) => a - b);
+  const bounds = [...new Set([sorted[0].t, ...cuts.filter((t) => t > sorted[0].t), (sorted.at(-1)?.t ?? 0) + 0.5])].sort((a, b) => a - b);
   const shots = [];
   for (let i = 0; i < bounds.length - 1; i++) {
     const from = bounds[i], to = bounds[i + 1];
@@ -95,7 +97,7 @@ export function shotsFromSamples(samples, cuts = []) {
     const dur = to - from;
     /* Composition: 3×3 luminance centroid from decoded 64×64 frames (no invented face/object recognition). */
     const composition = withZones.length ? (() => {
-      const z = Array.from({ length: 9 }, (_, i) => withZones.reduce((a, s) => a + s.zones[i], 0) / withZones.length);
+      const z = Array.from({ length: 9 }, (_, i) => withZones.reduce((a, s) => a + (s.zones?.[i] ?? 0), 0) / withZones.length);
       let cx = 0, cy = 0, total = 0;
       for (let i = 0; i < 9; i++) { cx += (i % 3 + 0.5) * z[i]; cy += (Math.floor(i / 3) + 0.5) * z[i]; total += z[i]; }
       return {
@@ -142,7 +144,12 @@ export function shotsFromSamples(samples, cuts = []) {
   return { ok: true, shots, sampled: sorted.length, stats, grade };
 }
 
-/** Decode real RGB frames at 0.5 s from a local reference video or still image via FFmpeg (64×64 thumbnails). */
+/** @typedef {{ t: number, luma: number, sat: number, hue: number, motion: number, zones?: number[], bottomLuma?: number, bottomContrast?: number }} SampleRow */
+
+/** Decode real RGB frames at 0.5 s from a local reference video or still image via FFmpeg (64×64 thumbnails).
+ * @param {string} file @param {string} [ffmpeg] @param {{ still?: boolean }} [opts]
+ * @returns {{ ok: true, samples: SampleRow[], duration: number } | { ok: false, reason: string }}
+ */
 export function sampleReference(file, ffmpeg = ffmpegBin(), opts = {}) {
   const still = opts?.still === true;
   const args = still
@@ -155,7 +162,7 @@ export function sampleReference(file, ffmpeg = ffmpegBin(), opts = {}) {
   const size = 64 * 64 * 3;
   const count = Math.floor(bytes.length / size);
   if (!count) return { ok: false, reason: 'no decodable frames' };
-  /** @type {{ t: number, luma: number, sat: number, hue: number, motion: number }[]} */
+  /** @type {SampleRow[]} */
   const samples = [];
   let prev = null;
   for (let i = 0; i < count; i++) {
@@ -232,11 +239,12 @@ export function detectSceneCuts(file, ffmpeg = ffmpegBin(), samples = []) {
 const mediaKey = (/** @type {unknown} */ p) => String(p ?? '').replace(/\\/g, '/').toLowerCase().replace(/^\.?\//, '').replace(/\?.*$/, '');
 const baseKey = (/** @type {unknown} */ p) => mediaKey(p).split('/').at(-1) ?? '';
 /** Whether an asset is the reference itself or a duplicate copy of it (same path, same basename, or same file key). */
+/** @param {unknown} asset @param {unknown} reference @param {Record<string, string> | null} [keys] */
 export function isReferenceCopy(asset, reference, keys = null) {
   if (!reference) return false;
   const a = mediaKey(asset), r = mediaKey(reference);
   if (a === r) return true;
-  const ka = isRecord(keys) ? keys[asset] : null, kr = isRecord(keys) ? keys[reference] : null;
+  const ka = isRecord(keys) ? keys[String(asset)] : null, kr = isRecord(keys) ? keys[String(reference)] : null;
   if (ka && kr && ka === kr) return true;
   return baseKey(asset) === baseKey(reference) && Boolean(baseKey(asset));
 }
@@ -250,7 +258,7 @@ export const gradeStyle = (/** @type {any} */ grade) => isRecord(grade?.css)
  * The reference and its duplicate copies are excluded before clips are chosen; reference picture, sound and
  * captions are never referenced. Measured rhythm, composition and colour are carried into the editable clips.
  * @param {ReturnType<typeof parseRemake>} remake
- * @param {{ assets?: readonly string[], fps?: number, exclude?: readonly string[], fileKeys?: Record<string, string>, canvas?: { w: number, h: number, fps?: number } }} how
+ * @param {{ assets?: readonly string[], fps?: number, exclude?: readonly string[], fileKeys?: Record<string, string> | null, canvas?: { w: number, h: number, fps?: number } }} how
  */
 export function planRemakeTimeline(remake, how = {}) {
   if (!remake.ok) return remake;
@@ -261,7 +269,7 @@ export function planRemakeTimeline(remake, how = {}) {
   const excluded = new Set(excludedAssets);
   const assets = candidates.filter((a) => !excluded.has(a));
   if (!assets.length) return { ok: false, reason: 'NO_PROJECT_ASSETS', excludedAssets };
-  const fps = num(how.fps) > 0 ? how.fps : remake.fps;
+  const fps = num(how.fps) > 0 ? num(how.fps) : remake.fps;
   const shots = remake.shots.length ? remake.shots : [{ start: 0, end: 5, pace: 0.2 }];
   const totalRef = Math.max(0.1, shots.reduce((a, s) => a + (s.end - s.start), 0));
   const clips = [];
@@ -300,6 +308,7 @@ const MAX_REMOTE_REFERENCE = 200 * 1024 * 1024;
  * Restricted links, oversized or non-video responses return the real reason instead of pretending success.
  * @param {string} url @param {string} root
  */
+/** @param {string} url @param {string} root @returns {Promise<{ ok: true, src: string, path: string, bytes: number } | { ok: false, reason: string, message?: string }>} */
 export async function downloadReference(url, root) {
   if (sourceKind(url) !== 'link') return { ok: false, reason: 'BAD_SOURCE_URL' };
   try {
@@ -321,7 +330,7 @@ export async function downloadReference(url, root) {
   }
 }
 
-/** @param {string} root */
+/** @param {string} root @returns {Promise<ReturnType<typeof parseRemake>>} */
 export async function readRemake(root) {
   try { return parseRemake(JSON.parse(await readFile(remakePath(root), 'utf8'))); }
   catch { return { ok: false, reason: 'NO_REMAKE' }; }
@@ -362,15 +371,15 @@ export async function remakeRoute(req, res, root, rest) {
       src = got.src;
       sourceUrl = got.path;
     } else throw new HttpError(400, 'path: a local reference video inside the project');
-    const sampled = sampleReference(src);
+    const sampled = sampleReference(String(src ?? ''));
     if (!sampled.ok) throw new HttpError(422, sampled.reason);
     const explicit = Array.isArray(body.cuts) ? body.cuts.map(Number).filter((t) => Number.isFinite(t)) : null;
-    const cuts = explicit ?? detectSceneCuts(src, ffmpegBin(), sampled.samples);
+    const cuts = explicit ?? detectSceneCuts(String(src ?? ''), ffmpegBin(), sampled.samples);
     const shots = shotsFromSamples(sampled.samples, cuts);
     const doc = parseRemake({
       sourceUrl,
       assets: Array.isArray(body.assets) ? body.assets : [],
-      fps: num(body.fps) > 0 ? body.fps : 30,
+      fps: num(body.fps) > 0 ? num(body.fps) : 30,
       timeUnit: 's', shots: shots.shots, grade: shots.grade, cuts,
       ...(isRecord(body.canvas) ? { canvas: body.canvas } : {}),
     });
@@ -390,7 +399,7 @@ export async function remakeRoute(req, res, root, rest) {
       fileKeys: isRecord(body?.fileKeys) ? body.fileKeys : null,
       canvas: isRecord(body?.canvas) ? body.canvas : undefined,
     });
-    if (!plan.ok) throw new HttpError(422, plan.reason);
+    if (!plan.ok) throw new HttpError(422, String(plan.reason ?? 'NO_PLAN'));
     return jsonThenTrue(res, 200, plan);
   }
   return false;

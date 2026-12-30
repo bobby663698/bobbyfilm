@@ -26,17 +26,20 @@ const RELATION_TAGS = [
 ];
 const BRAND_HINT = /dior|chanel|lv|louis|gucci|hermes|爱马仕|迪奥|香奈儿|古驰|普拉达|prada/i;
 
-/** Average colour/luma/saturation of a real still through FFmpeg RGB sampling. @param {string} file */
+/** Average colour/luma/saturation of a real still through FFmpeg RGB sampling.
+ * @param {string} file
+ * @returns {{ ok: true, luma: number, sat: number, hue: number, sampled: number, bytes: number } | { ok: false, reason: string }}
+ */
 export function measureStill(file) {
   const stat = statSync(file);
   if (stat.size > 40 * 1024 * 1024) return { ok: false, reason: '图片超过 40 MB，跳过取样' };
   const s = sampleReference(file, ffmpegBin(), { still: true });
-  if (!s.ok || !s.samples?.length) return { ok: false, reason: s.reason ?? 'no frames' };
-  const avg = (/** @type {string} */ k) => r3(s.samples.reduce((a, x) => a + (num(x[k]) || 0), 0) / s.samples.length);
+  if (!s.ok || !s.samples?.length) return { ok: false, reason: 'reason' in s ? String(s.reason ?? 'no frames') : 'no frames' };
+  const avg = (/** @type {'luma' | 'sat' | 'hue'} */ k) => r3(s.samples.reduce((a, x) => a + (num(x[k]) || 0), 0) / s.samples.length);
   return { ok: true, luma: avg('luma'), sat: avg('sat'), hue: avg('hue'), sampled: s.samples.length, bytes: stat.size };
 }
 
-/** A human colour label derived from the measured hue/luma/saturation, never from the filename. */
+/** @param {{ luma: number, sat: number, hue: number }} c */
 export function colourLabel({ luma, sat, hue }) {
   if (luma < 0.14) return '近黑';
   if (luma > 0.86 && sat < 0.08) return '近白';
@@ -63,7 +66,8 @@ export function scanProductAssets(root, input = {}) {
   const max = Math.min(60, Math.max(1, num(input?.max) || 24));
   /** @type {string[]} */
   const files = [];
-  const walk = (/** @type {string} */ here, depth) => {
+  /** @param {string} here @param {number} depth */
+  const walk = (here, depth) => {
     if (depth > 3 || files.length >= max * 4) return;
     for (const e of readdirSync(here, { withFileTypes: true })) {
       if (e.name.startsWith('.')) continue;
@@ -186,6 +190,6 @@ export async function productResearchRoute(req, res, at, body, io) {
   if (!now.value) return json(400, { ok: false, reason: 'NO_FILM', message: '当前工程还没有影片。' });
   const plan = planProductOverlay(now.value, body);
   if (!plan.ok) return json(422, plan);
-  const done = await io.editFilm(at, body?.base ?? null, plan.ops, { undo: true });
+  const done = await io.editFilm(at, body?.base ?? null, plan.ops ?? [], { undo: true });
   return json(200, { ...plan, ...done, undo: { rev: now.rev, text: now.text } });
 }

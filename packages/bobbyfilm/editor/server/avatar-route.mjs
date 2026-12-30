@@ -12,11 +12,12 @@ import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 
 export const AVATAR_FILE = 'avatar.json';
-const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** @param {unknown} v @returns {v is Record<string, any>} */
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 
-/** A presenter's own voice and Lily's are different namespaces, never interchangeable. */
+/** @param {unknown} voiceId */
 export function voiceOwner(voiceId) {
   if (typeof voiceId !== 'string' || !voiceId.trim()) return null;
   if (/^lily[:./_-]/i.test(voiceId.trim()) || voiceId.trim().toLowerCase() === 'lily') return 'lily';
@@ -27,6 +28,7 @@ export function voiceOwner(voiceId) {
  * Validate a draft. `license` must state the actual authorisation scope for the picture and voice; without it the
  * draft is refused so an unauthorised presenter cannot be generated.
  * @param {unknown} raw
+ * @returns {{ ok: true, draft: any, idempotencyKey: string } | { ok: false, reason: string }}
  */
 export function parseAvatarDraft(raw) {
   if (!isRecord(raw)) return { ok: false, reason: 'INPUT' };
@@ -47,7 +49,7 @@ export function parseAvatarDraft(raw) {
   const script = typeof raw.script === 'string' ? raw.script.trim() : '';
   if (!script) return { ok: false, reason: 'NEED_SCRIPT' };
   const draft = {
-    identity, picture, voice, voiceOwner: owner, license: { scope, languages, expires: typeof license.expires === 'string' ? license.expires : null },
+    identity, picture, voice, voiceOwner: owner, license: { scope, languages, expires: typeof license?.expires === 'string' ? license.expires : null },
     language, script,
     service: typeof raw.service === 'string' ? raw.service.slice(0, 60) : 'fal-ai/kling-video/ai-avatar/v2/pro',
     ...(typeof raw.failure === 'string' ? { failure: raw.failure.slice(0, 500) } : {}),
@@ -56,7 +58,7 @@ export function parseAvatarDraft(raw) {
   return { ok: true, draft, idempotencyKey: avatarKey(draft) };
 }
 
-/** Stable key for one exact draft: repeated submits of the same work reuse the same key instead of billing twice. */
+/** @param {any} draft */
 export function avatarKey(draft) {
   return createHash('sha256').update(JSON.stringify([draft.identity, draft.picture, draft.voice, draft.language, draft.script, draft.service])).digest('hex').slice(0, 24);
 }
@@ -72,6 +74,7 @@ const vttTime = (/** @type {number} */ sec) => {
  * Align subtitles to the audio that was actually generated (not the requested script duration). Word times
  * outside the audio are scaled into it; any cue past the end is clamped so the last line is never cut off.
  * @param {{ audioDuration: number, words: readonly { text: string, start: number, end?: number }[], language?: string }} input
+ * @returns {{ ok: true, cues: { text: string, start: number, end: number }[], vtt: string, audioDuration: number, language: string | null, scaled: boolean } | { ok: false, reason: string }}
  */
 export function alignAvatarSubtitles(input) {
   const dur = num(input.audioDuration);
@@ -81,6 +84,7 @@ export function alignAvatarSubtitles(input) {
   if (!words.length) return { ok: false, reason: 'NO_WORDS' };
   const span = Math.max(...words.map((w) => w.end));
   const scale = span > dur ? dur / span : 1;
+  /** @type {{ text: string, start: number, end: number }[]} */
   const cues = [];
   for (const w of words) {
     const start = Math.min(dur, r3(w.start * scale));
@@ -97,13 +101,14 @@ export function alignAvatarSubtitles(input) {
  * Hand the generated video to Cut: one clip with explicit provenance for both the generated audio and any
  * original sound. Never relabels generated speech as the presenter's original recording.
  * @param {{ path: string, audioSource: string, originalAudioSource?: string, duration?: number }} input
+ * @returns {{ ok: true, clip: { src: string, at: number, time: number[] }, provenance: { generatedAudio: string, originalAudio: string | null }, note: string } | { ok: false, reason: string }}
  */
 export function planAvatarToCut(input) {
   if (typeof input.path !== 'string' || !input.path.trim() || input.path.includes('..')) return { ok: false, reason: 'BAD_PATH' };
   if (typeof input.audioSource !== 'string' || !input.audioSource.trim()) return { ok: false, reason: 'NEED_AUDIO_SOURCE' };
   return {
     ok: true,
-    clip: { src: input.path, at: 0, time: [0, num(input.duration) > 0 ? r3(input.duration) : undefined] },
+    clip: { src: input.path, at: 0, time: [0, num(input.duration) > 0 ? r3(num(input.duration)) : 0] },
     provenance: { generatedAudio: input.audioSource, originalAudio: input.originalAudioSource ?? null },
     note: '生成视频可一键进入 Cut 与真人素材混剪；生成音频与原声来源分别标明',
   };

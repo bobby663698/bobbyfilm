@@ -25,11 +25,13 @@ const LABELS = /** @type {Record<string, string>} */ ({
 });
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
+/** @param {unknown} v @returns {v is Record<string, any>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (/** @type {unknown} */ v) => typeof v === 'string' ? v.trim() : '';
 const ms = (/** @type {unknown} */ v) => Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0;
 
 /** Resolve a quick filter or an exact state; anything else means all states. */
+/** @param {unknown} value */
 export function resolveFilter(value) {
   const key = text(value).toLowerCase();
   if (key in FILTER_STATES) return { filter: key, states: [...FILTER_STATES[key]], label: LABELS[key] };
@@ -38,12 +40,14 @@ export function resolveFilter(value) {
 }
 
 /** Filter items by a quick filter or state; keep order and never mutate the input. */
+/** @param {unknown} items @param {unknown} filter */
 export function filterItems(items, filter) {
   const { states } = resolveFilter(filter);
   return (Array.isArray(items) ? items : []).filter((item) => states.includes(String(item?.state ?? 'pending')));
 }
 
 /** Add or update a note: project, film, version, time, author and result are kept with the item. */
+/** @param {any} store @param {any} input */
 export function upsertNote(store, input) {
   const id = text(input?.id) || `note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const state = SCREEN_STATES.includes(/** @type {any} */ (input?.state)) ? input.state : 'needsFix';
@@ -67,11 +71,13 @@ export function upsertNote(store, input) {
     rangeMs: range,
     ...(isRecord(input?.box) ? { box: input.box } : {}),
   };
-  const list = Array.isArray(store?.notes) ? store.notes.filter((n) => n?.id !== id) : [];
+  /** @type {any[]} */
+  const list = Array.isArray(store?.notes) ? /** @type {any[]} */ (store.notes).filter((n) => n?.id !== id) : [];
   list.push(note);
   return { ...(isRecord(store) ? store : {}), notes: list };
 }
 /** Whether a note carries the minimum fields needed for a real revision sheet. */
+/** @param {unknown} input */
 export function validNote(input) {
   if (!isRecord(input)) return false;
   const body = text(input.note) || text(input.text) || text(input.body) || text(input.comment);
@@ -81,9 +87,10 @@ export function validNote(input) {
 }
 
 /** One readable revision sheet from the selected notes, with version, author, time and result. */
+/** @param {any} store @param {any} [ids] */
 export function revisionSheet(store, ids = null) {
   const wanted = Array.isArray(ids) && ids.length ? new Set(ids.map(String)) : null;
-  const notes = (Array.isArray(store?.notes) ? store.notes : [])
+  const notes = (Array.isArray(store?.notes) ? /** @type {any[]} */ (store.notes) : [])
     .filter((n) => isRecord(n) && (!wanted || wanted.has(String(n.itemId)) || wanted.has(String(n.id))));
   const lines = ['返修单', `生成时间：${new Date().toISOString()}`, `条目数：${notes.length}`, ''];
   notes.forEach((n, i) => {
@@ -94,7 +101,7 @@ export function revisionSheet(store, ids = null) {
   return lines.join('\n') + '\n';
 }
 
-const anchorsOf = (/** @type {any} */ v) => (Array.isArray(v?.anchors) ? v.anchors : [])
+const anchorsOf = (/** @type {any} */ v) => (/** @type {any[]} */ (Array.isArray(v?.anchors) ? v.anchors : []))
   .filter(isRecord)
   .map((x) => ({ atMs: ms(x.atMs), label: text(x.label) || text(x.id), actionStartMs: ms(x.actionStartMs), actionEndMs: ms(x.actionEndMs) }))
   .filter((x) => x.label && x.atMs >= 0)
@@ -105,6 +112,7 @@ const anchorsOf = (/** @type {any} */ v) => (Array.isArray(v?.anchors) ? v.ancho
  * When both versions carry labelled action anchors (or deletion spans), align by the matching action
  * instead of only scaling by total duration; otherwise fall back to proportional mapping.
  */
+/** @param {unknown} original @param {unknown} modified */
 export function compareVersions(original, modified) {
   const a = isRecord(original) ? original : null;
   const b = isRecord(modified) ? modified : null;
@@ -117,7 +125,9 @@ export function compareVersions(original, modified) {
   const ad = ms(a.durationMs), bd = ms(b.durationMs);
   const aa = anchorsOf(a), ba = anchorsOf(b);
   const byLabel = new Map(ba.map((x) => [x.label, x]));
-  const pairs = aa.filter((x) => byLabel.has(x.label)).map((x) => ({ from: x, to: byLabel.get(x.label) }));
+  /** @type {{ from: (typeof aa)[number], to: (typeof ba)[number] }[]} */
+  const pairs = [];
+  for (const x of aa) { const to = byLabel.get(x.label); if (to) pairs.push({ from: x, to }); }
   const deletedA = Array.isArray(a.deletedSpans) ? a.deletedSpans : [];
   const deletedB = Array.isArray(b.deletedSpans) ? b.deletedSpans : [];
   const useAnchors = pairs.length >= 2;
@@ -140,6 +150,7 @@ export function compareVersions(original, modified) {
           if (pairs[i].from.atMs <= t) prev = pairs[i];
           if (pairs[i].from.atMs >= t) { next = pairs[i]; break; }
         }
+        if (!prev || !next) return Math.min(bd, t);
         if (prev === next && t >= prev.from.atMs) {
           const w = prev.from.actionEndMs - prev.from.actionStartMs;
           if (w > 0 && t <= prev.from.actionEndMs) {
@@ -172,8 +183,10 @@ export function compareVersions(original, modified) {
 const clamp01 = (/** @type {number} */ x) => Math.min(1, Math.max(0, x));
 
 /** Choose which outputs need to be redone: changed version, broken output, or no output yet. */
+/** @param {unknown} targets @param {unknown} [made] */
 export function incrementalTargets(targets, made = []) {
   const done = new Map((Array.isArray(made) ? made : []).filter(isRecord).map((m) => [String(m.id ?? m.targetId), m]));
+  /** @type {{ id: string, version: string, reason: string }[]} */
   const out = [];
   const seen = new Set();
   for (const t of (Array.isArray(targets) ? targets : []).filter(isRecord)) {
@@ -189,11 +202,15 @@ export function incrementalTargets(targets, made = []) {
 }
 
 /** Pin a queued job to its version at queue time, so later edits cannot change what it exports. */
+/** @param {unknown} job @param {unknown} currentVersion */
 export function pinQueueVersion(job, currentVersion) {
-  return { ...(isRecord(job) ? job : {}), queuedVersion: text(job?.queuedVersion) || text(currentVersion) || null };
+  /** @type {Record<string, any>} */
+  const base = isRecord(job) ? job : {};
+  return { ...base, queuedVersion: text(base.queuedVersion) || text(currentVersion) || null };
 }
 
 /** Read the saved evidence-only host review suggestions bound to this project's screening entry. */
+/** @param {string} root */
 export async function readReviewSuggestions(root) {
   try {
     const raw = JSON.parse(await readFile(join(root, 'host-autocut.json'), 'utf8'));
@@ -212,6 +229,7 @@ export async function readReviewSuggestions(root) {
 }
 
 /** Read the project's screening store. */
+/** @param {string} root @returns {Promise<Record<string, any>>} */
 export async function readScreening(root) {
   try {
     const raw = JSON.parse(await readFile(join(root, FILE), 'utf8'));
@@ -220,6 +238,7 @@ export async function readScreening(root) {
 }
 
 /** Write the project's screening store atomically. */
+/** @param {string} root @param {any} store */
 export async function writeScreening(root, store) {
   const file = join(root, FILE);
   await mkdir(join(root, '.bobbyfilm'), { recursive: true });
@@ -234,6 +253,7 @@ export async function writeScreening(root, store) {
  */
 export async function screeningRoute(req, res, root, rest, readJson) {
   if (rest !== 'screening' && !rest.startsWith('screening/')) return false;
+  /** @param {number} status @param {unknown} data */
   const send = (status, data) => {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(data));
@@ -264,7 +284,7 @@ export async function screeningRoute(req, res, root, rest, readJson) {
     if (body.action === 'state') {
       const id = text(body.id);
       const state = SCREEN_STATES.includes(/** @type {any} */ (text(body.state))) ? text(body.state) : null;
-      const item = (store.items ?? []).find((x) => String(x.id) === id);
+      const item = (/** @type {any[]} */ (store.items ?? [])).find((x) => String(x.id) === id);
       if (!item || !state) { send(422, { ok: false, error: 'unknown item or state' }); return true; }
       item.state = state;
       await writeScreening(root, store);
@@ -275,7 +295,7 @@ export async function screeningRoute(req, res, root, rest, readJson) {
       store.selection = Array.isArray(body.ids) ? body.ids.map(String) : [];
       store.rangeMs = Array.isArray(body.rangeMs) && body.rangeMs.length === 2 ? [ms(body.rangeMs[0]), ms(body.rangeMs[1])] : null;
       await writeScreening(root, store);
-      send(200, { ok: true, selection: store.selection, rangeMs: store.rangeMs, targets: incrementalTargets((store.items ?? []).filter((x) => store.selection.includes(String(x.id))), store.made ?? []) });
+      send(200, { ok: true, selection: store.selection, rangeMs: store.rangeMs, targets: incrementalTargets((/** @type {any[]} */ (store.items ?? [])).filter((x) => store.selection.includes(String(x.id))), store.made ?? []) });
       return true;
     }
     if (body.action === 'compare') {

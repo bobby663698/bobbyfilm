@@ -29,31 +29,31 @@ export function planClipEffects(opts = {}) {
   const chain = [];
   const applied = [];
   const downgraded = [];
-  const denoise = num(opts.denoise) > 0 ? Math.min(10, opts.denoise) : opts.denoise === true ? 3 : 0;
+  const denoise = num(opts.denoise) > 0 ? Math.min(10, num(opts.denoise)) : opts.denoise === true ? 3 : 0;
   if (denoise > 0) {
     const spatial = r3(1 + denoise * 0.5);
     const temporal = r3(2 + denoise * 0.8);
     chain.push(`hqdn3d=${spatial}:${spatial}:${temporal}:${temporal}`);
     applied.push('denoise');
   }
-  const deflicker = num(opts.deflicker) > 0 ? Math.min(51, Math.round(opts.deflicker) | 1) : opts.deflicker === true ? 5 : 0;
+  const deflicker = num(opts.deflicker) > 0 ? Math.min(51, Math.round(num(opts.deflicker)) | 1) : opts.deflicker === true ? 5 : 0;
   if (deflicker > 0) {
     chain.push(`deflicker=mode=pm:size=${deflicker}`);
     applied.push('deflicker');
   }
   /* shutter angle in [18°, 360°]: 180° is one frame's exposure, 360° blends two */
-  const shutter = num(opts.shutter) > 0 ? Math.min(1, Math.max(0.05, opts.shutter)) : 0.5;
-  const samples = num(opts.samples) > 0 ? Math.min(16, Math.max(2, Math.round(opts.samples))) : 2;
-  const blur = num(opts.motionBlur) > 0 ? Math.min(100, opts.motionBlur) : opts.motionBlur === true ? r3(shutter * 2 * samples) : 0;
+  const shutter = num(opts.shutter) > 0 ? Math.min(1, Math.max(0.05, num(opts.shutter))) : 0.5;
+  const samples = num(opts.samples) > 0 ? Math.min(16, Math.max(2, Math.round(num(opts.samples)))) : 2;
+  const blur = num(opts.motionBlur) > 0 ? Math.min(100, num(opts.motionBlur)) : opts.motionBlur === true ? r3(shutter * 2 * samples) : 0;
   if (blur > 0) {
     const frames = Math.max(2, Math.min(16, Math.round(1 + shutter * (samples - 1))));
     const weights = Array.from({ length: frames }, () => '1').join(' ');
     chain.push(`tmix=frames=${frames}:weights='${weights}'`);
     applied.push('motionBlur');
   }
-  const slow = num(opts.slowFactor) > 0 ? Math.min(1, Math.max(0.1, opts.slowFactor)) : 1;
+  const slow = num(opts.slowFactor) > 0 ? Math.min(1, Math.max(0.1, num(opts.slowFactor))) : 1;
   if (opts.opticalFlow && slow < 1) {
-    const fps = num(opts.fps) > 0 ? opts.fps : 30;
+    const fps = num(opts.fps) > 0 ? num(opts.fps) : 30;
     if (opts.minterpolateAvailable === true) {
       chain.push(`minterpolate=fps=${r3(fps / slow)}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`);
       applied.push('opticalFlow');
