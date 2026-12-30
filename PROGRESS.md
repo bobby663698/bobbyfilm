@@ -616,3 +616,11 @@
 ### 夜间开发 Round-09：P2 服务端测试与内置品牌套件期望修正（2026-12-30 · 10:0x）
 - `packages/bobbyfilm/editor/server/*.test.mjs` 368 项：首轮 360 通过、1 失败、7 跳过（日志 `round-02/editor-server-tests.log`）。失败原因：`library.test.mjs` 仍按旧版内置素材清单断言 12 项，而统一素材搜索已实际新增 3 套内置黑金/暖调/极简品牌套件（`brand/luxury-noir`、`brand/atelier-warm`、`brand/studio-clean`）；按已发布真实清单把期望改为 15 项后 8/8 通过，未放宽断言（仍精确 deepEqual）。
 - `scripts/verify-p1-12-20.mjs` 扩展：新增隔离项目真实品牌应用/撤销/重开（避开 P0-05 正在改写的工程）、`bobbyfilm.ui.v1` 重开持久化、工程历史版本保存与检出恢复、P1-15 已安装版效果/避让/信号证据绑定；P1-17 按真实实现登记为「未接入多范围 AI 批改，仅 /assist/preview+commit 与 /capability 修订」。待 P0-05 全批结束后跑最终一轮。
+
+### 夜间开发 Round-10：P2 全量测试计数汇总（2026-12-30 · 10:2x）
+- `apps/desktop/src/*.test.mjs`：715 项（701 通过 / 2 失败 / 1 取消 / 11 跳过；3 项并行超时或沙箱弹窗失败单独复跑全通过，日志 `round-02/desktop-tests.log`）。
+- `packages/bobbyfilm/editor/server/*.test.mjs`：368 项（360 通过 / 1 失败 / 7 跳过；修正 `library.test.mjs` 内置品牌套件期望后 8/8 通过，合计 361 通过 / 7 跳过）。
+- `e2e/editor/server/*.test.mjs`：402 项（377 通过 / 1 失败 / 24 跳过；`server.test.mjs:223` 重命名刷新并行负载超时，单独复跑通过，日志 `round-02/e2e-editor-server-tests.log`）。
+- `plugins/film/lib/*.test.mjs`：434 项（409 通过 / 7 失败 / 18 跳过；其中 4 项并行负载失败单独复跑通过，3 项 `metal-captions.test.mjs` 的 `metalPages.draw()` 返回 null 在单独复跑仍失败，日志 `round-02/film-lib-tests.log`；与本次 404 缓存/恢复源码改动无调用关系，待全批导出结束后低负载复跑确认，保留失败记录不写通过）。
+- `check-imports.mjs` 2962/593 全导出、`check-main-api.mjs` 16/16、`check-all.mjs` 11/11、`verify_app.py` 21/21、`verify_features.py` 44/44、`verify_release.mjs` ALL CHECKS PASSED；18/18 主机判断单测通过。
+- P2「三处类型检查」仍未验：本机无 `typescript` 编译器（`npx tsc` 提示未安装），不宣称通过。
