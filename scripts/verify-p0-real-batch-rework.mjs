@@ -13,7 +13,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { filmHtml } from '../plugins/film/lib/film-doc.mjs';
 
@@ -27,7 +27,7 @@ const ROOT = 'F:/bobbyfilm-build-tmp/isolated-p005';
 const HOME = join(ROOT, 'home');
 const PROJECTS = join(ROOT, 'projects');
 const EXPORTS = join(ROOT, 'exports');
-const OUT = 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
+const OUT = process.env.BOBBYFILM_EVIDENCE_DIR || 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
 const CDP_PORT = 9516, EDITOR_PORT = 4747;
 const STAGE = process.env.BOBBYFILM_P05_STAGE || 'all';
 const RUN = Date.now().toString(36);
@@ -357,12 +357,17 @@ try {
       const tasks = done?.tasks ?? [];
       const byId = new Map(tasks.map((t) => [t.project?.id, t]));
       const doneCount = tasks.filter((t) => t.status === 'done').length;
-      check(tasks.length === 60 && doneCount === 60, 'C all 60 full-length outputs done', `${doneCount}/60 statuses=${JSON.stringify(tasks.filter((t) => t.status !== 'done').slice(0, 5).map((t) => [t.project?.id, t.status, t.error]))}`);
+      /* A completed delivery may be reported as `done` (newly rendered) or `exists` (already delivered
+         in THIS exact destination folder). Anything outside this folder is a defect, not a delivery. */
+      const inFolder = (out) => Boolean(out) && resolve(out).toLowerCase().startsWith(resolve(folder).toLowerCase() + sep);
+      const badStatus = tasks.filter((t) => !['done', 'exists'].includes(t.status) || !inFolder(outputOf(t)));
+      check(tasks.length === 60 && badStatus.length === 0, 'C all 60 tasks delivered inside this destination folder',
+        `${doneCount} done / ${tasks.length - doneCount} exists / ${badStatus.length} invalid: ${JSON.stringify(badStatus.slice(0, 5).map((t) => [t.project?.id, t.status, outputOf(t), t.error]))}`);
       let durationOk = 0, filesOk = 0;
       const samples = [];
       for (const p of projects) {
         const t = byId.get(p.id), out = outputOf(t);
-        if (out && existsSync(out)) {
+        if (inFolder(out) && existsSync(out)) {
           filesOk++;
           const d = duration(out);
           if (Math.abs(d - p.duration) <= 0.8) durationOk++;
@@ -378,7 +383,8 @@ try {
       check(filesOk === 60 && durationOk === 60, 'C every output exists with full source duration', `${filesOk} files / ${durationOk} durations`);
       check(projects.every((p) => shaFile(p.src) === p.sourceSha256 && shaFile(p.srt) === p.srtSha256),
         'C all original sources and SRT subtitles byte-identical', '60/60');
-      return { batchId: `p05-${RUN}-c-full-60`, total: tasks.length, done: doneCount, filesOk, durationOk,
+      return { batchId: `p05-${RUN}-c-full-60`, total: tasks.length, done: doneCount, exists: tasks.length - doneCount,
+        folder, filesOk, durationOk,
         taskJobMap: tasks.map((t) => ({ targetId: t.project?.id, taskId: t.taskId, jobId: t.attempt?.jobId, status: t.status, output: outputOf(t) })),
         samples };
     });

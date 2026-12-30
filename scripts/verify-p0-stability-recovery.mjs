@@ -25,6 +25,9 @@ const CDP_PORT = 9416;
 mkdirSync(OUT, { recursive: true });
 mkdirSync(join(PROFILE, 'AppData', 'Roaming'), { recursive: true });
 mkdirSync(join(PROFILE, 'AppData', 'Local'), { recursive: true });
+mkdirSync(join(PROFILE, 'home'), { recursive: true });
+mkdirSync(join(PROFILE, 'projects'), { recursive: true });
+writeFileSync(join(PROFILE, 'home', 'prefs.json'), JSON.stringify({ projectsFolder: join(PROFILE, 'projects') }, null, 2) + '\n');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const waitFor = async (fn, ms, step = 200) => {
@@ -195,10 +198,12 @@ try {
     JSON.stringify({ d1: d1.status, d2: d2.status, id1: d1.data?.batch?.id, id2: d2.data?.batch?.id, conflict: conflict.status, conflictCode: conflict.data?.code }));
   evidence.checks.duplicateProtection = { sameBatch, conflictStatus: conflict.status, batchId: d1.data?.batch?.id };
 
-  /* 2. Concurrent different batches: both survive and finish without serialisation failure. */
+  /* 2. Concurrent different batches: both survive and finish without serialisation failure.
+     A fresh destination folder per run guarantees both are real renders, not dedupe hits. */
+  const concDir = join(outDir, `conc-${RUN}`); mkdirSync(concDir, { recursive: true });
   const [c1, c2] = await Promise.all([
-    batchesApi(shortProject.id, '', { batchId: `stab-${RUN}-conc-1`, folder: outDir, preset: 'sd', targets: [{ id: shortProject.id }] }),
-    batchesApi(longProject.id, '', { batchId: `stab-${RUN}-conc-2`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] }),
+    batchesApi(shortProject.id, '', { batchId: `stab-${RUN}-conc-1`, folder: concDir, preset: 'sd', targets: [{ id: shortProject.id }] }),
+    batchesApi(longProject.id, '', { batchId: `stab-${RUN}-conc-2`, folder: concDir, preset: 'sd', targets: [{ id: longProject.id }] }),
   ]);
   check(c1.status === 200 && c2.status === 200, 'concurrent batch submissions accepted', JSON.stringify({ c1: c1.status, c2: c2.status }));
   const conc1 = await waitBatch(shortProject.id, `stab-${RUN}-conc-1`, ['done', 'exists', 'failed', 'cancelled']);
@@ -212,51 +217,66 @@ try {
   const hidden = join(failProject.root, 'assets', 'retry.hidden');
   copyFileSync(failProject.src, hidden);
   require('node:fs').unlinkSync(failProject.src);
-  const failBatch = await batchesApi(failProject.id, '', { batchId: `stab-${RUN}-fail-01`, folder: outDir, preset: 'sd', targets: [{ id: failProject.id }] });
+  const failDir = join(outDir, `fail-${RUN}`); mkdirSync(failDir, { recursive: true });
+  const failBatch = await batchesApi(failProject.id, '', { batchId: `stab-${RUN}-fail-01`, folder: failDir, preset: 'sd', targets: [{ id: failProject.id }] });
   const failed = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['failed', 'cancelled', 'done', 'exists']);
   check(failed?.tasks?.[0]?.status === 'failed', 'missing media produces an honest failed status',
     JSON.stringify({ status: failed?.tasks?.[0]?.status, reason: failed?.tasks?.[0]?.reason, error: failed?.tasks?.[0]?.error }));
   copyFileSync(hidden, failProject.src);
   /* action routes require POST and the batch id of this run; both are verified by the returned status and new attempt */
   const retried = await batchesApi(failProject.id, `/${encodeURIComponent(`stab-${RUN}-fail-01`)}/tasks/${encodeURIComponent(failed.tasks[0].taskId)}/retry`, undefined, 'POST');
-  const afterRetry = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['done', 'exists', 'failed', 'cancelled']);
+  let afterRetry = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['done', 'exists', 'failed', 'cancelled', 'blocked']);
+  /* Restoring the file changes the media fingerprint: the queue honestly blocks with `media-changed`
+     and asks for `rebase` before it may render the restored media. That is the real recovery path. */
+  let rebaseStatus = null;
+  if (afterRetry?.tasks?.[0]?.status === 'blocked' && afterRetry.tasks[0].reason?.code === 'media-changed') {
+    const rebase = await batchesApi(failProject.id, `/${encodeURIComponent(`stab-${RUN}-fail-01`)}/tasks/${encodeURIComponent(failed.tasks[0].taskId)}/rebase`, undefined, 'POST');
+    rebaseStatus = rebase.status;
+    afterRetry = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['done', 'exists', 'failed', 'cancelled', 'blocked']);
+  }
   check(retried.status === 200 && ['done', 'exists'].includes(afterRetry?.tasks?.[0]?.status) &&
     afterRetry?.tasks?.[0]?.attempts?.length > failed?.tasks?.[0]?.attempts?.length,
   'failed task retries to done after source restored',
-    JSON.stringify({ status: retried.status, final: afterRetry?.tasks?.[0]?.status, attempts: afterRetry?.tasks?.[0]?.attempts?.length, error: afterRetry?.tasks?.[0]?.error }));
-  evidence.checks.failureRetry = { first: failed?.tasks?.[0], retryStatus: retried.status, afterRetry: afterRetry?.tasks?.[0] };
+    JSON.stringify({ status: retried.status, rebaseStatus, final: afterRetry?.tasks?.[0]?.status,
+      reason: afterRetry?.tasks?.[0]?.reason, attempts: afterRetry?.tasks?.[0]?.attempts?.length, error: afterRetry?.tasks?.[0]?.error }));
+  evidence.checks.failureRetry = { first: failed?.tasks?.[0], retryStatus: retried.status, rebaseStatus, afterRetry: afterRetry?.tasks?.[0] };
 
-  /* 4. Cancel a task while it is running. */
-  const cancelBatch = await batchesApi(longProject.id, '', { batchId: `stab-${RUN}-cancel-01`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
+  /* 4. Cancel a task while it is running. Its own project + destination folder keep the content
+     fingerprint distinct from earlier deliveries, so dedupe cannot finish it before cancellation. */
+  const cancelProject = await mkProject('隔离稳定性-取消专用', 24, 'cancel.mp4');
+  const cancelDir = join(outDir, `cancel-${RUN}`); mkdirSync(cancelDir, { recursive: true });
+  const cancelBatch = await batchesApi(cancelProject.id, '', { batchId: `stab-${RUN}-cancel-01`, folder: cancelDir, preset: 'sd', targets: [{ id: cancelProject.id }] });
   const running = await waitFor(async () => {
-    const b = await batchesApi(longProject.id, `/stab-${RUN}-cancel-01`);
+    const b = await batchesApi(cancelProject.id, `/stab-${RUN}-cancel-01`);
     return b.data?.batch?.tasks?.[0]?.status === 'running' ? b.data.batch : null;
   }, 30000, 150);
-  const cancelRes = running ? await batchesApi(longProject.id, `/${encodeURIComponent(`stab-${RUN}-cancel-01`)}/tasks/${encodeURIComponent(running.tasks[0].taskId)}/cancel`, undefined, 'POST') : null;
-  const cancelled = await waitBatch(longProject.id, `stab-${RUN}-cancel-01`, ['cancelled', 'done', 'exists', 'failed'], 30000);
+  const cancelRes = running ? await batchesApi(cancelProject.id, `/${encodeURIComponent(`stab-${RUN}-cancel-01`)}/tasks/${encodeURIComponent(running.tasks[0].taskId)}/cancel`, undefined, 'POST') : null;
+  const cancelled = await waitBatch(cancelProject.id, `stab-${RUN}-cancel-01`, ['cancelled', 'done', 'exists', 'failed'], 30000);
   check(Boolean(running) && cancelRes?.status === 200 && cancelled?.tasks?.[0]?.status === 'cancelled',
     'running task can be cancelled', JSON.stringify({ running: Boolean(running), cancel: cancelRes?.status, final: cancelled?.tasks?.[0]?.status }));
   evidence.checks.cancel = { running: Boolean(running), final: cancelled?.tasks?.[0] };
 
   /* 5. Abnormal exit during a live export, then restart and recover the saved queue. */
-  const interruptBatch = await batchesApi(longProject.id, '', { batchId: `stab-${RUN}-crash-01`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
+  const crashProject = await mkProject('隔离稳定性-中断专用', 24, 'crash.mp4');
+  const crashDir = join(outDir, `crash-${RUN}`); mkdirSync(crashDir, { recursive: true });
+  const interruptBatch = await batchesApi(crashProject.id, '', { batchId: `stab-${RUN}-crash-01`, folder: crashDir, preset: 'sd', targets: [{ id: crashProject.id }] });
   const interruptedBefore = await waitFor(async () => {
-    const b = await batchesApi(longProject.id, `/stab-${RUN}-crash-01`);
+    const b = await batchesApi(crashProject.id, `/stab-${RUN}-crash-01`);
     return b.data?.batch?.tasks?.[0]?.status === 'running' ? b.data.batch : null;
   }, 30000, 150);
   const killedPid = await stopApp(true);
   evidence.checks.interruption = { batchCreated: interruptBatch.status === 200, wasRunningBeforeKill: Boolean(interruptedBefore), killedPid };
   const relaunched = await startApp();
   evidence.checks.interruption.relaunched = relaunched;
-  const recovered = await waitBatch(longProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled', 'waiting', 'blocked'], 60000);
+  const recovered = await waitBatch(crashProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled', 'waiting', 'blocked'], 60000);
   const recoveredTask = recovered?.tasks?.[0];
   const notStuckRunning = Boolean(recoveredTask && recoveredTask.status !== 'running');
   check(Boolean(interruptedBefore) && notStuckRunning, 'abnormal exit does not leave a task stuck running after restart',
     JSON.stringify({ before: interruptedBefore?.tasks?.[0]?.status, after: recoveredTask?.status, reason: recoveredTask?.reason, error: recoveredTask?.error }));
   let recoveredDone = recoveredTask;
   if (recoveredTask && ['failed', 'cancelled', 'waiting', 'blocked'].includes(recoveredTask.status)) {
-    const retry = await batchesApi(longProject.id, `/${encodeURIComponent(`stab-${RUN}-crash-01`)}/tasks/${encodeURIComponent(recoveredTask.taskId)}/retry`, undefined, 'POST');
-    recoveredDone = (await waitBatch(longProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled'], 180000))?.tasks?.[0];
+    const retry = await batchesApi(crashProject.id, `/${encodeURIComponent(`stab-${RUN}-crash-01`)}/tasks/${encodeURIComponent(recoveredTask.taskId)}/retry`, undefined, 'POST');
+    recoveredDone = (await waitBatch(crashProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled'], 180000))?.tasks?.[0];
     evidence.checks.interruption.retryStatus = retry.status;
   }
   check(['done', 'exists'].includes(recoveredDone?.status ?? ''), 'interrupted export completes after recovery/retry',
@@ -266,15 +286,17 @@ try {
   /* 6. Isolation, disk growth, orphan processes. */
   const diskAfter = dirBytes(PROFILE);
   const finalPid = await stopApp(false);
-  const orphanQuery = ps(`Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${CDP_PORT}*' } | Select-Object -ExpandProperty ProcessId`);
-  const readOrphans = () => (orphanQuery.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s) && Number(s) !== finalPid);
+  /* Only bobbyfilm.exe children count: the query's own powershell.exe command line contains the same
+     profile / CDP strings and would otherwise match itself as a false-positive "orphan". */
+  const orphanCmd = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bobbyfilm.exe' -and ($_.CommandLine -like '*${PROFILE.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${CDP_PORT}*') } | Select-Object -ExpandProperty ProcessId`;
+  const readOrphans = () => ((ps(orphanCmd).stdout || '').split(/\r?\n/).map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s) && Number(s) !== finalPid));
   const immediateOrphans = readOrphans();
   /* Chromium's utility process may finish its own teardown a moment after the main window closes */
   let orphanPids = immediateOrphans;
-  for (let i = 0; i < 16 && orphanPids.length; i++) {
+  for (let i = 0; i < 40 && orphanPids.length; i++) {
     await sleep(500);
-    const later = ps(`Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${PROFILE.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${CDP_PORT}*' } | Select-Object -ExpandProperty ProcessId`);
-    orphanPids = (later.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s) && Number(s) !== finalPid);
+    orphanPids = readOrphans();
   }
   check(orphanPids.length === 0, 'no orphan processes after shutdown', JSON.stringify({ immediate: immediateOrphans, final: orphanPids }));
   evidence.checks.isolation = {

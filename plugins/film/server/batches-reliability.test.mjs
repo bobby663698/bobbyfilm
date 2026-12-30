@@ -2,6 +2,7 @@
 /* R01 (W08) and R02 (W09) regressions from the V2 handoff. Only synthetic projects and a fake engine. */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -173,5 +174,53 @@ test('R03: a delivery already made in another folder is never reused for a diffe
     assert.equal(secondFile.startsWith(outB), true, 'the second delivery lands in the asked folder');
     assert.equal(firstFile.startsWith(outA), true, 'the first delivery is left untouched');
     await batches.settleShutdown();
+  } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
+});
+
+test('R04: a historical receipt pointing outside the requested folder is never reused, even inside a same-folder batch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-r04-'));
+  try {
+    const project = await cardProject(root, 'p1');
+    const outA = join(root, 'outA'), outC = join(root, 'outC');
+    await mkdir(outA); await mkdir(outC);
+    const queuePath = join(root, 'userdata', 'exports-queue.json');
+    /** @type {{ current: any }} */
+    const ref = { current: null };
+    const eng = engine(ref);
+    const batches = createBatches({ exports: eng.api, projectOf: async (id) => (id === project.id ? project : null), queuePath, space: spaceOk });
+    ref.current = batches;
+    const a = await batches.createBatch({ batchId: 'r04-a', folder: outA, preset: 'hd', targets: [{ id: 'p1' }] });
+    await waitFor(() => Boolean(a.tasks[0].attempt?.jobId));
+    const firstFile = await eng.end(a.tasks[0].attempt.jobId);
+    await waitFor(() => a.tasks[0].status === 'done');
+    await batches.settleShutdown();
+
+    /* Simulate a queue written by an older build: a batch for outC holds an `exists` receipt
+       whose target still points into outA. It must not satisfy a new delivery into outC. */
+    const saved = JSON.parse(await readFile(queuePath, 'utf8'));
+    const poisoned = structuredClone(saved.batches[0]);
+    poisoned.id = 'r04-poisoned';
+    poisoned.folder = outC;
+    poisoned.tasks[0].status = 'exists';
+    poisoned.tasks[0].reason = { code: 'already-delivered' };
+    poisoned.tasks[0].outputs = [firstFile];
+    poisoned.tasks[0].target = { path: firstFile, bytes: Buffer.byteLength(`whole delivery of ${project.id}`),
+      sha256: createHash('sha256').update(`whole delivery of ${project.id}`).digest('hex') };
+    saved.batches.push(poisoned);
+    const poisonedPath = join(root, 'poisoned.json');
+    await writeFile(poisonedPath, JSON.stringify(saved));
+
+    /** @type {{ current: any }} */
+    const ref2 = { current: null };
+    const eng2 = engine(ref2);
+    const again = createBatches({ exports: eng2.api, projectOf: async (id) => (id === project.id ? project : null), queuePath: poisonedPath, space: spaceOk });
+    ref2.current = again;
+    await again.ready();
+    const c = await again.createBatch({ batchId: 'r04-c', folder: outC, preset: 'hd', targets: [{ id: 'p1' }] });
+    await waitFor(() => eng2.submitted.length === 1 || ['exists', 'blocked', 'failed'].includes(c.tasks[0].status));
+    assert.equal(c.tasks[0].status, 'running', 'a receipt outside outC cannot be reused as a delivery in outC');
+    assert.equal(eng2.submitted.length, 1, 'the export engine renders into outC');
+    assert.equal(eng2.submitted[0].folder, outC);
+    await again.settleShutdown();
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });

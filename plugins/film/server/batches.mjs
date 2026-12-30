@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { copyFile, mkdir, open, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { dirname, join, parse, resolve, sep } from 'node:path';
 import { editorHomeDir } from 'bobbyfilm/kernel/locations';
 import { FILM_FILE, readFilmFile } from '../lib/film-doc.mjs';
 import { readProjectSettings, PROJECT_SETTINGS_FILE } from './project-settings.mjs';
@@ -423,6 +423,8 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         if (other.fingerprint !== task.fingerprint) continue;
         if (!other.target || other.status !== 'done' && other.status !== 'exists') continue;
         const cand = other.target;
+        /* A receipt recorded before the folder check could point into another folder: never reuse it here. */
+        if (want && !resolve(cand.path).toLowerCase().startsWith(want.toLowerCase() + sep)) continue;
         let st;
         try { st = await stat(cand.path); } catch { continue; }
         if (!st.isFile() || st.size !== cand.bytes || st.size <= 0) continue;
@@ -739,6 +741,8 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         }
         if (!task.targetPath) continue;
         const file = task.targetPath;
+        const batchFolder = batch.folder ? resolve(batch.folder) : null;
+        if (batchFolder && !resolve(file).toLowerCase().startsWith(batchFolder.toLowerCase() + sep)) continue;
         if (!existsSync(file)) continue;
         let st;
         try { st = await stat(file); } catch { continue; }
