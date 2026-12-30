@@ -586,3 +586,6 @@
 - **P0-02 安装版证据 `ok=true`**：`round-02/p0-02-opening-slate.json`。0759 自动检测 0 slate/opening-pause、保护策略 `默认保护` + `noAutoEdit`、全长真实导出首 4.1 s 音频相关 r=0.9999、首句字幕 `"There's no doubt"` 与首问帧 MD5 保住；0149 `source.wav` 自动检出 0.200–0.380 s `slate-burst-1` 且 `action=review`、`keepByDefault=true`（证据边界：词意「开始」来自人工听音）；0149 61.3 s 已剪版 0 误报；人工指定 0.200–0.310 s accept → 真实工程改动（110 ms、20 条字幕平移）→ 导出完成，与源偏移 110 ms 后音频相关 r=0.9894（未偏移 r=0.0456），undo 完全恢复工程与字幕。
 - **P0-06/07 安装版证据 `ok=true`**：`round-02/p0-06-07-screening-incremental.json`。重复 id 批注去重不清理旧记录、五态与三筛选、画框与字幕跳转重开保留、真实动作锚点/删段对齐（9100 ms→7100 ms，非比例 7859 ms）、返修单、版本绑定增量导出包含 9.10 s 批注点（导出帧与源 9.10 s 帧灰度 MAD=1.28，对比开头 0.10 s 为 35.03）、recheck 状态、失败恢复与重试。初次失败原因：证据脚本初始化漏 `items`、五态循环末态影响筛选统计、重编码帧不能直接比 MD5；均已按真实结构修正并记录，未放宽产品行为。
 - **正式包 Round-03**：`BOBBYFILM_SKIP_RUNTIME=all` 复用本机同版本 Node 24.22.3 / ffmpeg 9.0.2 / Playwright 构建，安装版健康 2.0.5，CDP 9222 正常，app.asar 与发布产物哈希一致，日常实例已重开。
+
+### 夜间开发 Round-04：P0-08/09 启动性能实测失败记录（2026-12-30 · 08:5x）
+- `scripts/verify-p0-launch-stability.mjs` 首次实测保留原始失败证据 `F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02/p0-08-09-launch-stability.json`（`ok=false`）。冷/热各 3 次外部计时：可见窗口 3034–3430 ms（目标 1000 ms 未达），每轮隔离实例 `BOBBYFILM_EDITOR_PORT` 9311 健康响应为 null、页面 `fetch` 失败、残留 1 个孤儿进程；沙箱安全策略拦截 `reg.exe`。未修改启动目标、未清理失败记录、未把失败写成通过。日常实例随后已正常恢复（4747 返回 2.0.5、CDP 9222 正常）。
