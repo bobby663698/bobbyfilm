@@ -147,7 +147,9 @@ export async function moveToTrash(path) {
   }
   if (process.platform === 'win32') {
     try {
-      await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', RECYCLE], { env: { ...process.env, BOBBYFILM_TRASH: path }, windowsHide: true });
+      /* A packaged app's PATH need not include WindowsPowerShell: resolve it from SystemRoot first. */
+      const exe = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      await run(existsSync(exe) ? exe : 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', RECYCLE], { env: { ...process.env, BOBBYFILM_TRASH: path }, windowsHide: true });
     } catch (e) {
       const { code, stdout } = /** @type {{ code?: unknown, stdout?: string }} */ (e);
       if (code !== CANNOT_RECYCLE) throw e;

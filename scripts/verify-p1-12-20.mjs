@@ -133,9 +133,9 @@ const filmText = (pid) => {
     const ins = await api(`${filmApi}/edit`, { base: null,
       ops: [{ op: 'insert', clip: { id: 'p1brand', src: 'assets/p1brand.mp4', at: 0, time: [0, 2] }, track: { insert: 0 } }] });
     if (ff.status !== 0 || ins.status !== 200) throw new Error(`brand fixture failed: ffmpeg=${ff.status} edit=${ins.status}`);
-    /* open that exact project in a separate tab through its real route (home cards may be paginated),
-       keeping the home page intact for the later layout-preference persistence check */
-    brandPage = await app.context().newPage();
+    /* open that exact project through its real route (home cards may be paginated); Electron's CDP does
+       not support Target.createTarget, so reuse this page and return it to home in `finally`. */
+    brandPage = app;
     await brandPage.goto(`${EDITOR}/projects/${encodeURIComponent(p.id)}?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
     for (let i = 0; i < 40; i++) {
       if (await brandPage.locator('[data-home-project], [data-editor-library]').count()) break;
@@ -165,20 +165,28 @@ const filmText = (pid) => {
       await brandPage.waitForTimeout(1500);
       const afterText = filmText(p.id);
       const changed = afterText !== beforeText;
-      const revAfter = (await api(`${filmApi}/capability/apply`, { base: 'stale', name: 'color.adjust', input: {} })).data?.rev ?? null;
-      const undo = await api(`${filmApi}/edit`, { base: revAfter, undo: true });
+      /* Real editor undo is a reverse-ops edit (the /edit route's `undo` flag needs ops), so take it back
+         through the timeline's enabled Undo button, then reopen the project and confirm the restored film. */
+      const undoBtn = brandPage.locator('button[aria-label="撤销 (Ctrl+Z)"]').first();
+      await undoBtn.waitFor({ state: 'visible', timeout: 10_000 });
+      await undoBtn.evaluate((el) => el.click());
+      await brandPage.waitForTimeout(1200);
+      const undoneText = filmText(p.id);
+      await brandPage.reload({ waitUntil: 'domcontentloaded' });
+      await brandPage.waitForTimeout(700);
       const reopenedText = filmText(p.id);
-      brandApply = { changed, undoStatus: undo.status, restored: reopenedText === beforeText,
-        beforeLen: beforeText.length, afterLen: afterText.length };
-      check('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开', changed && undo.status === 200 && reopenedText === beforeText,
-        JSON.stringify(brandApply));
+      brandApply = { changed, undoOk: undoneText === beforeText, restored: reopenedText === beforeText,
+        beforeLen: beforeText.length, afterLen: afterText.length, undoneLen: undoneText.length, reopenedLen: reopenedText.length };
+      check('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开',
+        changed && brandApply.undoOk && brandApply.restored, JSON.stringify(brandApply));
     } else {
       record('P1-12e', '黑金品牌卡真实应用到片段并撤销/重开', 'unverified', 'brand apply button or film text unavailable in isolated project');
     }
   } catch (e) {
     record('P1-12', '素材库 GUI 核验异常', 'fail', String(e?.message ?? e));
   } finally {
-    await brandPage?.close().catch(() => {});
+    await brandPage?.goto(`${EDITOR}/?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' }).catch(() => {});
+    await brandPage?.waitForTimeout(400).catch(() => {});
     await browser.close().catch(() => {});
   }
 }
@@ -280,10 +288,11 @@ const filmText = (pid) => {
     const candidate = join(INSTALL, 'resources/cli/node_modules/playwright-core/index.mjs');
     const { chromium } = await import(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href);
     const browser = await chromium.connectOverCDP(CDP);
-    let app = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
+    const openPages = browser.contexts().flatMap((c) => c.pages());
+    let app = openPages.find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
     if (!app) {
-      const ctx = browser.contexts()[0];
-      app = await ctx.newPage();
+      app = openPages[0];
+      if (!app) throw new Error('no Editor page on CDP');
       await app.goto(`${EDITOR}/?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
       await app.waitForTimeout(600);
     }
