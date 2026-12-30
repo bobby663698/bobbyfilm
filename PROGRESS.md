@@ -628,3 +628,28 @@
 ### 夜间开发 Round-11：P0-05 全批完成与跨目录交付复用缺陷修复（2026-12-30 · 10:3x）
 - **P0-05 阶段 C 全批结果**：`round-02/p0-05-real-batch-rework.json` `stages.C_full_60`：60 条核心影片（含 14 条混剪）+ 740 组真实字幕全长输出，`filesOk=60`、`durationOk=60`、总耗时 3644.8 s；严格断言 `ok=false`，因为 57 条 `done` 在 `C-full-60`，3 条 `exists`（`reason: already-delivered`）指向此前 A/B 阶段目录的旧交付文件，而不是本次指定目录。
 - **根因与正式源码修复 4**：`plugins/film/server/batches.mjs` `deliveredFor()` 跨所有批次按指纹复用已交付文件，未校验目标文件夹；同一内容导出到新文件夹时会被误判 `already-delivered`。修为只在 `resolve(batch.folder)` 相同的批次内复用，新增 `plugins/film/server/batches-reliability.test.mjs` R03 回归（3/3 通过，不复用其他目录文件且新目录真实渲染）。待打包装机后对这 3 条以新 batchId 重跑，使 60/60 在 `C-full-60` 目录内完成，并保留原始失败证据。
+
+### 夜间开发 Round-12：P0-09 闭环与 P0-05 历史错误收据根因（2026-12-30 · 11:2x）
+- **P0-09 隔离稳定性与中断恢复 `ok=true problems=0`**：`round-12/p0-09-stability-recovery.json`。恢复素材后的真实路径为 `retry` 后 `rebase`，重复 batchId 409、并发提交、缺素材诚实失败、中断导出恢复均通过；前序 `round-02` 失败证据保留。
+- **P0-05 阶段 C 复跑仍失败**：`round-12/p0-05-stage-c.log` 显示 3 条 `exists` 仍指向 A/B 目录。根因不是新包未生效，而是持久化队列中历史错误收据被复用。
+- **正式源码修复 5**：`plugins/film/server/batches.mjs` `deliveredFor()` / `recover()` 同时校验目标文件夹与交付路径落在 `batch.folder` 内，新增 R04 回归 `batches-reliability.test.mjs`（R01~R04 4/4 通过）。提交 `4c23690`。
+
+### 夜间开发 Round-13：最终 Windows 2.0.5 打包、磁盘清理与类型检查纠正（2026-12-30 · 13:xx~15:xx）
+- **D 盘清理与打包网络绕行**：永久删除本轮构建 `app.old-*` / `out.old-*` 释放至 22–38 GB；用 `BOBBYFILM_FFMPEG_DIR` / `BOBBYFILM_BROWSERS_DIR` 指向安装目录已有 ffmpeg 9.0.2 与 Playwright 缓存，避免 GitHub 下载阻断；Electron 使用 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`，`BOBBYFILM_RESUME_BUILD=1` 复用已下载阶段，最终 `RELEASE_EXIT=0`（`round-15/release-final.log`）。注意 `python scripts/release_win.py --no-official` 只写 `apps/desktop/.release/win-x64/out/`，不自动复制 `release/`、不自动生成 ZIP、不刷新 `SHA256SUMS.txt`，需手动同步。
+- **正式三联产物与装机**：`release/bobbyfilm-Setup-x64.exe` `10d8fecc…`、`release/bobbyfilm-win-x64-v2.0.5.zip` `00dd4069…`、`SHA256SUMS.txt` 刷新；`robocopy` 覆盖安装到 `F:/新建文件夹/bobbyfilm`，`resources/app.asar` `4cfc4489…` 与构建一致。`round-16/verify-release.log` ALL CHECKS PASSED。
+- **更正类型检查误判**：工作区实际有 `typescript@5.9.3`（`packages/bobbyfilm/node_modules/typescript/bin/tsc`），此前「本机无 TypeScript、P2 未验」的登记不正确，改为真实运行并如实记录失败。
+
+### 夜间开发 Round-14~16：P1-12e 黑金品牌卡真实应用与撤销的两处产品缺陷（2026-12-30 · 14:xx~15:5x）
+- **缺陷 1（应用 404）**：`plugins/cut/src/components/ProjectView.tsx` `libraryActions.add` 把 85 个带 `grade` 但无 `saved` 的 `look` 全走 `filterLayer()` → `saved/take` 404 `That is not in Saved any more.`。修为 `item.kind === 'look' && item.grade` 走 `look(item, lookTargets())` → `readColorTexts()` → `colorHost.commit(filterWrite(...))`，仅无 grade 的旧 CSS 层走 `filterLayer()`；提交 `18d8637`。安装版真实应用后 `bobbyfilm.html` 224→286，写入 `looks/filter-brand-luxury-noir-100.ctf` 与 `--of-lut`。
+- **缺陷 2（撤销 500）**：撤销调色文件删除 `.ctf` 走系统回收站，安装版 PATH 缺 `System32` 与 `WindowsPowerShell`，先报 `spawn powershell.exe ENOENT`，再报 `mountvol` 找不到。修为 `packages/bobbyfilm/editor/server/trash.mjs` 用 `SystemRoot` 解析 `powershell.exe` 绝对路径并给子进程 PATH 前置 `SystemRoot\System32`；提交 `d76d35d`、`de746f2`。空 PATH 离线验证 `TRASH_OK true`，独立诊断脚本 `diag-undo3.mjs` 真实 224→286→224。
+- 证据脚本 P1-12e 改用真实时间轴撤销按钮 `button[aria-label="撤销 (Ctrl+Z)"]`（撤销路由 `/edit {undo:true}` 需 ops）；P1-19c 因 Electron CDP 不支持 `Target.createTarget` 改为复用当前页并在 `finally` 导航回首页，偏好持久化真实通过。
+
+### 夜间开发 Round-17~19：P1-12e 证据竞态修复与 P1-12~20 全项证据（2026-12-30 · 16:0x）
+- `round-17/18` 调试显示撤销按钮已启用且无 4xx 错误，但固定 1500 ms 读取 `bobbyfilm.html` 早于异步 `PUT /page` + `POST /edit` 落盘；`round-18` 延长等待后通过。
+- 正式修复 `scripts/verify-p1-12-20.mjs`：对应用与撤销均改为轮询真实落盘文件（最多 8 s），移除调试日志，提交 `fc1da2e`。`round-19/p1-12-20.json` `ok=true`：`total=28 pass=21 fail=0 unverified=6 notIntegrated=1`；P1-12a~e 全部通过，P1-19c 通过。
+
+### 夜间开发 Round-20~21：P0-05 阶段 C 最终闭环、类型检查实测与发布复核（2026-12-30 · 16:0x~16:1x）
+- **P0-05 阶段 C 最终安装版复跑通过**：`round-20/p0-05-real-batch-rework.json` `ok=true problems=0`，新 batchId `p05-my9ulqdo-c-full-60`，60/60 任务全部交付在 `C-full-60` 目录内（`done=3 / exists=57` 均为同目录交付），`filesOk=60`、`durationOk=60`，60 条原素材与 SRT 字节一致，耗时 222.0 s；旧失败证据 `round-02` / `round-12` 保留。
+- **P2 五处 TypeScript 真实结果**：`round-20/typecheck-full.log` 使用工作区 `typescript@5.9.3`：`packages/bobbyfilm/editor/server` exit 2 / 402 个 `error TS`；`packages/bobbyfilm/editor/ui`、`apps/desktop/chat`、`apps/desktop/shell`、`plugins` 均 exit 0。不能宣称类型检查全部通过。
+- **发布复核与同步**：`round-21/verify-release.log` ALL CHECKS PASSED；日常安装版已重开在 9222 / 4747。`git push origin dev/v2-first-batch` 被 `CONNECT tunnel failed, response 502` 阻断，本地 ahead 22，未强推；D 盘清理 1 个旧构建目录（512.7 MB）后剩 27 GB，另有 8 个 `app.old-*` / `out.old-*` 残留未继续强删（PowerShell 沙箱执行异常）。
+- **保留的失败/未验记录**：P0-08 启动性能冷 5372/4032/3422 ms、热 4327/4216/3611 ms（目标 1000/3000 ms 未达）；`e2e/editor/server/trash.test.mjs` Windows 回收站测试 1 项失败（测试自身 PATH 无 `powershell.exe`，产品空 PATH 离线验证通过）；`plugins/film/lib/metal-captions.test.mjs` 1 项 `metalPages.draw()` 返回 `null`；P1 六项 `unverified` 与 P1-17 `not-integrated` 按证据边界如实登记。
