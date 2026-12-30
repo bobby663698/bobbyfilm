@@ -68,6 +68,7 @@ const filmText = (pid) => {
   let page = pages.find((p) => p.url().includes('/projects/')) ?? null;
   let drawnSearch = null;
   let brandApply = null;
+  let brandPage = null;
   try {
     if (!page) {
       await app.keyboard.press('Escape').catch(() => {});
@@ -84,22 +85,23 @@ const filmText = (pid) => {
       }
     }
     if (!page) throw new Error('no project workbench opened');
-    if ((await page.locator('#bf-chat').evaluate((el) => el.getBoundingClientRect().width)) < 10) {
-      await page.locator('[data-editor-fullscreen]').evaluate((el) => el.click());
-      await page.waitForTimeout(350);
+    /* Exit editor fullscreen if a previous layout left the host panel collapsed (0 px viewport width). */
+    const fs = page.locator('[data-editor-fullscreen]');
+    if (await fs.count() && (await fs.first().getAttribute('aria-label'))?.includes('退出')) {
+      await fs.first().evaluate((el) => el.click());
+      await page.waitForTimeout(400);
     }
-    await page.evaluate(() => {
-      const e = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.innerText || '').trim() === '素材');
-      e?.click();
-    });
-    await page.locator('[data-workspace-library]').waitFor({ state: 'attached', timeout: 10_000 });
+    /* The real entry to the unified asset drawer is the "导入素材，找模板、音乐和特效" button. */
+    await page.locator('button[title="导入素材，找模板、音乐和特效"]').first().evaluate((el) => el.click());
+    await page.locator('[data-workspace-library]').waitFor({ state: 'visible', timeout: 10_000 });
     await page.evaluate(() => {
       const e = [...document.querySelectorAll('[data-editor-library] button')].find((x) => x.innerText.trim() === '特效');
       e?.click();
     });
     const search = page.locator('[data-drawer-search] input');
-    await search.waitFor({ state: 'attached', timeout: 10_000 });
+    await search.waitFor({ state: 'visible', timeout: 15_000 });
     const once = async () => {
+      await search.click();
       await search.fill('');
       await search.fill('黑金');
       await page.waitForTimeout(250);
@@ -131,33 +133,31 @@ const filmText = (pid) => {
     const ins = await api(`${filmApi}/edit`, { base: null,
       ops: [{ op: 'insert', clip: { id: 'p1brand', src: 'assets/p1brand.mp4', at: 0, time: [0, 2] }, track: { insert: 0 } }] });
     if (ff.status !== 0 || ins.status !== 200) throw new Error(`brand fixture failed: ffmpeg=${ff.status} edit=${ins.status}`);
-    /* open that exact project in the desktop workbench through its own card */
-    await app.keyboard.press('Escape').catch(() => {});
-    await app.locator('[data-navigation-page="projects"]').first().evaluate((el) => el.click());
-    await app.waitForTimeout(400);
-    const targetCard = app.locator('[data-home-project]').filter({ hasText: p.name }).first();
-    await targetCard.waitFor({ state: 'attached', timeout: 15_000 });
-    await targetCard.evaluate((el) => el.click());
-    let brandPage = null;
-    for (let i = 0; i < 40 && !brandPage; i++) {
+    /* open that exact project in a separate tab through its real route (home cards may be paginated),
+       keeping the home page intact for the later layout-preference persistence check */
+    brandPage = await app.context().newPage();
+    await brandPage.goto(`${EDITOR}/projects/${encodeURIComponent(p.id)}?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
+    for (let i = 0; i < 40; i++) {
+      if (await brandPage.locator('[data-home-project], [data-editor-library]').count()) break;
       await new Promise((r) => setTimeout(r, 300));
-      brandPage = browser.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes(`/projects/${p.id}`)) ?? null;
     }
-    if (!brandPage) throw new Error('isolated brand project did not open');
+    if (!brandPage.url().includes(`/projects/${p.id}`)) throw new Error('isolated brand project did not open');
     await brandPage.waitForTimeout(900);
-    await brandPage.evaluate(() => {
-      const e = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || x.innerText || '').trim() === '素材');
-      e?.click();
-    });
-    await brandPage.locator('[data-workspace-library]').waitFor({ state: 'attached', timeout: 15_000 });
+    await brandPage.locator('button[title="导入素材，找模板、音乐和特效"]').first().evaluate((el) => el.click());
+    await brandPage.locator('[data-workspace-library]').waitFor({ state: 'visible', timeout: 15_000 });
     await brandPage.evaluate(() => {
       const e = [...document.querySelectorAll('[data-editor-library] button')].find((x) => x.innerText.trim() === '特效');
       e?.click();
     });
     const brandSearch = brandPage.locator('[data-drawer-search] input');
-    await brandSearch.waitFor({ state: 'attached', timeout: 15_000 });
+    await brandSearch.waitFor({ state: 'visible', timeout: 15_000 });
+    await brandSearch.click();
     await brandSearch.fill('黑金');
     await brandPage.waitForTimeout(500);
+    /* pick the real video clip on the timeline so the look has an explicit target */
+    const clip = brandPage.locator('[data-block-id="p1brand#0.0"]').first();
+    if (await clip.count()) await clip.evaluate((el) => el.click());
+    await brandPage.waitForTimeout(250);
     const brandBtn = brandPage.locator('[data-library-card="brand/luxury-noir"] button[aria-label="用到所选片段（没选就用到播放头下的片段）"]').first();
     const beforeText = filmText(p.id);
     if (await brandBtn.count() === 1 && beforeText) {
@@ -178,6 +178,7 @@ const filmText = (pid) => {
   } catch (e) {
     record('P1-12', '素材库 GUI 核验异常', 'fail', String(e?.message ?? e));
   } finally {
+    await brandPage?.close().catch(() => {});
     await browser.close().catch(() => {});
   }
 }
@@ -279,8 +280,13 @@ const filmText = (pid) => {
     const candidate = join(INSTALL, 'resources/cli/node_modules/playwright-core/index.mjs');
     const { chromium } = await import(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href);
     const browser = await chromium.connectOverCDP(CDP);
-    const app = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
-    if (!app) throw new Error('home page not found');
+    let app = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
+    if (!app) {
+      const ctx = browser.contexts()[0];
+      app = await ctx.newPage();
+      await app.goto(`${EDITOR}/?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
+      await app.waitForTimeout(600);
+    }
     const readPrefs = () => app.evaluate(() => JSON.parse(localStorage.getItem('bobbyfilm.ui.v1') || '{}'));
     const beforePrefs = await readPrefs();
     await app.locator('[data-work-mode-option="chat"]').first().evaluate((el) => el.click());
@@ -313,7 +319,8 @@ const filmText = (pid) => {
   const totalClearable = projects.reduce((n, p) => n + (p.clearable ?? 0), 0);
   check('P1-20a', '项目存储、缓存上限与可清理量只读核查', projects.length > 0 && totalClearable <= totalCache,
     `projects=${projects.length} cache=${(totalCache / 1048576).toFixed(0)}MB clearable=${(totalClearable / 1048576).toFixed(0)}MB`);
-  const sample = projects.find((p) => existsSync(p.path));
+  /* A freshly created empty project legitimately has no film yet; check a stored project that has one. */
+  const sample = projects.find((p) => existsSync(p.path) && existsSync(join(p.path, 'bobbyfilm.html')));
   if (sample) {
     const html = existsSync(join(sample.path, 'bobbyfilm.html'));
     const history = existsSync(join(sample.path, '.bobbyfilm', 'history'));

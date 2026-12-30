@@ -2467,7 +2467,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     };
     const actions: LibraryActions = {
       add: (item) => {
-        if (item.kind === 'look') void filterLayer(item);
+        /* a graded look (all 85 library looks, including the brand kits) has no saved clip: grade the picked clips
+           directly; only a legacy CSS filter layer without a grade needs a built-in saved page to copy. */
+        if (item.kind === 'look' && item.grade) look(item, lookTargets());
+        else if (item.kind === 'look') void filterLayer(item);
         else if (item.kind === 'fade') fade(item, cutHere()?.cut ?? null);
         else if (item.kind === 'motion') motion(item);
         else if (item.kind === 'group') void insertTemplate(item, snapToFrame(timeRef.current) / 1000, { insert: 0 });
