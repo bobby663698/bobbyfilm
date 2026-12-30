@@ -118,25 +118,26 @@ for (let i = 0; i < 6; i++) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`);
     const found = await waitFor(async () => {
       for (const ctx of browser.contexts()) for (const p of ctx.pages()) {
-        if (p.url().includes(String(editorPort)) || p.url().includes('4747')) {
-          const state = await p.evaluate(() => ({
-            visibility: document.visibilityState,
-            rootChildren: document.getElementById('root')?.children.length ?? 0,
-            textLength: (document.body?.innerText ?? '').trim().length,
-          })).catch(() => null);
-          if (state && state.visibility === 'visible' && state.rootChildren > 0) return { page: p, state };
-        }
+        /* The first visible frame is the app's own splash while Editor starts; any rendered app page counts. */
+        const state = await p.evaluate(() => ({
+          visibility: document.visibilityState,
+          rootChildren: document.getElementById('root')?.children.length ?? 0,
+          textLength: (document.body?.innerText ?? '').trim().length,
+        })).catch(() => null);
+        if (state && state.visibility === 'visible' && state.rootChildren > 0) return { page: p, state };
       }
       return null;
     }, 40000, 100);
     rec.windowVisibleMs = Math.round(performance.now() - t0);
     if (!found) throw new Error('No visible rendered Electron window within 40s');
 
-    const op = await found.page.evaluate(async (port) => {
-      const text = (document.body?.innerText ?? '').trim();
-      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(4000) });
-      return { textLength: text.length, status: r.status, health: await r.json().catch(() => null) };
-    }, editorPort);
+    /* The splash is visible before Editor listens, so wait for the real /api/health after the first frame. */
+    const health = await waitFor(async () => {
+      const r = await fetch(`http://127.0.0.1:${editorPort}/api/health`, { signal: AbortSignal.timeout(1000) });
+      return r.ok ? { status: r.status, health: await r.json().catch(() => null) } : null;
+    }, 40000, 100);
+    const textLength = await found.page.evaluate(() => (document.body?.innerText ?? '').trim().length).catch(() => 0);
+    const op = { textLength, status: health?.status ?? 0, health: health?.health ?? null };
     rec.firstEffectiveOpMs = Math.round(performance.now() - t0);
     rec.firstOperation = { kind: 'rendered DOM read + /api/health', ...op };
     rec.health = op.status === 200 && op.health?.product === 'bobbyfilm-editor' ? op.health : null;

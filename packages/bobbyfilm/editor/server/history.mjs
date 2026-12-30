@@ -45,6 +45,9 @@ export { HistoryError };
 
 const historyDir = (/** @type {string} */ root) => join(root, TOOL_DIR, 'history');
 
+/** Versions older than this are outside the 30-day recovery window (list, checkout, restore, copy). */
+export const HISTORY_WINDOW_MS = 30 * 24 * 3600 * 1000;
+
 /**
  * git, run on the project's history only, on the folder where the project is now: both named on every call, never
  * taken from the history's settings (its `core.worktree` is where the folder was when the history was made, and a
@@ -361,6 +364,7 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
       const sha = peeled || tag;
       if (sha && name) names.set(sha, decodeName(name));
     }
+    const earliest = Date.now() - HISTORY_WINDOW_MS;
     const format = '--format=%H%x1f%P%x1f%ct%x1f%s%x1f%b%x1e';
     const out = deleted
       ? await git(root, ['log', '--no-walk=sorted', format, '--stdin', '--'], { input: [...removed.keys()].join('\n') + '\n' })
@@ -370,6 +374,7 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
     for (const record of out.split('\x1e')) {
       const [commit, parents = '', at, subject = '', body = ''] = record.replace(/^\n/, '').split('\x1f');
       if (!commit) continue;
+      if (Number(at) * 1000 < earliest) continue;
       if (!deleted && removed.has(commit)) continue;
       if (deleted && !removed.has(commit)) continue;
       const said = /^Bobbyfilm-Version: (\S+)$/m.exec(body)?.[1] ?? '';
@@ -435,6 +440,8 @@ async function resolveCommit(/** @type {string} */ root, /** @type {string} */ r
   if (!/^[0-9a-f]{7,64}$/.test(String(rev))) throw new HistoryError('which version?', 400, 'none');
   const full = (await git(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]).catch(() => '')).trim();
   if (!full) throw new HistoryError('no such version', 404, 'none');
+  const at = Number((await git(root, ['show', '-s', '--format=%ct', full])).trim());
+  if (!Number.isFinite(at) || Date.now() - at * 1000 > HISTORY_WINDOW_MS) throw new HistoryError('this version is older than 30 days and can no longer be recovered', 410, 'expired');
   if ((await readDeletedVersions(historyDir(root))).has(full) && full !== await headOf(root)) throw new HistoryError('this version was deleted; recover it first', 409, 'deleted');
   return full;
 }

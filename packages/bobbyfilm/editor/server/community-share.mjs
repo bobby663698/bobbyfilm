@@ -62,6 +62,7 @@ export const GIB = 1024 * MIB;
 /** C16: a shared video and any other attachment each have their own 4 GB ceiling, checked locally before upload. */
 export const SHARE_VIDEO_MAX_BYTES = 4 * GIB;
 export const SHARE_ATTACHMENT_MAX_BYTES = 4 * GIB;
+/** @param {{ bytes?: number, media?: string, title?: string }} how */
 export function checkShareCeiling({ bytes, media, title = '' }) {
   const video = media === 'video';
   const limit = video ? SHARE_VIDEO_MAX_BYTES : SHARE_ATTACHMENT_MAX_BYTES;
@@ -1116,7 +1117,7 @@ export async function startShare(library, raw, { fetch: get = fetch } = {}) {
     for (const it of asked.items) {
       const facts = await shareable(library, it.path);
       if (facts.problem || !facts.media) throw new HttpError(422, `${it.title} cannot be shared as it is.`, { code: facts.problem ?? 'not-media', item: it.path });
-      const ceiling = checkShareCeiling({ bytes: facts.bytes, media: facts.media, title: it.title });
+      const ceiling = checkShareCeiling({ bytes: facts.bytes, media: /** @type {string} */ (facts.media), title: it.title });
       if (!ceiling.ok) throw new HttpError(422, ceiling.message, { code: ceiling.code, item: it.path });
       let abs = readable(library, libraryRel(it.path));
       let { ext, bytes } = facts;

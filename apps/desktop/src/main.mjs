@@ -212,6 +212,15 @@ if (!app.requestSingleInstanceLock()) {
 
 /** @type {BaseWindow | null} */
 let win = null;
+/** The lightweight first frame shown while Editor boots; removed as soon as a real page takes over. */
+let bootView = null;
+const hideBoot = () => {
+  if (!bootView) return;
+  const v = bootView;
+  bootView = null;
+  if (win && !win.isDestroyed()) win.contentView.removeChildView(v);
+  if (!v.webContents.isDestroyed()) v.webContents.close();
+};
 /** @type {ReturnType<typeof createTabs> | null} */
 let tabs = null;
 /** the page of each tab that has one (a tab left behind long enough has none until it is shown again) */
@@ -1310,7 +1319,7 @@ async function runEditor(env, ffmpegSetup) {
   launched('Editor started');
   /* The projects page only needs Editor's origin and key, not the disk scan of all projects. Start painting it
      while /api/projects is still being read so the first interactive frame is not held back by that scan. */
-  if (!tabs) void showPage(HOME).then((shown) => { if (shown) launched('first page drawn'); });
+  if (!tabs) void showPage(HOME).then((shown) => { if (shown) { launched('first page drawn'); hideBoot(); } });
   /* a Editor started again hears where the agents are working */
   tellWorking(localAgents?.working() ?? []);
   /* the first time, the tabs (and the editors left in windows of their own); a Editor started again: each page stays where it was */
@@ -1491,6 +1500,21 @@ async function start() {
   });
   if (state.maximized) win.maximize();
   launch.dismiss();
+  /* Show the window and paint the splash before the rest of the shell (Browser, IPC, menu, tray) is wired up:
+     those registrations do not paint the first frame and only compete with it for CPU. */
+  launched('before window show');
+  win.show();
+  launched('window visible');
+  launched('window shown');
+  if (!bootView && win && !quitting) {
+    bootView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    bootView.setBackgroundColor(BACKGROUND[theme]);
+    win.contentView.addChildView(bootView);
+    const fitBoot = () => { if (!win || win.isDestroyed() || !bootView) return; const b = contentDimensions(); bootView.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
+    fitBoot();
+    win.on('resize', fitBoot);
+    void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
+  }
 
   const syncLayout = () => {
     layout();
@@ -1505,6 +1529,7 @@ async function start() {
   win.on('unmaximize', syncLayout);
   /* the taskbar button a turn's notification set flashing (noticeTurn) stops once the window is in front */
   if (!mac) win.on('focus', () => win?.flashFrame(false));
+  win.on('closed', hideBoot);
   /* what the pages drew into may be gone: each window's page checked for a picture once it is in front
      (page-presentation createPictureChecks), back from the Dock, the computer awake or unlocked, a screen added or
      taken away (a Mac with two graphics chips may change chip) */
@@ -1532,7 +1557,6 @@ async function start() {
   });
   /* the computer shutting down or signing out: nothing held back */
   if (windows) win.on('session-end', () => markQuitting());
-  showTray();
   win.on('closed', () => { win = null; views.clear(); browserBounds.clear(); pagePresentation = null; app.quit(); });
 
   browser = createBrowser({
@@ -2239,10 +2263,7 @@ async function start() {
       } : null,
     })));
   }
-  launched('before window show');
-  win.show();
-  launched('window visible');
-  launched('window shown');
+  showTray();
   /* The menu is built after the first visible frame: its template needs the system language and is not needed to
      paint the window, so keeping it off the critical path shortens the time to the first frame. */
   setTimeout(showMenu, 250).unref?.();
@@ -2282,6 +2303,8 @@ async function start() {
       return error.message;
     });
   }
+  /* Start Editor now that its runtime setup is known; its boot overlaps the splash frame already on screen. */
+  const editorReady = runEditor(env, ffmpegSetup);
   editorRestartsOnExit = editorRestarts({
     start: () => runEditor(env, ffmpegSetup),
     onRetry: (wait) => log(`${new Date().toISOString()} Retrying Editor in ${wait / 1000} s\n`),
@@ -2292,11 +2315,13 @@ async function start() {
     },
   });
   try {
-    await runEditor(env, ffmpegSetup);
+    await editorReady;
+    hideBoot();
   } catch (error) {
     if (quitting) return;
     log(`Editor did not start: ${error.stack ?? error}\n`);
     editorProblem('startup', `Editor could not start: ${error.message ?? error}`, error.code);
+    hideBoot();
     const v = makeView('failed');
     v.setVisible(true);
     void v.webContents.loadFile(here('./failed.html'), { query: { message: String(error.message ?? error) } });

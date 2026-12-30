@@ -61,11 +61,12 @@ export function auditHostMedia(file, opts = {}) {
   const motion = opts.withMotion === false ? { ok: true, movement: [] } : inspectMotion(file);
   const measuredAudio = measureAudio(file);
   const measuredPicture = opts.withPicture === false ? null : measurePicture(file);
+  const issues = measuredAudio.ok ? (measuredAudio.issues ?? []) : [];
   const tracks = measuredAudio.ok ? {
     voice: { rmsDb: measuredAudio.rmsDb, speechSpans: (measuredAudio.speechSpans ?? []).length,
-      noiseFloorDb: measuredAudio.noiseFloorDb, denoiseSuggested: measuredAudio.issues.some((i) => i.kind === 'noise_floor') },
+      noiseFloorDb: measuredAudio.noiseFloorDb, denoiseSuggested: issues.some((i) => i.kind === 'noise_floor') },
     music: { duckingSuggested: (measuredAudio.speechSpans ?? []).length > 0, independent: true },
-    sfx: { impactCandidates: measuredAudio.issues.filter((i) => i.kind === 'harsh').length, independent: true },
+    sfx: { impactCandidates: issues.filter((i) => i.kind === 'harsh').length, independent: true },
   } : null;
   const look = measuredPicture?.ok ? {
     skin: measuredPicture.mean?.centerR != null ? { r: measuredPicture.mean.centerR, g: measuredPicture.mean.centerG, b: measuredPicture.mean.centerB } : null,
@@ -81,14 +82,15 @@ export function auditHostMedia(file, opts = {}) {
     audioBursts: audio.ok ? audio.early : [],
     quietSpans: audio.ok ? audio.quiet : [],
     motionCues: motion.ok ? motion.movement : [],
-    audioIssues: measuredAudio.ok ? measuredAudio.issues : [],
+    audioIssues: issues,
     look, tracks, delivery,
     allowAutoCut: false,
     unrunChecks: ['continuous-watch', 'subjective-listen', 'user-confirmed'],
   };
 }
 
-/** Check that a single-track change leaves the other tracks' fingerprints untouched. */
+/** Check that a single-track change leaves the other tracks' fingerprints untouched.
+ * @param {unknown} before @param {unknown} after @param {string} changedTrack */
 export function unchangedOtherTracks(before, after, changedTrack) {
   if (!isRec(before) || !isRec(after)) return { ok: false, reason: 'missing snapshots' };
   const tracks = ['voice', 'music', 'sfx', 'captions', 'picture'].filter((t) => t !== changedTrack);

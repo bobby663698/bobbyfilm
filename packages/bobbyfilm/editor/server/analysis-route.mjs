@@ -93,7 +93,7 @@ export function createAnalysisRoute({ detect = clipTool, quality = checkQuality,
         : op === 'beats' ? detectBeats(src, { minGap: Number(body.minGap) || undefined })
         : null;
       if (!out) throw new HttpError(400, 'op: speech, scenes, beats, effects or color');
-      if (!out.ok) throw new HttpError(422, out.reason);
+      if (!out.ok) throw new HttpError(422, 'reason' in out ? out.reason : 'analysis failed');
       return json(res, 200, out);
     }
     const jobs = await store(root);

@@ -61,8 +61,9 @@ export function probeClip(file) {
   }
 }
 
-/** @param {string} name @param {string} bin */
+/** @type {Map<string, boolean>} */
 let filterCache = new Map();
+/** @param {string} name @param {string} [bin] */
 export function hasFilter(name, bin = ffmpegBin()) {
   const key = `${bin}|${name}`;
   if (filterCache.has(key)) return filterCache.get(key);

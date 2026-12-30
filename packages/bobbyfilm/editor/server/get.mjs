@@ -923,6 +923,7 @@ function shownOptions(/** @type {Record<string, Option>} */ options, /** @type {
   return Object.fromEntries(Object.entries(options).flatMap(([name, { optIn, ...option }]) => (optIn && !takes(provider, verb, name) ? [] : [[name, option]])));
 }
 
+/** @param {string | undefined} only @param {{ web?: boolean }} [how] */
 export async function catalog(only, { web = false } = {}) {
   if (only !== undefined && !VERBS[only]) throw new HttpError(400, `there is no ${only}; there is ${Object.keys(VERBS).join(', ')}`);
   /* what each service offers now, to name the ones that would make what is not connected */

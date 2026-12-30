@@ -46,7 +46,7 @@ export function planFilmSplit(filmText, cuts, opts = {}) {
     .map((c) => r3(from + ((c - startSec) * speed)))
     .sort((a, b) => a - b);
   const bounds = [from];
-  for (const p of points) if (p - bounds.at(-1) >= gap * speed) bounds.push(p);
+  for (const p of points) if (p - (bounds[bounds.length - 1] ?? from) >= gap * speed) bounds.push(p);
   bounds.push(to);
   if (bounds.length <= 2) return { ok: true, changed: false, segments: [], html: text, filmRange: [startSec, endSec] };
   /** @type {Array<{ from: number, to: number, at: number }>} */
@@ -69,7 +69,8 @@ export function planFilmSplit(filmText, cuts, opts = {}) {
   };
 }
 
-/** Apply a split to the real project film, preserving the original as the undo baseline. @param {string} root */
+/** Apply a split to the real project film, preserving the original as the undo baseline.
+ * @param {string} root @param {number[]} cuts @param {Record<string, any>} [opts] */
 export async function applyFilmSplit(root, cuts, opts = {}) {
   const backupDir = join(root, 'host-autocut-backup');
   await mkdir(backupDir, { recursive: true });

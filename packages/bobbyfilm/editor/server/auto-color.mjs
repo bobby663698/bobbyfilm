@@ -51,7 +51,8 @@ export function autoColor(opts = {}) {
   };
 }
 
-/** Match one shot or still to a reference image/clip's statistics. */
+/** Match one shot or still to a reference image/clip's statistics.
+ * @param {any} shot @param {any} reference @param {Record<string, any>} [opts] */
 export function matchReference(shot, reference, opts = {}) {
   return autoColor({ measured: shot, target: reference, ...opts });
 }

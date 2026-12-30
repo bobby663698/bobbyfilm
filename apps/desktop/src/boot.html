@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>BobbyFilm</title>
+<style>
+  :root { color-scheme: light dark; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: radial-gradient(circle at 24% 18%, #d3e6e2 0%, #e9e9eb 46%, #dcdce2 100%); color: #161619; font: 14px/1.5 -apple-system, system-ui, sans-serif; -webkit-app-region: drag; user-select: none; cursor: default; }
+  @media (prefers-color-scheme: dark) { body { background: radial-gradient(circle at 24% 18%, #16322f 0%, #111114 46%, #1a1a20 100%); color: #ebebed; } }
+  #root { width: 100%; padding: 0 32px; box-sizing: border-box; }
+  h1 { font-size: 16px; font-weight: 650; letter-spacing: .01em; margin: 0 0 6px; }
+  p { margin: 0 0 16px; opacity: .62; }
+  .bar { position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 12%, transparent); }
+  .bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 2px; background: #007d72; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+  @media (prefers-reduced-motion: reduce) { .bar::after { animation-duration: 3.6s; } }
+</style>
+</head>
+<body>
+<!-- The real first frame while Editor is starting: shown until the projects page takes over. -->
+<div id="root">
+  <h1 id="title">BobbyFilm</h1>
+  <p id="detail">正在启动…</p>
+  <div class="bar" role="progressbar" aria-busy="true" aria-label="BobbyFilm"></div>
+</div>
+<script>
+  const words = new URLSearchParams(location.search);
+  const lang = words.get('lang') || 'zh-CN';
+  document.documentElement.lang = lang;
+  document.getElementById('title').textContent = words.get('title') || 'BobbyFilm';
+  const waiting = {
+    'zh-CN': '正在启动…', 'zh-TW': '正在啟動…', 'en': 'Starting…',
+    'ja': '起動中…', 'ko': '시작 중…',
+  };
+  document.getElementById('detail').textContent = waiting[lang] || waiting.en;
+</script>
+</body>
+</html>
