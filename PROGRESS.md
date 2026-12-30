@@ -589,3 +589,8 @@
 
 ### 夜间开发 Round-04：P0-08/09 启动性能实测失败记录（2026-12-30 · 08:5x）
 - `scripts/verify-p0-launch-stability.mjs` 首次实测保留原始失败证据 `F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02/p0-08-09-launch-stability.json`（`ok=false`）。冷/热各 3 次外部计时：可见窗口 3034–3430 ms（目标 1000 ms 未达），每轮隔离实例 `BOBBYFILM_EDITOR_PORT` 9311 健康响应为 null、页面 `fetch` 失败、残留 1 个孤儿进程；沙箱安全策略拦截 `reg.exe`。未修改启动目标、未清理失败记录、未把失败写成通过。日常实例随后已正常恢复（4747 返回 2.0.5、CDP 9222 正常）。
+
+### 夜间开发 Round-05：隔离实测脚本端口/路由修正与 P0-08/09 原始失败（2026-12-30 · 09:xx）
+- **安装版隔离契约修正**：`apps/desktop/src/flavor.mjs` 的 `IDENTITY.editorPort` 在 release 固定 4747，`apps/desktop/src/main.mjs` `runEditor()` 直接传该值，故 `BOBBYFILM_EDITOR_PORT` 对安装版无效。三条隔离实测脚本 `verify-p0-launch-stability.mjs` / `verify-p0-real-batch-rework.mjs` / `verify-p0-stability-recovery.mjs` 改用 `BOBBYFILM_HOME` + 自定义 CDP 端口隔离，等待固定 4747；`batches` 路由实际挂在插件根 `/api/plugins/film/batches`（非 `/projects/:project/batches`），脚本据此修正；`batchId` 改为按运行唯一，避免与持久化队列旧记录冲突。
+- **P0-08 实测原始值 `ok=false`**：`round-02/p0-08-09-launch-stability.json`。冷启动可见窗口 5372/4032/3422 ms、首次有效操作 5868/4587/3866 ms；热启动可见窗口 4327/4216/3611 ms、首次有效操作 4828/4745/4122 ms。目标 1000 ms / 3000 ms 均未达；黑屏、健康、正常退出通过；每轮主进程关闭后短暂残留 1 个 utility 进程（随后自行退出）；沙箱安全策略拦截 `reg.exe`。保留真实失败，未放宽目标。
+- **P0-09 实测 `ok=false`**：`round-02/p0-09-stability-recovery.json`。重复 batchId 幂等与冲突 409、并发提交与双批完成、缺素材诚实失败、中断后导出完成均通过；4 项失败如实保留：恢复素材后重试仍报 `film.ready failed: assets/retry.mp4: no such file`（`plugins/film/lib/timeline.mjs` `factsBySrc` 缓存首次 404 未失效，真实产品缺陷）；运行中取消因任务已完成返回 404（时序竞态）；异常退出后同批已交付导致 `already-delivered`；关闭后短暂残留 1 个 utility 进程（随后自行退出）。

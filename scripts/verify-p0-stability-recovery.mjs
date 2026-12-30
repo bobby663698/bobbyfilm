@@ -150,6 +150,7 @@ const check = (ok, label, detail) => {
   if (!ok) problems.push(`${label}: ${detail}`);
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${String(detail).slice(0, 300)}`}`);
 };
+const RUN = Date.now().toString(36);
 const evidence = { at: new Date().toISOString(), app: APP, profile: PROFILE, editorPort: EDITOR_PORT,
   isolation: 'daily app closed gracefully before isolated tests and reopened afterwards; packaged Editor fixed port 4747, BOBBYFILM_HOME + CDP port',
   checks: {}, firstFailures: [] };
@@ -175,7 +176,7 @@ try {
       base: null,
       ops: [{ op: 'insert', clip: { id: 'v', src: `assets/${filename}`, at: 0, time: [0, seconds] }, track: { insert: 0 } }],
     });
-    return { ...project, src, edited: edited.status === 200, rev: edited.data?.rev ?? null };
+    return { ...project, root, src, edited: edited.status === 200, rev: edited.data?.rev ?? null };
   };
   const shortProject = await mkProject('隔离稳定性-短片', 1.6, 'short.mp4');
   const longProject = await mkProject('隔离稳定性-长片', 24, 'long.mp4');
@@ -185,7 +186,7 @@ try {
   mkdirSync(outDir, { recursive: true });
 
   /* 1. Duplicate batch id and conflict. */
-  const dupBody = { batchId: 'stab-dup-01', folder: outDir, preset: 'sd', targets: [{ id: shortProject.id }] };
+  const dupBody = { batchId: `stab-${RUN}-dup-01`, folder: outDir, preset: 'sd', targets: [{ id: shortProject.id }] };
   const [d1, d2] = await Promise.all([batchesApi(shortProject.id, '', dupBody), batchesApi(shortProject.id, '', dupBody)]);
   const conflict = await batchesApi(shortProject.id, '', { ...dupBody, targets: [{ id: longProject.id }] });
   const sameBatch = d1.status === 200 && d2.status === 200 && d1.data?.batch?.id === d2.data?.batch?.id &&
@@ -196,12 +197,12 @@ try {
 
   /* 2. Concurrent different batches: both survive and finish without serialisation failure. */
   const [c1, c2] = await Promise.all([
-    batchesApi(shortProject.id, '', { batchId: 'stab-conc-1', folder: outDir, preset: 'sd', targets: [{ id: shortProject.id }] }),
-    batchesApi(longProject.id, '', { batchId: 'stab-conc-2', folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] }),
+    batchesApi(shortProject.id, '', { batchId: `stab-${RUN}-conc-1`, folder: outDir, preset: 'sd', targets: [{ id: shortProject.id }] }),
+    batchesApi(longProject.id, '', { batchId: `stab-${RUN}-conc-2`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] }),
   ]);
   check(c1.status === 200 && c2.status === 200, 'concurrent batch submissions accepted', JSON.stringify({ c1: c1.status, c2: c2.status }));
-  const conc1 = await waitBatch(shortProject.id, 'stab-conc-1', ['done', 'exists', 'failed', 'cancelled']);
-  const conc2 = await waitBatch(longProject.id, 'stab-conc-2', ['done', 'exists', 'failed', 'cancelled']);
+  const conc1 = await waitBatch(shortProject.id, `stab-${RUN}-conc-1`, ['done', 'exists', 'failed', 'cancelled']);
+  const conc2 = await waitBatch(longProject.id, `stab-${RUN}-conc-2`, ['done', 'exists', 'failed', 'cancelled']);
   check(conc1?.tasks?.[0]?.status === 'done' && conc2?.tasks?.[0]?.status === 'done', 'concurrent batches both finish',
     JSON.stringify({ a: conc1?.tasks?.[0]?.status, b: conc2?.tasks?.[0]?.status, errA: conc1?.tasks?.[0]?.error, errB: conc2?.tasks?.[0]?.error }));
   evidence.checks.concurrent = { a: conc1?.tasks?.[0], b: conc2?.tasks?.[0] };
@@ -211,40 +212,40 @@ try {
   const hidden = join(failProject.root, 'assets', 'retry.hidden');
   copyFileSync(failProject.src, hidden);
   require('node:fs').unlinkSync(failProject.src);
-  const failBatch = await batchesApi(failProject.id, '', { batchId: 'stab-fail-01', folder: outDir, preset: 'sd', targets: [{ id: failProject.id }] });
-  const failed = await waitBatch(failProject.id, 'stab-fail-01', ['failed', 'cancelled', 'done', 'exists']);
+  const failBatch = await batchesApi(failProject.id, '', { batchId: `stab-${RUN}-fail-01`, folder: outDir, preset: 'sd', targets: [{ id: failProject.id }] });
+  const failed = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['failed', 'cancelled', 'done', 'exists']);
   check(failed?.tasks?.[0]?.status === 'failed', 'missing media produces an honest failed status',
     JSON.stringify({ status: failed?.tasks?.[0]?.status, reason: failed?.tasks?.[0]?.reason, error: failed?.tasks?.[0]?.error }));
   copyFileSync(hidden, failProject.src);
-  const retried = await batchesApi(failProject.id, `/${encodeURIComponent('stab-fail-01')}/tasks/${encodeURIComponent(failed.tasks[0].taskId)}/retry`);
-  const afterRetry = await waitBatch(failProject.id, 'stab-fail-01', ['done', 'exists', 'failed', 'cancelled']);
+  const retried = await batchesApi(failProject.id, `/${encodeURIComponent(`stab-${RUN}-fail-01`)}/tasks/${encodeURIComponent(failed.tasks[0].taskId)}/retry`);
+  const afterRetry = await waitBatch(failProject.id, `stab-${RUN}-fail-01`, ['done', 'exists', 'failed', 'cancelled']);
   check(retried.status === 200 && ['done', 'exists'].includes(afterRetry?.tasks?.[0]?.status), 'failed task retries to done after source restored',
     JSON.stringify({ status: afterRetry?.tasks?.[0]?.status, error: afterRetry?.tasks?.[0]?.error }));
   evidence.checks.failureRetry = { first: failed?.tasks?.[0], afterRetry: afterRetry?.tasks?.[0] };
 
   /* 4. Cancel a task while it is running. */
-  const cancelBatch = await batchesApi(longProject.id, '', { batchId: 'stab-cancel-01', folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
+  const cancelBatch = await batchesApi(longProject.id, '', { batchId: `stab-${RUN}-cancel-01`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
   const running = await waitFor(async () => {
-    const b = await batchesApi(longProject.id, '/stab-cancel-01');
+    const b = await batchesApi(longProject.id, `/stab-${RUN}-cancel-01`);
     return b.data?.batch?.tasks?.[0]?.status === 'running' ? b.data.batch : null;
   }, 30000, 150);
   const cancelRes = running ? await batchesApi(longProject.id, `/stab-cancel-01/tasks/${encodeURIComponent(running.tasks[0].taskId)}/cancel`) : null;
-  const cancelled = await waitBatch(longProject.id, 'stab-cancel-01', ['cancelled', 'done', 'exists', 'failed'], 30000);
+  const cancelled = await waitBatch(longProject.id, `stab-${RUN}-cancel-01`, ['cancelled', 'done', 'exists', 'failed'], 30000);
   check(Boolean(running) && cancelRes?.status === 200 && cancelled?.tasks?.[0]?.status === 'cancelled',
     'running task can be cancelled', JSON.stringify({ running: Boolean(running), cancel: cancelRes?.status, final: cancelled?.tasks?.[0]?.status }));
   evidence.checks.cancel = { running: Boolean(running), final: cancelled?.tasks?.[0] };
 
   /* 5. Abnormal exit during a live export, then restart and recover the saved queue. */
-  const interruptBatch = await batchesApi(longProject.id, '', { batchId: 'stab-crash-01', folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
+  const interruptBatch = await batchesApi(longProject.id, '', { batchId: `stab-${RUN}-crash-01`, folder: outDir, preset: 'sd', targets: [{ id: longProject.id }] });
   const interruptedBefore = await waitFor(async () => {
-    const b = await batchesApi(longProject.id, '/stab-crash-01');
+    const b = await batchesApi(longProject.id, `/stab-${RUN}-crash-01`);
     return b.data?.batch?.tasks?.[0]?.status === 'running' ? b.data.batch : null;
   }, 30000, 150);
   const killedPid = await stopApp(true);
   evidence.checks.interruption = { batchCreated: interruptBatch.status === 200, wasRunningBeforeKill: Boolean(interruptedBefore), killedPid };
   const relaunched = await startApp();
   evidence.checks.interruption.relaunched = relaunched;
-  const recovered = await waitBatch(longProject.id, 'stab-crash-01', ['done', 'exists', 'failed', 'cancelled', 'waiting', 'blocked'], 60000);
+  const recovered = await waitBatch(longProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled', 'waiting', 'blocked'], 60000);
   const recoveredTask = recovered?.tasks?.[0];
   const notStuckRunning = Boolean(recoveredTask && recoveredTask.status !== 'running');
   check(Boolean(interruptedBefore) && notStuckRunning, 'abnormal exit does not leave a task stuck running after restart',
@@ -252,7 +253,7 @@ try {
   let recoveredDone = recoveredTask;
   if (recoveredTask && ['failed', 'cancelled', 'waiting', 'blocked'].includes(recoveredTask.status)) {
     const retry = await batchesApi(longProject.id, `/stab-crash-01/tasks/${encodeURIComponent(recoveredTask.taskId)}/retry`);
-    recoveredDone = (await waitBatch(longProject.id, 'stab-crash-01', ['done', 'exists', 'failed', 'cancelled'], 180000))?.tasks?.[0];
+    recoveredDone = (await waitBatch(longProject.id, `stab-${RUN}-crash-01`, ['done', 'exists', 'failed', 'cancelled'], 180000))?.tasks?.[0];
     evidence.checks.interruption.retryStatus = retry.status;
   }
   check(['done', 'exists'].includes(recoveredDone?.status ?? ''), 'interrupted export completes after recovery/retry',
