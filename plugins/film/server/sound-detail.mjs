@@ -15,14 +15,14 @@ const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const toMs = (/** @type {number} */ sec) => Math.round((Number(sec) || 0) * 1000);
 
 /** 从 ffprobe 的 streams 判断缺轨与声道。 */
-export function audioTracks(info) {
+export function audioTracks(/** @type {any} */ info) {
   const streams = Array.isArray(info?.streams) ? info.streams : [];
-  const audio = streams.filter((s) => isRecord(s) && s.codec_type === 'audio');
-  return { hasAudio: audio.length > 0, tracks: audio.map((s) => ({ channels: Number(s.channels) || 0, sampleRate: Number(s.sample_rate) || 0, codec: String(s.codec_name ?? '') })) };
+  const audio = streams.filter((/** @type {any} */ s) => isRecord(s) && s.codec_type === 'audio');
+  return { hasAudio: audio.length > 0, tracks: audio.map((/** @type {any} */ s) => ({ channels: Number(s.channels) || 0, sampleRate: Number(s.sample_rate) || 0, codec: String(s.codec_name ?? '') })) };
 }
 
 /** 解析 volumedetect 的 mean_volume / max_volume（dB，负数）。 */
-export function parseVolume(stderr) {
+export function parseVolume(/** @type {any} */ stderr) {
   const text = String(stderr ?? '');
   const mean = /mean_volume:\s*([-\d.]+)\s*dB/.exec(text);
   const max = /max_volume:\s*([-\d.]+)\s*dB/.exec(text);
@@ -36,7 +36,7 @@ export function parseVolume(stderr) {
  * @param {{ hash: string, rule?: string, clip?: boolean }} ctx
  */
 export function soundDetailFindings(m, { hash, rule = SOUND_RULE, clip = false }) {
-  const out = [];
+  const /** @type {any[]} */ out = [];
   const add = (/** @type {string} */ kind, /** @type {number} */ from, /** @type {number} */ to, /** @type {'risk'|'info'} */ severity, /** @type {string} */ detail, /** @type {string} */ human = 'unreadable') => out.push({
     findingId: createHash('sha256').update([hash, rule, kind, from, to].join(':')).digest('hex').slice(0, 16),
     kind, severity, space: 'sound', rangeMs: [from, to],
@@ -59,23 +59,24 @@ export function soundDetailFindings(m, { hash, rule = SOUND_RULE, clip = false }
 }
 
 /** 用 ffprobe 读音轨事实。 */
-export function probeAudio(file, { ffprobe = 'ffprobe' } = {}) {
+export function probeAudio(/** @type {any} */ file, { ffprobe = 'ffprobe' } = {}) {
   const run = spawnSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,channels,sample_rate,codec_name', '-of', 'json', file],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 4 << 20 });
+  /** @type {Record<string, any>} */
   let info = {};
   try { info = JSON.parse(run.stdout ?? '{}'); } catch { info = {}; }
   return { ...audioTracks(info), durationMs: toMs(info.format?.duration) };
 }
 
 /** 用 volumedetect 读整体音量。 */
-export function measureVolume(file, { ffmpeg = 'ffmpeg' } = {}) {
+export function measureVolume(/** @type {any} */ file, { ffmpeg = 'ffmpeg' } = {}) {
   const run = spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', file, '-af', 'volumedetect', '-f', 'null', '-'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 });
   return parseVolume(`${run.stderr ?? ''}`);
 }
 
 /** 分段测 RMS，找相邻窗的音量跳变。 */
-export function measureJumps(file, { ffmpeg = 'ffmpeg', windowSec = 1, maxWindows = 120 } = {}) {
+export function measureJumps(/** @type {any} */ file, { ffmpeg = 'ffmpeg', windowSec = 1, maxWindows = 120 } = {}) {
   const run = spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', file,
     '-af', `astats=metadata=1:reset=${Math.round(Number(windowSec) || 1)}`, '-f', 'null', '-'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 32 << 20 });
@@ -89,7 +90,11 @@ export function measureJumps(file, { ffmpeg = 'ffmpeg', windowSec = 1, maxWindow
   return jumps;
 }
 
-/** 编排一次声音细查。 */
+/**
+ * 编排一次声音细查。
+ * @param {any} file
+ * @param {{ hash?: string, ffmpeg?: string, ffprobe?: string, probe?: any, volume?: any, jumps?: any, rule?: string }} [opts]
+ */
 export async function checkSound(file, { hash, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', probe = probeAudio, volume = measureVolume, jumps = measureJumps, rule = SOUND_RULE } = {}) {
   const facts = probe(file, { ffprobe });
   const vol = volume(file, { ffmpeg });
@@ -100,6 +105,6 @@ export async function checkSound(file, { hash, ffmpeg = 'ffmpeg', ffprobe = 'ffp
     findings: soundDetailFindings({
       hasAudio: facts.hasAudio, ...vol, jumps: found,
       durationMs: facts.durationMs,
-    }, { hash, rule, clip: facts.tracks.length > 1 || (facts.tracks[0]?.channels ?? 0) > 2 }),
+    }, { hash: hash ?? '', rule: rule ?? SOUND_RULE, clip: facts.tracks.length > 1 || (facts.tracks[0]?.channels ?? 0) > 2 }),
   };
 }

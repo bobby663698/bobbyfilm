@@ -35,7 +35,7 @@ process.once('message', async ({ out, entries }) => {
       if (Date.now() - at < 200) return;
       at = Date.now();
       send({ bytes });
-    }, (name) => { current = name; });
+    }, (/** @type {any} */ name) => { current = name; });
     send({ done: true });
   } catch (error) {
     const e = /** @type {NodeJS.ErrnoException} */ (error);

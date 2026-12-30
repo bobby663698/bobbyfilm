@@ -277,7 +277,7 @@ export const bundleSizes = (/** @type {{ durationMs?: number, w?: number, h?: nu
 );
 
 /**
- * @typedef {{ name?: string, into?: string, durationMs?: number, w?: number, h?: number,
+ * @typedef {{ name?: string, into?: string, durationMs?: number, w?: number, h?: number, whole?: boolean,
  *   poster?: (clip: Record<string, unknown> & { src: string }) => Promise<Buffer | null> }} SaveOptions
  */
 

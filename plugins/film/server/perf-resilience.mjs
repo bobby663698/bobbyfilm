@@ -39,7 +39,7 @@ export function resourceBudget(input) {
   const first = s[0] ?? 0, last = s.at(-1) ?? 0;
   const growth = last - first;
   const budgets = isRecord(input.budgets) ? input.budgets : {};
-  const over = Object.entries(budgets).filter(([k, v]) => (num((input.counts ?? {})[k]) || 0) > num(v)).map(([k]) => k);
+  const over = Object.entries(budgets).filter(([k, v]) => (num((/** @type {Record<string, any>} */ (input).counts ?? {})[k]) || 0) > num(v)).map(([k]) => k);
   const leaks = [];
   if (growth > 0 && s.length > 2 && last > first * 1.5) leaks.push('MEMORY_GROWTH');
   if (input.backgroundClosed === false) leaks.push('BACKGROUND_TAB');
@@ -57,7 +57,7 @@ export function resourceBudget(input) {
 export function exportResume(input) {
   if (!isRecord(input) || !isRecord(input.job)) return { ok: false, reason: 'INPUT' };
   const keys = ['sourceDigest', 'visual', 'audio', 'captions', 'range', 'output'];
-  const job = input.job, cache = isRecord(input.cache) ? input.cache : {};
+  const job = /** @type {Record<string, any>} */ (input.job), cache = /** @type {Record<string, any>} */ (isRecord(input.cache) ? input.cache : {});
   const mismatches = keys.filter((k) => JSON.stringify(job[k]) !== JSON.stringify(cache[k]));
   const reusable = mismatches.length === 0 && Object.keys(cache).length > 0;
   if (input.lowSpace) return { ok: true, reusable: false, reason: 'LOW_SPACE', resumeFrom: cache.lastUnit ?? null,

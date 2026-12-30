@@ -25,8 +25,8 @@ export const APPLYABLE = Object.freeze([
   'audio.dynamics',
 ]);
 
-const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const round = (/** @type {any} */ n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
+const isNum = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v);
 
 class ApplyError extends Error {
   /** @param {string} message @param {string} code */
@@ -37,11 +37,11 @@ class ApplyError extends Error {
 }
 
 /** Every clip of the film, with its instance id, usage number of the same source, and the track's lock flag. */
-export function clipsOf(value) {
+export function clipsOf(/** @type {any} */ value) {
   /** @type {{ id: string, src: string, name: string, usage: number, at: number, time: number[], speed: number, volume: number, track: number, locked: boolean }[]} */
   const out = [];
   const usage = new Map();
-  value.tracks.forEach((track, t) => {
+  value.tracks.forEach((/** @type {any} */ track, /** @type {any} */ t) => {
     for (const c of track.clips) {
       const time = Array.isArray(c.time) ? c.time.map(Number) : [];
       const src = String(c.src ?? '');
@@ -57,19 +57,20 @@ export function clipsOf(value) {
   return out;
 }
 
-function pick(value, input) {
+function pick(/** @type {any} */ value, /** @type {any} */ input) {
   const id = input?.clipId ?? input?.clip;
   if (typeof id !== 'string' || !id) throw new ApplyError('请先选一个片段。');
   const found = clipsOf(value).find((c) => c.id === id);
   if (!found) throw new ApplyError(`片段「${id}」不在当前工程里，请重新选一次。`, 'NOT_FOUND');
   if (found.locked) throw new ApplyError('这条轨道已锁定，先解锁再改。', 'LOCKED');
-  const raw = value.tracks[found.track].clips.find((c) => String(c.id) === id);
+  const raw = value.tracks[found.track].clips.find((/** @type {any} */ c) => String(c.id) === id);
   return { ...found, raw };
 }
 
-const prop = (/** @type {string} */ clip, /** @type {string} */ name, /** @type {unknown} */ value) => ({ clip, prop: name, value });
-const edits = (/** @type {ReturnType<typeof prop>[]} */ list) => [{ op: 'props', edits: list }];
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const prop = (/** @type {string} */ clip, /** @type {string} */ name, /** @type {import('./ops.mjs').PropValue} */ value) => ({ clip, prop: name, value });
+/** @param {ReturnType<typeof prop>[]} list @returns {import('./ops.mjs').Op[]} */
+const edits = (list) => [{ op: 'props', edits: list }];
+const clamp = (/** @type {any} */ n, /** @type {any} */ lo, /** @type {any} */ hi) => Math.max(lo, Math.min(hi, n));
 const easeAt = (/** @type {number} */ t, /** @type {string} */ ease) => {
   const u = clamp(t, 0, 1);
   if (ease === 'ease-in') return u * u;
@@ -104,7 +105,7 @@ export function planApply(value, name, input) {
     const end = clip.time[1];
     if (body.edge === 'roll') {
       const track = value.tracks[clip.track];
-      const at = track.clips.findIndex((c) => c.id === clip.id);
+      const at = track.clips.findIndex((/** @type {any} */ c) => c.id === clip.id);
       const next = track.clips[at + 1];
       if (!next) throw new ApplyError('卷动修剪需要这条轨道上后面还有一个片段。');
       const nextStart = Number(next.time?.[0] ?? 0) + deltaSec;
@@ -138,7 +139,7 @@ export function planApply(value, name, input) {
       /* the six named shapes (06): speed at the playhead fraction t of the clip, 0.1×–10× */
       speed = speedCurveAt({ from: body.from, to: body.to, shape }, clamp(isNum(body.t) ? body.t : 0.5, 0, 1));
     } else if (!isNum(speed) && Array.isArray(body.points) && body.points.length) {
-      const pts = body.points.filter((p) => isNum(p?.t) && isNum(p?.speed)).sort((a, b) => a.t - b.t);
+      const pts = body.points.filter((/** @type {any} */ p) => isNum(p?.t) && isNum(p?.speed)).sort((/** @type {any} */ a, /** @type {any} */ b) => a.t - b.t);
       const t = isNum(body.t) ? body.t : 0;
       if (!pts.length) throw new ApplyError('变速曲线没有可用的关键点。');
       speed = t <= pts[0].t ? pts[0].speed : t >= pts.at(-1).t ? pts.at(-1).speed
@@ -205,14 +206,14 @@ export function planApply(value, name, input) {
   if (name === 'audio.ducking') {
     const clip = pick(value, body);
     if (!clipKind(clip.src)) throw new ApplyError('请选一个声音或视频片段来压低音乐。');
-    const spans = Array.isArray(body.speechSpans) ? body.speechSpans.filter((s) => isNum(s?.from) && isNum(s?.to) && s.to > s.from) : [];
+    const spans = Array.isArray(body.speechSpans) ? body.speechSpans.filter((/** @type {any} */ s) => isNum(s?.from) && isNum(s?.to) && s.to > s.from) : [];
     if (!spans.length) throw new ApplyError('请先给出说话区间。');
     const db = isNum(body.musicLevel) ? body.musicLevel : -12;
     const duck = round(10 ** (db / 20), 4);
     const ramp = 0.15;
-    /** @type {number[][]} */
+    /** @type {Array<[number, number, string?]>} */
     const keys = [[0, 1]];
-    for (const s of spans.sort((a, b) => a.from - b.from)) {
+    for (const s of spans.sort((/** @type {any} */ a, /** @type {any} */ b) => a.from - b.from)) {
       keys.push([round(Math.max(0, s.from - ramp), 3), 1, 'ease-in-out']);
       keys.push([round(s.from, 3), duck]);
       keys.push([round(s.to, 3), duck, 'ease-in-out']);
@@ -244,10 +245,10 @@ export function planApply(value, name, input) {
 
   if (name === 'mask.path') {
     const clip = pick(value, body);
-    const pts = Array.isArray(body.points) ? body.points.filter((p) => isNum(p?.x) && isNum(p?.y)) : [];
+    const pts = Array.isArray(body.points) ? body.points.filter((/** @type {any} */ p) => isNum(p?.x) && isNum(p?.y)) : [];
     if (pts.length < 3) throw new ApplyError('蒙版路径至少需要 3 个控制点。');
     const pct = (/** @type {number} */ v) => `${round(Math.abs(v) <= 1 ? v * 100 : v, 2)}%`;
-    const polygon = `polygon(${pts.map((p) => `${pct(p.x)} ${pct(p.y)}`).join(', ')})`;
+    const polygon = `polygon(${pts.map((/** @type {any} */ p) => `${pct(p.x)} ${pct(p.y)}`).join(', ')})`;
     return edits([prop(clip.id, 'style', setStyle(clip.raw?.style, { 'clip-path': polygon }))]);
   }
 
@@ -268,13 +269,13 @@ export function planApply(value, name, input) {
 
   if (name === 'anim.spatialPath') {
     const clip = pick(value, body);
-    const pts = Array.isArray(body.points) ? body.points.filter((p) => isNum(p?.x) && isNum(p?.y)) : [];
+    const pts = Array.isArray(body.points) ? body.points.filter((/** @type {any} */ p) => isNum(p?.x) && isNum(p?.y)) : [];
     if (pts.length < 2) throw new ApplyError('空间路径至少需要 2 个位置点。');
     const stage = value.stage ?? { w: 1920, h: 1080 };
     const duration = clamp(isNum(body.duration) ? body.duration : isNum(body.clipMs) ? body.clipMs / 1000 : 1, 0.1, 60);
     const px = (/** @type {number} */ v, /** @type {number} */ size) => round(Math.abs(v) <= 1 ? v * size : v, 2);
     const first = pts[0];
-    const keys = pts.map((p, i) => ({
+    const keys = pts.map((/** @type {any} */ p, /** @type {any} */ i) => ({
       t: round((duration * i) / (pts.length - 1), 3),
       v: [
         body.lockAxis === 'y' ? px(first.x, stage.w) : px(p.x, stage.w),

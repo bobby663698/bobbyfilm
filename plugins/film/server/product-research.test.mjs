@@ -5,10 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { colourLabel, measureStill, planProductOverlay, productResearchRoute, scanProductAssets } from '../../../packages/bobbyfilm/editor/server/product-research.mjs';
+import { colourLabel, measureStill, planProductOverlay, productResearchRoute, scanProductAssets } from 'bobbyfilm/kernel/server/product-research';
 import { FILM_FILE, filmHtml, readFilmFile } from '../lib/film-doc.mjs';
 import { editProjectFilm, revOf } from './film.mjs';
-import { ffmpegBin } from '../../../packages/bobbyfilm/editor/server/ffmpeg-bin.mjs';
+import { ffmpegBin } from 'bobbyfilm/kernel/server/ffmpeg-bin';
 
 const still = (file, hex) => {
   const run = spawnSync(ffmpegBin(), ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${hex}:s=160x90:d=1`, '-frames:v', '1', file], { encoding: 'utf8', timeout: 60000 });

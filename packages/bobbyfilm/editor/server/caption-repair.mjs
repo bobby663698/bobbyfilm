@@ -10,6 +10,46 @@ import { writeAtomic } from 'bobbyfilm/plugin-server';
 const isRec = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 const plain = (/** @type {string} */ s) => String(s ?? '').split(/\s+/).filter(Boolean).join(' ');
+
+/** Map each character of `plain(original)` back to its index in `original`, so a normalized match can be
+ * replaced without flattening the cue's original line breaks. @param {string} original */
+function normalizedIndexMap(original) {
+  /** @type {number[]} */
+  const map = [];
+  let inSpace = true;
+  for (let i = 0; i < original.length; i++) {
+    if (/\s/.test(original[i])) {
+      if (!inSpace) { map.push(i); inSpace = true; }
+    } else { map.push(i); inSpace = false; }
+  }
+  return map;
+}
+
+/** RFC-4180 CSV parser: quoted commas, escaped double-quotes, quoted line breaks and BOM.
+ * @param {string} text @returns {Record<string, string>[]}
+ */
+export function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  const s = String(text ?? '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) {
+      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const head = (rows.shift() ?? []).map((h) => h.trim());
+  return rows.filter((r) => r.some((v) => v.trim()))
+    .map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+}
 const stamp = (/** @type {number} */ s) => {
   const t = Math.max(0, Math.round(s * 1000));
   const h = Math.floor(t / 3_600_000), m = Math.floor(t / 60_000) % 60, sec = Math.floor(t / 1000) % 60;
@@ -34,7 +74,8 @@ export function parseCues(text) {
     const at = lines.findIndex((l) => l.includes('-->'));
     if (at < 0) continue;
     const [a, b] = lines[at].split('-->').map(toSec);
-    const body = lines.slice(at + 1).join(' ').replace(/<[^>]*>/g, '').trim();
+    /* Preserve the cue's original line breaks: matching uses a separate normalized text, never the stored body. */
+    const body = lines.slice(at + 1).map((l) => l.replace(/<[^>]*>/g, '').trim()).filter(Boolean).join('\n');
     if (Number.isFinite(a) && Number.isFinite(b) && b > a && body) {
       out.push({ start: r3(a), end: r3(b), text: body });
     }
@@ -140,9 +181,14 @@ export function applyEvidenceCorrections(cues, corrections = []) {
     for (const c of list) {
       if (c.end < corr.a || c.start > corr.b) continue;
       const text = plain(c.text);
-      if (!text.toLowerCase().includes(String(corr.from).toLowerCase())) continue;
+      const hitAt = text.toLowerCase().indexOf(String(corr.from).toLowerCase());
+      if (hitAt < 0) continue;
+      const map = normalizedIndexMap(c.text);
+      const from = map[hitAt] ?? 0;
+      const toEnd = hitAt + String(corr.from).length < map.length
+        ? map[hitAt + String(corr.from).length] : c.text.length;
       const before = c.text;
-      c.text = text.replace(new RegExp(String(corr.from).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), String(corr.to));
+      c.text = c.text.slice(0, from) + String(corr.to) + c.text.slice(toEnd);
       changes.push({ kind: 'word-correction', start: c.start, end: c.end, before, after: c.text,
         from: corr.from, to: corr.to, evidence: corr.evidence });
       hit = true;

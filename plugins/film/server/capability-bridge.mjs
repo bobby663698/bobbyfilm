@@ -27,6 +27,7 @@ import * as deliveryRefine from './delivery-refine.mjs';
 import * as regression from './regression.mjs';
 import * as assistCandidates from './assist-candidates.mjs';
 import * as assistScope from './assist-scope.mjs';
+import { resolveRefineTargets } from './assist-refine.mjs';
 import * as uiIsolation from './ui-isolation.mjs';
 import * as versionSnapshots from './version-snapshots.mjs';
 import * as editMoves from './edit-moves.mjs';
@@ -111,6 +112,11 @@ const TABLE = {
   'assist.frontMatter': assistScope.frontMatter,
   'assist.installedSkills': assistScope.installedSkills,
   'assist.scope': assistScope.scopeFor,
+  'assist.refine': (i) => {
+    requireFields(i, ['scope', 'doc']);
+    const r = resolveRefineTargets(i.doc, i);
+    return { ok: true, scope: r.scope, total: r.total, targets: r.targets.map((c) => c.id), skipped: r.skipped, unknown: r.unknown };
+  },
   'ui.workspaceCreate': uiIsolation.createWorkspace,
   'ui.workspaceSwitch': (i) => { requireFields(i, ['ws', 'project']); return uiIsolation.switchProject(i.ws, i.project); },
   'ui.workspaceSave': (i) => { requireFields(i, ['ws', 'project', 'view']); return uiIsolation.saveView(i.ws, i.project, i.view); },
@@ -140,7 +146,7 @@ export function names() {
 /**
  * Call one capability by its allow-listed name.
  * @param {string} name @param {unknown} input
- * @returns {Promise<{ ok: boolean, value?: unknown, reason?: string }>}
+ * @returns {Promise<{ ok: boolean, value?: unknown, reason?: string, message?: string }>}
  */
 export async function invoke(name, input) {
   if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(TABLE, name)) {

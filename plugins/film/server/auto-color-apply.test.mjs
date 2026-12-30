@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { autoColorRoute, measureColor, planAutoColorApply, pictureClips } from './auto-color-apply.mjs';
 import { FILM_FILE, filmHtml, readFilmFile } from '../lib/film-doc.mjs';
 import { editProjectFilm, revOf } from './film.mjs';
-import { ffmpegBin } from '../../../packages/bobbyfilm/editor/server/ffmpeg-bin.mjs';
+import { ffmpegBin } from 'bobbyfilm/kernel/server/ffmpeg-bin';
 
 const makeVideo = (file, hex) => {
   const run = spawnSync(ffmpegBin(), ['-y', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${hex}:s=160x90:d=1:r=5`,

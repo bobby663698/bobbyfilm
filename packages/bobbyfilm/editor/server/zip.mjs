@@ -68,8 +68,9 @@ function dosStamp(date = new Date()) {
  * size takes to copy, and a project has both. The entries stay in the order given. `signal` stops it between pieces.
  * @param {string} out @param {({ name: string, file: string } | { name: string, data: Buffer })[]} entries @param {AbortSignal} [signal]
  * @param {(bytes: number) => void} [onBytes] how many bytes of the entries are in so far
+ * @param {(name: string) => void} [onEntry] the entry being written now
  */
-export async function zipFiles(out, entries, signal, onBytes = () => {}) {
+export async function zipFiles(out, entries, signal, onBytes = () => {}, onEntry = () => {}) {
   const fh = await open(out, 'w');
   const { time, day } = dosStamp();
   /** @type {{ name: Buffer, crc: number, size: number, packed: number, method: number, offset: number }[]} */
@@ -110,6 +111,7 @@ export async function zipFiles(out, entries, signal, onBytes = () => {}) {
   try {
     for (const [index, entry] of entries.entries()) {
       if (signal?.aborted) throw new Error('cancelled');
+      onEntry(entry.name);
       lookAhead(index);
       const read = ahead.get(index);
       ahead.delete(index);

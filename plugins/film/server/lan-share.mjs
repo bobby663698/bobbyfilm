@@ -28,7 +28,7 @@ export function newToken() {
 }
 
 /** Content type from the file name, enough for a browser to play it inline. */
-export function contentType(name) {
+export function contentType(/** @type {any} */ name) {
   const ext = String(name).toLowerCase().split('.').pop();
   if (ext === 'mp4' || ext === 'm4v') return 'video/mp4';
   if (ext === 'webm') return 'video/webm';
@@ -47,7 +47,7 @@ export function contentType(name) {
  * Parse a `Range: bytes=a-b` header for a file of `size`.
  * @returns {{start: number, end: number} | null} null: no range or not satisfiable
  */
-export function parseRange(header, size) {
+export function parseRange(/** @type {any} */ header, /** @type {any} */ size) {
   if (!header || typeof header !== 'string' || size <= 0) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
   if (!m) return null;
@@ -89,6 +89,7 @@ export async function openShare({ file, name, port: wanted = 0 }) {
     }
     const start = range ? range.start : 0;
     const end = range ? range.end : size - 1;
+    /** @type {Record<string, string>} */
     const headers = {
       'Content-Type': type,
       'Accept-Ranges': 'bytes',

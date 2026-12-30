@@ -13,7 +13,7 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
  */
 export function multicamSync(input) {
   if (!isRecord(input) || !Array.isArray(input.cams)) return { ok: false, reason: 'INPUT' };
-  const cams = input.cams;
+  const cams = /** @type {any[]} */ (input.cams);
   const host = cams.find((c) => c.id === input.hostAudio);
   const aligned = cams.filter((c) => isRecord(c.sync) && c.sync.valid);
   const forced = aligned.length === 0;

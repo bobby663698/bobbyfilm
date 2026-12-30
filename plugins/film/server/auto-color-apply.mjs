@@ -17,7 +17,11 @@ const STILL = /\.(?:png|jpe?g|webp|bmp|gif)$/i;
 const DEFAULT_TARGET = { luma: 0.52, sat: 0.36, contrast: 0.14, warmth: 0 };
 const FX_KEYS = new Set(['--fx-brightness', '--fx-contrast', '--fx-saturate', '--fx-hue']);
 
-/** Measure real RGB frames of a local video or still image through FFmpeg. */
+/**
+ * Measure real RGB frames of a local video or still image through FFmpeg.
+ * @param {any} file @param {{ sample?: any, still?: boolean }} [opts]
+ * @returns {{ ok: true, stats: { luma: number, sat: number, contrast: number, warmth: number }, sampled: number, duration?: number } | { ok: false, reason: string }}
+ */
 export function measureColor(file, opts = {}) {
   const sample = opts.sample ?? sampleReference;
   const still = opts.still === true || STILL.test(file);
@@ -26,21 +30,21 @@ export function measureColor(file, opts = {}) {
     return { ok: false, reason: decoded?.reason ?? 'NO_DECODABLE_FRAMES' };
   }
   const derived = shotsFromSamples(decoded.samples, []);
-  return { ok: true, stats: derived.stats, sampled: derived.sampled, duration: decoded.duration };
+  return { ok: true, stats: derived.stats ?? DEFAULT_TARGET, sampled: derived.sampled, duration: decoded.duration };
 }
 
 /** Merge `--fx-*` declarations into a clip's style, replacing same-named properties in place. */
-export function setFxStyle(existing, changes) {
+export function setFxStyle(/** @type {any} */ existing, /** @type {any} */ changes) {
   const kept = String(existing ?? '').split(';').map((s) => s.trim()).filter(Boolean)
     .filter((s) => ![...FX_KEYS].some((k) => s.toLowerCase().startsWith(`${k}:`)));
   return [...kept, ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`)].join('; ');
 }
 
 /** All picture clips of the film, with their instance id, source and track lock flag. */
-export function pictureClips(value) {
+export function pictureClips(/** @type {any} */ value) {
   /** @type {Array<{ id: string, src: string, name: string, track: number, locked: boolean, style: unknown }>} */
   const out = [];
-  value.tracks.forEach((track, t) => {
+  value.tracks.forEach((/** @type {any} */ track, /** @type {any} */ t) => {
     for (const c of track.clips) {
       if (!hasPicture(c.src)) continue;
       const src = String(c.src ?? '');
@@ -53,12 +57,13 @@ export function pictureClips(value) {
 /**
  * Pure plan: apply a measured/target grade to the selected picture clips.
  * @param {any} value @param {{ measured?: any, target?: any, clipIds?: string[], all?: boolean, preset?: any, logWheels?: any, skinProtect?: boolean }} input
+ * @returns {{ ok: false, reason: string, message?: string } | { ok: true, ops: any[], [key: string]: any }}
  */
 export function planAutoColorApply(value, input = {}) {
   if (!isRecord(value) || !Array.isArray(value.tracks)) return { ok: false, reason: 'NO_FILM' };
   const all = pictureClips(value);
   const wanted = Array.isArray(input.clipIds) && input.clipIds.length
-    ? all.filter((c) => input.clipIds.includes(c.id)) : input.all === true ? all : [];
+    ? all.filter((c) => input.clipIds?.includes(c.id)) : input.all === true ? all : [];
   if (!wanted.length) return { ok: false, reason: 'NO_CLIPS', message: '请先在时间线上选中有画面的片段，或勾选批量应用。' };
   if (wanted.some((c) => c.locked)) return { ok: false, reason: 'TRACK_LOCKED', message: '选中的片段里有锁定的轨道，先解锁再调色。' };
   const measured = isRecord(input.measured) ? input.measured : {};
@@ -118,14 +123,14 @@ export async function autoColorRoute(req, res, at, body, io) {
   if (typeof body?.referencePath === 'string' && body.referencePath.trim()) {
     const ref = await measure(readable(at, body.referencePath.trim()));
     if (!ref.ok) return json(422, { ok: false, reason: 'REFERENCE_FAILED', message: `参考素材无法解码：${ref.reason}` });
-    target = ref.stats;
+    target = /** @type {{ luma: number, sat: number, contrast: number, warmth: number }} */ (ref.stats ?? DEFAULT_TARGET);
     reference = { path: body.referencePath.trim(), stats: ref.stats, sampled: ref.sampled };
   } else if (typeof body?.referenceClipId === 'string') {
     const rc = all.find((c) => c.id === body.referenceClipId);
     if (!rc) return json(400, { ok: false, reason: 'NO_REFERENCE', message: '找不到指定的参考片段。' });
     const ref = await measure(readable(at, rc.src));
     if (!ref.ok) return json(422, { ok: false, reason: 'REFERENCE_FAILED', message: `参考片段无法解码：${ref.reason}` });
-    target = ref.stats;
+    target = /** @type {{ luma: number, sat: number, contrast: number, warmth: number }} */ (ref.stats ?? DEFAULT_TARGET);
     reference = { clipId: rc.id, path: rc.src, stats: ref.stats, sampled: ref.sampled };
   }
   const plan = planAutoColorApply(now.value, { ...body, measured, target });

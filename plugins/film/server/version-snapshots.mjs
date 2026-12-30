@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v) => typeof v === 'string' ? v.trim() : '';
+const str = (/** @type {any} */ v) => typeof v === 'string' ? v.trim() : '';
 
 /**
  * A named snapshot records the exact text at that version; looking it back shows that text, never the current one.
@@ -50,7 +50,7 @@ export function restoreAsNew(input) {
  */
 export function previewCopy(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
-  const limit = Number.isInteger(input.limit) ? input.limit : 2;
+  const limit = Number.isInteger(input.limit) ? /** @type {number} */ (input.limit) : 2;
   const need = Number(input.projectBytes) || 0;
   const free = Number(input.freeBytes) || 0;
   const copies = Number(input.existingCopies) || 0;

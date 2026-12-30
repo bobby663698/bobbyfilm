@@ -126,6 +126,18 @@ export const filmApi = {
   /** re-check a previewed plan against the film as it is now; the returned ops are the only ones allowed to write */
   assistCommit: (id: string, input: { plan: unknown; receipt?: unknown }) =>
     film().post<{ code: string; ops: FilmOp[]; receipt: unknown; rev: string }>(`${p(id)}/assist/commit`, input),
+  /** P1-17 AI 批改：四种范围（当前片段/单条/选中多条/整批）的预览、确认、失败重试与撤销 */
+  assistRefine: {
+    scope: (id: string) => film().get<{ scopes: string[]; capabilities: string[] }>(`${p(id)}/assist/refine/scope`),
+    preview: (id: string, input: Record<string, unknown>) =>
+      film().post<{ ok: boolean; batchId: string; total: number; affected: number; ops: FilmOp[]; candidate: FilmOfApi | null; verdict: { verdict: string; reason: { code: string; message?: string } | null } }>(`${p(id)}/assist/refine/preview`, input),
+    confirm: (id: string, input: { plan: unknown; confirmCount: number; baseRev?: string }) =>
+      film().post<{ rev: string; refine: Record<string, unknown>; undo: { rev: string; text: string } }>(`${p(id)}/assist/refine/confirm`, input),
+    retry: (id: string, input: { previous: unknown; clipIds?: string[]; capability?: string; input?: Record<string, unknown> }) =>
+      film().post<{ ok: boolean; batchId: string; affected: number; ops: FilmOp[] }>(`${p(id)}/assist/refine/retry`, input),
+    undo: (id: string, input: { rev: string; text: string; base?: string }) =>
+      film().post<{ rev: string }>(`${p(id)}/assist/refine/undo`, input),
+  },
   /** where the last controlled edit reached, kept in the project so reopening can say what is in use */
   assistState: (id: string) => film().get<{ state: Record<string, unknown> | null }>(`${p(id)}/assist/state`).then((r) => r.state),
   putAssistState: (id: string, state: Record<string, unknown>) => film().put<{ state: Record<string, unknown> }>(`${p(id)}/assist/state`, { state }).then((r) => r.state),

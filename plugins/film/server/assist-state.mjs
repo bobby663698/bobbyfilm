@@ -13,13 +13,14 @@ const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Handoff exit points (A06): before preview, after a write with no receipt yet, waiting for the person. */
 const HANDOFF_EXITS = ['before-preview', 'awaiting-receipt', 'awaiting-user'];
-const strList = (v, cap = 200) => Array.isArray(v) ? v.slice(0, 50).map((x) => String(x).slice(0, cap)) : [];
+const strList = (/** @type {any} */ v, cap = 200) => Array.isArray(v) ? v.slice(0, 50).map((x) => String(x).slice(0, cap)) : [];
 
 /** @param {unknown} raw @returns {Record<string, unknown> | null} */
 export function parseState(raw) {
   if (!isRecord(raw)) return null;
   const status = raw.status;
   if (status !== 'preview' && status !== 'applied' && status !== 'cancelled') return null;
+  /** @type {Record<string, unknown>} */
   const out = {
     planId: typeof raw.planId === 'string' ? raw.planId.slice(0, 80) : '',
     project: typeof raw.project === 'string' ? raw.project.slice(0, 200) : '',
@@ -37,7 +38,7 @@ export function parseState(raw) {
     out.handoff = {
       taskId: typeof h.taskId === 'string' ? h.taskId.slice(0, 120) : '',
       baseRev: typeof h.baseRev === 'string' ? h.baseRev.slice(0, 80) : '',
-      ...(HANDOFF_EXITS.includes(h.exitAt) ? { exitAt: h.exitAt } : {}),
+      ...(typeof h.exitAt === 'string' && HANDOFF_EXITS.includes(h.exitAt) ? { exitAt: h.exitAt } : {}),
       completed: strList(h.completed),
       request: typeof h.request === 'string' ? h.request.slice(0, 1000) : '',
       gaps: strList(h.gaps),

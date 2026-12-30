@@ -43,6 +43,7 @@ export function decodeSubtitleText(bytes, opts = {}) {
  * Parse WebVTT (keeping its header and first cue), SRT, or plain TXT into cues. Cues sharing a start time stay as
  * two separate lines (Final Cut titles and two-line subtitles); Korean spaces are never collapsed.
  * @param {string} text @param {{ format?: 'vtt' | 'srt' | 'txt' }} [opts]
+ * @returns {{ ok: true, format: 'vtt' | 'srt' | 'txt', header: string[], cues: CaptionCue[] }}
  */
 export function parseCaptionText(text, opts = {}) {
   const body = String(text ?? '').replace(/\r\n/g, '\n');

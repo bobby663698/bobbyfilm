@@ -27,7 +27,7 @@ export function collections(input) {
     if (seen.has(i.path)) continue;
     seen.add(i.path); unique.push(i);
   }
-  const f = isRecord(input.filters) ? input.filters : {};
+  const f = /** @type {Record<string, any>} */ (isRecord(input.filters) ? input.filters : {});
   const matched = unique.filter((i) => {
     if (f.tag && !i.tags.includes(String(f.tag))) return false;
     if (f.type && i.type !== f.type) return false;

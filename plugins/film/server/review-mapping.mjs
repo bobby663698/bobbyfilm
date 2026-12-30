@@ -23,7 +23,7 @@ export function timeMapping({ reportRev = null, projectRev = null, range = null,
 }
 
 /** 成片毫秒 → 工程毫秒；不可映射时返回 null。 */
-export function toProjectMs(map, /** @type {number} */ filmMs) {
+export function toProjectMs(/** @type {any} */ map, /** @type {number} */ filmMs) {
   if (!map || !map.canJump || map.offsetMs == null) return null;
   return Math.max(0, Math.round(Number(filmMs) || 0) + map.offsetMs);
 }

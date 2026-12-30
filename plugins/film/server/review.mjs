@@ -19,7 +19,7 @@ export const RULE_VERSION = '3';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-/** @param {number} sec */
+/** @param {unknown} sec */
 const toMs = (sec) => Math.round((Number(sec) || 0) * 1000);
 
 /** @param {string} file @returns {Promise<string>} 整个文件的内容 SHA-256（不是抽样） */
@@ -28,7 +28,7 @@ export async function outputHash(file) {
 }
 
 /** 一条 finding 的稳定 ID：同一摘要、同一规则、同一区间、同一类别只想一次。 */
-export function findingId(hash, rule, kind, fromMs, toMs) {
+export function findingId(/** @type {any} */ hash, /** @type {any} */ rule, /** @type {any} */ kind, /** @type {any} */ fromMs, /** @type {any} */ toMs) {
   return createHash('sha256').update([hash, rule, kind, fromMs, toMs].join(':')).digest('hex').slice(0, 16);
 }
 
@@ -78,12 +78,12 @@ export function soundFindings(silences, { hash, rule = RULE_VERSION }) {
 }
 
 /* ── bidirectional text comparison helpers (CUT18) ─────────────────────────────────────────────── */
-const expandContractions = (s) => String(s ?? '').toLowerCase()
+const expandContractions = (/** @type {any} */ s) => String(s ?? '').toLowerCase()
   .replace(/\b(can|do|does|did|is|are|was|were|won|would|should|could)n't\b/gi, '$1 not');
-const wordsOf = (s) => expandContractions(s).match(/[\p{L}\p{N}]+(?:[.,]\d+)*/gu) ?? [];
+const wordsOf = (/** @type {any} */ s) => /** @type {string[]} */ (expandContractions(s).match(/[\p{L}\p{N}]+(?:[.,]\d+)*/gu) ?? []);
 const NEG_WORD = /^(no|not|never|none|nothing|neither|nor|without|cannot|hardly|barely|except)$/;
 const NEG_ZH = /不|没|没有|别|未|无|从不|绝不|并非|无需|禁止/g;
-const negationsOf = (s) => [...wordsOf(s).filter((w) => NEG_WORD.test(w)), ...(String(s ?? '').match(NEG_ZH) ?? [])];
+const negationsOf = (/** @type {any} */ s) => [...wordsOf(s).filter((w) => NEG_WORD.test(w)), ...(String(s ?? '').match(NEG_ZH) ?? [])];
 const QUALIFIER = /^(only|all|every|always|must|just|exactly|所有|全部|唯一|必须|只|仅|至多|至少)$/;
 const NUMERIC = /^\d+(?:[.,]\d+)*$/;
 const MODEL = /^(?=.*\d)(?=.*[a-z])[a-z0-9]+$/;
@@ -92,21 +92,21 @@ const CURRENCY_SYMBOL = /[$€£¥₹]/;
 const CURRENCY_WORD = /^(usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)$/;
 const CURRENCY_TOKEN = /[$€£¥₹]|\b(?:usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)\b/gi;
 const MONEY_TOKEN = /([$€£¥₹])\s*(\d+(?:[.,]\d+)*)|(\d+(?:[.,]\d+)*)\s*(usd|eur|gbp|cny|rmb|jpy|dollars?|euros?|pounds?|yuan|元|美元|欧元|英镑|人民币)/gi;
-const moneyOf = (s) => [...String(s ?? '').matchAll(MONEY_TOKEN)].map((m) => `${(m[1] ?? m[4]).toLowerCase()}${m[2] ?? m[3]}`);
-const currencyOf = (s) => [...String(s ?? '').matchAll(CURRENCY_TOKEN)].map((m) => m[0].toLowerCase());
-const unitsOf = (s) => {
+const moneyOf = (/** @type {any} */ s) => [...String(s ?? '').matchAll(MONEY_TOKEN)].map((m) => `${(m[1] ?? m[4]).toLowerCase()}${m[2] ?? m[3]}`);
+const currencyOf = (/** @type {any} */ s) => [...String(s ?? '').matchAll(CURRENCY_TOKEN)].map((m) => m[0].toLowerCase());
+const unitsOf = (/** @type {any} */ s) => {
   const w = wordsOf(s), out = [];
   for (let i = 0; i + 1 < w.length; i += 1) if (NUMERIC.test(w[i]) && UNIT.test(w[i + 1])) out.push(`${w[i]} ${w[i + 1]}`);
   return out;
 };
-const countOf = (arr) => { const m = new Map(); for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1); return m; };
+const countOf = (/** @type {any} */ arr) => { const m = new Map(); for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1); return m; };
 /** Multiset difference: how many of each item `want` has beyond `got`. */
-const diffOf = (want, got) => {
+const diffOf = (/** @type {any} */ want, /** @type {any} */ got) => {
   const w = countOf(want), g = countOf(got), out = [];
   for (const [k, n] of w) for (let i = n - (g.get(k) ?? 0); i > 0; i -= 1) out.push(k);
   return out;
 };
-const isSpecialWord = (w) => NUMERIC.test(w) || MODEL.test(w) || UNIT.test(w) || QUALIFIER.test(w)
+const isSpecialWord = (/** @type {any} */ w) => NUMERIC.test(w) || MODEL.test(w) || UNIT.test(w) || QUALIFIER.test(w)
   || NEG_WORD.test(w) || CURRENCY_WORD.test(w) || CURRENCY_SYMBOL.test(w);
 
 /**
@@ -126,8 +126,10 @@ export function captionFindings(cues, confirmed, { hash, rule = RULE_VERSION, du
   const ref = (Array.isArray(confirmed) ? confirmed : []).filter(isRecord)
     .map((c) => ({ start: Number(c.startMs) || 0, end: Number(c.endMs) || 0, text: String(c.text ?? '') }))
     .filter((c) => c.text.trim());
+  /** @type {any[]} */
+  /** @type {any[]} */
   const out = [];
-  const cap = (kind, from, to, detail, severity = 'risk') => out.push({
+  const cap = (/** @type {any} */ kind, /** @type {any} */ from, /** @type {any} */ to, /** @type {any} */ detail, severity = 'risk') => out.push({
     findingId: findingId(hash, rule, kind, from, to), kind, severity, space: 'caption',
     rangeMs: [from, to],
     evidence: { detail, ms: from, checked: false, human: 'unreadable' },
@@ -150,7 +152,7 @@ export function captionFindings(cues, confirmed, { hash, rule = RULE_VERSION, du
     const near = list.reduce((best, c) => {
       const gap = Math.abs(c.start - row.start);
       return gap < best.gap ? { c, gap } : best;
-    }, { c: null, gap: Infinity });
+    }, /** @type {{ c: any, gap: number }} */ ({ c: null, gap: Infinity }));
     /* 找不到时间对齐的字幕（超过 1.5s）视为整行缺词。 */
     if (!near.c || near.gap > 1500) {
       cap('caption-missing', row.start, row.end, `已确认稿这一行在成片字幕里没有对应：${row.text.slice(0, 60)}`);
@@ -221,8 +223,10 @@ export function contentFindings(confirmed, cues, { hash, rule = RULE_VERSION, pr
   const rows = (Array.isArray(confirmed) ? confirmed : []).filter(isRecord);
   const list = (Array.isArray(cues) ? cues : []).filter(isRecord)
     .map((c) => ({ start: Number(c.startMs) || 0, text: String(c.text ?? '') }));
+  /** @type {any[]} */
+  /** @type {any[]} */
   const out = [];
-  const add = (kind, from, to, detail) => out.push({
+  const add = (/** @type {any} */ kind, /** @type {any} */ from, /** @type {any} */ to, /** @type {any} */ detail) => out.push({
     findingId: findingId(hash, rule, kind, from, to), kind, severity: 'risk', space: 'content',
     rangeMs: [from, to], evidence: { detail, ms: from, checked: false, human: 'unconfirmed' },
     status: 'pending', reviewer: null, ruleVersion: rule, outputHash: hash,
@@ -233,9 +237,9 @@ export function contentFindings(confirmed, cues, { hash, rule = RULE_VERSION, pr
     add('content-version', 0, 0, `输出版本 ${String(reportRev).slice(0, 8)} 与当前工程 ${String(projectRev).slice(0, 8)} 不同`);
   }
 
-  const norm = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const norm = (/** @type {any} */ s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   /* 语义关键项必须双向一致：否定、货币、价格、数字、单位、型号；允许一句拆两条或两句合一，在相邻时间窗对齐。 */
-  const sameClaim = (want, got) => {
+  const sameClaim = (/** @type {any} */ want, /** @type {any} */ got) => {
     const w = wordsOf(want), g = wordsOf(got);
     if (!w.length || !g.length) return false;
     if (negationsOf(want).length !== negationsOf(got).length) return false;
@@ -248,6 +252,7 @@ export function contentFindings(confirmed, cues, { hash, rule = RULE_VERSION, pr
     const core = w.filter((x) => x.length > 2 && !isSpecialWord(x));
     return core.length === 0 || core.filter((x) => g.includes(x)).length >= Math.ceil(core.length / 2);
   };
+  /** @type {Map<string, any>} */
   const seen = new Map();
   for (const row of rows) {
     const from = Number(row.startMs) || 0;
@@ -284,7 +289,7 @@ export function makeReport({ outputId, hash, projectRev = null, findings, rule =
 }
 
 /** 报告是否仍描述当前文件：摘要或规则变了就只能作对照。 */
-export function appliesTo(report, hash, rule = RULE_VERSION) {
+export function appliesTo(/** @type {any} */ report, /** @type {any} */ hash, rule = RULE_VERSION) {
   return isRecord(report)
     && report.outputHash === hash
     && (report.ruleVersion ?? RULE_VERSION) === rule;
@@ -295,9 +300,9 @@ export function appliesTo(report, hash, rule = RULE_VERSION) {
  * 报告必须仍描述它绑定的摘要与规则，finding 必须还在原区间，否则拒绝。
  * @returns {Record<string, unknown>} 新的报告（不改入参）
  */
-export function markFinding(report, id, { status, reviewer = null, note = '', at = Date.now() } = {}) {
+export function markFinding(/** @type {any} */ report, /** @type {any} */ id, /** @type {{ status?: string, reviewer?: string | null, note?: string, at?: number }} */ { status, reviewer = null, note = '', at = Date.now() } = {}) {
   if (!isRecord(report) || !Array.isArray(report.findings)) throw Object.assign(new Error('no report'), { code: 'NO_REPORT' });
-  if (!appliesTo(report, report.outputHash, report.ruleVersion)) throw Object.assign(new Error('the report is stale'), { code: 'STALE_REPORT' });
+  if (!appliesTo(report, /** @type {any} */ (report.outputHash), /** @type {any} */ (report.ruleVersion))) throw Object.assign(new Error('the report is stale'), { code: 'STALE_REPORT' });
   const f = report.findings.find((x) => isRecord(x) && x.findingId === id);
   if (!f) throw Object.assign(new Error('no such finding'), { code: 'NO_FINDING' });
   if (!Array.isArray(f.rangeMs) || f.rangeMs.length !== 2) throw Object.assign(new Error('finding has no range'), { code: 'NO_RANGE' });
@@ -372,12 +377,12 @@ export async function readTextInputs(root, deps = {}) {
   return { cues, confirmed };
 }
 
-async function defaultReadProject(root) {
+async function defaultReadProject(/** @type {any} */ root) {
   const film = await import('./film.mjs');
   return film.readProjectFilm(root);
 }
-async function defaultReadText(file) { return readFile(file, 'utf8'); }
-async function defaultReadVtt(text) {
+async function defaultReadText(/** @type {any} */ file) { return readFile(file, 'utf8'); }
+async function defaultReadVtt(/** @type {any} */ text) {
   const vtt = await import('bobbyfilm/kernel/webvtt');
   return vtt.readVtt(text);
 }
@@ -387,6 +392,7 @@ async function defaultReadVtt(text) {
  * 字幕/内容维度可选：只有调用方从工程读到已确认稿与字幕轨时传入，才做那两类确定性对照；
  * 没有词稿时保持"未检查"，不猜测、不外传。
  */
+/** @param {any} input @param {any} [deps] */
 export async function collect({ file, outputId, projectRev = null, fps, captions = null, content = null, durationMs = 0 }, deps = {}) {
   const {
     watch = defaultWatch, silence = defaultSilence, probe = defaultProbe,
@@ -420,13 +426,13 @@ export async function collect({ file, outputId, projectRev = null, fps, captions
 }
 
 /** 默认画面检测：逐帧看黑帧、闪白、跳变、定格。 */
-async function defaultWatch(file, { fps, ffmpeg = 'ffmpeg' }) {
+async function defaultWatch(/** @type {any} */ file, /** @type {{ fps?: number, ffmpeg?: string }} */ { fps, ffmpeg = 'ffmpeg' }) {
   const { watch } = await import('../lib/watch.mjs');
-  return watch(file, { fps, ffmpeg });
+  return watch(file, { fps: fps ?? 30, ffmpeg });
 }
 
 /** 默认静音检测：ffmpeg silencedetect，解析 stderr 的 silence_start/end。 */
-async function defaultSilence(file, { ffmpeg = 'ffmpeg' } = {}) {
+async function defaultSilence(/** @type {any} */ file, { ffmpeg = 'ffmpeg' } = {}) {
   const run = spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', file, '-af', 'silencedetect=noise=-45dB:d=0.5', '-f', 'null', '-'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   const text = `${run.stderr ?? ''}`;
@@ -437,7 +443,7 @@ async function defaultSilence(file, { ffmpeg = 'ffmpeg' } = {}) {
 }
 
 /** 默认探测：ffprobe 拿帧率、时长、尺寸、有无音轨。 */
-async function defaultProbe(file, { ffprobe = 'ffprobe' } = {}) {
+async function defaultProbe(/** @type {any} */ file, { ffprobe = 'ffprobe' } = {}) {
   const run = spawnSync(ffprobe, ['-v', 'error', '-show_entries',
     'format=duration:stream=codec_type,width,height,r_frame_rate,avg_frame_rate', '-of', 'json', file],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
@@ -452,7 +458,7 @@ async function defaultProbe(file, { ffprobe = 'ffprobe' } = {}) {
  * @param {any} info ffprobe JSON
  */
 export function probeRates(info) {
-  const video = (Array.isArray(info?.streams) ? info.streams : []).find((s) => s.codec_type === 'video');
+  const video = (Array.isArray(info?.streams) ? info.streams : []).find((/** @type {any} */ s) => s.codec_type === 'video');
   const parse = (/** @type {unknown} */ raw) => {
     const [a, b] = String(raw ?? '').split('/').map(Number);
     const r = b ? a / b : a;
@@ -464,7 +470,7 @@ export function probeRates(info) {
   return {
     fps, nominalFps: nominal, variable, durationMs: toMs(info?.format?.duration),
     width: Number(video?.width) || 0, height: Number(video?.height) || 0,
-    hasAudio: (Array.isArray(info?.streams) ? info.streams : []).some((s) => s.codec_type === 'audio'),
+    hasAudio: (Array.isArray(info?.streams) ? info.streams : []).some((/** @type {any} */ s) => s.codec_type === 'audio'),
   };
 }
 

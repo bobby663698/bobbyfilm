@@ -108,7 +108,8 @@ export type FilmDoc = {
   tracks: FilmTrack[];
 }
 
-export declare const FILM_FILE: 'film.html';
+export declare const FILM_FILE: string;
+export type FilmValue = FilmDoc;
 export declare const DEFAULT_STAGE: Readonly<{ w: number; h: number }>;
 export declare const SPEED_MIN: number;
 export declare const SPEED_MAX: number;

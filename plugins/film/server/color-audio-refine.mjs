@@ -13,8 +13,8 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
  */
 export function localColor(input) {
   if (!isRecord(input) || !isRecord(input.sample)) return { ok: false, reason: 'INPUT' };
-  const s = input.sample, t = isRecord(input.target) ? input.target : {};
-  const inRange = (v, r) => Array.isArray(r) && r.length === 2 && num(v) >= num(r[0]) && num(v) <= num(r[1]);
+  const s = /** @type {any} */ (input.sample), t = /** @type {any} */ (isRecord(input.target) ? input.target : {});
+  const inRange = (/** @type {any} */ v, /** @type {any} */ r) => Array.isArray(r) && r.length === 2 && num(v) >= num(r[0]) && num(v) <= num(r[1]);
   const affected = inRange(s.h, t.h) && inRange(s.s, t.s) && inRange(s.l, t.l);
   return { ok: true, affected, skinProtect: input.skinProtect === true, tolerance: num(input.tolerance),
     faceRecognitionClaimed: false, note: '只测位置和范围，不宣称做了人脸识别' };

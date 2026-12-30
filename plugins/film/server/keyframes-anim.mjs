@@ -21,7 +21,7 @@ export function keyframeBatch(input) {
   else if (op === 'scale') keys = keys.map((k) => ({ ...k, t: num(k.t) * num(input.factor) }));
   else if (op === 'snap') keys = keys.map((k) => (Math.abs(num(k.t) - num(input.at)) < 0.05 ? { ...k, t: num(input.at) } : k));
   else if (op === 'copy') {
-    const mapT = (t) => input.mode === 'proportional'
+    const mapT = (/** @type {any} */ t) => input.mode === 'proportional'
       ? num(t) / (num(input.targetLength) || 1) * (num(input.targetLength) || 1)
       : num(t) + num(input.delta);
     keys = keys.map((k) => ({ ...k, t: mapT(k.t) }));
@@ -42,7 +42,7 @@ export function keyframeBatch(input) {
 export function curveSample(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const p0 = num(input.from), p1 = num(input.to);
-  const kind = ['linear', 'hold', 'easeIn', 'easeOut', 'bezier'].includes(input.kind) ? input.kind : 'linear';
+  const kind = ['linear', 'hold', 'easeIn', 'easeOut', 'bezier'].includes(input.kind ?? '') ? input.kind : 'linear';
   const t = Math.max(0, Math.min(1, (num(input.t) - p0) / ((p1 - p0) || 1)));
   let u;
   if (kind === 'hold') u = 0;
@@ -53,7 +53,7 @@ export function curveSample(input) {
     if (h1[0] < 0 || h2[0] > 1) return { ok: false, reason: 'TIME_HANDLE_BACKWARDS' };
     // cubic bezier on x=t, solve u by bisection then evaluate y
     let lo = 0, hi = 1;
-    const bx = (s) => 3 * (1 - s) ** 2 * s * h1[0] + 3 * (1 - s) * s ** 2 * h2[0] + s ** 3;
+    const bx = (/** @type {any} */ s) => 3 * (1 - s) ** 2 * s * h1[0] + 3 * (1 - s) * s ** 2 * h2[0] + s ** 3;
     for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (bx(mid) < t) lo = mid; else hi = mid; }
     const uu = (lo + hi) / 2;
     u = 3 * (1 - uu) ** 2 * uu * h1[1] + 3 * (1 - uu) * uu ** 2 * h2[1] + uu ** 3;

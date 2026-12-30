@@ -23,7 +23,7 @@ export interface BobbyFilm {
   frozenTimeline?: string;
   film: import('./host.mjs').FilmPage;
   browser: import('playwright-core').Browser;
-  site: { url: string; close(): Promise<void> };
+  site: { url: string; close(): Promise<void>; usedExternal: () => number };
   close(): Promise<void>;
 }
 /** `playable`: the picture is wanted, so footage the browser does not decode is served as a copy it plays (the film's video clips, or these files). */
@@ -36,7 +36,7 @@ export declare function open(target: string, opts?: {
   pageObserver?: () => void; prepare?: import('./host.mjs').PrepareMedia; browser?: BobbyFilm['browser']; root?: string; timeline?: string; renderRanges?: [number, number][]; skipMissingAudio?: boolean; pictureOnly?: boolean; playable?: boolean | string[]; signal?: AbortSignal
 }): Promise<BobbyFilm>;
 /** The film's sound from `from` seconds on, as clips to mix: its sound clips and its videos' own sound. */
-export declare function filmSound(s: BobbyFilm, from: number, signal?: AbortSignal): Promise<MixClip[]>;
+export declare function filmSound(s: BobbyFilm, from: number, signal?: AbortSignal, requiredRanges?: readonly { from: number, to: number }[]): Promise<MixClip[]>;
 export declare class UsageError extends Error {}
 /** Stop a process at once, with its children on Windows. */
 export declare function kill(proc: import('node:child_process').ChildProcess): void;
@@ -57,3 +57,6 @@ export declare function checkSound<T extends { src: string }>(sound: T): T;
 export declare function shown(path: string): string;
 /** Positional arguments in any order: a time, a range, or the film; `moments` every time and range, in their order. */
 export declare function parseTarget(args: string[]): { film: string; at: number | null; range: [number, number] | null; moments: Array<number | [number, number]> };
+
+export declare function rangeArgument(range: string | number | [number, number] | readonly [number, number]): string;
+export declare function renameWithRetry(part: string, out: string, signal?: AbortSignal | null, opts?: { rename?: (from: string, to: string) => void, delayMs?: number }): Promise<void>;

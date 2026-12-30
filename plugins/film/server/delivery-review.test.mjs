@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { deliveryFindings, scanOutputForReview } from './delivery-review.mjs';
 import { saveReport, reviewFor, markOnLive, appendFindings } from './review-store.mjs';
 import { makeReport, RULE_VERSION } from './review.mjs';
-import { ffmpegBin } from '../../../packages/bobbyfilm/editor/server/ffmpeg-bin.mjs';
+import { ffmpegBin } from 'bobbyfilm/kernel/server/ffmpeg-bin';
 
 test('delivery review scans real dark video, appends located findings and supports 返修/复查 marking', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-delivery-review-'));

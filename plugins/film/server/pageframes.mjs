@@ -557,7 +557,7 @@ async function factsStamp(/** @type {string} */ root, /** @type {string} */ rel)
  * A page's facts as kept, good while every file the page loaded is as it was: `{ facts }`, or `{ failed }` for a page
  * that could not say them (it is not a film, a file it needs is missing), not opened again for FACTS_FAILED_MS: it is
  * waited for until it is given up, each time, and it is the same page. Null when nothing good is kept.
- * @param {string} root @param {string} rel @returns {Promise<{ facts: object } | { failed: string } | null>}
+ * @param {string} root @param {string} rel @returns {Promise<{ facts: object } | { failed: string, missing?: string[], facts?: object | null } | null>}
  */
 async function readFacts(root, rel) {
   const kept = await readJson(factsFile(root, rel));
@@ -581,7 +581,7 @@ async function keepFacts(/** @type {string} */ root, /** @type {string} */ rel, 
     waits for is often a file about to be written beside it (a script, its data), which the page's own file does not
     say, and nothing on screen waits for a page's facts. */
 const FACTS_FAILED_MS = 60_000;
-/** @type {Map<string, Promise<object>>} the facts being read now, by project, page and version: asked again meanwhile, read once */
+/** @type {Map<string, Promise<object | null | undefined>>} the facts being read now, by project, page and version: asked again meanwhile, read once */
 const factsAsked = new Map();
 
 /**

@@ -17,7 +17,7 @@ export function communityStatus(input) {
     note: '离线读取只保留本地内容，不显示外链' };
   if (input.hasInterface === false) return { ok: true, status: 'missing', showLink: false, source: null, at: null,
     note: '缺少界面依据，不展示审核结果' };
-  const r = isRecord(input.response) ? input.response : {};
+  const r = /** @type {Record<string, any>} */ (isRecord(input.response) ? input.response : {});
   const status = STATUSES.includes(r.status) ? r.status : 'missing';
   const hasBasis = !!r.at;
   return { ok: true, status, showLink: status === 'published' && hasBasis && !!r.link,

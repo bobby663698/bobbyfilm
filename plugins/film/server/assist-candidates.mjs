@@ -10,10 +10,10 @@ import { randomBytes } from 'node:crypto';
 import { applyOps } from './ops.mjs';
 import { levelAt } from '../lib/film-doc.mjs';
 
-const id = (prefix) => `${prefix}-${randomBytes(5).toString('hex')}`;
+const id = (/** @type {any} */ prefix) => `${prefix}-${randomBytes(5).toString('hex')}`;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+const num = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 
 /**
  * A08: build a candidate project from an explicit shot list. Only the spans the caller kept, the chosen take and the
@@ -23,7 +23,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 export function buildDraft(input) {
   if (!input || !isRecord(input.doc) || !Array.isArray(input.shots)) throw Object.assign(new Error('input'), { code: 'INPUT_MISSING' });
   const fps = num(input.fps) || 30;
-  const shots = input.shots.map((s) => {
+  const shots = /** @type {Array<Record<string, any>>} */ (input.shots.map((/** @type {any} */ s) => {
     if (!isRecord(s)) return null;
     const span = Array.isArray(s.filmMs) ? s.filmMs.map(num) : [];
     if (span.length !== 2 || !(span[1] > span[0])) return null;
@@ -35,9 +35,9 @@ export function buildDraft(input) {
       take: typeof s.take === 'string' ? s.take : '',
       locked: s.locked === true,
     };
-  }).filter(Boolean);
+  }).filter(Boolean));
   /* a shot list with no usable span is legal: the draft is the original film, still editable */
-  const items = shots.map((s) => ({
+  const items = shots.map((/** @type {any} */ s) => ({
     ...s,
     // no filling source -> the host picture stays; there is no fake overlay
     candidate: s.source && s.source.src && s.source.sourceMs.length === 2 && s.source.sourceMs[1] > s.source.sourceMs[0]
@@ -56,16 +56,16 @@ export function buildDraft(input) {
 /**
  * A05: apply one or more shots. Only the chosen items change; a cancelled item is skipped and the others stay aligned.
  * A conflict on one item leaves the rest applied and reports only that item.
- * @param {ReturnType<typeof buildDraft>} draft @param {string[]} shotIds
+ * @param {any} draft @param {string[]} shotIds
  */
 export function applyShots(draft, shotIds) {
   const wanted = new Set(shotIds);
-  const chosen = draft.shots.filter((s) => wanted.has(s.shotId) && s.candidate && !s.locked);
-  const skipped = draft.shots.filter((s) => wanted.has(s.shotId) && (!s.candidate || s.locked)).map((s) => ({
+  const chosen = draft.shots.filter((/** @type {any} */ s) => wanted.has(s.shotId) && s.candidate && !s.locked);
+  const skipped = draft.shots.filter((/** @type {any} */ s) => wanted.has(s.shotId) && (!s.candidate || s.locked)).map((/** @type {any} */ s) => ({
     shotId: s.shotId, reason: s.locked ? 'LOCKED_TRACK' : 'NO_FILL_SOURCE',
   }));
   let doc = structuredClone(draft.doc);
-  const applied = [];
+  const /** @type {any[]} */ applied = [];
   const conflicts = [];
   for (const s of chosen) {
     const overlayId = id('overlay');
@@ -73,16 +73,16 @@ export function applyShots(draft, shotIds) {
     const [s0, s1] = s.candidate.sourceMs;
     const ops = [{ op: 'insert', track: { insert: 1 }, at: a / 1000,
       clip: { id: overlayId, src: s.candidate.src, time: [s0 / 1000, Math.min(s1, s0 + (b - a)) / 1000], volume: 0 } }];
-    try { doc = applyOps(doc, ops); applied.push(shotIdOf(s, overlayId)); }
+    try { doc = applyOps(doc, /** @type {any} */ (ops)); applied.push(shotIdOf(s, overlayId)); }
     catch { conflicts.push({ shotId: s.shotId, reason: 'EDIT_CONFLICT' }); }
   }
-  return { doc, applied, skipped, conflicts, shots: draft.shots.map((s) => {
+  return { doc, applied, skipped, conflicts, shots: draft.shots.map((/** @type {any} */ s) => {
     const next = { ...s };
     if (applied.some((a) => a.shotId === s.shotId)) next.state = 'applied';
     return next;
   }) };
 }
-const shotIdOf = (s, overlayId) => ({ shotId: s.shotId, overlayId });
+const shotIdOf = (/** @type {any} */ s, /** @type {any} */ overlayId) => ({ shotId: s.shotId, overlayId });
 
 /**
  * A09: a rework binds one review issue to a film version and a span, and may change only the named properties.
@@ -94,12 +94,13 @@ const shotIdOf = (s, overlayId) => ({ shotId: s.shotId, overlayId });
  * form) is refused with NEEDS_SPLIT rather than silently changing the whole clip. A stale base version, a missing
  * clip or a locked target is refused.
  *
- * @param {{ version: string, baseRev?: string, filmMs: [number, number], allow: string[], change: { clip: string, field: string, value: any }, doc?: any, clipInfo?: { at:number, time:[number,number], srcIn:number, srcOut:number, locked?:boolean, volumeKeys?:any[], volume?:number, speed?:number } }} issue
+ * @param {{ version: string, baseRev?: string, expectedRev?: unknown, filmMs: [number, number], allow: string[], change: { clip: string, field: string, value: any }, doc?: any, clipInfo?: { at:number, time:[number,number], srcIn:number, srcOut:number, locked?:boolean, volumeKeys?:any[], volume?:number, speed?:number } }} issue
  */
 export function rework(issue) {
   if (!isRecord(issue) || !Array.isArray(issue.filmMs) || issue.filmMs.length !== 2
       || !(num(issue.filmMs[0]) >= 0) || !(num(issue.filmMs[1]) > num(issue.filmMs[0]))) return { ok: false, reason: 'BAD_RANGE' };
   const allow = Array.isArray(issue.allow) ? issue.allow.map(String) : [];
+  /** @type {any} */
   const change = isRecord(issue.change) ? issue.change : {};
   const field = String(change.field ?? '');
   if (!allow.includes(field)) return { ok: false, reason: 'FIELD_NOT_ALLOWED', field };
@@ -128,7 +129,7 @@ export function rework(issue) {
     const level = num(change.value);
     if (!(level >= 0)) return { ok: false, reason: 'BAD_VALUE', field };
     const base = Array.isArray(info?.volumeKeys) && info.volumeKeys.length
-      ? info.volumeKeys.map((p) => [num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])])
+      ? info.volumeKeys.map((/** @type {any} */ p) => [num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])])
       : [[num(time[0]), num(info?.volume ?? 1)], [clipEnd, num(info?.volume ?? 1)]];
     const a = Math.max(num(time[0]), Math.min(from, clipEnd));
     const b = Math.max(num(time[0]), Math.min(to, clipEnd));
@@ -154,16 +155,16 @@ export function rework(issue) {
 }
 
 /** Find a clip in the supplied doc (or an explicit clipInfo), returning its real geometry. */
-function locateClip(issue, id) {
+function locateClip(/** @type {any} */ issue, /** @type {any} */ id) {
   if (isRecord(issue.clipInfo) && issue.clipInfo.id === undefined) {
     return { ...issue.clipInfo };
   }
   const doc = issue.doc;
   if (!isRecord(doc) || !Array.isArray(doc.tracks)) return null;
   for (const track of doc.tracks) {
-    const c = (track.clips ?? []).find((x) => isRecord(x) && x.id === id);
+    const c = (track.clips ?? []).find((/** @type {any} */ x) => isRecord(x) && x.id === id);
     if (c) {
-      const keys = Array.isArray(c.overrides) ? c.overrides.find((o) => isRecord(o) && o.at === undefined)?.volume : null;
+      const keys = Array.isArray(c.overrides) ? c.overrides.find((/** @type {any} */ o) => isRecord(o) && o.at === undefined)?.volume : null;
       return { at: c.at ?? 0, time: c.time, speed: c.speed, locked: track.locked === true || c.locked === true,
         volume: c.volume, volumeKeys: Array.isArray(keys) ? keys : null };
     }
@@ -178,7 +179,9 @@ function locateClip(issue, id) {
  * @param {number[][]} keys @param {number} a @param {number} b @param {number} level
  */
 function buildVolumeEnvelope(keys, a, b, level) {
-  const sorted = keys.map((p) => [num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])]).sort((x, y) => x[0] - y[0]);
+  /** @type {Array<[number, number, string?]>} */
+  const sorted = keys.map((p) => /** @type {[number, number, string?]} */ ([num(p[0]), num(p[1]), ...(p[2] ? [String(p[2])] : [])])).sort((x, y) => x[0] - y[0]);
+  /** @type {Array<[number, number, string?]>} */
   const out = [];
   for (const p of sorted) {
     const t = p[0];
@@ -193,6 +196,7 @@ function buildVolumeEnvelope(keys, a, b, level) {
   const levelBefore = levelAt(sorted, a);
   const levelAfter = levelAt(sorted, b);
   out.push([a - eps, levelBefore], [a, level], [b, level], [b + eps, levelAfter]);
+  /** @type {Map<number, any>} */
   const uniq = new Map();
   for (const p of out.sort((x, y) => x[0] - y[0])) {
     const k = Math.round(p[0] * 1000) / 1000;

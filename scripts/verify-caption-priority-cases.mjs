@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseCsv } from '../packages/bobbyfilm/editor/server/caption-repair.mjs';
 
 const REAL = 'E:/AI剪辑/bobbyfilm-v2-phase0/real-batches';
 const REVIEW = 'C:/Users/JIKU/Documents/ChatGPT/AI剪辑/outputs/BobbyFilm_独立验收/复核版';
@@ -31,26 +32,6 @@ const check = (ok, label, detail) => {
 };
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 
-/** Minimal RFC-4180 CSV parser (handles quoted commas, CRLF and BOM). */
-function parseCsv(text) {
-  const rows = [];
-  let row = [], cell = '', quoted = false;
-  const s = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (quoted) {
-      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') quoted = false;
-      else cell += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell.replace(/\r$/, '')); rows.push(row); }
-  const head = rows.shift() ?? [];
-  return rows.filter((r) => r.some((v) => v.trim())).map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? ''])));
-}
 const parseTime = (t) => {
   const m = /^(\d+):(\d+):(\d+)[,.](\d+)/.exec(String(t).trim());
   return m ? ((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000 + +m[4].padEnd(3, '0').slice(0, 3)) : NaN;

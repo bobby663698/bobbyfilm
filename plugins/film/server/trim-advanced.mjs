@@ -62,7 +62,7 @@ export function trimMove(input) {
 }
 
 /** The film's real end in source seconds: furthest clip end, never the sum of start points. */
-function filmEnd(clips) {
+function filmEnd(/** @type {any} */ clips) {
   let end = 0;
   for (const x of clips) {
     const e = (num(x.at) || 0) + ((num(x.mediaOut) || num(x.srcOut) || 0) - (num(x.mediaIn) || 0));
@@ -143,6 +143,7 @@ export function nestedEdit(input) {
   const refs = isRecord(input.refs) ? input.refs : {};
   // indirect cycle: following child's references reaches parent again
   const seen = new Set();
+  /** @type {(id: string, target: string) => boolean} */
   const reaches = (id, target) => {
     if (id === target) return true;
     if (seen.has(id)) return false;

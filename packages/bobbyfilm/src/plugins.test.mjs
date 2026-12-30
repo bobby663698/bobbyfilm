@@ -100,7 +100,7 @@ test('BobbyFilm comes with the cut, the canvas and the browser, the connectors, 
   assert.equal(NEW_CONNECTORS.length, 114);
   /* the services, in the order Settings lists them: a service is a plugin that brings one (Settings › Services shows
      it, src/service-manifest.mjs), so off as a plugin */
-  const SERVICES = ['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels', 'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable'];
+  const SERVICES = ['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels', 'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable', 'fishaudio', 'firecrawl', 'internet-archive', 'nasa', 'wikimedia-commons'];
   const byId = Object.fromEntries(PLUGINS.map((p) => [p.id, p]));
   assert.equal(PLUGINS.length, 3 + CONNECTORS.length + SERVICES.length + 2, 'cut, canvas, browser, every connector, every service and the two libraries');
   assert.deepEqual(Object.fromEntries(PLUGINS.filter((p) => !p.library).map((p) => [p.id, p.on])),

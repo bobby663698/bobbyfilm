@@ -44,11 +44,11 @@ export function pageSource({ editorOrigin, policy }) {
      the project, both checked paths and requested part. Drop idle loads, and cap the list across all projects. */
   /** @type {Map<string, { copy: string | null, expires: NodeJS.Timeout }>} */
   const loads = new Map();
-  /** @param {string} root @param {string} file @param {string} source @param {URLSearchParams | undefined} query */
   /* the preview asks for a graded copy as `?bf-grade=`, the render as `?of-grade=`; both name the same key */
+  /** @param {URLSearchParams | undefined} query */
   const hasGrade = (query) => Boolean(query?.has('of-grade') || query?.has('bf-grade'));
-  const gradeKey = (query) => query?.get('of-grade') ?? query?.get('bf-grade') ?? '';
-  const loadKey = (root, file, source, query) => query?.has('of-load') && !hasGrade(query)
+  const gradeKey = (/** @type {any} */ query) => query?.get('of-grade') ?? query?.get('bf-grade') ?? '';
+  const loadKey = (/** @type {any} */ root, /** @type {any} */ file, /** @type {any} */ source, /** @type {any} */ query) => query?.has('of-load') && !hasGrade(query)
     ? JSON.stringify([root, file, source, query.toString()]) : '';
   return {
     files: (root) => folderFiles(root, {
@@ -59,7 +59,7 @@ export function pageSource({ editorOrigin, policy }) {
          starts the film; nothing is written. Only a project's own folder: a version's snapshot cleared is not found */
       ...(isProjectFolder(root) ? { noFilm: NO_ASSETS } : {}),
       headers: policy(),
-      prepare: (file, query, source) => {
+      prepare: (/** @type {any} */ file, /** @type {any} */ query, /** @type {any} */ source) => {
         if ((process.platform === 'darwin' || process.platform === 'win32') && !hasGrade(query) && clipKind(file) === 'video' && !loads.has(loadKey(root, file, source, query))) {
           return preparePreviewMatrix(source, root);
         }

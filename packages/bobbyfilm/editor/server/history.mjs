@@ -45,7 +45,7 @@ export { HistoryError };
 
 const historyDir = (/** @type {string} */ root) => join(root, TOOL_DIR, 'history');
 
-/** Versions older than this are outside the 30-day recovery window (list, checkout, restore, copy). */
+/** Deleted versions stay recoverable for 30 days from their deletion time; normal history is kept permanently. */
 export const HISTORY_WINDOW_MS = 30 * 24 * 3600 * 1000;
 
 /**
@@ -354,6 +354,8 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
     if (!head) return { versions: [], more: false, ...(includeDeletedCount ? { deletedCount: 0 } : {}) };
     const removed = await readDeletedVersions(gitDir);
     removed.delete(head);
+    const now = Date.now();
+    for (const [id, entry] of [...removed]) if (!Number.isFinite(entry.at) || now - entry.at > HISTORY_WINDOW_MS) removed.delete(id);
     const extra = includeDeletedCount ? { deletedCount: removed.size } : {};
     if (deleted && !removed.size) return { versions: [], more: false, ...extra };
     /** @type {Map<string, string>} */
@@ -364,7 +366,6 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
       const sha = peeled || tag;
       if (sha && name) names.set(sha, decodeName(name));
     }
-    const earliest = Date.now() - HISTORY_WINDOW_MS;
     const format = '--format=%H%x1f%P%x1f%ct%x1f%s%x1f%b%x1e';
     const out = deleted
       ? await git(root, ['log', '--no-walk=sorted', format, '--stdin', '--'], { input: [...removed.keys()].join('\n') + '\n' })
@@ -374,7 +375,6 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
     for (const record of out.split('\x1e')) {
       const [commit, parents = '', at, subject = '', body = ''] = record.replace(/^\n/, '').split('\x1f');
       if (!commit) continue;
-      if (Number(at) * 1000 < earliest) continue;
       if (!deleted && removed.has(commit)) continue;
       if (deleted && !removed.has(commit)) continue;
       const said = /^Bobbyfilm-Version: (\S+)$/m.exec(body)?.[1] ?? '';
@@ -440,9 +440,13 @@ async function resolveCommit(/** @type {string} */ root, /** @type {string} */ r
   if (!/^[0-9a-f]{7,64}$/.test(String(rev))) throw new HistoryError('which version?', 400, 'none');
   const full = (await git(root, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]).catch(() => '')).trim();
   if (!full) throw new HistoryError('no such version', 404, 'none');
-  const at = Number((await git(root, ['show', '-s', '--format=%ct', full])).trim());
-  if (!Number.isFinite(at) || Date.now() - at * 1000 > HISTORY_WINDOW_MS) throw new HistoryError('this version is older than 30 days and can no longer be recovered', 410, 'expired');
-  if ((await readDeletedVersions(historyDir(root))).has(full) && full !== await headOf(root)) throw new HistoryError('this version was deleted; recover it first', 409, 'deleted');
+  /* Normal versions are kept forever; only a DELETED version's recovery window runs from its deletion time. */
+  const entry = (await readDeletedVersions(historyDir(root))).get(full);
+  if (entry && full !== await headOf(root)) {
+    if (Date.now() - entry.at > HISTORY_WINDOW_MS)
+      throw new HistoryError('this deleted version is older than 30 days and can no longer be recovered', 410, 'expired');
+    throw new HistoryError('this version was deleted; recover it first', 409, 'deleted');
+  }
   return full;
 }
 
@@ -481,6 +485,12 @@ export function recoverVersions(root, commits) {
     await ready(root);
     const found = await selectedCommits(root, commits);
     const removed = await readDeletedVersions(historyDir(root));
+    const now = Date.now();
+    for (const id of found.keys()) {
+      const entry = removed.get(id);
+      if (entry && now - entry.at > HISTORY_WINDOW_MS)
+        throw new HistoryError('this deleted version is older than 30 days and can no longer be recovered', 410, 'expired');
+    }
     for (const id of found.keys()) removed.delete(id);
     await writeDeletedVersions(historyDir(root), removed);
     return { commits: [...found.keys()] };

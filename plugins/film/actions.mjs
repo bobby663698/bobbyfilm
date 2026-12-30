@@ -13,7 +13,7 @@ import { runFilmCommand } from './lib/film-command.mjs';
 import { readProjectFilm } from './lib/film-core.mjs';
 
 /** The editor's registered projects. `recent` entries carry the project's own path; only ids found here are readable. */
-async function projectPathOf(id) {
+async function projectPathOf(/** @type {any} */ id) {
   const home = process.env.BOBBYFILM_HOME || join(homedir(), '.bobbyfilm');
   let raw;
   try { raw = JSON.parse(await readFile(join(home, 'editor.json'), 'utf8')); }

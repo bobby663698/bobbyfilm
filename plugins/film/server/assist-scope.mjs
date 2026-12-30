@@ -10,8 +10,8 @@ import { join } from 'node:path';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v) => typeof v === 'string' ? v.trim() : '';
-const list = (v) => Array.isArray(v) ? v.map(str).filter(Boolean) : [];
+const str = (/** @type {any} */ v) => typeof v === 'string' ? v.trim() : '';
+const list = (/** @type {any} */ v) => Array.isArray(v) ? v.map(str).filter(Boolean) : [];
 
 /** Parse a SKILL.md's YAML front matter without a dependency. @param {string} md */
 export function frontMatter(md) {

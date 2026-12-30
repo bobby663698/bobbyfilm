@@ -5,10 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clipEffectsRoute, effectSpec, findClip, probeClip } from '../../../packages/bobbyfilm/editor/server/clip-effects-apply.mjs';
+import { clipEffectsRoute, effectSpec, findClip, probeClip } from 'bobbyfilm/kernel/server/clip-effects-apply';
 import { FILM_FILE, filmHtml, readFilmFile } from '../lib/film-doc.mjs';
 import { editProjectFilm, revOf } from './film.mjs';
-import { ffmpegBin } from '../../../packages/bobbyfilm/editor/server/ffmpeg-bin.mjs';
+import { ffmpegBin } from 'bobbyfilm/kernel/server/ffmpeg-bin';
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : 0;
 const makeVideo = (file, hex, dur = 2) => {

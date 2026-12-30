@@ -35,8 +35,8 @@ export function wordHighlight(input) {
 export function safeArea(input) {
   if (!isRecord(input) || !isRecord(input.frame)) return { ok: false, reason: 'INPUT' };
   const s = isRecord(input.safe) ? input.safe : { x: 0, y: 0, w: num(input.frame.w), h: num(input.frame.h) };
-  const outOfSafe = (b) => b.x < s.x || b.y < s.y || b.x + b.w > num(s.x) + num(s.w) || b.y + b.h > num(s.y) + num(s.h);
-  const hits = (a, b) => !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+  const outOfSafe = (/** @type {any} */ b) => b.x < s.x || b.y < s.y || b.x + b.w > num(s.x) + num(s.w) || b.y + b.h > num(s.y) + num(s.h);
+  const hits = (/** @type {any} */ a, /** @type {any} */ b) => !(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
   const boxes = (Array.isArray(input.textBoxes) ? input.textBoxes : []).map((b) => ({
     t: b.t, outsideSafe: outOfSafe(b), overlapsAnnotated: (input.annotations ?? []).some((a) => hits(b, a)),
   }));

@@ -16,7 +16,7 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
  */
 function fileEvidence(file, evidence) {
   const path = typeof file === 'string' ? file : '';
-  const ev = isRecord(evidence) ? evidence : {};
+  const ev = /** @type {Record<string, any>} */ (isRecord(evidence) ? evidence : {});
   let onDisk = false, bytes = 0;
   if (path) {
     try { onDisk = existsSync(path); if (onDisk) bytes = statSync(path).size; } catch { onDisk = false; }
@@ -30,7 +30,7 @@ function fileEvidence(file, evidence) {
 /**
  * Q03: one project goes import -> mix -> save version -> reopen -> rollback -> export again. Performance has real
  * numbers; errors can be located; a screenshot does not stand in for a real output file.
- * @param {{ steps:string[], perfMs:number, errorLocated:boolean, outputFile?:string, screenshotOnly?:boolean }} input
+ * @param {{ steps:string[], perfMs:number, errorLocated:boolean, outputFile?:string, outputEvidence?:Record<string, any>, screenshotOnly?:boolean }} input
  */
 export function dailyRegression(input) {
   if (!isRecord(input) || !Array.isArray(input.steps)) return { ok: false, reason: 'INPUT' };

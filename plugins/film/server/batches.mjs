@@ -41,7 +41,7 @@ const OUT_SHARE = 1.15;
 const MARGIN_MIN = 256 * MiB;
 const MARGIN_SHARE = 0.1;
 /** The app's own warning line for a nearly full disk: 5 % of the volume, between 5 GB and 20 GB. */
-export function warningLineBytes(totalBytes) {
+export function warningLineBytes(/** @type {any} */ totalBytes) {
   return Math.min(20 * GiB, Math.max(5 * GiB, totalBytes * 0.05));
 }
 const FPS_DEFAULT = 30;
@@ -58,11 +58,11 @@ const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 async function sha256File(file) {
   const { createReadStream } = await import('node:fs');
   const h = createHash('sha256');
-  await new Promise((done, fail) => {
+  await new Promise((/** @type {(value?: any) => void} */ done, /** @type {(e: unknown) => void} */ fail) => {
     const s = createReadStream(file);
     s.on('data', (c) => h.update(c));
     s.on('error', fail);
-    s.on('end', done);
+    s.on('end', () => done());
   });
   return h.digest('hex');
 }
@@ -177,8 +177,8 @@ async function defaultProbe(file) {
  *   taskId: string, project: { id: string, name: string, path: string },
  *   ask: Record<string, any>, filmRev: string, fingerprint: string, fps: number, durationSec: number, estimateBytes: number,
  *   status: TaskStatus, reason: Record<string, any> | null, error: string | null, lastError: string | null, cancelIntent?: boolean,
- *   attempt: { attemptId: string, jobId: string | null, startedAt: number, endedAt: number | null, outcome?: string | null, error?: string } | null,
- *   attempts: { attemptId: string, jobId: string | null, startedAt: number, endedAt: number | null, outcome?: string | null, error?: string }[],
+ *   attempt: { attemptId: string, jobId: string | null, startedAt: number, endedAt: number | null, outcome?: string | null, error?: string, taskId?: string, fingerprint?: string, targetPath?: string, sha256?: string, bytes?: number } | null,
+ *   attempts: { attemptId: string, jobId: string | null, startedAt: number, endedAt: number | null, outcome?: string | null, error?: string, taskId?: string, fingerprint?: string, targetPath?: string, sha256?: string, bytes?: number }[],
  *   targetPath: string | null, outputs: string[], target: { path: string, bytes: number, sha256: string } | null, bytes: number | null,
  *   queuedAt: number, startedAt: number | null, finishedAt: number | null, elapsedMs: number,
  * }} BatchTask */
@@ -349,6 +349,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
   /** The effective settings of an export request as a stable string. @param {Record<string, any>} ask */
   function paramsOf(ask) {
     const keys = ['kind', 'codec', 'frame', 'fill', 'shortEdge', 'fps', 'quality', 'audio', 'name', 'range', 'loudness', 'samples', 'shutter'];
+    /** @type {Record<string, any>} */
     const o = {};
     for (const k of keys) if (ask[k] !== undefined) o[k] = ask[k];
     return JSON.stringify(o);
@@ -361,7 +362,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
    * replacement must make the next batch render again. Older fingerprints have no version and are never reused.
    * @param {string} root @param {string} text @param {Record<string, any>} ask
    */
-  async function fingerprintOf(root, text, ask, exclude = []) {
+  async function fingerprintOf(root, text, ask, /** @type {any} */ exclude = []) {
     const settingsText = await readFile(join(root, PROJECT_SETTINGS_FILE), 'utf8').catch(() => '');
     /** @type {[string, number, string][]} stable relative path, size, content digest */
     const media = [];
@@ -374,10 +375,10 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     /* Only concrete queue/output files are excluded. An output folder that *is* the project folder cannot be
        excluded as a directory: the film's nested CSS and media live there and must take part in the fingerprint. */
     const rootAbs = resolve(root);
-    const skipDirs = exclude.filter(Boolean).map((p) => resolve(p)).filter((p) => p !== rootAbs);
+    const skipDirs = /** @type {string[]} */ (exclude.filter(Boolean)).map((/** @type {string} */ p) => resolve(p)).filter((/** @type {string} */ p) => p !== rootAbs);
     const excluded = (/** @type {string} */ rel) => {
       const abs = resolve(root, rel);
-      return skipDirs.some((p) => abs === p || abs.startsWith(p + '/') || abs.startsWith(p + '\\'));
+      return skipDirs.some((/** @type {string} */ p) => abs === p || abs.startsWith(p + '/') || abs.startsWith(p + '\\'));
     };
     /* `filmClosure` returns path → size; sort by path so unrelated folder listings cannot change the digest */
     const paths = [...closure.keys()].filter((rel) => !excluded(rel)).sort();
@@ -413,7 +414,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
 
   /** A file already delivered for this exact content and settings in the same destination folder, still whole on disk.
    *  A delivery in some other folder cannot be reused: the person asked for the file in *this* folder. */
-  async function deliveredFor(task, folder) {
+  async function deliveredFor(/** @type {any} */ task, /** @type {any} */ folder) {
     if (!reusable(task)) return null;
     const want = folder ? resolve(folder) : null;
     for (const b of state.batches) {
@@ -509,7 +510,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
         }
         const room = await checkSpace({ folder: batch.folder, projectPath: project.path, estimateBytes: task.estimateBytes }, space);
         /* space probing is asynchronous: a cancel can be saved while it was in flight. The cancel wins. */
-        if (task.cancelIntent || task.status === 'cancelled') {
+        if (task.cancelIntent || /** @type {string} */ (task.status) === 'cancelled') {
           task.status = 'cancelled';
           task.attempt = null;
           task.startedAt = null;
@@ -542,7 +543,7 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
           return;
         }
         /* last check before handing the job over: a cancel saved while the attempt was being written wins */
-        if (task.cancelIntent || task.status === 'cancelled') {
+        if (task.cancelIntent || /** @type {string} */ (task.status) === 'cancelled') {
           task.status = 'cancelled';
           task.attempt = null;
           task.attempts.pop();
@@ -576,8 +577,9 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     if (task.status !== 'running' || !task.attempt || task.attempt.jobId !== job.id) return;
     const attempt = task.attempt;
     if (byJob.get(job.id) === task.taskId) byJob.delete(job.id);
-    attempt.endedAt = job.finishedAt ?? now();
-    const elapsed = Math.max(0, attempt.endedAt - attempt.startedAt);
+    const endedAt = job.finishedAt ?? now();
+    attempt.endedAt = endedAt;
+    const elapsed = Math.max(0, endedAt - attempt.startedAt);
     task.elapsedMs += elapsed;
     if (job.status === 'done') {
       const outputs = Array.isArray(job.outputs) ? job.outputs.filter((/** @type {unknown} */ f) => typeof f === 'string') : [];
@@ -1015,8 +1017,8 @@ export function createBatches({ exports, projectOf, queuePath = batchQueuePath()
     return batch;
   }
 
-  /** @param {string[]} taskIds every task's live state, as it is in memory (never the caller's copy) */
-  function getBatch(id) {
+  /** @param {string} id one batch's live state, as it is in memory (never the caller's copy) */
+  function getBatch(/** @type {any} */ id) {
     return findBatch(id);
   }
 

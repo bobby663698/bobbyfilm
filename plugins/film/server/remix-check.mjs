@@ -27,7 +27,7 @@ const RESULTS = new Map();
  */
 
 /** @param {string} path */
-const insideRoot = (root, path) => {
+const insideRoot = (/** @type {any} */ root, path) => {
   const rel = relative(root, path);
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 };

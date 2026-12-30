@@ -49,7 +49,7 @@ export function estimatedTiming(input) {
   return {
     ok: true,
     text: cuePlain(marked),
-    words: nodes.map((n) => ({ text: n.text, at: n.t })),
+    words: nodes.map((n) => ({ text: /** @type {{ text?: string }} */ (n).text, at: n.t })),
     timeSource: 'estimated',
     precision: input.precision === 'line' ? 'line' : 'word',
     note: '按字数估算的时间，不是实测时间戳',

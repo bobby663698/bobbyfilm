@@ -102,7 +102,7 @@ export async function appendFindings(root, outputId, hash, rule, extra) {
  * Mark one finding on the live report of an output. Refuses to mark a stale report: re-export first and watch the new
  * file. @param {string} root @param {string} outputId @param {string} hash @param {string} rule
  */
-export async function markOnLive(root, outputId, hash, rule, findingId, decision) {
+export async function markOnLive(root, outputId, hash, rule, /** @type {any} */ findingId, /** @type {any} */ decision) {
   const all = await readReviews(root);
   const list = all[outputId] ?? [];
   const index = list.findIndex((r) => appliesTo(r, hash, rule));

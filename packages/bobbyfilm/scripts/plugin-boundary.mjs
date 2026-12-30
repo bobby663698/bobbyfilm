@@ -167,9 +167,12 @@ const manifestOf = (/** @type {string} */ id) => {
 const packageOf = (/** @type {string} */ id) => {
   try { return JSON.parse(readFileSync(join(PLUGINS, id, 'package.json'), 'utf8')); } catch { return {}; }
 };
-/* a plugin's files, as their names are written: what it opens and shares that is a plain path (no pattern) */
+/* a plugin's files, as their names are written: what it opens and shares that is a plain path (no pattern).
+   `bobbyfilm.html` is the film document itself, owned by the kernel, not a plugin's own file: a plugin listing it in
+   `opens` says it edits films, not that the kernel may not name the film it reads and recovers. */
+const CORE_FILM_FILE = 'bobbyfilm.html';
 const PLUGIN_FILES = [...new Set(pluginFolders.flatMap((id) => [...(manifestOf(id).opens ?? []), ...(manifestOf(id).shares ?? [])])
-  .filter((p) => typeof p === 'string' && !/[*?[\]{}]/.test(p)))].sort();
+  .filter((p) => typeof p === 'string' && p !== CORE_FILM_FILE && !/[*?[\]{}]/.test(p)))].sort();
 const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* a plugin's file named in code (`'bobbyfilm.html'`, `.bobbyfilm/canvas.json`), a path into a plugin's folder
    (`plugins/film/`), or a plugin's routes by its id (`/api/plugins/film/`) */

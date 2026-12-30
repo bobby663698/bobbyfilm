@@ -53,7 +53,7 @@ export function chromaKey(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const alphaCodecs = Array.isArray(input.alphaCodecs) ? input.alphaCodecs : [];
   const keepsAlpha = alphaCodecs.includes(String(input.targetCodec));
-  const c = isRecord(input.chroma) ? input.chroma : {};
+  const c = /** @type {Record<string, any>} */ (isRecord(input.chroma) ? input.chroma : {});
   return { ok: true, mode: input.mode, keepsAlpha,
     warnBeforeExport: !keepsAlpha, tolerance: num(c.tolerance), edge: num(c.edge), despill: c.despill === true,
     note: keepsAlpha ? 'target codec preserves alpha' : 'target codec has no alpha; warn before export' };
@@ -68,7 +68,7 @@ export function perspective(input) {
   if (!isRecord(input) || !Array.isArray(input.corners) || input.corners.length !== 4) return { ok: false, reason: 'INPUT' };
   const pts = input.corners.map((p) => ({ x: num(p.x), y: num(p.y) }));
   if (pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return { ok: false, reason: 'BAD_POINT', keepLast: true };
-  const area = (a, b, c) => (num(b.x) - num(a.x)) * (num(c.y) - num(a.y)) - (num(b.y) - num(a.y)) * (num(c.x) - num(a.x));
+  const area = (/** @type {any} */ a, /** @type {any} */ b, /** @type {any} */ c) => (num(b.x) - num(a.x)) * (num(c.y) - num(a.y)) - (num(b.y) - num(a.y)) * (num(c.x) - num(a.x));
   const crossed = area(pts[0], pts[1], pts[2]) * area(pts[0], pts[2], pts[3]) <= 0;
   const degenerate = pts.some((p, i) => p.x === pts[(i + 1) % 4].x && p.y === pts[(i + 1) % 4].y);
   if (crossed || degenerate) return { ok: false, reason: 'ILLEGAL_QUAD', keepLast: true };

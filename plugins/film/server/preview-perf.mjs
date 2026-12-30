@@ -14,7 +14,10 @@ export function previewCache(input) {
   if (!isRecord(input) || !Array.isArray(input.cached) || !isRecord(input.change)) return { ok: false, reason: 'INPUT' };
   const a = num(input.change.from), b = num(input.change.to);
   const pad = num(input.neighbourMs) || 0;
-  const hit = [], invalidated = [];
+  /** @type {any[]} */
+  const hit = [];
+  /** @type {any[]} */
+  const invalidated = [];
   for (const c of input.cached) {
     const intersects = num(c.from) <= b + pad && num(c.to) >= a - pad;
     (intersects ? invalidated : hit).push(c.id);
@@ -29,7 +32,7 @@ export function previewCache(input) {
 export function contention(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const i = num(input.manualResponsiveMs);
-  const d = isRecord(input.diagnostic) ? input.diagnostic : {};
+  const d = /** @type {Record<string, any>} */ (isRecord(input.diagnostic) ? input.diagnostic : {});
   const leaks = [];
   if (d.hasKey) leaks.push('KEY');
   if (d.hasPath) leaks.push('UNREDACTED_PATH');

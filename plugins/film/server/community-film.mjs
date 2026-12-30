@@ -528,7 +528,7 @@ async function unreadable(root) {
  * what the film loads from other sites (`network`).
  * @param {string} root
  * @param {number | null | undefined} [seconds]
- * @param {ReturnType<typeof import('./remix-check.mjs').remixCheckState>} [check]
+ * @param {{ state: 'checking' | 'done', network?: any[], missing?: any[], unreadable?: any[] } | null} [check]
  */
 export async function filmShareable(root, seconds = null, check = null) {
   const found = await filmParts(root);
@@ -553,8 +553,9 @@ export async function filmShareable(root, seconds = null, check = null) {
   /* what its subtitles say (filmSubtitles), for Publish to tell the language its words are in */
   const subtitles = await filmSubtitles(root, Object.values(byPart).flat()).catch(() => '');
   /* whether it opens for one who makes it their own: still looking, or what it loads from other sites */
-  const checked = check?.state === 'checking' ? { state: /** @type {const} */ ('checking') }
-    : check?.state === 'done' ? { state: /** @type {const} */ ('done'), network: check.network } : null;
+  /** @type {{ state: 'checking' } | { state: 'done', network: any[] } | null} */
+  const checked = check?.state === 'checking' ? { state: 'checking' }
+    : check?.state === 'done' ? { state: 'done', network: check.network ?? [] } : null;
   /** @type {{ parts: { id: string, files: number, bytes: number, always?: true }[], limits: typeof FILM_LIMITS, left: { path: string, why: string, part: string }[], render: { name: string, bytes: number, at: string, stale: boolean } | null, shared: { name: string, owner?: string, at?: string, changed: boolean } | null, chapters: { title: string, from: number, to: number }[], subtitles?: string, duration?: number, check?: { state: 'checking' } | { state: 'done', network: import('./remix-check.mjs').WebLibrary[] }, problem?: string, file?: string, detail?: string }} */
   const out = { parts: held, limits: FILM_LIMITS, left, render, shared, chapters, ...(subtitles ? { subtitles } : {}), ...(length ? { duration: length } : {}), ...(checked ? { check: checked } : {}) };
   /* a bobbyfilm.html alone plays nothing: what it plays is what is shared */
@@ -570,7 +571,7 @@ export async function filmShareable(root, seconds = null, check = null) {
   const played = left.find((file) => file.part === 'edit');
   if (played) return { ...out, problem: `left-${played.why}`, file: played.path };
   /* a file the film asks for that is not there, or a page that does not open: no one who made it their own could open it */
-  const unopened = check?.state === 'done' ? remixProblem(check) : null;
+  const unopened = check?.state === 'done' ? remixProblem(/** @type {any} */ (check)) : null;
   if (unopened) return { ...out, problem: unopened.code, file: unopened.item, detail: unopened.detail };
   /* more than may go besides its render, said with the largest of it (a render larger than its own may be is sent made
      smaller: smallerRender) */

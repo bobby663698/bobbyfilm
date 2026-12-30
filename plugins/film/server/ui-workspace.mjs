@@ -4,7 +4,8 @@
  * decisions behind the desktop shell; kept here so they can be checked with fixed inputs without a real monitor or
  * account. Nothing here writes a film, installs a plugin or calls a network service.
  */
-const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 
 export const LAYOUTS = ['compact', 'edit', 'grade', 'sound'];
@@ -19,7 +20,7 @@ const CONTROL_MIN_PX = 24; // a critical control must never be smaller than this
 export function workspaceLayout(input) {
   if (!isRecord(input)) return { ok: false, reason: 'INPUT' };
   const layout = LAYOUTS.includes(input.layout) ? input.layout : 'edit';
-  const zoom = Number.isFinite(input.zoom) ? input.zoom : 1;
+  const zoom = Number.isFinite(input.zoom) ? /** @type {number} */ (input.zoom) : 1;
   const w = num(input.main?.w) / zoom, h = num(input.main?.h) / zoom;
   const overflow = !(w >= 1280 && h >= 720) || (CONTROL_MIN_PX / zoom) < CONTROL_MIN_PX;
   const dual = (input.screens ?? 1) >= 2 && !!input.second;
@@ -44,11 +45,12 @@ export function pluginManage(input) {
   if (!isRecord(input) || !Array.isArray(input.installed)) return { ok: false, reason: 'INPUT' };
   let list = input.installed.map((p) => ({ ...p }));
   const action = isRecord(input.action) ? input.action : null;
+  /** @type {{ ok: boolean, code: string, id?: unknown }} */
   let result = { ok: true, code: 'NOOP' };
   if (action) {
     const idx = list.findIndex((p) => p.id === action.id);
     if (action.type === 'install') {
-      const s = isRecord(input.sample) ? input.sample : {};
+      const s = /** @type {Record<string, any>} */ (isRecord(input.sample) ? input.sample : {});
       if (list.some((p) => p.id === s.id)) result = { ok: false, code: 'CONFLICT', id: s.id };
       else if (s.compatible === false) result = { ok: false, code: 'INCOMPATIBLE', id: s.id };
       else { list.push({ id: String(s.id ?? action.id), kind: s.kind === 'skill' ? 'skill' : 'plugin', version: String(s.version ?? '1'), compatible: true, enabled: true }); result = { ok: true, code: 'INSTALLED', id: s.id ?? action.id }; }
@@ -77,12 +79,14 @@ export function uiPolish(input) {
       if (typeof val !== 'string' || !val.trim()) missing.push(`${loc}:${key}`);
     }
   }
-  const dialog = isRecord(input.dialog) ? { escDismiss: input.dialog.escDismiss === true, focusTrapped: input.dialog.focusTrapped === true } : { escDismiss: false, focusTrapped: false };
+  /** @type {Record<string, unknown>} */
+  const rawDialog = isRecord(input.dialog) ? input.dialog : {};
+  const dialog = { escDismiss: rawDialog.escDismiss === true, focusTrapped: rawDialog.focusTrapped === true };
   const tasks = (Array.isArray(input.tasks) ? input.tasks : []).map((t) => ({
     id: t.id,
     complete: !!(t.hasProgress && t.hasCancel && t.hasRetry && t.hasError),
   }));
-  const echo = (input.echo ?? []);
+  const echo = (/** @type {Record<string, any>} */ (input).echo ?? []);
   return { ok: true, missing, dialog, tasks,
     echoKeys: Array.isArray(echo) ? echo : [],
     note: 'all keys must resolve in all locales; a dialog must allow keyboard exit; every task shows progress/cancel/retry/error' };

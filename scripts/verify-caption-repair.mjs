@@ -8,7 +8,7 @@ import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { parseCues, serializeCues, mergeShortOrphan, keepTermsTogether, applyEvidenceCorrections,
+import { parseCues, serializeCues, parseCsv, mergeShortOrphan, keepTermsTogether, applyEvidenceCorrections,
   retimeByAnchors, regroupRange, validateRevision, writeRevision } from '../packages/bobbyfilm/editor/server/caption-repair.mjs';
 import { proposeCueLayout } from '../packages/bobbyfilm/editor/server/host-review-advisor.mjs';
 
@@ -21,21 +21,8 @@ await mkdir(REV, { recursive: true });
 
 const problems = [];
 const check = (ok, label, detail = '') => { if (!ok) problems.push(`${label}: ${detail}`); console.log(ok ? 'PASS' : 'FAIL', label, detail); };
-const next = (/** @type {string} */ line) => {
-  const out = []; let cur = '', q = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
-    else if (c === ',' && !q) { out.push(cur); cur = ''; }
-    else cur += c;
-  }
-  out.push(cur); return out;
-};
-const csv = async (/** @type {string} */ name) => {
-  const lines = (await readFile(join(ACCEPT, name), 'utf8')).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split('\n');
-  const head = next(lines[0]);
-  return lines.slice(1).filter(Boolean).map((l) => Object.fromEntries(head.map((h, i) => [h, next(l)[i] ?? ''])));
-};
+/* Shared RFC-4180 parser handles quoted commas AND quoted line breaks in the review CSVs. */
+const csv = async (/** @type {string} */ name) => parseCsv(await readFile(join(ACCEPT, name), 'utf8'));
 const sha = (/** @type {string} */ s) => createHash('sha256').update(s).digest('hex');
 const files = await csv('文件清单.csv');
 const findFile = (/** @type {string} */ key) => files.find((r) => String(r['名称'] ?? '').includes(key) || String(r['成片'] ?? '').includes(key));

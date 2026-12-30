@@ -65,7 +65,10 @@ export function brandTemplate(input) {
   if (!isRecord(input) || !Array.isArray(input.rows)) return { ok: false, reason: 'INPUT' };
   const required = Array.isArray(input.required) ? input.required : [];
   const max = num(input.maxLen) || 40;
-  const good = [], bad = [];
+  /** @type {any[]} */
+  const good = [];
+  /** @type {any[]} */
+  const bad = [];
   for (const row of input.rows) {
     const issues = [];
     for (const key of required) {

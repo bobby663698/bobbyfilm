@@ -21,6 +21,7 @@ export function parenting(input) {
   if (parent === child) return { ok: false, reason: 'SELF_CYCLE' };
   const refs = isRecord(input.refs) ? input.refs : {};
   const seen = new Set();
+  /** @type {(id: string, target: string) => boolean} */
   const reaches = (id, target) => { if (id === target) return true; if (seen.has(id)) return false; seen.add(id); return (refs[id] ?? []).some((/** @type {string} */ r) => reaches(r, target)); };
   // a cycle is when the parent's ancestry reaches back to the child; child->parent is the normal link
   if ((refs[parent] ?? []).some((/** @type {string} */ r) => reaches(r, child))) return { ok: false, reason: 'INDIRECT_CYCLE' };

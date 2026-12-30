@@ -17,10 +17,10 @@ const MUSIC_HINT = /(?:music|bgm|背景音乐|配乐|伴奏)/i;
 const VOICE_HINT = /(?:voice|speech|vocal|人声|口播|主播|旁白)/i;
 
 /** Every clip of the film, with the track's lock flag and its existing volume keys. */
-export function clipsIn(value) {
+export function clipsIn(/** @type {any} */ value) {
   /** @type {Array<{ id: string, src: string, name: string, at: number, time: number[], speed: number, track: number, locked: boolean, volumeKeys: unknown, sound: boolean }>} */
   const out = [];
-  value.tracks.forEach((track, t) => {
+  value.tracks.forEach((/** @type {any} */ track, /** @type {any} */ t) => {
     for (const c of track.clips) {
       const src = String(c.src ?? '');
       out.push({
@@ -89,6 +89,7 @@ export function mapSpeechToMusic(voice, music, spans) {
  * Pure plan: turn real detected speech spans into one `props` op on the music clip.
  * @param {any} value @param {{ speechSpans?: any[], duration?: number, ok?: boolean, reason?: string }} detected
  * @param {{ voiceClipId?: string, musicClipId?: string, musicLevel?: number, ramp?: number, force?: boolean, enabled?: boolean, restoreKeys?: unknown }} [input]
+ * @returns {{ ok: false, reason: string, message?: string, musicClipId?: string, voiceClipId?: string, currentKeys?: any } | { ok: true, ops: any[], [key: string]: any }}
  */
 export function planAutoDucking(value, detected, input = {}) {
   if (!isRecord(value) || !Array.isArray(value.tracks)) return { ok: false, reason: 'NO_FILM', message: '当前工程还没有影片。' };
@@ -127,7 +128,7 @@ export function planAutoDucking(value, detected, input = {}) {
   const db = num(input?.musicLevel) ? Math.min(0, Math.max(-60, num(input.musicLevel))) : -12;
   const ramp = num(input?.ramp) > 0 ? Math.min(1, num(input.ramp)) : 0.15;
   const duck = r3(10 ** (db / 20));
-  /** @type {number[][]} */
+  /** @type {Array<[number, number, string?]>} */
   const keys = [];
   for (const s of musicSpans) {
     const before = r3(Math.max(0, s.from - ramp));
@@ -181,6 +182,7 @@ export async function autoDuckingRoute(req, res, at, body, io) {
     });
   }
 
+  /** @type {{ ok: boolean, reason?: string, silences?: any[], speechSpans?: any[], duration?: number, keys?: any[], duck?: number, note?: string }} */
   let detected = { ok: false, reason: 'NOT_RUN' };
   if (body?.enabled !== false) {
     const file = readable(at, voice.src);

@@ -1,5 +1,6 @@
 import type { Browser, Page } from 'playwright-core';
 export declare const HOST_FLAG: string;
+export declare const MASK_KEY_RUNTIME: string;
 export declare const SEEK_INSIDE_FRAME: string;
 export declare const FILM_CLOCK: string;
 /** After HOST_FLAG, for a host that keeps a film's pages open: counts the page's WebGL contexts as `filmHost.gl`. */
@@ -22,12 +23,26 @@ export declare function presentsVideo(browser: Browser): Promise<boolean>;
 export declare function closeBrowsers(): Promise<void>;
 /** With `offline`: the origins still open to a page, and optionally who answers them (a cache). */
 export interface PageNetwork { allow?: readonly string[]; fetch?(url: string, headers: Record<string, string>): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> }
-export declare class FrameError extends Error {}
+export declare class FrameError extends Error {
+  /** Project-relative files the local server returned 404 for. */
+  missingFiles: string[];
+  /** The timeline clip that rejected film.ready while loading its own source. */
+  pageReadyClip?: string;
+  /** The clip whose trim exceeds its measured source duration. */
+  trimPastEndClip?: string;
+  /** Facts about the frame that failed, when the renderer reported them. */
+  facts?: Record<string, unknown>;
+}
 /** A film whose video frames this browser never showed, drawn again in browsers that show video another way. */
 export declare class VideoNotShown extends FrameError {}
 /** A page that never said which chip draws it: its browser's graphics stopped answering. `another`: browsers opened from now on draw another way. */
 export declare class GraphicsStuck extends FrameError { code: 'EXPORT_GRAPHICS_STUCK'; another: boolean }
 export declare class PagePlanningTimeout extends FrameError {}
+export declare class PageFrameError extends FrameError {
+  localVideoTimedOut: boolean;
+  pageFrameFailure?: PageFrameFailure;
+}
+export declare type PageFrameFailure = { code?: string, message: string, clip?: string, source?: string, visibleImage?: string, time?: number };
 export declare function watchPagePlanning<T>(page: Page, work: Promise<T>, ms?: number): Promise<T>;
 /** A film's video frames were never seen: on Windows, browsers opened from now on show video another way. Whether they will. */
 export declare function videoNotShown(): Promise<boolean>;
@@ -47,6 +62,7 @@ export declare class FilmPage {
   readonly scale: number;
   static open(browser: Browser, origin: string, entry: string, opts?: { pageObserver?: () => void; scale?: number; size?: { w: number; h: number } | null; transparent?: boolean; black?: boolean; pictureOnly?: boolean; overlayFrom?: Page | null; pageFacts?: MeasuredPages | null; readyMs?: number; offline?: boolean; network?: PageNetwork; waitMs?: number; onVideoNotShown?: () => Promise<boolean> }): Promise<FilmPage>;
   page: Page;
+  externalRequests: Set<string>;
   meta: FilmMeta;
   problems: Array<{ kind: string; message: string }>;
   /**

@@ -8,7 +8,7 @@ import { applyOps } from './ops.mjs';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+const num = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 
 /**
  * E03: an insert pushes the following clips; an overwrite does not lengthen the film; a ripple delete closes the gap
@@ -22,11 +22,11 @@ export function planTrim(input) {
   const locked = input.locked === true;
   if (locked) return { ok: false, reason: 'LOCKED_TRACK', at };
   const kind = ['insert', 'overwrite', 'ripple'].includes(input.kind) ? input.kind : 'insert';
-  const doc = input.doc;
+  const doc = /** @type {any} */ (input.doc);
   const affected = (doc.tracks ?? []).flatMap((/** @type {any} */ t) => (t.clips ?? [])
     .filter((/** @type {any} */ c) => num(c.at) >= at)
     .map((/** @type {any} */ c) => c.id));
-  let ops = [];
+  let /** @type {any[]} */ ops = [];
   if (kind === 'insert' && input.clip) {
     ops = [{ op: 'insert', track: { insert: 1 }, at, clip: input.clip }];
   } else if (kind === 'ripple' && input.target) {
@@ -57,7 +57,7 @@ export function takeGroups(input) {
   const groups = [...bySource.entries()]
     .filter(([, items]) => items.length > 1 || (input?.rule === 'single' && items.length === 1))
     .map(([source, items]) => ({ groupId: `take-${source}`, source, items,
-      defaultPick: items.filter((i) => i.selectable).at(-1)?.id ?? null }));
+      defaultPick: items.filter((/** @type {any} */ i) => i.selectable).at(-1)?.id ?? null }));
   return { ok: true, groups, note: '同一素材归为一组，锁定的条目标灰且不可删除' };
 }
 

@@ -70,6 +70,7 @@ import { recentExports, rememberExport } from './server/export-history.mjs';
 import { screeningRoute } from './server/screening.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
+import { previewRefine, confirmRefine, retryRefine, REFINE_SCOPES, REFINE_CAPABILITIES } from './server/assist-refine.mjs';
 import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 /* Batches 2-6: one production entry for the pure decision modules; names are allow-listed inside the bridge. */
@@ -105,7 +106,7 @@ export { watch } from './watch.mjs';
 configurePersonEdits({ keep: keepAside });
 
 /** The timelines of a project, each with the id of the project it opens as. */
-async function timelinesOf(root) {
+async function timelinesOf(/** @type {any} */ root) {
   const list = await listTimelines(root);
   const idOf = async (/** @type {string} */ path) => {
     const id = (await import('node:fs/promises').then((m) => m.readFile(join(path, '.bobbyfilm', 'id'), 'utf8').catch(() => ''))).trim();
@@ -114,7 +115,7 @@ async function timelinesOf(root) {
   };
   return Promise.all(list.map(async (t) => ({ ...t, id: await idOf(t.folder ? join(root, t.folder) : root) })));
 }
-async function timelineCall(act) {
+async function timelineCall(/** @type {any} */ act) {
   try { return await act(); } catch (e) {
     if (e instanceof TimelineError) throw new HttpError(e.status, e.message);
     throw e;
@@ -264,7 +265,7 @@ const exportRoots = new Map();
 /** @type {Map<string, { close: () => void }>} phone shares by job id, closed when replaced or Editor stops */
 const phoneShares = new Map();
 /** Stop a job's phone share, if one is open. */
-function closePhoneShare(id) {
+function closePhoneShare(/** @type {any} */ id) {
   const share = phoneShares.get(id);
   if (share) { share.close(); phoneShares.delete(id); }
 }
@@ -395,7 +396,7 @@ export default (editor) => {
   const RENDER_ASIDE = '.bobbyfilm-render-aside-';
   /** @type {Map<string, { root: string, aside: string }>} */
   const rendersAside = new Map();
-  const settleRenderAside = async (job) => {
+  const settleRenderAside = async (/** @type {any} */ job) => {
     const kept = rendersAside.get(job.id);
     if (!kept || job.status === 'waiting' || job.status === 'running') return false;
     rendersAside.delete(job.id);
@@ -534,7 +535,7 @@ export default (editor) => {
     const several = Array.isArray(body?.jobs) && body.jobs.some((/** @type {any} */ ask) => ask?.kind === 'nle' && Array.isArray(ask.timelines));
     const outer = several ? timelineOuter(project.path) : null;
     const outerName = outer ? (await outerOf(project.path))?.name ?? project.name : undefined;
-    const timelines = outer ? (await timelinesOf(outer, { nests: false })).map((t) => ({ id: t.id, path: t.folder ? join(outer, t.folder) : outer, folder: t.folder,
+    const timelines = outer ? (await timelinesOf(outer)).map((t) => ({ id: t.id, path: t.folder ? join(outer, t.folder) : outer, folder: t.folder,
       name: t.name || /** @type {string} */ (outerName) })) : undefined;
     return exporting(async () => {
       /* several at once: `{ jobs: [ask…], folder? }` → `{ exports }`; one: the ask itself → `{ export }` */
@@ -886,8 +887,53 @@ export default (editor) => {
       if (!isRecord(body) || !isRecord(body.plan)) throw new HttpError(400, 'assist/commit: { plan, receipt }');
       const before = await readProjectFilm(await root(params.project));
       const result = commitOnce(/** @type {any} */ (body.plan), before.rev, body.receipt);
-      if (result.code !== 'OK') throw new HttpError(409, 'the film changed since the preview: look again', 'STALE_REV');
+      if (result.code !== 'OK') throw new HttpError(409, 'the film changed since the preview: look again', { code: 'STALE_REV' });
       return { code: result.code, ops: result.ops, receipt: result.receipt, rev: before.rev };
+    },
+    /* P1-17: AI batch refinement in four scopes. Preview plans and verifies candidate ops without writing;
+       confirm re-checks the film's current rev and writes one undoable edit; retry plans only failed items;
+       undo restores the exact snapshot taken before the batch. */
+    'GET /projects/:project/assist/refine/scope': async () => ({ scopes: REFINE_SCOPES, capabilities: REFINE_CAPABILITIES }),
+    'POST /projects/:project/assist/refine/preview': async ({ req, params }) => {
+      const at = await root(params.project);
+      const before = await readProjectFilm(at);
+      const body = await editor.readJson(req);
+      try { return previewRefine({ projectId: params.project, before, body }); }
+      catch (e) {
+        const code = /** @type {any} */ (e)?.code ?? 'INVALID_INPUT';
+        throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), { reason: code });
+      }
+    },
+    'POST /projects/:project/assist/refine/confirm': async ({ req, params }) => {
+      const at = await root(params.project);
+      const before = await readProjectFilm(at);
+      const body = await editor.readJson(req);
+      const result = confirmRefine({ before, body });
+      if (result.code !== 'OK') throw new editor.HttpError(409, `assist/refine: ${result.code}`, { reason: result.code, rev: before.rev });
+      const done = await editProjectFilm(at, before.rev, result.ops, { undo: true });
+      return { ...done, refine: result.receipt, undo: { rev: before.rev, text: before.text } };
+    },
+    'POST /projects/:project/assist/refine/retry': async ({ req, params }) => {
+      const at = await root(params.project);
+      const before = await readProjectFilm(at);
+      const body = await editor.readJson(req);
+      try { return retryRefine({ projectId: params.project, before, previous: body?.previous, body }); }
+      catch (e) {
+        const code = /** @type {any} */ (e)?.code ?? 'INVALID_INPUT';
+        throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), { reason: code });
+      }
+    },
+    'POST /projects/:project/assist/refine/undo': async ({ req, params }) => {
+      const at = await root(params.project);
+      const body = await editor.readJson(req);
+      const now = await readProjectFilm(at);
+      if (typeof body?.text !== 'string' || revOf(body.text) !== body?.rev)
+        throw new editor.HttpError(400, '撤销快照无效。', { reason: 'INVALID_SNAPSHOT' });
+      if (body?.base != null && body.base !== now.rev)
+        throw new editor.HttpError(409, '工程已变，请重新点一次应用。', { rev: now.rev, reason: 'CONFLICT' });
+      const prev = readFilmFile(body.text);
+      if (!prev.value || !prev.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
+      return await changeProjectFilm(at, () => ({ value: /** @type {any} */ (prev.value), doc: prev.doc }), { undo: true, exactText: body.text });
     },
     'GET /projects/:project/assist/state': async ({ params }) => ({ state: await readAssistState(await root(params.project)) }),
     'PUT /projects/:project/assist/state': async ({ req, params }) => {
@@ -983,9 +1029,9 @@ export default (editor) => {
       const file = String(job.outputs?.[0] ?? job.out ?? '');
       if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
       const actual = await reviewHash(file);
-      if (body.hash !== actual) throw new editor.HttpError(409, '成片已变化，请重新审片后再做交付检查。', 'STALE_REPORT');
+      if (body.hash !== actual) throw new editor.HttpError(409, '成片已变化，请重新审片后再做交付检查。', { code: 'STALE_REPORT' });
       const { live } = await reviewFor(at, params.outputId, actual, RULE_VERSION);
-      if (!live) throw new editor.HttpError(409, '还没有这份成片的审片报告，请先点审片。', 'NO_REPORT');
+      if (!live) throw new editor.HttpError(409, '还没有这份成片的审片报告，请先点审片。', { code: 'NO_REPORT' });
       const output = isRecord(live.output) ? live.output : null;
       const { scan, findings } = scanOutputForReview(file, {
         hash: actual, rule: RULE_VERSION, output,
@@ -1006,7 +1052,7 @@ export default (editor) => {
       const ask = /** @type {any} */ (job?.ask ?? {});
       const projectRev = (await readProjectFilm(at)).rev;
       const map = reviewTimeMapping({
-        reportRev: report?.projectRev ?? null,
+        reportRev: /** @type {{ projectRev?: string | null } | null} */ (report)?.projectRev ?? null,
         projectRev,
         range: Array.isArray(ask.range) ? ask.range : null,
         ranges: Array.isArray(ask.ranges) ? ask.ranges : null,
@@ -1043,8 +1089,8 @@ export default (editor) => {
         return { report };
       } catch (e) {
         const code = /** @type {{ code?: string }} */ (e).code;
-        if (code === 'STALE_REPORT' || code === 'NO_REPORT') throw new editor.HttpError(409, e instanceof Error ? e.message : String(e), code);
-        if (code === 'NO_FINDING' || code === 'BAD_STATUS') throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), code);
+        if (code === 'STALE_REPORT' || code === 'NO_REPORT') throw new editor.HttpError(409, e instanceof Error ? e.message : String(e), { code });
+        if (code === 'NO_FINDING' || code === 'BAD_STATUS') throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), { code });
         throw e;
       }
     },
@@ -1262,7 +1308,7 @@ export default (editor) => {
       }
       const before = readFilmFile(body.text);
       if (!before.value || !before.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
-      return await changeProjectFilm(at, () => ({ value: before.value, doc: before.doc }), { undo: true, exactText: body.text });
+      return await changeProjectFilm(at, () => ({ value: /** @type {any} */ (before.value), doc: before.doc }), { undo: true, exactText: body.text });
     },
     'POST /projects/:project/capability/:name': async ({ req, params }) => {
       const body = /** @type {any} */ (await editor.readJson(req));

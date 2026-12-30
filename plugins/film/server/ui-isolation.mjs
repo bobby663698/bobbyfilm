@@ -8,12 +8,13 @@ import { randomBytes } from 'node:crypto';
 
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
+const num = (/** @type {any} */ v) => typeof v === 'number' && Number.isFinite(v) ? v : NaN;
 
 /**
  * U02: one project's view state (playhead, zoom, selection, sidebar, unsaved) is kept per project, and switching tabs
  * restores that project's own state. An action applies only to the target project; a dirty tab asks before closing.
  * @param {{ projects: string[], active: string }} input
+ * @returns {{ id: string, projects: string[], active: string, views: Record<string, { dirty?: boolean, [key: string]: unknown }>, order: string[] }}
  */
 export function createWorkspace(input) {
   const projects = Array.isArray(input?.projects) ? input.projects.map(String) : [];

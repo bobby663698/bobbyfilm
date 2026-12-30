@@ -28,6 +28,9 @@ const FRAME_TOLERANCE_MS = 1.5;
  * @param {{ projectId: string, timelineId?: string, baseRev: string, fps: number,
  *   filmMs: [number, number], clip: { id: string, src: string, sourceMs: [number, number] },
  *   trackIndex?: number, taskKind?: string }} input
+ * @returns {{ planId: string, projectId: string, timelineId: string, baseRev: string, fps: number, taskKind: string,
+ *   filmMs: number[], sourceMs: number[], coverMs: number, src: string, sourceClipId: string, overlayId: string,
+ *   trackIndex: number | undefined, volume: number, state: string, sourceKind?: string, sourceAssetId?: string }}
  */
 export function prepareTask(input) {
   if (!input || typeof input.projectId !== 'string' || !input.projectId) throw Object.assign(new Error('projectId'), { code: 'INPUT_MISSING' });

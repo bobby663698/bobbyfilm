@@ -13,14 +13,14 @@ const norm = (/** @type {string} */ s) => String(s ?? '').toLowerCase().replace(
 const toMs = (/** @type {number} */ n) => Math.round(Number(n) || 0);
 
 /**
- * @param {{ hash: string, rule?: string,
+ * @param {{ hash?: string, rule?: string,
  *          wordHits?: { text?: string, sourceMs?: number[] }[],
  *          pictureHits?: { manual?: string, action?: string, itemId?: string, itemRelation?: string, sourceMs?: number[] }[],
  *          duplicates?: { kind: string, a?: string, b?: string }[],
- *          captionCues?: { startMs?: number, endMs?: number, text?: string }[] }} input
+ *          captionCues?: { startMs?: number, endMs?: number, text?: string }[] }} [input]
  */
 export function linkFindings({ hash, rule = LINK_RULE, wordHits = [], pictureHits = [], duplicates = [], captionCues = [] } = {}) {
-  const out = [];
+  const /** @type {any[]} */ out = [];
   const add = (/** @type {string} */ kind, /** @type {number} */ from, /** @type {number} */ to, /** @type {string} */ detail) => out.push({
     findingId: createHash('sha256').update([hash, rule, kind, from, to, detail].join(':')).digest('hex').slice(0, 16),
     kind, severity: 'info', space: 'content', rangeMs: [from, to],
@@ -28,8 +28,8 @@ export function linkFindings({ hash, rule = LINK_RULE, wordHits = [], pictureHit
     status: 'pending', reviewer: null, ruleVersion: rule, outputHash: hash,
   });
 
-  const words = (Array.isArray(wordHits) ? wordHits : []).filter(isRecord);
-  const pics = (Array.isArray(pictureHits) ? pictureHits : []).filter(isRecord);
+  const words = /** @type {any[]} */ ((Array.isArray(wordHits) ? wordHits : []).filter(isRecord));
+  const pics = /** @type {any[]} */ ((Array.isArray(pictureHits) ? pictureHits : []).filter(isRecord));
 
   /* 说到开扣/拉链等动作，却没有对应的画面证据：资料不足，标待核，不推断动作。 */
   const ACTION_WORDS = /clasp|zipper|unzip|open|inside|包扣|拉链|打开|内部/i;
@@ -62,7 +62,7 @@ export function linkFindings({ hash, rule = LINK_RULE, wordHits = [], pictureHit
   }
 
   /* 字幕遮挡无法从文件确定，一律留人工。 */
-  for (const c of (Array.isArray(captionCues) ? captionCues : []).filter(isRecord)) {
+  for (const c of /** @type {any[]} */ ((Array.isArray(captionCues) ? captionCues : []).filter(isRecord))) {
     const from = toMs(c.startMs), to = toMs(c.endMs);
     if (to > from && ACTION_WORDS.test(String(c.text ?? ''))) {
       add('link-caption-occlusion', from, to, `字幕出现在可能的动作区间（${String(c.text ?? '').slice(0, 40)}）；请连续观看核对是否遮挡关键动作，程序不代判`);

@@ -23,3 +23,7 @@ export declare function audioChannels(file: string, stream?: number): number;
 export declare function hasAudio(file: string, stream?: number): boolean;
 export declare function renameWithRetry(part: string, out: string, signal?: AbortSignal | null, opts?: { rename?: (from: string, to: string) => void, delayMs?: number }): Promise<void>;
 export declare function ffmpegOnPathVersion(): [number, number] | null;
+
+export declare function windowsStorage(file: string, dev?: unknown): { kind: 'ssd' | 'hdd' | 'network' | 'unknown', device: string };
+export declare function warmWindowsStorage(files?: string[]): Promise<void>;
+export declare function probeByDisk<T>(items: T[], storage: (item: T) => ReturnType<typeof windowsStorage>, probe: (item: T) => Promise<void>, cores?: number, free?: number): Promise<void>;

@@ -197,7 +197,7 @@ export { diskFull, exportsRoot };
  *   phaseAt: number | null, progressAt?: number, phaseProgress: number | null, packageFile?: string, packageFolder?: string, openingFolder?: string, audioPhase: AudioPhase | null,
  *   framesDone: number, framesTotal: number, rate: number, etaMs: number | null, encoder: string | null, hevcMasterDepth?: number | null,
  *   out?: string, outputs: string[], bytes: number | null, alpha: { any: boolean } | null, error?: string, cancelling?: boolean,
- *   at: number, startedAt: number | null, finishedAt: number | null, draftsRefused?: string, destinationAccess?: 'denied' | 'readOnly' | 'notDirectory', diskFull?: boolean, lowMemory?: boolean, resumable?: boolean, againAs?: string, missingProjectFiles?: string[], captionSourceFailure?: CaptionSourceError['detail'], timelineFailure?: TimelineFailure, missingAudioTrack?: MissingAudioTrack, unavailableMedia?: UnavailableMedia, pageReadyFailure?: { clip: string, source: string }, rendererClipFailure?: { clip: string, source: string, renderTime?: number }, pageFrameFailure?: import('../lib/host.mjs').PageFrameFailure, software?: boolean, targetPath?: string, stoppedBy?: 'shutdown' | 'user',
+ *   at: number, startedAt: number | null, finishedAt: number | null, draftsRefused?: string, destinationAccess?: 'denied' | 'readOnly' | 'notDirectory', diskFull?: boolean, lowMemory?: boolean, graphicsStuck?: boolean, resumable?: boolean, againAs?: string, missingProjectFiles?: string[], captionSourceFailure?: CaptionSourceError['detail'], timelineFailure?: TimelineFailure, missingAudioTrack?: MissingAudioTrack, unavailableMedia?: UnavailableMedia, pageReadyFailure?: { clip: string, source: string }, rendererClipFailure?: { clip: string, source: string, renderTime?: number }, pageFrameFailure?: import('../lib/host.mjs').PageFrameFailure, software?: boolean, targetPath?: string, stoppedBy?: 'shutdown' | 'user',
  *   renderWorkers?: number, postWorkers?: number, mediaStats?: Record<string, unknown>[], draftPictures?: Record<string, string> }} ExportJob
  */
 /** @typedef {{ from: number, to: number, route: string, reason: string, state: string, at: number }} ChunkRouteEvent */
@@ -2345,7 +2345,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
           phase(job, 'cover');
           // Preserve a healthy master through the cover overlay. Do not upconvert a movie already delivered by an
           // 8-bit fallback and then present its new container depth as a restored 10-bit master.
-          const tenBitCover = [];
+          const /** @type {any[]} */ tenBitCover = [];
           if (masterHevc && await hevcMasterDepth(part, signal) === 10) {
             if (appleCpu) tenBitCover.push([...appleSoftwareHevc10]);
             if (hw && held) tenBitCover.push(encoding(codec, quality, size, fps ?? 30, have, hw, true).format.video);
@@ -4187,7 +4187,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
         : lowMemory ? 'this computer is out of memory: close some apps, or lower the resolution, then export again' : said;
       update(job, abort.signal.aborted ? { ...ended, status: 'cancelled' } : { ...ended, status: 'failed', error,
         ...(e instanceof OutputFolderError ? { destinationAccess: e.reason } : {}),
-        ...(full ? { diskFull: true } : {}), ...(lowMemory ? { lowMemory } : {}), ...(e instanceof MissingAudioTrackError ? { missingAudioTrack: e.detail } : {}),
+        ...(full ? { diskFull: true } : {}), ...(lowMemory ? { lowMemory } : {}),
+        ...(/** @type {{ code?: unknown }} */ (e)?.code === 'EXPORT_GRAPHICS_STUCK' ? { graphicsStuck: true } : {}),
+        ...(e instanceof MissingAudioTrackError ? { missingAudioTrack: e.detail } : {}),
         ...(unavailable ? { unavailableMedia: unavailable } : {}),
         ...(e instanceof CaptionSourceError ? { captionSourceFailure: e.detail } : {}),
         ...(e instanceof MissingProjectFilesError ? { missingProjectFiles: e.files } : {}),
@@ -4236,7 +4238,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
     return job;
   }
 
-  /** @param {ExportJob} job */
+  /** @param {ExportJob} job @param {'user' | 'shutdown'} [stoppedBy] */
   function cancelWaiting(job, stoppedBy = 'user') {
     work.delete(job.id);
     update(job, { status: 'cancelled', finishedAt: Date.now(), stoppedBy });

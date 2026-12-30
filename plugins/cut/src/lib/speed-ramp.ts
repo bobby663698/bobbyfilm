@@ -5,11 +5,11 @@
  * and whatever follows on the track ripples by the change in length. Subtitles, keyframes, audio and cut points
  * are mapped by the same function, so they stay on one clock across repeated ramps.
  */
-import { draftOf, findInDraft, type EditModel, type Op } from '@bobbyfilm/film/page';
 import {
+  draftOf, findInDraft, type EditModel, type Op,
   SPEED_CURVE_MIN, SPEED_CURVE_MAX, SPEED_CURVE_SHAPES,
   buildSpeedCurve, speedCurveSegments, shapeAt,
-} from '../../../film/lib/speed-curve.mjs';
+} from '@bobbyfilm/film/page';
 
 export type SpeedCurveShape = (typeof SPEED_CURVE_SHAPES)[number];
 export { SPEED_CURVE_MIN, SPEED_CURVE_MAX, SPEED_CURVE_SHAPES, buildSpeedCurve, shapeAt };
