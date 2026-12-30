@@ -28,11 +28,11 @@ export function parseSpeech(text, opts = {}) {
       start = null;
     }
   }
-  if (start !== null && Number.isFinite(opts.duration)) silences.push({ from: r3(start), to: r3(opts.duration) });
+  if (start !== null && Number.isFinite(num(opts.duration))) silences.push({ from: r3(start), to: r3(num(opts.duration)) });
   silences.sort((a, b) => a.from - b.from);
-  const duration = Number.isFinite(opts.duration) ? opts.duration : silences.at(-1)?.to ?? 0;
-  const minSpeech = Number.isFinite(opts.minSpeech) && opts.minSpeech > 0 ? opts.minSpeech : 0.12;
-  const mergeGap = Number.isFinite(opts.mergeGap) && opts.mergeGap > 0 ? opts.mergeGap : 0.2;
+  const duration = Number.isFinite(num(opts.duration)) ? num(opts.duration) : silences.at(-1)?.to ?? 0;
+  const minSpeech = num(opts.minSpeech) > 0 ? num(opts.minSpeech) : 0.12;
+  const mergeGap = num(opts.mergeGap) > 0 ? num(opts.mergeGap) : 0.2;
   const raw = [];
   let at = 0;
   for (const s of silences) {
@@ -40,6 +40,7 @@ export function parseSpeech(text, opts = {}) {
     at = Math.max(at, s.to);
   }
   if (duration - at >= minSpeech) raw.push({ from: r3(at), to: r3(duration) });
+  /** @type {{ from: number, to: number }[]} */
   const speech = [];
   for (const s of raw) {
     const last = speech.at(-1);
@@ -55,9 +56,10 @@ export function parseSpeech(text, opts = {}) {
  * @param {readonly { from: number, to: number }[]} spans @param {{ musicLevel?: number, ramp?: number, duration?: number }} [opts]
  */
 export function planDuckingKeys(spans, opts = {}) {
-  const db = num(opts.musicLevel) ? Math.min(0, Math.max(-60, opts.musicLevel)) : -12;
+  const db = num(opts.musicLevel) ? Math.min(0, Math.max(-60, num(opts.musicLevel))) : -12;
   const duck = r3(10 ** (db / 20));
-  const ramp = num(opts.ramp) > 0 ? Math.min(1, opts.ramp) : 0.15;
+  const ramp = num(opts.ramp) > 0 ? Math.min(1, num(opts.ramp)) : 0.15;
+  /** @type {{ from: number, to: number }[]} */
   const merged = [];
   for (const s of [...spans].sort((a, b) => a.from - b.from)) {
     if (!(s.to > s.from)) continue;
@@ -65,7 +67,7 @@ export function planDuckingKeys(spans, opts = {}) {
     if (last && s.from - last.to <= ramp * 2) last.to = Math.max(last.to, s.to);
     else merged.push({ from: s.from, to: s.to });
   }
-  /** @type {number[][]} */
+  /** @type {(number | string)[][]} */
   const keys = [[0, 1]];
   for (const s of merged) {
     const before = r3(Math.max(0, s.from - ramp));
@@ -74,9 +76,9 @@ export function planDuckingKeys(spans, opts = {}) {
     keys.push([r3(s.to), duck, 'ease-in-out']);
     keys.push([r3(s.to + ramp), 1]);
   }
-  if (Number.isFinite(opts.duration) && opts.duration > 0) {
-    const end = r3(opts.duration);
-    if (keys.at(-1)[0] < end) keys.push([end, 1]);
+  if (num(opts.duration) > 0) {
+    const end = r3(num(opts.duration));
+    if (Number(keys.at(-1)?.[0] ?? 0) < end) keys.push([end, 1]);
   }
   return { ok: true, keys, duck, speechSpans: merged, note: '说话时压低音乐，停顿自然恢复；保留人工关键帧' };
 }
@@ -85,16 +87,17 @@ export function planDuckingKeys(spans, opts = {}) {
  * Run real FFmpeg `silencedetect` on a media file. Returns `{ ok: false, reason }` on any failure; never invents
  * speech intervals. `ffmpeg` can be given by `opts.ffmpeg` or `process.env.BOBBYFILM_FFMPEG` (else PATH).
  * @param {string} file @param {{ noise?: string, silenceDuration?: number, duration?: number, ffmpeg?: string, signal?: AbortSignal }} [opts]
+ * @returns {{ ok: true, silences: { from: number, to: number }[], speechSpans: { from: number, to: number }[], duration: number, keys: (number | string)[][], duck: number, note: string } | { ok: false, reason: string }}
  */
 export function detectSpeech(file, opts = {}) {
   const bin = opts.ffmpeg || ffmpegBin();
   const noise = typeof opts.noise === 'string' && /^-\d+(?:\.\d+)?(?:dB)?$/.test(opts.noise) ? opts.noise : '-35dB';
-  const d = num(opts.silenceDuration) > 0 ? opts.silenceDuration : 0.2;
+  const d = num(opts.silenceDuration) > 0 ? num(opts.silenceDuration) : 0.2;
   const args = ['-hide_banner', '-nostats', '-i', file, '-af', `silencedetect=noise=${noise}:d=${d}`, '-f', 'null', '-'];
   const run = spawnSync(bin, args, { encoding: 'utf8', timeout: opts.signal ? undefined : 120000, signal: opts.signal });
   if (run.error) return { ok: false, reason: String(run.error.message || run.error) };
   const text = `${run.stderr ?? ''}\n${run.stdout ?? ''}`;
   if (run.status !== 0) return { ok: false, reason: text.trim().split(/\r?\n/).at(-1) || `ffmpeg exited ${run.status}` };
   const parsed = parseSpeech(text, { duration: opts.duration });
-  return { ...parsed, ...planDuckingKeys(parsed.speechSpans, { duration: parsed.duration }) };
+  return { ...parsed, ok: true, ...planDuckingKeys(parsed.speechSpans, { duration: parsed.duration }) };
 }

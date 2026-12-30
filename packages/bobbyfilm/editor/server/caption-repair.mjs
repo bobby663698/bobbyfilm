@@ -16,7 +16,9 @@ const stamp = (/** @type {number} */ s) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(t % 1000).padStart(3, '0')}`;
 };
 
-/** Parse SRT or WebVTT into plain cues with timestamps in seconds. */
+/** @typedef {{ start: number, end: number, text: string }} RepairCue */
+
+/** @param {string} text */
 export function parseCues(text) {
   const raw = String(text ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   const toSec = (/** @type {string} */ s) => {
@@ -40,7 +42,7 @@ export function parseCues(text) {
   return out;
 }
 
-/** Serialize cues to SRT (comma milliseconds) or WebVTT (dot milliseconds). */
+/** @param {RepairCue[]} cues @param {'srt' | 'vtt'} [format] */
 export function serializeCues(cues, format = 'srt') {
   const sep = format === 'vtt' ? '.' : ',';
   const body = (cues ?? []).map((c, i) => {
@@ -63,7 +65,7 @@ export function mergeShortOrphan(cues, opts = {}) {
   const changes = [];
   for (let i = 1; i < list.length; i++) {
     const prev = list[i - 1], cur = list[i];
-    if (opts.a !== undefined && (cur.start < opts.a || cur.start > opts.b)) continue;
+    if (opts.a !== undefined && (cur.start < opts.a || cur.start > (opts.b ?? Infinity))) continue;
     if (cur.end - cur.start > maxDur || cur.start - prev.end > maxGap || cur.start < prev.end) continue;
     const before = [prev.text, cur.text];
     const a = plain(prev.text), b = plain(cur.text);
@@ -90,12 +92,12 @@ export function keepTermsTogether(cues, opts = {}) {
   const changes = [];
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
-    if (opts.a !== undefined && (c.end < opts.a || c.start > opts.b)) continue;
+    if (opts.a !== undefined && (c.end < opts.a || c.start > (opts.b ?? Infinity))) continue;
     const words = plain(c.text).split(' ');
     /** @type {Array<Array<{ a: number, b: number, text: string }>>} */
     const groups = [[]];
     for (const w of words) {
-      const last = groups.at(-1);
+      const last = groups[groups.length - 1] ?? [];
       const wantMerge = terms.some((term) => {
         const parts = term.split(' ');
         const idx = last.findIndex((x, k) => k + parts.length <= last.length
@@ -165,8 +167,8 @@ export function retimeByAnchors(cues, anchors = []) {
     const idx = list.findIndex((c) => plain(c.text).toLowerCase() === plain(a.match).toLowerCase());
     if (idx < 0) { unmatched.push(a); continue; }
     const before = { start: list[idx].start, end: list[idx].end };
-    if (Number.isFinite(a.start)) list[idx].start = r3(a.start);
-    if (Number.isFinite(a.end)) list[idx].end = r3(a.end);
+    if (typeof a.start === 'number' && Number.isFinite(a.start)) list[idx].start = r3(a.start);
+    if (typeof a.end === 'number' && Number.isFinite(a.end)) list[idx].end = r3(a.end);
     changes.push({ kind: 'anchor-retime', index: idx, before, after: { start: list[idx].start, end: list[idx].end },
       text: list[idx].text, evidence: a.evidence });
   }
@@ -196,7 +198,7 @@ export function regroupRange(cues, spec) {
   if (srcChars !== dstChars) return { cues: list, changes: [], unmatched: [{ ...spec, reason: 'non-whitespace characters differ' }] };
   const wordsPerGroup = spec.groups.map((g) => plain(g).split(' ').length);
   const total = wordsPerGroup.reduce((n, x) => n + x, 0) || 1;
-  const start = span[0].start, stop = span.at(-1).end;
+  const start = span[0]?.start ?? 0, stop = span.at(-1)?.end ?? 0;
   let cursor = start;
   const replacement = spec.groups.map((text, i) => {
     const s = r3(cursor), e = i === spec.groups.length - 1 ? stop : r3(start + (stop - start) * wordsPerGroup.slice(0, i + 1).reduce((n, x) => n + x, 0) / total);
@@ -212,7 +214,7 @@ export function regroupRange(cues, spec) {
   };
 }
 
-/** Verify that a revision introduced no duplicate overlapping cues or empty text. */
+/** @param {RepairCue[]} cues */
 export function validateRevision(cues) {
   const problems = [];
   for (let i = 0; i < cues.length; i++) {
@@ -223,7 +225,7 @@ export function validateRevision(cues) {
   return { ok: problems.length === 0, problems };
 }
 
-/** Write a new revision file; never overwrite an existing source caption. */
+/** @param {string} file @param {RepairCue[]} cues @param {'srt' | 'vtt'} [format] */
 export async function writeRevision(file, cues, format = 'srt') {
   await writeAtomic(file, serializeCues(cues, format));
   return file;

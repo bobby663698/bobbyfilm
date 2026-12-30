@@ -20,6 +20,7 @@ const srtTime = (/** @type {number} */ sec) => vttTime(sec).replace(/\./, ',');
  * Decode a subtitle file's bytes. GBK/GB18030 is decoded with Node's ICU decoder (no iconv dependency), so Chinese
  * subtitle bodies survive instead of being replaced by U+FFFD.
  * @param {Uint8Array} bytes @param {{ encoding?: string }} [opts]
+ * @returns {{ ok: true, encoding: string, text: string } | { ok: false, reason: string }}
  */
 export function decodeSubtitleText(bytes, opts = {}) {
   let encoding = typeof opts.encoding === 'string' ? opts.encoding.trim().toLowerCase() : '';
@@ -48,6 +49,7 @@ export function parseCaptionText(text, opts = {}) {
   const format = opts.format ?? (body.startsWith('WEBVTT') ? 'vtt' : /\d{2}:\d{2}:\d{2},\d{3}\s*-->/.test(body) ? 'srt' : 'txt');
   /** @type {{ start: number, end: number, text: string }[]} */
   const cues = [];
+  /** @type {string[]} */
   const header = [];
   const stamp = (/** @type {string} */ s) => {
     const m = /(\d{2}):(\d{2}):(\d{2})[.,](\d{3})/.exec(s);
@@ -94,7 +96,7 @@ export function parseCaptionText(text, opts = {}) {
 export function planWordCaptions(words, opts = {}) {
   if (!Array.isArray(words) || !words.length) return { ok: true, cues: [] };
   const maxChars = Math.max(8, Math.min(80, num(opts.maxChars) || 24));
-  const maxGap = num(opts.maxGap) > 0 ? opts.maxGap : 0.45;
+  const maxGap = num(opts.maxGap) > 0 ? num(opts.maxGap) : 0.45;
   /** @type {{ start: number, end: number, text: string }[]} */
   const cues = [];
   const list = words
@@ -127,19 +129,21 @@ export function planWordCaptions(words, opts = {}) {
   return { ok: true, cues };
 }
 
-/** Build a WebVTT file that keeps its header and first cue. */
+/** @typedef {{ start: number, end: number, text: string }} CaptionCue */
+
+/** @param {CaptionCue[]} cues @param {string[]} [header] */
 export function writeVtt(cues, header = []) {
   const head = header.length ? header : ['WEBVTT'];
   if (!head.some((l) => l.trim().startsWith('WEBVTT'))) head.unshift('WEBVTT');
   return [head.join('\n'), '', ...cues.flatMap((c, i) => [String(i + 1), `${vttTime(c.start)} --> ${vttTime(c.end)}`, c.text, ''])].join('\n');
 }
 
-/** Build an SRT file with the same cues. */
+/** @param {CaptionCue[]} cues */
 export function writeSrt(cues) {
   return cues.flatMap((c, i) => [String(i + 1), `${srtTime(c.start)} --> ${srtTime(c.end)}`, c.text, '']).join('\n');
 }
 
-/** A spoken TXT to export beside the finished film (口播稿). */
+/** @param {CaptionCue[]} cues */
 export function spokenTxt(cues) {
   return cues.map((c) => c.text.replace(/\n/g, ' / ')).filter(Boolean).join('\n') + '\n';
 }

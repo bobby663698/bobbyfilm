@@ -4,7 +4,9 @@
  * H.264 / HEVC video, tolerant probe output that never breaks preview, and honest service capability notices
  * (Seedance 2.6 480p→720p and provider replacement, Ali music without a silent fallback to another paid service).
  */
-/** Whether a probed stream can go into a draft without re-encoding. */
+/** @typedef {{ codec_type?: string, codec_name?: string, width?: number, height?: number }} ProbedStream */
+
+/** @param {ProbedStream} stream */
 export function draftCompatible(stream) {
   if (!stream || typeof stream !== 'object') return false;
   const codec = String(stream.codec_name ?? '').toLowerCase();
@@ -19,10 +21,11 @@ export function draftCompatible(stream) {
  * Decide whether a CapCut / 剪映 draft can use the media as-is. MKV and FLV are containers; when their video is
  * compatible H.264/HEVC (and audio, if any, is compatible), no transcode is needed. Unknown/unsupported codecs are
  * never guessed as compatible.
- * @param {{ container?: string, streams?: unknown[], probeOk?: boolean }} input
+ * @param {{ container?: string, streams?: ProbedStream[], probeOk?: boolean }} input
  */
 export function draftPlan(input) {
   const container = String(input?.container ?? '').toLowerCase().replace(/^\./, '');
+  /** @type {ProbedStream[]} */
   const streams = Array.isArray(input?.streams) ? input.streams.filter((s) => s && typeof s === 'object') : [];
   const video = streams.filter((s) => s.codec_type === 'video');
   const audio = streams.filter((s) => s.codec_type === 'audio');
@@ -57,7 +60,9 @@ export function parseProbeText(text) {
   } catch { return null; }
 }
 
-/** Service capability notices shown before a paid call, never silently substituting another provider. */
+/** Service capability notices shown before a paid call, never silently substituting another provider.
+ * @param {string} service @param {{ provider?: string, resolution?: number }} [opts]
+ */
 export function serviceNotice(service, opts = {}) {
   const s = String(service ?? '').toLowerCase();
   if (s.includes('seedance') && s.includes('2.6')) {

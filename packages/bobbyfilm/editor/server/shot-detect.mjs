@@ -37,13 +37,15 @@ export function parseSceneScores(text) {
  * @param {{ flashGap?: number, minScore?: number }} [opts]
  */
 export function splitScenes(candidates, opts = {}) {
-  const gap = num(opts.flashGap) > 0 ? opts.flashGap : 0.12;
-  const minScore = num(opts.minScore) > 0 ? opts.minScore : 0.3;
+  const gap = num(opts.flashGap) > 0 ? num(opts.flashGap) : 0.12;
+  const minScore = num(opts.minScore) > 0 ? num(opts.minScore) : 0.3;
   const kept = candidates.filter((c) => c.score >= minScore).sort((a, b) => a.t - b.t);
+  /** @type {{ t: number, score: number }[][]} */
   const groups = [];
   for (const c of kept) {
     const last = groups.at(-1);
-    if (last && c.t - last.at(-1).t <= gap) last.push(c);
+    const prev = last?.at(-1);
+    if (last && prev && c.t - prev.t <= gap) last.push(c);
     else groups.push([c]);
   }
   const cuts = [];
@@ -87,10 +89,11 @@ export function parseEnergy(text) {
  */
 export function beatCuts(samples, opts = {}) {
   if (!samples.length) return { ok: true, beats: [], thresholdDb: null };
-  const gap = num(opts.minGap) > 0 ? opts.minGap : 0.25;
+  const gap = num(opts.minGap) > 0 ? num(opts.minGap) : 0.25;
   const db = samples.map((s) => s.db);
   const mean = db.reduce((a, b) => a + b, 0) / db.length;
-  const threshold = num(opts.thresholdDb) ? opts.thresholdDb : mean + 3;
+  const threshold = num(opts.thresholdDb) ? num(opts.thresholdDb) : mean + 3;
+  /** @type {{ t: number, db: number }[]} */
   const beats = [];
   for (let i = 1; i < samples.length - 1; i++) {
     const s = samples[i];
@@ -104,7 +107,9 @@ export function beatCuts(samples, opts = {}) {
     note: '按能量包络峰值建议切点，可人工修改' };
 }
 
-/** Run a real ffmpeg command; returns `{ ok:false, reason }` on any failure. */
+/** @param {string} bin @param {string[]} args @param {AbortSignal | undefined} signal
+ * @returns {{ ok: true, text: string } | { ok: false, reason: string }}
+ */
 function runFfmpeg(bin, args, signal) {
   const run = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: signal ? undefined : 180000, signal });
   if (run.error) return { ok: false, reason: String(run.error.message || run.error) };
@@ -119,7 +124,7 @@ function runFfmpeg(bin, args, signal) {
  */
 export function detectScenes(file, opts = {}) {
   const bin = opts.ffmpeg || ffmpegBin();
-  const threshold = num(opts.threshold) > 0 ? Math.min(1, opts.threshold) : 0.3;
+  const threshold = num(opts.threshold) > 0 ? Math.min(1, num(opts.threshold)) : 0.3;
   const run = runFfmpeg(bin, ['-hide_banner', '-nostats', '-i', file, '-vf',
     `select='gt(scene,${threshold})',metadata=print:key=lavfi.scene_score`, '-f', 'null', '-'], opts.signal);
   if (!run.ok) return run;

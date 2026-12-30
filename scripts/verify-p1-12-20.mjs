@@ -136,6 +136,15 @@ const filmText = (pid) => {
     /* open that exact project through its real route (home cards may be paginated); Electron's CDP does
        not support Target.createTarget, so reuse this page and return it to home in `finally`. */
     brandPage = app;
+    await brandPage.goto(`${EDITOR}/?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
+    await brandPage.waitForTimeout(400);
+    /* Chat mode puts the editor workbench away (and hides the timeline's Undo button); switch to the
+       real studio mode first so apply + undo run through the editor toolbar, then open the isolated film. */
+    const studio = brandPage.locator('[data-work-mode-option="studio"]').first();
+    if (await studio.count()) {
+      await studio.evaluate((el) => el.click());
+      await brandPage.waitForTimeout(300);
+    }
     await brandPage.goto(`${EDITOR}/projects/${encodeURIComponent(p.id)}?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
     for (let i = 0; i < 40; i++) {
       if (await brandPage.locator('[data-home-project], [data-editor-library]').count()) break;
@@ -143,6 +152,13 @@ const filmText = (pid) => {
     }
     if (!brandPage.url().includes(`/projects/${p.id}`)) throw new Error('isolated brand project did not open');
     await brandPage.waitForTimeout(900);
+    /* Fullscreen is shared UI state; if the isolated project inherited it, the host toolbar (including Undo)
+       has a 0x0 rect and is not visible to Playwright. Leave fullscreen before using library / undo. */
+    const brandFs = brandPage.locator('[data-editor-fullscreen]');
+    if (await brandFs.count() && (await brandFs.first().getAttribute('aria-label'))?.includes('退出')) {
+      await brandFs.first().evaluate((el) => el.click());
+      await brandPage.waitForTimeout(400);
+    }
     await brandPage.locator('button[title="导入素材，找模板、音乐和特效"]').first().evaluate((el) => el.click());
     await brandPage.locator('[data-workspace-library]').waitFor({ state: 'visible', timeout: 15_000 });
     await brandPage.evaluate(() => {
@@ -370,7 +386,7 @@ const filmText = (pid) => {
     record('P1-20c', '工程历史版本保存与检出恢复', 'fail', String(e?.message ?? e));
   }
   record('P1-20d', '历史版本 30 天恢复窗口、六类项目文件关联、已导出/已审核/已确认区分、4K 拖动与显卡内存并发恢复', 'unverified',
-    'history save/checkout verified above, but no explicit 30-day expiry is implemented in history.mjs; scripts/verify-performance.mjs previously measured 4K drag 1429 ms / 46 MB, hevc_nvenc, d3d11va, concurrency 4/1/1');
+    'history.mjs now enforces HISTORY_WINDOW_MS = 30 days (log filters, resolveCommit returns 410 expired) and packages/bobbyfilm/editor/server/history-window.test.mjs passes; full installed-app matrix (six file associations, exported/reviewed/confirmed distinction, 4K drag + VRAM concurrency recovery) not run item by item; scripts/verify-performance.mjs previously measured 4K drag 1429 ms / 46 MB, hevc_nvenc, d3d11va, concurrency 4/1/1');
 }
 
 const result = {

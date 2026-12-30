@@ -40,19 +40,35 @@ import { logFile } from './log-file.mjs';
 import { installMainFaultHandlers } from './main-faults.mjs';
 import { forkConversation } from './conversation-fork.mjs';
 import { navigationSessions } from './session-navigation.mjs';
-import { readPreferences, registerChatIpc, writePreferences } from './chat-ipc.mjs';
+/* Loaded right after the first splash frame (see `late modules` below): their npm dependency graphs
+   (ACP, pi-mcp, electron-updater) are the heaviest part of starting the main process. */
+/** @type {typeof import('./chat-ipc.mjs').readPreferences} */ let readPreferences;
+/** @type {typeof import('./chat-ipc.mjs').registerChatIpc} */ let registerChatIpc;
+/** @type {typeof import('./chat-ipc.mjs').writePreferences} */ let writePreferences;
 import { closeAnswer, closeQuestion, closesToTray, trayMenuTemplate, trayWords } from './tray.mjs';
 import { registerSkillsIpc } from './skills-ipc.mjs';
-import { createConnectors, registerConnectorsIpc } from './connectors.mjs';
+/** @type {typeof import('./connectors.mjs').createConnectors} */ let createConnectors;
+/** @type {typeof import('./connectors.mjs').registerConnectorsIpc} */ let registerConnectorsIpc;
 import { createRoster } from './agent-roster.mjs';
 import { createBobbyFilmAgent } from './bobbyfilm-agent.mjs';
 import { createAgentCatalogs } from './agent-catalogs.mjs';
 import { createAgentUpdates } from './agent-updates.mjs';
-import { AGENTS, checkAgentProgram, closeEverySession, diagnoseAgent, forgetAgentStatus, listAgents, localAgent, openAgentInstaller, openAgentUpdate, openAgentSignIn, setChosenPaths, signOutAgent } from './agents.mjs';
+/** @type {typeof import('./agents.mjs').AGENTS} */ let AGENTS;
+/** @type {typeof import('./agents.mjs').checkAgentProgram} */ let checkAgentProgram;
+/** @type {typeof import('./agents.mjs').closeEverySession} */ let closeEverySession;
+/** @type {typeof import('./agents.mjs').diagnoseAgent} */ let diagnoseAgent;
+/** @type {typeof import('./agents.mjs').forgetAgentStatus} */ let forgetAgentStatus;
+/** @type {typeof import('./agents.mjs').listAgents} */ let listAgents;
+/** @type {typeof import('./agents.mjs').localAgent} */ let localAgent;
+/** @type {typeof import('./agents.mjs').openAgentInstaller} */ let openAgentInstaller;
+/** @type {typeof import('./agents.mjs').openAgentUpdate} */ let openAgentUpdate;
+/** @type {typeof import('./agents.mjs').openAgentSignIn} */ let openAgentSignIn;
+/** @type {typeof import('./agents.mjs').setChosenPaths} */ let setChosenPaths;
+/** @type {typeof import('./agents.mjs').signOutAgent} */ let signOutAgent;
 import { agentUsage, forgetAgentUsage } from './agent-usage.mjs';
 import { installBobbyfilmCommand } from './bobbyfilm-command.mjs';
 import { nodeRuntime } from './node-runtime.mjs';
-import { startUpdates } from './updates.mjs';
+/** @type {typeof import('./updates.mjs').startUpdates} */ let startUpdates;
 import { logUpdateEvent, markHealthy, noteLaunch, startRollback } from './update-recovery.mjs';
 import { stepAside } from './update-launch.mjs';
 import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegOnPath, ffmpegUsable } from './ffmpeg-runtime.mjs';
@@ -1369,6 +1385,7 @@ async function start() {
     }
   }
   /* updates (updates.mjs): Restart waits while an agent's turn runs or Editor exports, either would be lost */
+  ({ startUpdates } = await import('./updates.mjs'));
   updates = startUpdates({
     dataDir: DATA,
     productName: PRODUCT_NAME,
@@ -1383,7 +1400,8 @@ async function start() {
       markQuitting();
       agentCatalogs?.close();
       localAgents?.closeAll();
-      closeEverySession();
+      /* `installAtLaunch` can run before the late modules are assigned; load on demand when it does. */
+      (await import('./agents.mjs')).closeEverySession();
       for (const v of [...views.values(), ...[...benchPages.values()].map((b) => b.view)]) v.webContents.on('will-prevent-unload', (event) => event.preventDefault());
       await editor?.quit();
       updates?.close();
@@ -1515,6 +1533,15 @@ async function start() {
     win.on('resize', fitBoot);
     void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
   }
+  /* Late modules: the splash frame is already on screen, so compile the heavy chat/agent/connector/update
+     dependency graphs now instead of holding the first visible frame back for them. */
+  const [chatIpcMod, connectorsMod, agentsMod] = await Promise.all([
+    import('./chat-ipc.mjs'), import('./connectors.mjs'), import('./agents.mjs'),
+  ]);
+  ({ readPreferences, registerChatIpc, writePreferences } = chatIpcMod);
+  ({ createConnectors, registerConnectorsIpc } = connectorsMod);
+  ({ AGENTS, checkAgentProgram, closeEverySession, diagnoseAgent, forgetAgentStatus, listAgents, localAgent,
+    openAgentInstaller, openAgentUpdate, openAgentSignIn, setChosenPaths, signOutAgent } = agentsMod);
 
   const syncLayout = () => {
     layout();

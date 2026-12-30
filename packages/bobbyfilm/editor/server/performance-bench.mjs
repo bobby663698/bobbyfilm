@@ -8,6 +8,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
+/** @param {unknown} e */
+const errText = (e) => e instanceof Error ? e.message : String(e);
 
 /** Choose hardware decoding only when the installed ffmpeg really lists it; otherwise say software and why. */
 export function hardwareProfile(hwaccels = '', { windows = process.platform === 'win32' } = {}) {
@@ -24,7 +26,7 @@ export async function detectHardware(ffmpeg = 'ffmpeg') {
     const { stdout } = await run(ffmpeg, ['-hide_banner', '-hwaccels'], { windowsHide: true, timeout: 15000 });
     return hardwareProfile(stdout);
   } catch (e) {
-    return { path: 'software', hardware: false, fallback: true, reason: `ffmpeg -hwaccels failed: ${String(e?.message ?? e).trim()}` };
+    return { path: 'software', hardware: false, fallback: true, reason: `ffmpeg -hwaccels failed: ${errText(e).trim()}` };
   }
 }
 
@@ -32,6 +34,7 @@ export async function detectHardware(ffmpeg = 'ffmpeg') {
  * Concurrency that follows available memory, never exceeding `max` and never below 1. `freeMemBytes` can come from
  * `os.freemem()`, `totalMemBytes` from `os.totalmem()`. Heavy 4K / GPU work uses a smaller share.
  */
+/** @param {number} freeMemBytes @param {number} totalMemBytes @param {{ max?: number, heavy?: boolean }} [opts] */
 export function adaptiveConcurrency(freeMemBytes, totalMemBytes, { max = 4, heavy = false } = {}) {
   const free = Number(freeMemBytes) || 0;
   const total = Math.max(1, Number(totalMemBytes) || 1);
@@ -61,7 +64,7 @@ export async function measureLaunch({ start, timeoutMs = 30000 }) {
     const interactiveMs = Math.round(performance.now() - t0);
     return { ok: true, visibleMs, interactiveMs, target: '1s window / 3s interactive', met: visibleMs <= 1000 && interactiveMs <= 3000 };
   } catch (e) {
-    return { ok: false, reason: String(e?.message ?? e), visibleMs: null, interactiveMs: null, met: false };
+    return { ok: false, reason: errText(e), visibleMs: null, interactiveMs: null, met: false };
   } finally {
     if (timer) clearTimeout(timer);
     if (app?.close) await Promise.resolve(app.close()).catch(() => {});
@@ -82,7 +85,7 @@ export async function measureSeek({ file, positionsMs, frame, width = 3840, heig
       await frame(file, ms);
       out.push({ atMs: ms, ok: true, elapsedMs: Math.round(performance.now() - s) });
     } catch (e) {
-      out.push({ atMs: ms, ok: false, elapsedMs: Math.round(performance.now() - s), reason: String(e?.message ?? e) });
+      out.push({ atMs: ms, ok: false, elapsedMs: Math.round(performance.now() - s), reason: errText(e) });
     }
   }
   const usage = process.resourceUsage();
@@ -95,13 +98,15 @@ export async function measureSeek({ file, positionsMs, frame, width = 3840, heig
   };
 }
 
-/** Cancel-aware resource cleanup: stop children, clear timers, and report what failed to stop. */
+/** Cancel-aware resource cleanup: stop children, clear timers, and report what failed to stop.
+ * @param {{ children?: any[], timers?: any[], close?: (() => any)[] }} [resources]
+ */
 export async function cleanupResources({ children = [], timers = [], close = [] } = {}) {
   const failed = [];
   for (const child of children) {
-    try { if (child && !child.killed) child.kill(); } catch (e) { failed.push(`child: ${String(e?.message ?? e)}`); }
+    try { if (child && !child.killed) child.kill(); } catch (e) { failed.push(`child: ${errText(e)}`); }
   }
-  for (const timer of timers) { try { clearTimeout(timer); clearInterval(timer); } catch (e) { failed.push(`timer: ${String(e?.message ?? e)}`); } }
-  for (const fn of close) { try { await fn(); } catch (e) { failed.push(`close: ${String(e?.message ?? e)}`); } }
+  for (const timer of timers) { try { clearTimeout(timer); clearInterval(timer); } catch (e) { failed.push(`timer: ${errText(e)}`); } }
+  for (const fn of close) { try { await fn(); } catch (e) { failed.push(`close: ${errText(e)}`); } }
   return { ok: failed.length === 0, failed };
 }

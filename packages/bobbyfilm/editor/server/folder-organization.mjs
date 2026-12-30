@@ -20,7 +20,7 @@ const SUBTITLE = /\.(vtt|srt|ass|ssa|txt)$/i;
 const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const jsonThenTrue = (/** @type {any} */ res, /** @type {number} */ status, /** @type {unknown} */ body) => { json(res, status, body); return true; };
 
-/** Choose the logical category for a project-relative path without touching the file. */
+/** @param {string} rel @param {number} [size] */
 export function classifyFile(rel, size = 0) {
   const p = String(rel || '').replaceAll('\\', '/');
   if (p.startsWith('.bobbyfilm/')) return '04_历史版本';
@@ -43,14 +43,14 @@ export async function readAssociations(root) {
   } catch { return { version: 1, mode: 'new', files: {}, changes: [] }; }
 }
 
-/** @param {string} root @param {{ mode?: 'new' | 'associated', files?: any, changes?: any[] }} doc */
+/** @param {string} root @param {{ mode?: 'new' | 'associated', files?: any, changes?: any[], createdFolders?: string[], moved?: any[] }} doc */
 export async function writeAssociations(root, doc) {
   await mkdir(dirname(indexPath(root)), { recursive: true });
   await writeAtomic(indexPath(root), `${JSON.stringify({ version: 1, ...doc }, null, 2)}\n`);
   return doc;
 }
 
-/** Create the six logical folders for a new project. Existing folders are kept untouched. */
+/** @param {string} root */
 export async function organizeNewProject(root) {
   const created = [];
   for (const c of CATEGORIES) {
@@ -62,7 +62,7 @@ export async function organizeNewProject(root) {
   return { ok: true, created, categories: [...CATEGORIES], doc };
 }
 
-/** Walk a project folder without descending into history/cache or node_modules. */
+/** @param {string} root @param {string} [dir] @param {{ rel: string, size: number }[]} [out] */
 async function walk(root, dir = root, out = []) {
   let entries;
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return out; }
@@ -82,6 +82,7 @@ async function walk(root, dir = root, out = []) {
  * Associate an old project's existing files with the six categories WITHOUT moving or copying a single byte.
  * `moveSmall` (default false) only relocates small text/project files; media always stays at its original path.
  */
+/** @param {string} root @param {{ moveSmall?: boolean }} [opts] */
 export async function associateLegacyProject(root, { moveSmall = false } = {}) {
   const files = (await walk(root)).map((f) => ({ ...f, category: classifyFile(f.rel, f.size) }));
   const moved = [];
@@ -101,6 +102,7 @@ export async function associateLegacyProject(root, { moveSmall = false } = {}) {
     }
   }
   const index = Object.fromEntries(files.map((f) => [f.rel, { category: f.category, size: f.size, originalPath: f.rel, linked: true }]));
+  /** @type {{ mode: 'associated', files: any, changes: any[], createdFolders: string[], moved: any[] }} */
   const doc = { mode: 'associated', files: index, changes: [], createdFolders: [...CATEGORIES], moved };
   for (const c of CATEGORIES) await mkdir(join(root, c), { recursive: true });
   await writeAssociations(root, doc);
@@ -111,6 +113,7 @@ export async function associateLegacyProject(root, { moveSmall = false } = {}) {
  * Register a modification and its links. A candidate final in `05_最终成片` never overwrites a confirmed final:
  * an existing confirmed output keeps its file and the candidate gets a `-候选` suffix.
  */
+/** @param {string} root @param {string} rel @param {{ confirmed?: boolean, links?: unknown[], at?: number }} [opts] */
 export async function registerChange(root, rel, { confirmed = false, links = [], at = Date.now() } = {}) {
   const clean = String(rel || '').replaceAll('\\', '/');
   if (!clean || clean.includes('..') || clean.startsWith('/')) throw new HttpError(400, 'a project-relative file');
@@ -127,7 +130,7 @@ export async function registerChange(root, rel, { confirmed = false, links = [],
   return { ok: true, file: target, category, confirmed: confirmed === true, links: doc.files[target].links, candidateRenamed: target !== clean };
 }
 
-/** Default view: latest valid version, expanded history, and association status. */
+/** @param {string} root */
 export async function folderOrganizationStatus(root) {
   const doc = await readAssociations(root);
   const check = await checkTimeline(root);
@@ -135,8 +138,8 @@ export async function folderOrganizationStatus(root) {
   return {
     ok: true, mode: doc.mode, categories: [...CATEGORIES],
     files: doc.files, changes: (doc.changes || []).slice(-30),
-    timeline: check, latestValidVersion: latest.ok ? latest.commit : null,
-    skippedVersions: latest.skipped || [],
+    timeline: check, latestValidVersion: latest?.ok ? latest.commit : null,
+    skippedVersions: latest?.skipped || [],
     linkedWithoutCopy: doc.mode === 'associated',
   };
 }
@@ -146,6 +149,7 @@ export async function folderOrganizationStatus(root) {
  *   GET  /api/folder-organization            → status, associations and latest valid version
  *   POST /api/folder-organization            → { action: 'new' | 'associate' | 'register', file?, confirmed?, links?, moveSmall? }
  */
+/** @param {any} req @param {any} res @param {string} root @param {string} rest */
 export async function folderOrganizationRoute(req, res, root, rest) {
   if (rest !== 'folder-organization') return false;
   if (req.method === 'GET') return jsonThenTrue(res, 200, await folderOrganizationStatus(root));

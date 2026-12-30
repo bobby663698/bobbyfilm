@@ -50,7 +50,7 @@ function fingerprint(bytes, off) {
   return grid.map((v, i) => (v / cnt[i] >= mean ? 1 : 0)).join('');
 }
 
-/** Hamming distance between two 64-bit fingerprints. */
+/** @param {string} a @param {string} b */
 export function fingerprintDistance(a, b) {
   let d = 0;
   for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) d++;
@@ -162,7 +162,7 @@ function parseAstats(text, key) {
   return Number.isFinite(v) ? v : -Infinity;
 }
 
-/** Parse unclosed trailing silence from `silencedetect` so a silent tail is located by its real start. */
+/** @param {string} text @param {number} duration */
 function rawSilences(text, duration) {
   /** @type {Array<{ from: number, to: number }>} */
   const out = [];
@@ -188,7 +188,7 @@ export function measureAudio(file, opts = {}) {
   const high = runFfmpeg(file, ['-af', 'highpass=f=5000,astats=metadata=1:reset=0', '-f', 'null', '-']);
   if (!high.ok) return { ok: false, reason: high.reason };
   const duration = probeDuration(file);
-  const speech = detectSpeech(file, { noise: '-35dB', minDuration: 0.2, duration: Number.isFinite(duration) ? duration : undefined });
+  const speech = detectSpeech(file, { noise: '-35dB', silenceDuration: 0.2, duration: Number.isFinite(duration) ? duration : undefined });
   if (!speech.ok) return { ok: false, reason: speech.reason };
   const sd = runFfmpeg(file, ['-af', 'silencedetect=noise=-35dB:d=0.2', '-f', 'null', '-']);
   if (!sd.ok) return { ok: false, reason: sd.reason };
@@ -210,10 +210,10 @@ export function measureAudio(file, opts = {}) {
   if (Number.isFinite(rmsDb) && rmsDb < -28 && (!Number.isFinite(highRatio) || highRatio < -14)) {
     issues.push({ kind: 'far_mic', value: rmsDb, note: '整体音量偏低且高频衰减，疑似远麦录音' });
   }
-  const silences = rawSilences(sd.stderr, duration);
+  const silences = rawSilences(String(sd.stderr ?? ''), duration);
   const last = silences.at(-1);
   const silentTail = Boolean(last && Number.isFinite(duration) && duration - last.from >= tailSec && last.from > duration * 0.6);
-  if (silentTail) issues.push({ kind: 'silent_tail', atSec: r3(last.from), endSec: r3(duration), value: r3(duration - last.from), note: '结尾无声过长，检查是否漏掉尾句' });
+  if (silentTail && last) issues.push({ kind: 'silent_tail', atSec: r3(last.from), endSec: r3(duration), value: r3(duration - last.from), note: '结尾无声过长，检查是否漏掉尾句' });
   return {
     ok: true, file, duration: r3(duration), rmsDb: Number.isFinite(rmsDb) ? r3(rmsDb) : null,
     peakDb: Number.isFinite(peakDb) ? r3(peakDb) : null,

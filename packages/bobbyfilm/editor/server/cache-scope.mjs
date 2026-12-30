@@ -12,7 +12,11 @@ import { TOOL_DIR } from './projects.mjs';
 export const KEEP_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Remove deleted-version records older than `keepDays`, keep the rest. */
+/** @typedef {{ at?: number, [key: string]: any }} DeletedVersionRecord */
+/** @typedef {{ path: string, bytes: number, reason: string }} CacheCandidate */
+/** @typedef {{ path: string, reason: string }} ExcludedPath */
+
+/** @param {Map<string, DeletedVersionRecord>} records @param {{ now?: number, keepDays?: number }} [opts] */
 export function pruneDeletedVersions(records, { now = Date.now(), keepDays = KEEP_DAYS } = {}) {
   const kept = new Map();
   const removed = [];
@@ -29,6 +33,7 @@ export const inCache = (/** @type {string} */ rel) => {
   return parts[0] === TOOL_DIR && parts[1] === 'cache' && parts.length > 2;
 };
 
+/** @param {string} dir @param {string} root @param {CacheCandidate[]} out @param {ExcludedPath[]} excluded */
 async function walk(dir, root, out, excluded) {
   let entries;
   try { entries = await readdir(dir, { withFileTypes: true }); }
@@ -52,10 +57,11 @@ async function walk(dir, root, out, excluded) {
  * List the cleanup scope of a project. `candidates` are rebuildable cache files only; `excluded` names protected
  * folders/files so the person can see what will not be touched.
  */
+/** @param {string} root @param {{ now?: number, keepDays?: number, deleted?: Map<string, DeletedVersionRecord> }} [opts] */
 export async function cleanupScope(root, { now = Date.now(), keepDays = KEEP_DAYS, deleted = new Map() } = {}) {
-  /** @type {{ path: string, bytes: number, reason: string }[]} */
+  /** @type {CacheCandidate[]} */
   const candidates = [];
-  /** @type {{ path: string, reason: string }[]} */
+  /** @type {ExcludedPath[]} */
   const excluded = [];
   await walk(root, root, candidates, excluded);
   const { removed } = pruneDeletedVersions(deleted, { now, keepDays });
@@ -69,7 +75,7 @@ export async function cleanupScope(root, { now = Date.now(), keepDays = KEEP_DAY
   };
 }
 
-/** Delete only paths inside `.bobbyfilm/cache` that were listed in the scope; returns freed bytes. */
+/** @param {string} root @param {unknown} paths */
 export async function cleanCache(root, paths) {
   let freed = 0;
   const removed = [];

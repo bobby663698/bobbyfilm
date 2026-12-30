@@ -18,6 +18,7 @@ const isRecord = (/** @type {unknown} */ v) => typeof v === 'object' && v !== nu
  * Parse pen/polygon points (array of `{x,y}` or `[x,y]`, or an SVG `M ... L ... Z` path) into normalised points.
  * Coordinates in 0..1 are treated as normalised; larger values as pixels of the given frame size.
  * @param {any} input @param {number} [width] @param {number} [height]
+ * @returns {{ ok: true, points: { x: number, y: number }[], bbox: { x: number, y: number, w: number, h: number }, normalised: true, closed: true } | { ok: false, reason: string }}
  */
 export function parseMaskPath(input, width = W, height = H) {
   /** @type {Array<{ x: number, y: number }>} */
@@ -43,7 +44,10 @@ export function parseMaskPath(input, width = W, height = H) {
   return { ok: true, points, bbox, normalised: true, closed: true };
 }
 
-/** Decode real grayscale frames at `fps` (128x72). @param {string} file @param {number} fps */
+/** Decode real grayscale frames at `fps` (128x72).
+ * @param {string} file @param {number} fps
+ * @returns {{ ok: true, frames: Buffer[], fps: number, width: number, height: number, duration: number } | { ok: false, reason: string }}
+ */
 export function decodeGrayFrames(file, fps = 4) {
   const rate = clamp(num(fps) > 0 ? fps : 4, 1, 10);
   const run = spawnSync(ffmpegBin(), [
@@ -60,7 +64,8 @@ export function decodeGrayFrames(file, fps = 4) {
   return { ok: true, frames, fps: rate, width: W, height: H, duration: r3(count / rate) };
 }
 
-/** Build a compact (<=16x16) template from a frame around the mask bounding box. */
+/** @typedef {{ x: number, y: number, w: number, h: number }} MaskBox */
+/** @param {Uint8Array} frame @param {MaskBox} bbox */
 function templateOf(frame, bbox) {
   const x0 = clamp(Math.floor(bbox.x * W), 0, W - 2), y0 = clamp(Math.floor(bbox.y * H), 0, H - 2);
   const w = clamp(Math.ceil(bbox.w * W), 2, W - x0), h = clamp(Math.ceil(bbox.h * H), 2, H - y0);
@@ -79,7 +84,9 @@ function templateOf(frame, bbox) {
   return { x0, y0, w, h, xs, ys, vals, mean, variance, cx: x0 + w / 2, cy: y0 + h / 2 };
 }
 
-/** Normalised absolute-difference similarity of the template at a candidate offset in `frame`. */
+/**
+ * @param {Uint8Array} frame @param {ReturnType<typeof templateOf>} tpl @param {number} dx @param {number} dy
+ */
 function matchAt(frame, tpl, dx, dy) {
   const n = tpl.vals.length;
   let diff = 0;
@@ -95,7 +102,7 @@ function matchAt(frame, tpl, dx, dy) {
   return clamp(1 - diff / (n * 255), 0, 1);
 }
 
-/** Coarse + fine search for the best offset inside `radius`. */
+/** @param {Uint8Array} frame @param {ReturnType<typeof templateOf>} tpl @param {number} radius */
 function bestOffset(frame, tpl, radius) {
   let best = -1, bx = 0, by = 0;
   for (let oy = Math.max(-radius, -tpl.cy); oy <= Math.min(radius, H - tpl.cy); oy += 2) {

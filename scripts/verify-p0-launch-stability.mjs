@@ -165,9 +165,31 @@ for (let i = 0; i < 6; i++) {
     await waitFor(async () => (child.exitCode !== null ? true : null), 5000, 150);
     rec.exit.fallbackKill = true;
   }
-  const orphans = ps(`Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${profile.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${cdpPort}*' } | Select-Object -ExpandProperty ProcessId`);
-  const orphanPids = (orphans.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s) && Number(s) !== pid);
-  rec.orphans = { count: orphanPids.length, pids: orphanPids };
+  /* Windows utility/child processes finish their own shutdown shortly after the parent's exit code appears.
+     Record them immediately, then give a bounded 3 s grace period before calling a process a real orphan. */
+  /* Exclude this query's own PowerShell process: its command line quotes the profile path and CDP port,
+     so without `-and $_.ProcessId -ne $PID` the probe always reports itself as an "orphan". */
+  const orphanQuery = `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.CommandLine -like '*${profile.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${cdpPort}*') }`;
+  const orphanList = async () => {
+    const out = ps(`${orphanQuery} | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress -Depth 2`);
+    try {
+      const j = JSON.parse(out.stdout || '');
+      return (Array.isArray(j) ? j : j ? [j] : []).filter((x) => Number(x.ProcessId) !== pid);
+    } catch { return []; }
+  };
+  const immediate = await orphanList();
+  let settled = immediate;
+  for (let k = 0; k < 15 && settled.length; k++) {
+    await sleep(200);
+    settled = await orphanList();
+  }
+  rec.orphans = {
+    count: settled.length,
+    pids: settled.map((x) => Number(x.ProcessId)),
+    immediateCount: immediate.length,
+    immediate: immediate.map((x) => ({ pid: Number(x.ProcessId), name: x.Name, cmd: String(x.CommandLine || '').slice(0, 240) })),
+    remaining: settled.map((x) => ({ pid: Number(x.ProcessId), name: x.Name, cmd: String(x.CommandLine || '').slice(0, 240) })),
+  };
   runs.push(rec);
 }
 
