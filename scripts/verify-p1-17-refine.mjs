@@ -99,6 +99,10 @@ try {
     const countOk = mismatch.status === 409 && mismatch.data?.reason === 'COUNT_MISMATCH' && readFileSync(filmFile, 'utf8') === before;
     record(`P1-17c-${scope}`, `范围 ${scope} 数量确认不符拒绝写盘`, countOk, `status=${mismatch.status} reason=${mismatch.data?.reason}`);
 
+    const omitted = await api(`${prefix}/confirm`, { plan: p });
+    record(`P1-17c2-${scope}`, `范围 ${scope} 漏填数量拒绝写盘`,
+      omitted.status === 409 && omitted.data?.reason === 'COUNT_MISMATCH' && readFileSync(filmFile, 'utf8') === before,
+      `status=${omitted.status}`);
     const confirm = await api(`${prefix}/confirm`, { plan: p, confirmCount: p.affected });
     const after = readFileSync(filmFile, 'utf8');
     const applied = confirm.status === 200 && confirm.data?.refine?.affected === expected[scope]
@@ -108,7 +112,10 @@ try {
     record(`P1-17d-${scope}`, `范围 ${scope} 真实写回且不污染未选/锁定片段`, applied,
       `status=${confirm.status} rev=${String(confirm.data?.rev ?? '').slice(0, 8)} changed=${after !== before}`);
 
-    const undo = await api(`${prefix}/undo`, { rev: confirm.data?.undo?.rev, text: confirm.data?.undo?.text, base: confirm.data?.rev });
+    const old = await api(`${prefix}/undo`, { ...confirm.data?.undo });
+    record(`P1-17e0-${scope}`, `范围 ${scope} 漏填 base 拒绝撤销`,
+      old.status === 409 && readFileSync(filmFile, 'utf8') === after, `status=${old.status}`);
+    const undo = await api(`${prefix}/undo`, { ...confirm.data?.undo, base: confirm.data?.rev });
     record(`P1-17e-${scope}`, `范围 ${scope} 精确撤销快照`, undo.status === 200 && readFileSync(filmFile, 'utf8') === before,
       `status=${undo.status} restored=${readFileSync(filmFile, 'utf8') === before}`);
 
@@ -126,6 +133,9 @@ try {
     ],
   });
   const retried = await api(`${prefix}/retry`, { previous: failed.data, capability: 'color.adjust', input: { brightness: 0.1 } });
+  const narrowed = await api(`${prefix}/retry`, { previous: failed.data, clipIds: ['c1', 'c2', 'c3'], capability: 'color.adjust', input: { brightness: 0.1 } });
+  record('P1-17g2', '指定名单仍只允许重试失败项', narrowed.status === 200 && narrowed.data?.affected === 1
+    && narrowed.data?.affectedClipIds?.[0] === 'c1', `affected=${narrowed.data?.affected}`);
   record('P1-17g', '失败项按批注定向重试',
     failed.status === 200 && (failed.data?.failed ?? []).length === 1 && failed.data?.failed?.[0]?.clipId === 'c1'
       && failed.data?.affected === 0

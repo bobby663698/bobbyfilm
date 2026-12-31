@@ -6,7 +6,7 @@
  * the ordinary edit route (one undo step), retry re-plans only failed items, and undo restores the exact snapshot.
  * Locked tracks, unselected clips and confirmed versions are protected byte-for-byte.
  */
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { applyOps } from './ops.mjs';
 import { APPLYABLE, clipsOf, planApply } from './capability-apply.mjs';
 
@@ -19,6 +19,23 @@ function refineError(code, message) {
 }
 const isRec = (/** @type {unknown} */ v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
+
+/* The request echoes the full preview. Bind its ops, scope, protected/failed IDs and candidate to
+ * what this Editor actually issued. On service restart a fresh preview is required. No project data is cached. */
+const planKey = randomBytes(32);
+/** @param {unknown} value */
+const proofOf = (value) => createHmac('sha256', planKey).update(JSON.stringify(value)).digest('hex');
+/** @template {object} T @param {T} value */
+const issue = (value) => ({ ...value, proof: proofOf(value) });
+/** @param {any} record */
+function issued(record) {
+  if (!isRec(record)) return false;
+  const { proof, ...fields } = record;
+  return typeof proof === 'string' && proof === proofOf(fields);
+}
+
+/** @param {NonNullable<ReturnType<typeof confirmRefine>['receipt']>} receipt @param {string} appliedRev */
+export const appliedRefineReceipt = (receipt, appliedRev) => issue({ ...receipt, appliedRev });
 
 /**
  * Resolve which clips a refinement scope covers, with locked tracks and confirmed/protected clips excluded.
@@ -160,7 +177,7 @@ export function previewRefine({ projectId, before, body }) {
       verdict = { verdict: 'reject', reason: { code: 'CANDIDATE_FAILED', message: e instanceof Error ? e.message : String(e) } };
     }
   } else candidate = doc;
-  return {
+  return issue({
     ok: verdict.verdict === 'allow',
     batchId: `ref-${randomBytes(6).toString('hex')}`,
     projectId, scope, capability: capability || null,
@@ -170,20 +187,22 @@ export function previewRefine({ projectId, before, body }) {
     annotations, protectedClipIds: protectedIds,
     confirmedRev: body.confirmedRev ? String(body.confirmedRev) : null,
     allowAutoCut: false,
-  };
+  });
 }
 
 /**
  * Re-check a preview against the film as it is on disk NOW before handing ops to the ordinary edit route.
- * @param {{ before: { rev: string, value: any }, body: any }} input
+ * @param {{ projectId?: string, before: { rev: string, value: any }, body: any }} input
  */
-export function confirmRefine({ before, body }) {
-  if (!isRec(body) || !isRec(body.plan)) throw refineError('INPUT_MISSING', 'confirm needs { plan, confirmCount }');
+export function confirmRefine({ projectId, before, body }) {
+  if (!isRec(body) || !isRec(body.plan)) return { code: 'INPUT_MISSING', ops: [], receipt: null };
   const plan = body.plan;
   if (plan.baseRev !== before.rev || (body.baseRev != null && body.baseRev !== before.rev))
     return { code: 'STALE_REV', ops: [], receipt: null };
-  if (body.confirmCount !== undefined && Number(body.confirmCount) !== Number(plan.affected))
+  if (!Number.isSafeInteger(body.confirmCount) || body.confirmCount !== plan.affected)
     return { code: 'COUNT_MISMATCH', ops: [], receipt: null };
+  if ((projectId !== undefined && plan.projectId !== projectId) || !issued(plan))
+    return { code: 'INVALID_PLAN', ops: [], receipt: null };
   if (plan.verdict?.verdict !== 'allow' || !plan.ops?.length)
     return { code: 'NOTHING_TO_APPLY', ops: [], receipt: null };
   const verdict = validateRefineCandidate(before.value, plan.candidate, plan.affectedClipIds ?? [], plan.protectedClipIds ?? []);
@@ -191,7 +210,8 @@ export function confirmRefine({ before, body }) {
   return {
     code: 'OK', ops: plan.ops,
     receipt: {
-      batchId: plan.batchId, scope: plan.scope, baseRev: before.rev,
+      projectId: plan.projectId, batchId: plan.batchId, scope: plan.scope, baseRev: before.rev,
+      protectedClipIds: plan.protectedClipIds, confirmedRev: plan.confirmedRev,
       total: plan.total, affected: plan.affected, failed: plan.failed ?? [],
       skipped: plan.skipped ?? [], unknown: plan.unknown ?? [],
       appliedAt: Date.now(),
@@ -204,12 +224,15 @@ export function confirmRefine({ before, body }) {
  * @param {{ projectId: string, before: { rev: string, value: any }, previous: any, body: any }} input
  */
 export function retryRefine({ projectId, before, previous, body }) {
-  /** @type {string[]} */
-  const failedIds = Array.isArray(body?.clipIds) && body.clipIds.length
-    ? body.clipIds.map(String)
-    : (Array.isArray(previous?.failed) ? previous.failed.map((/** @type {any} */ f) => String(f.clipId)) : []);
+  if (!issued(previous) || projectId !== previous.projectId) throw refineError('INVALID_PLAN', 'retry needs a preview or receipt for this project');
+  if ((previous.appliedRev ?? previous.baseRev) !== before.rev) throw refineError('STALE_REV', 'preview the current film again');
+  /** @type {Map<string, any>} */
+  const byId = new Map(previous.failed.map((/** @type {any} */ f) => [String(f.clipId), f]));
+  if (body.clipIds !== undefined && !Array.isArray(body.clipIds)) throw refineError('INVALID_INPUT', 'clipIds must be an array');
+  const requested = body.clipIds === undefined ? null : new Set(body.clipIds.map(String));
+  const failedIds = [...byId.keys()].filter(id => !requested || requested.has(id));
   if (!failedIds.length) throw refineError('NOTHING_TO_RETRY', 'no failed items to retry');
-  const byId = new Map(Array.isArray(previous?.failed) ? previous.failed.map((/** @type {any} */ f) => [String(f.clipId), f]) : []);
+  const protectedClipIds = [...new Set([...previous.protectedClipIds, ...(Array.isArray(body.protectedClipIds) ? body.protectedClipIds.map(String) : [])])];
   /** @type {Array<{ clipId: string, capability: string, input: any }>} */
   const annotations = failedIds.map((clipId) => ({
     clipId,
@@ -218,6 +241,6 @@ export function retryRefine({ projectId, before, previous, body }) {
   }));
   return previewRefine({ projectId, before, body: {
     scope: 'selected', clipIds: failedIds, annotations,
-    input: body?.input, protectedClipIds: previous?.protectedClipIds, confirmedRev: previous?.confirmedRev,
+    input: body?.input, protectedClipIds, confirmedRev: previous.confirmedRev,
   } });
 }

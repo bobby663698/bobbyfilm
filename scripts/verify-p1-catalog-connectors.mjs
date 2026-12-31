@@ -92,7 +92,7 @@ for (const name of APPLYABLE) {
   const applied = await api(`${filmApi}/capability/apply`, { name, input: applyInput(name, meta?.sample) });
   const snapshot = applied.data?.undo;
   const undoRes = snapshot?.text && typeof snapshot.rev === 'string'
-    ? await api(`${filmApi}/capability/undo`, { text: snapshot.text, rev: snapshot.rev })
+    ? await api(`${filmApi}/capability/undo`, { ...snapshot, base: applied.data?.rev })
     : { status: 400, data: 'missing undo snapshot' };
   let undoneText = await readFile(join(root, 'bobbyfilm.html'), 'utf8');
   for (let k = 0; k < 10 && undoneText !== (snapshot?.text ?? baseText); k++) {

@@ -130,7 +130,7 @@ export const CAPABILITY_CATALOG: CapabilityMeta[] = [
   M('assist.frontMatter', '辅助', '技能说明', '解析技能说明的头部信息。', '# 示例\n\n说明文字'),
   M('assist.installedSkills', '辅助', '已装技能', '列出本机已安装的技能。', '/skills'),
   M('assist.scope', '辅助', '能力范围', '判断某个项目能用哪些技能与动作。', { projectId: 'p', skillsDir: '/skills' }),
-  M('assist.refine', '辅助', 'AI 批量批改', '当前片段、单条、选中多条或整批：明确数量与范围，预览、确认、失败重试、撤销，保护锁定轨与已确认版本。', { projectId: 'p', scope: 'selected', clipIds: ['a'], capability: 'color.adjust', input: {}, confirmCount: 1 }),
+  M('assist.refine', '辅助', 'AI 批量批改', '当前片段、单条、选中多条或整批：明确数量与范围，预览、确认、失败重试、撤销，保护锁定轨与已确认版本。', { doc: { tracks: [{ clips: [{ id: 'a', src: 'assets/0612.mp4', at: 0, time: [0, 4] }] }] }, scope: 'selected', clipIds: ['a'] }),
   M('community.status', '社区', '社区状态', '判断社区功能在线、离线或有界面时的状态。', { response: { status: 'ok' } }),
 ];
 

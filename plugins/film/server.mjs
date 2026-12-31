@@ -70,7 +70,7 @@ import { recentExports, rememberExport } from './server/export-history.mjs';
 import { screeningRoute } from './server/screening.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
-import { previewRefine, confirmRefine, retryRefine, REFINE_SCOPES, REFINE_CAPABILITIES } from './server/assist-refine.mjs';
+import { previewRefine, confirmRefine, appliedRefineReceipt, retryRefine, REFINE_SCOPES, REFINE_CAPABILITIES } from './server/assist-refine.mjs';
 import { commitOnce } from './server/assist-plan.mjs';
 import { readAssistState, writeAssistState } from './server/assist-state.mjs';
 /* Batches 2-6: one production entry for the pure decision modules; names are allow-listed inside the bridge. */
@@ -80,8 +80,7 @@ import { autoDuckingRoute } from './server/auto-ducking.mjs';
 import { autoColorRoute } from './server/auto-color-apply.mjs';
 import { clipEffectsRoute } from './server/clip-effects-apply.mjs';
 import { productResearchRoute } from './server/product-research.mjs';
-import { revOf } from './server/film.mjs';
-import { readFilmFile } from './lib/film-doc.mjs';
+import { createRefineWrites } from './server/assist-refine-writes.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
 import { exportVolumeSpace } from './server/export-volume.mjs';
@@ -367,6 +366,7 @@ const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** @param {import('bobbyfilm/plugin-server').PluginEditor} editor @returns {Record<string, import('bobbyfilm/plugin-server').PluginHandler>} */
 export default (editor) => {
+  const snapshots = createRefineWrites(editor.HttpError);
   const root = async (/** @type {string} */ id) => (await editor.project(id)).path;
   /** A cover's route: its refusals (covers.mjs CoverFilmError) as the HTTP errors they are. */
   const cover = (/** @type {(at: string, ask: CoverAsk, id: string) => Promise<unknown>} */ answer) =>
@@ -908,10 +908,11 @@ export default (editor) => {
       const at = await root(params.project);
       const before = await readProjectFilm(at);
       const body = await editor.readJson(req);
-      const result = confirmRefine({ before, body });
-      if (result.code !== 'OK') throw new editor.HttpError(409, `assist/refine: ${result.code}`, { reason: result.code, rev: before.rev });
-      const done = await editProjectFilm(at, before.rev, result.ops, { undo: true });
-      return { ...done, refine: result.receipt, undo: { rev: before.rev, text: before.text } };
+      const result = confirmRefine({ projectId: params.project, before, body });
+      if (result.code !== 'OK' || !result.receipt) throw new editor.HttpError(409, `assist/refine: ${result.code}`, { reason: result.code, rev: before.rev });
+      const { batchId } = result.receipt;
+      const done = await snapshots.apply(params.project, at, before.rev, result.ops, batchId);
+      return { ...done, refine: appliedRefineReceipt(result.receipt, done.rev), undo: { batchId, rev: before.rev, text: before.text } };
     },
     'POST /projects/:project/assist/refine/retry': async ({ req, params }) => {
       const at = await root(params.project);
@@ -925,15 +926,7 @@ export default (editor) => {
     },
     'POST /projects/:project/assist/refine/undo': async ({ req, params }) => {
       const at = await root(params.project);
-      const body = await editor.readJson(req);
-      const now = await readProjectFilm(at);
-      if (typeof body?.text !== 'string' || revOf(body.text) !== body?.rev)
-        throw new editor.HttpError(400, '撤销快照无效。', { reason: 'INVALID_SNAPSHOT' });
-      if (body?.base != null && body.base !== now.rev)
-        throw new editor.HttpError(409, '工程已变，请重新点一次应用。', { rev: now.rev, reason: 'CONFLICT' });
-      const prev = readFilmFile(body.text);
-      if (!prev.value || !prev.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
-      return await changeProjectFilm(at, () => ({ value: /** @type {any} */ (prev.value), doc: prev.doc }), { undo: true, exactText: body.text });
+      return snapshots.undo(params.project, at, await editor.readJson(req), true);
     },
     'GET /projects/:project/assist/state': async ({ params }) => ({ state: await readAssistState(await root(params.project)) }),
     'PUT /projects/:project/assist/state': async ({ req, params }) => {
@@ -1247,68 +1240,41 @@ export default (editor) => {
         const code = /** @type {any} */ (e)?.code ?? 'INVALID_INPUT';
         throw new editor.HttpError(400, e instanceof Error ? e.message : String(e), { reason: code });
       }
-      const done = await editProjectFilm(at, body?.base ?? now.rev, ops, { undo: true });
+      const done = await snapshots.apply(params.project, at, now.rev, ops);
       /* the film as it was before this apply, so the panel can really take it back (Ctrl+Z is the layout editor's) */
       return { ...done, undo: { rev: now.rev, text: now.text } };
     },
-    /* Take back one capability apply by writing back the exact film text captured before it. A snapshot whose hash
-       does not match its rev, or a stale base, writes nothing. */
     /* Real automatic music ducking: FFmpeg speech detection on the voice clip -> editable volumeKeys on the
        music clip only, protecting manual curves and independent tracks. Registered before capability/:name. */
     'POST /projects/:project/auto-ducking': async ({ req, res, params }) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
-      return await autoDuckingRoute(req, res, at, body, {
-        readFilm: readProjectFilm,
-        editFilm: editProjectFilm,
-        revOf,
-      });
+      return await autoDuckingRoute(req, res, at, body, snapshots.capabilityIO(params.project));
     },
     /* Real automatic colour: sample RGB frames from the clip(s) and an optional reference video/still,
        then write editable --fx-* grades to the chosen picture clips as one undoable edit. */
     'POST /projects/:project/auto-color': async ({ req, res, params }) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
-      return await autoColorRoute(req, res, at, body, {
-        readFilm: readProjectFilm,
-        editFilm: editProjectFilm,
-        revOf,
-      });
+      return await autoColorRoute(req, res, at, body, snapshots.capabilityIO(params.project));
     },
     /* Real clip-scoped effects: bake denoise/deflicker/motion blur/shutter/optical-flow slow motion for ONE clip
        into a project-local derived video, then write the derived src and settings through one undoable edit. */
     'POST /projects/:project/clip-effects': async ({ req, res, params }) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
-      return await clipEffectsRoute(req, res, at, body, {
-        readFilm: readProjectFilm,
-        editFilm: editProjectFilm,
-        revOf,
-      });
+      return await clipEffectsRoute(req, res, at, body, snapshots.capabilityIO(params.project));
     },
     /* Real product research: scan local image assets, measure real pixel colour, dedupe by byte hash,
        propose spoken-time insert points and insert/replace/hide picture overlays through one undoable edit. */
     'POST /projects/:project/product-research': async ({ req, res, params }) => {
       const at = await root(params.project);
       const body = /** @type {any} */ (await editor.readJson(req));
-      return await productResearchRoute(req, res, at, body, {
-        readFilm: readProjectFilm,
-        editFilm: editProjectFilm,
-      });
+      return await productResearchRoute(req, res, at, body, snapshots.capabilityIO(params.project));
     },
     'POST /projects/:project/capability/undo': async ({ req, params }) => {
       const at = await root(params.project);
-      const body = /** @type {any} */ (await editor.readJson(req));
-      const now = await readProjectFilm(at);
-      if (typeof body?.text !== 'string' || revOf(body.text) !== body?.rev) {
-        throw new editor.HttpError(400, '撤销快照无效。', { reason: 'INVALID_SNAPSHOT' });
-      }
-      if (body?.base != null && body.base !== now.rev) {
-        throw new editor.HttpError(409, '工程已变，请重新点一次应用。', { rev: now.rev, reason: 'CONFLICT' });
-      }
-      const before = readFilmFile(body.text);
-      if (!before.value || !before.doc) throw new editor.HttpError(400, '撤销快照无法读取。', { reason: 'INVALID_SNAPSHOT' });
-      return await changeProjectFilm(at, () => ({ value: /** @type {any} */ (before.value), doc: before.doc }), { undo: true, exactText: body.text });
+      return snapshots.undo(params.project, at, await editor.readJson(req), false);
     },
     'POST /projects/:project/capability/:name': async ({ req, params }) => {
       const body = /** @type {any} */ (await editor.readJson(req));

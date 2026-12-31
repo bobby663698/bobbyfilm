@@ -114,6 +114,7 @@ const TABLE = {
   'assist.scope': assistScope.scopeFor,
   'assist.refine': (i) => {
     requireFields(i, ['scope', 'doc']);
+    if (!Array.isArray(i.doc?.tracks)) throw new Error('assist.refine: doc.tracks must be an array');
     const r = resolveRefineTargets(i.doc, i);
     return { ok: true, scope: r.scope, total: r.total, targets: r.targets.map((c) => c.id), skipped: r.skipped, unknown: r.unknown };
   },

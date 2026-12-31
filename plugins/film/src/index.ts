@@ -132,10 +132,10 @@ export const filmApi = {
     preview: (id: string, input: Record<string, unknown>) =>
       film().post<{ ok: boolean; batchId: string; total: number; affected: number; ops: FilmOp[]; candidate: FilmOfApi | null; verdict: { verdict: string; reason: { code: string; message?: string } | null } }>(`${p(id)}/assist/refine/preview`, input),
     confirm: (id: string, input: { plan: unknown; confirmCount: number; baseRev?: string }) =>
-      film().post<{ rev: string; refine: Record<string, unknown>; undo: { rev: string; text: string } }>(`${p(id)}/assist/refine/confirm`, input),
+      film().post<{ rev: string; refine: Record<string, unknown>; undo: { batchId: string; rev: string; text: string } }>(`${p(id)}/assist/refine/confirm`, input),
     retry: (id: string, input: { previous: unknown; clipIds?: string[]; capability?: string; input?: Record<string, unknown> }) =>
       film().post<{ ok: boolean; batchId: string; affected: number; ops: FilmOp[] }>(`${p(id)}/assist/refine/retry`, input),
-    undo: (id: string, input: { rev: string; text: string; base?: string }) =>
+    undo: (id: string, input: { batchId: string; rev: string; text: string; base: string }) =>
       film().post<{ rev: string }>(`${p(id)}/assist/refine/undo`, input),
   },
   /** where the last controlled edit reached, kept in the project so reopening can say what is in use */
