@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -21,9 +21,9 @@ const deadPort = async () => {
 };
 
 /** Starts the proxy with an upstream and a data folder; returns its address and how to stop it. */
-const startProxy = async (upstream, data, extra = []) => {
+const startProxy = async (upstream, data, extra = [], script = PROXY) => {
   const port = await deadPort();
-  const child = spawn(process.execPath, [PROXY, '--port', String(port), '--upstream', upstream, '--data', data, ...extra],
+  const child = spawn(process.execPath, [script, '--port', String(port), '--upstream', upstream, '--data', data, ...extra],
     { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   const address = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 60; i++) {
@@ -39,7 +39,7 @@ const startProxy = async (upstream, data, extra = []) => {
 
 const get = async (address, path) => {
   const r = await fetch(address + path);
-  return { status: r.status, text: await r.text(), stale: r.headers.get('x-bobbyfilm-edge') };
+  return { status: r.status, text: await r.text(), etag: r.headers.get('etag'), stale: r.headers.get('x-bobbyfilm-edge') };
 };
 
 test('a public read is answered by the upstream and kept for when it is not there', async () => {
@@ -256,4 +256,112 @@ test('many answers written at the same time all land', async () => {
   } finally {
     stop();
   }
+});
+
+test('the offline service pages only its own saved films and posts and has a stable revision', async (t) => {
+  const data = mkdtempSync(join(tmpdir(), 'bf-local-'));
+  const examples = [{ owner: 'qa', name: 'first', at: '2024-08-02' }, { owner: 'qa', name: 'second', at: '2024-08-03' }];
+  const tutorials = [{ kind: 'tutorial', owner: 'qa', name: 'guide' }];
+  writeFileSync(join(data, 'community.json'), JSON.stringify({ examples, tutorials }));
+  const local = await startProxy('', data, [], resolve(here, 'community-server.mjs'));
+  t.after(() => local.stop());
+  const page = async q => {
+    const r = await get(local.address, '/v1/community/feed?' + q);
+    assert.equal(r.status, 200);
+    return JSON.parse(r.text);
+  };
+  assert.deepEqual(await page('kind=films&sort=new&limit=1'), {items:[examples[1]], next:'1', total:2});
+  assert.deepEqual(await page('kind=films&sort=new&limit=1&cursor=1'), {items:[examples[0]], next:null, total:2});
+  assert.deepEqual((await page('kind=films&ids=example:qa/second')).items, [examples[1]]);
+  assert.deepEqual(await page('kind=films&owner=missing'), {items:[], next:null, total:0});
+  assert.deepEqual(await page('kind=posts'), {items:tutorials, next:null, total:1});
+  assert.equal((await get(local.address, '/v1/community/feed?kind=bad')).status, 400);
+  const first = await get(local.address, '/v1/community/index');
+  assert.ok(first.etag);
+  assert.deepEqual(JSON.parse(first.text).tutorials, tutorials);
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal((await get(local.address, '/v1/community/index')).text, first.text);
+});
+
+const isolatedProxy = async (t, handle) => {
+  const upstream = createServer(handle);
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  t.after(() => { upstream.closeAllConnections(); upstream.close(); });
+  const server = await startProxy('http://127.0.0.1:' + upstream.address().port, mkdtempSync(join(tmpdir(), 'bf-proxy-')));
+  t.after(() => server.stop());
+  return server.address;
+};
+
+test('cold failure and bad or stale replies never report a fresh index and recovery replaces it', async (t) => {
+  let status = 503, edge = '', response = '{}';
+  const address = await isolatedProxy(t, (_, res) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'x-bobbyfilm-edge': edge });
+    res.end(response);
+  });
+  const path = '/v1/community/index';
+  assert.equal((await get(address, path)).stale, 'stale');
+  const good = { version: 1, skills: [], examples: [{ name: 'cached' }] };
+  status = 200;
+  response = JSON.stringify(good);
+  assert.equal((await get(address, path + '?v=test')).stale, null);
+  for (const bad of ['{}', '<bad>', JSON.stringify({ ...good, examples: [] })]) {
+    response = bad;
+    if (bad.includes('version')) edge = 'stale';
+    const old = await get(address, path);
+    assert.equal(old.stale, 'stale');
+    assert.deepEqual(JSON.parse(old.text), good);
+  }
+  status = 429;
+  edge = '';
+  assert.deepEqual(JSON.parse((await get(address, path)).text), good);
+  status = 200;
+  response = JSON.stringify({ ...good, examples: [] });
+  const fresh = await get(address, path);
+  assert.equal(fresh.stale, null);
+  assert.deepEqual(JSON.parse(fresh.text).examples, []);
+});
+
+test('offline feeds keep the exact query and never replace it with an error object', async (t) => {
+  const path = '/v1/community/feed?kind=films';
+  const good = { items: [{ owner: 'qa', name: 'first' }], next: null, total: 1 };
+  let status = 503, response = '{}';
+  const address = await isolatedProxy(t, (_, res) => res.writeHead(status).end(response));
+  assert.deepEqual(JSON.parse((await get(address, path)).text), {items:[], next:null, total:0});
+  status = 200;
+  response = JSON.stringify(good);
+  assert.equal((await get(address, path)).stale, null);
+  response = '{"error":"bad"}';
+  assert.deepEqual(JSON.parse((await get(address, path)).text), good);
+  status = 503;
+  const offline = await get(address, path);
+  assert.equal(offline.stale, 'stale');
+  assert.deepEqual(JSON.parse(offline.text), good);
+  assert.deepEqual(JSON.parse((await get(address, path + '&cursor=2')).text).items, []);
+});
+
+test('the anonymous read proxy never forwards or acknowledges publication writes', async t => {
+  let seen = 0;
+  const address = await isolatedProxy(t, (_, res) => { seen++; res.end('{}'); });
+  for (const path of ['comments', 'submissions', 'social', 'index']) {
+    const reply = await fetch(address + '/v1/community/' + path, { method: 'POST' });
+    assert.equal(reply.status, 405);
+  }
+  assert.equal(seen, 0);
+});
+
+test('refresh gets a genuine upstream version or a reproducible content tag, never a cache timestamp', async t => {
+  const path = '/v1/community/index';
+  let tag = 'W/"directory-1"';
+  const examples = [];
+  const address = await isolatedProxy(t, (_, res) => {
+    if (tag) res.setHeader('etag', tag);
+    res.end(JSON.stringify({version:1, skills:[], examples}));
+  });
+  assert.equal((await get(address, path)).etag, tag);
+  tag = null;
+  const generated = (await get(address, path)).etag;
+  assert.ok(generated);
+  assert.equal((await get(address, path)).etag, generated);
+  examples.push({ name: 'demo' });
+  assert.notEqual((await get(address, path)).etag, generated);
 });

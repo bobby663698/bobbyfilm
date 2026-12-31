@@ -125,22 +125,32 @@ const PUBLIC = [
 ];
 
 /** Upstream unreachable or throttled: what was seen last time beats an empty one; the index beats an empty list. */
+const isIndex = path => path.split('?')[0] === '/v1/community/index';
+const isFeed = path => /^\/v1\/com(?:munity)?\/feed(?:\?|$)/.test(path);
+function feedUsable(body) {
+  try {
+    const value = JSON.parse(body);
+    return Array.isArray(value?.items) && Number.isInteger(value.total) && value.total >= 0;
+  } catch { return false; }
+}
+
 function fallback(res, path) {
-  if (path.startsWith('/v1/community/index')) {
+  if (isIndex(path)) {
     const index = readCache();
-    return json(res, 200, index ?? emptyIndex(), index ? { [STALE_HEADER]: 'stale' } : {});
+    return json(res, 200, index ?? emptyIndex(), { [STALE_HEADER]: 'stale' });
   }
   /* what this path was answered with last time, if it was answered at all: the same bytes, as they came */
   const kept = readResponse(path);
-  if (kept) {
+  if (kept && (!isFeed(path) || feedUsable(kept.body))) {
     const out = Buffer.from(kept.body, 'utf8');
     const headers = { 'content-type': 'application/json; charset=utf-8', 'content-length': out.length, 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
     /* an answer that has been kept a long while is said to be stale, so the editor knows it is an old one */
-    if (isStale(kept.at)) headers[STALE_HEADER] = 'stale';
+    if (isFeed(path) || isStale(kept.at)) headers[STALE_HEADER] = 'stale';
     res.writeHead(200, headers);
     res.end(out);
     return;
   }
+  if (isFeed(path)) return json(res, 200, { items: [], next: null, total: 0 }, { [STALE_HEADER]: 'stale' });
   return json(res, 200, emptyList());
 }
 
@@ -156,7 +166,7 @@ async function tryUpstream(path, method, timeoutMs) {
       cache: 'no-store',
     });
     const text = await r.text();
-    return { status: r.status, text, type: r.headers.get('content-type') || 'application/json; charset=utf-8' };
+    return { status: r.status, text, tag: r.headers.get('etag'), edge: r.headers.get(STALE_HEADER), type: r.headers.get('content-type') || 'application/json; charset=utf-8' };
   } catch {
     return null;
   } finally {
@@ -176,14 +186,25 @@ async function forward(res, path, method) {
   /* A throttled or broken upstream must not put the editor's panels into an error state: answer from the last
      good index when we have one, otherwise an index-shaped empty answer so the banner stays away. */
   if (r.status === 429 || r.status >= 500) return fallback(res, path);
-  if (path === '/v1/community/index' && r.status === 200) {
-    try { writeCache(JSON.parse(r.text)); } catch { /* not JSON: forward it as the upstream sent it */ }
+  const headers = { 'content-type': r.type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+  if (r.status === 200 && (isIndex(path) || isFeed(path))) {
+    // An upstream cache hit marked stale is never a new version, even if it answered HTTP 200.
+    if (r.edge === 'stale') return fallback(res, path);
+    if (isIndex(path)) {
+      let index;
+      try { index = JSON.parse(r.text); } catch { return fallback(res, path); }
+      if (!indexUsable(index)) return fallback(res, path);
+      if (r.edge === 'hit') headers[STALE_HEADER] = 'hit';
+      // refresh reads ETag. Preserve a real tag, including a weak one, or version the content itself.
+      headers.etag = r.tag || '"' + createHash('sha256').update(r.text).digest('hex') + '"';
+      writeCache(index);
+    } else if (!feedUsable(r.text)) return fallback(res, path);
   }
   /* every public read is kept, so the next time the upstream is not there it is answered from here */
   if (r.status === 200 && method === 'GET') {
     try { writeResponse(path, r.text); } catch { /* not JSON: forward it as the upstream sent it */ }
   }
-  res.writeHead(r.status, { 'content-type': r.type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
+  res.writeHead(r.status, headers);
   res.end(r.text);
 }
 
@@ -194,6 +215,11 @@ const server = createServer(async (req, res) => {
 
   if (p === '/health' || p === '/api/health') {
     return json(res, 200, { product: 'bobbyfilm-community-proxy', version: 1, upstream: UPSTREAM });
+  }
+  // Never forward anonymous mutations or report a publication that did not take place.
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
+      !req.headers.authorization && !req.headers['x-bobbyfilm-key'] && !req.headers.cookie) {
+    return json(res, 405, { error: 'The anonymous community proxy is read-only.' }, { allow: 'GET, HEAD' });
   }
   if (PUBLIC.some((re) => re.test(p))) return forward(res, p, method);
 

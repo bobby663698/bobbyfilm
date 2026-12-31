@@ -85,7 +85,7 @@ import { communityStats, countInstall } from './community-stats.mjs';
 import { FeedError, readFeed } from './community-feed.mjs';
 import { searchCommunity } from './community-search.mjs';
 import { checkCommunityRefresh } from './community-refresh.mjs';
-import { addComment, keepCommentPicture, communityProfile, communityService, entryComments, likedComments, setCommentLike, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, readPublicProfile, removeComment, reportEntry, setLike, setSave, socialCounts, socialMine, saveCommunityProfile, shareJob, shareables, sharesRunning, README, startCodeShare, startShare, withdrawSubmission, deleteWork, communityTutorial, keepTutorialPicture, keepTutorialPictureFrom, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, tutorialAgain, articleAgain, myWorks, setAvatar, removeAvatar, workWords, setWorkWords } from './community-share.mjs';
+import { addComment, keepCommentPicture, communityProfile, communityService, entryComments, likedComments, setCommentLike, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, readPublicProfile, removeComment, reportEntry, setLike, setSave, socialCounts, socialMine, saveCommunityProfile, shareJob, shareJobs, shareables, sharesRunning, README, startCodeShare, startShare, withdrawSubmission, deleteWork, communityTutorial, keepTutorialPicture, keepTutorialPictureFrom, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, tutorialAgain, articleAgain, myWorks, setAvatar, removeAvatar, workWords, setWorkWords } from './community-share.mjs';
 import { fetchHostedProject, hostedAddress, parseHosted } from './fetch-hosted.mjs';
 import { picture, tutorialCover, tutorialPictureKey, withFilmPictures, withTutorialPictures } from './community-pictures.mjs';
 import { publishCheck } from '../../src/publish-cli.mjs';
@@ -1382,6 +1382,9 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
       if (!Array.isArray(paths) || !paths.length || paths.length > 200 || paths.some((path) => typeof path !== 'string')) throw new HttpError(400, 'paths: the library files to share');
       const lib = await savedLibrary();
       return json(res, 200, await savedCall(() => shareables(lib, paths)));
+    }
+    if (parts[0] === 'community' && parts[1] === 'share' && parts.length === 2 && req.method === 'GET') {
+      return json(res, 200, { shares: shareJobs() });
     }
     if (parts[0] === 'community' && parts[1] === 'share' && parts.length === 2 && req.method === 'POST') {
       return json(res, 200, await startShare(await savedLibrary(), await readJson(req)));

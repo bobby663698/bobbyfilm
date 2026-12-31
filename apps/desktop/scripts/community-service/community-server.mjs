@@ -8,7 +8,7 @@
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
@@ -22,7 +22,7 @@ const FILE = join(DATA, 'community.json');
 
 const empty = () => ({
   version: 1,
-  skills: [], examples: [], news: [], makers: [],
+  skills: [], examples: [], tutorials: [], news: [], makers: [],
   profiles: { bobbyfilm: { name: 'bobbyfilm', displayName: 'bobbyfilm' } },
   social: [], comments: {}, likes: {}, saves: {}, notifications: {}, submissions: [], follows: {}, reports: [],
 });
@@ -39,15 +39,41 @@ const body = (req) => new Promise((done) => {
   req.on('data', (c) => { raw += c; if (raw.length > 8e6) req.destroy(); });
   req.on('end', () => { try { done(raw ? JSON.parse(raw) : {}); } catch { done({}); } });
 });
-const json = (res, code, value) => {
+const json = (res, code, value, headers = {}) => {
   const out = JSON.stringify(value);
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(out), 'cache-control': 'no-store' });
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(out), 'cache-control': 'no-store', ...headers });
   res.end(out);
 };
 const who = (req, q) => {
   const fromKey = String(req.headers['x-bobbyfilm-key'] || q.get('key') || 'local');
   return fromKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'local';
 };
+
+// Local mode can only show records that the local catalog actually contains.
+function feed(q, kind) {
+  const films = kind === 'films';
+  const entries = films ? db.examples : db.tutorials;
+  const ids = q.has('ids') ? new Set(q.get('ids').split(',')) : null;
+  const since = { week: 7, month: 30, year: 365 }[q.get('within')];
+  const time = item => Date.parse(item.at) || 0;
+  const items = (Array.isArray(entries) ? entries : []).filter(item => {
+    if (!item || typeof item !== 'object') return false;
+    if (ids && !ids.has((films ? 'example:' : 'tutorial:') + item.owner + '/' + item.name)) return false;
+    if (since && time(item) < Date.now() - since * 86400000) return false;
+    for (const field of ['board', 'owner', 'category', 'spoken', 'model']) {
+      if (!q.has(field)) continue;
+      const value = item[field] ?? (field === 'model' ? item.models : null);
+      if (Array.isArray(value) ? !value.includes(q.get(field)) : value !== q.get(field)) return false;
+    }
+    return true;
+  });
+  const rank = q.get('sort');
+  const score = item => rank === 'hot' ? Number(item.hot) || 0 : rank === 'top' ? Number(item.likes) || 0 : 0;
+  items.sort((a, b) => score(b) - score(a) || time(b) - time(a));
+  const offset = Math.max(0, parseInt(q.get('cursor'), 10) || 0);
+  const end = offset + Math.min(50, Math.max(1, parseInt(q.get('limit'), 10) || (ids ? 50 : 30)));
+  return { items: items.slice(offset, end), next: end < items.length ? String(end) : null, total: items.length };
+}
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
@@ -59,11 +85,18 @@ const server = createServer(async (req, res) => {
 
   // index: the first request every editor makes. Must be version 1 with a skills array.
   if (p === '/v1/community/index' && method === 'GET') {
-    return json(res, 200, {
+    const index = {
       version: 1,
-      skills: db.skills, examples: db.examples, news: db.news, makers: db.makers,
-      updated: new Date().toISOString(),
-    });
+      skills: db.skills, examples: db.examples, tutorials: db.tutorials, news: db.news, makers: db.makers,
+      ...(db.updated ? { updated: db.updated } : {}),
+    };
+    const etag = '"' + createHash('sha256').update(JSON.stringify(index)).digest('hex') + '"';
+    return json(res, 200, index, { etag });
+  }
+  if (p === '/v1/community/feed' && method === 'GET') {
+    const kind = q.get('kind');
+    if (kind !== 'films' && kind !== 'posts') return json(res, 400, { error: 'kind: films or posts' });
+    return json(res, 200, feed(q, kind));
   }
   // profiles
   if (p === '/v1/community/profile' && method === 'GET') {

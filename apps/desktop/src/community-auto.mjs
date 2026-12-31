@@ -100,12 +100,18 @@ export function watchCommunityService(options, { intervalMs = 15_000, isAlive = 
   const tick = async () => {
     if (stopped || busy || !isAlive()) return;
     const port = Number(/:(\d+)(?:\/|$)/.exec(options.address ?? '')?.[1] ?? 4510);
-    /* nothing answers: the service is gone (it was ours, or someone else's) */
-    if (await listening('127.0.0.1', port)) return;
-    if (own && own.exitCode === null) return; /* it is on its way out; wait for it */
+    // Reserve the tick before the first async probe, even if it outlasts the watch interval.
     busy = true;
     try {
+      if (await listening('127.0.0.1', port)) return;
+      if (stopped || !isAlive()) return;
+      if (own && own.exitCode === null && own.signalCode === null) return;
       const service = await ensureCommunityService(options);
+      // stop() can run between spawn and the readiness probe. Only our spawn has a child handle.
+      if (stopped || !isAlive()) {
+        stopCommunityService(service.child);
+        return;
+      }
       own = service.child ?? own;
       if (service.started) log('community: the service is not answering; started it again');
       else if (service.why === 'already-listening') log('community: the service is answering again');
