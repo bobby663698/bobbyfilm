@@ -79,17 +79,38 @@ test('a worker whose supervisor was killed leaves and frees the port', { timeout
   });
   try {
     const run = await until(home, (r) => r.supervisor === supervisor.pid);
+    assert.equal(run.origin, 'http://127.0.0.1:' + port);
     const worker = run.pid;
     supervisor.kill('SIGKILL');
-    let gone = false;
-    for (let i = 0; i < 40 && !gone; i += 1) {
-      try { process.kill(worker, 0); } catch { gone = true; }
-      if (!gone) await sleep(250);
+    // Windows can report ESRCH before finishing socket teardown. Require BOTH exit and a
+    // real rebind to the same address within the original ten seconds. Never ignore EPERM.
+    const deadline = Date.now() + 10_000;
+    let gone = false, free = false;
+    let retries = 0;
+    while (Date.now() < deadline) {
+      if (!gone) {
+        try { process.kill(worker, 0); }
+        catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'ESRCH')) throw error;
+          gone = true;
+        }
+      }
+      if (gone) {
+        free = await new Promise((done, reject) => {
+          const s = createServer();
+          s.once('error', (error) => {
+            if ('code' in error && error.code === 'EADDRINUSE') done(false);
+            else reject(error);
+          });
+          s.listen(port, '127.0.0.1', () => s.close(() => done(true)));
+        });
+        if (free) break;
+        retries++;
+      }
+      await sleep(gone ? 50 : 250);
     }
+    if (retries) console.log('post-exit same-port rebind retries:', retries);
     assert.ok(gone, 'the worker left on its own after its supervisor died');
-    const free = await new Promise((done) => {
-      const s = createServer().once('error', () => done(false)).listen(port, '127.0.0.1', () => s.close(() => done(true)));
-    });
     assert.ok(free, 'the port is free for the next Editor');
   } finally {
     if (supervisor.exitCode === null) supervisor.kill('SIGKILL');
