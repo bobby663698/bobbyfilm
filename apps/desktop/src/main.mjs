@@ -71,7 +71,7 @@ import { nodeRuntime } from './node-runtime.mjs';
 /** @type {typeof import('./updates.mjs').startUpdates} */ let startUpdates;
 import { logUpdateEvent, markHealthy, noteLaunch, startRollback } from './update-recovery.mjs';
 import { stepAside } from './update-launch.mjs';
-import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegOnPath, ffmpegUsable } from './ffmpeg-runtime.mjs';
+import { ensureFfmpeg, ffmpegDir, ffmpegDownloadable, ffmpegOnPathAsync, ffmpegUsableAsync } from './ffmpeg-runtime.mjs';
 import { PATH_SEP } from './environment.mjs';
 import { firstWindowsApps } from './windows-apps.mjs';
 import { createTabs, projectGone } from './tabs.mjs';
@@ -652,6 +652,7 @@ function presentation() {
     present(id, v) {
       if (!win) return;
       revealPage(win.contentView, v, views.values());
+      hideBoot();
       /* raised, it shows a picture: one that gives none is drawn again, then loaded anew (page-presentation keepPainted) */
       void checkMainPage(v, id, (line) => timedLog(`raised: ${line}`));
       if (mac) v.webContents.setBackgroundThrottling(true);
@@ -988,8 +989,9 @@ function openInTabs(to) {
  * projects are all empty, so how can the sidebar still have projects"). Their editors in windows of their own go with
  * them (restoreBenches).
  */
-async function openTabs() {
+async function openTabs(isCurrent) {
   const listed = (await editorApi('/api/projects').catch(() => null))?.projects;
+  if (!isCurrent()) return;
   launched(listed ? `projects listed (${listed.length})` : 'projects not listed');
   const projects = listed?.filter((p) => !projectGone(listed, p.id)) ?? [];
   tabs = createTabs({ saved: state.tabs ?? null });
@@ -1002,20 +1004,11 @@ async function openTabs() {
   const front = tabs.activeId();
   for (const t of tabs.list()) if (t.id !== front) tabs.close(t.id, { keepOnSidebar: true });
   if (front) tabs.close(front, { keepOnSidebar: true });
-  /* the first page drawn: the window is of use, on the projects page. When Editor came up already, HOME was
-     prepared in parallel with this project-list read, so do not replace a painted frame with a second one. */
-  const homeShown = pagePresentation?.wantedId() === HOME || pagePresentation?.currentId() === HOME;
-  if (homeShown) {
-    launched('first page drawn');
-    launched('main interactive');
-    tellTabs();
-  } else {
-    void showPage(HOME).then((shown) => {
-      launched(shown ? 'first page drawn' : 'first page not drawn');
-      if (shown) launched('main interactive');
-    });
-  }
+  // A requested page can still be loading. Count readiness only after presentation and tab setup.
   tellTabs();
+  const shown = await showPage(HOME);
+  launched(shown ? 'first page drawn' : 'first page not drawn');
+  if (shown && isCurrent()) launched('main interactive');
 }
 
 /** The projects the chat's agents work in, and wait for an answer in, by Editor's ids (from their folders), on each tab. */
@@ -1301,10 +1294,12 @@ const safeStorageReady = typeof safeStorage.isAsyncEncryptionAvailable === 'func
   ? safeStorage.isAsyncEncryptionAvailable().catch(() => false)
   : Promise.resolve(safeStorage.isEncryptionAvailable());
 
-async function runEditor(env, ffmpegSetup) {
+async function runEditor(env, ffmpegSetup, shellReady) {
   if (quitting) return;
   if (secrets === undefined) secrets = editorSecrets({ dataDir: DATA, available: await safeStorageReady, seal, unseal, log });
+  if (quitting) return;
   let startedAt;
+  let exited = false;
   const next = await startWindowEditor({
     secrets, ffmpegSetup,
     onAsk: answerEditor,
@@ -1328,6 +1323,7 @@ async function runEditor(env, ffmpegSetup) {
     onExportActivity: exportActivity,
     onExportCompleted: noticeExport,
     onExit: (code) => {
+      exited = true;
       exportActivity(false);
       if (quitting) return;
       const what = `Editor process exited (${code})`;
@@ -1340,13 +1336,16 @@ async function runEditor(env, ffmpegSetup) {
   startedAt = Date.now();
   editor = next;
   launched('Editor started');
-  /* The projects page only needs Editor's origin and key, not the disk scan of all projects. Start painting it
-     while /api/projects is still being read so the first interactive frame is not held back by that scan. */
-  if (!tabs) void showPage(HOME).then((shown) => { if (shown) { launched('first page drawn'); hideBoot(); } });
+  // Start the service alongside module loading, but never navigate before the IPC handlers exist.
+  await shellReady;
+  const isCurrent = () => !quitting && !exited && editor === next && win && !win.isDestroyed();
+  if (!isCurrent()) return;
+  // Prepare HOME beside the project scan. Showing it before tabs exist loses early New/Open clicks.
+  if (!tabs) void presentation().warm(HOME);
   /* a Editor started again hears where the agents are working */
   tellWorking(localAgents?.working() ?? []);
   /* the first time, the tabs (and the editors left in windows of their own); a Editor started again: each page stays where it was */
-  if (!tabs) { await openTabs(); restoreBenches(); return; }
+  if (!tabs) { await openTabs(isCurrent); if (isCurrent()) restoreBenches(); return; }
   for (const b of benchPages.values()) {
     const page = b.view.webContents;
     if (page.isDestroyed()) continue;
@@ -1456,6 +1455,7 @@ async function start() {
     const fitBoot = () => { if (!win || win.isDestroyed() || !bootView) return; const b = contentDimensions(); bootView.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
     fitBoot();
     win.on('resize', fitBoot);
+    bootView.webContents.once('dom-ready', () => launched('splash DOM ready'));
     void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
   }
 
@@ -1529,8 +1529,8 @@ async function start() {
      (from source): no ffmpeg on this computer, the app's own goes first on the PATH and is downloaded once the window
      is up (they find it the moment it lands); the browser, Editor downloads the first time (editor-process.mjs) */
   const runtime = app.isPackaged ? join(process.resourcesPath, 'runtime') : null;
-  const ownFfmpeg = runtime && ffmpegUsable(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
-  const needFfmpeg = !ownFfmpeg && !ffmpegOnPath(env.PATH) && ffmpegDownloadable();
+  const ownFfmpeg = runtime && await ffmpegUsableAsync(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
+  const needFfmpeg = !ownFfmpeg && !(await ffmpegOnPathAsync(env.PATH)) && ffmpegDownloadable();
   const ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
   const browsers = runtime && existsSync(join(runtime, 'ms-playwright')) ? { PLAYWRIGHT_BROWSERS_PATH: join(runtime, 'ms-playwright') } : {};
   /* Put the app's own ffmpeg on the child PATH before Editor starts, not only when the login shell answers later:
@@ -1553,11 +1553,75 @@ async function start() {
   withRuntime(env);
   launched('runtime environment ready');
 
-  /* Late modules: the splash frame is already on screen, so compile the heavy chat/agent/connector/update
+  // New agents inherit the full login environment once it arrives.
+  const mergeShell = (shell) => {
+    Object.assign(env, childEnvironment({ ...(shell ? { shell } : {}), extra: childExtra }));
+    withRuntime(env);
+  };
+  /** @type {Promise<string | null> | undefined} */
+  let ffmpegSetup;
+  if (needFfmpeg && !(await ffmpegUsableAsync(ffmpegHere))) {
+    let shownAt = 0;
+    tellFfmpeg({ state: 'downloading', progress: 0 });
+    ffmpegSetup = ensureFfmpeg(DATA, {
+      onProgress: (progress) => {
+        if (ffmpegFound?.state !== 'downloading' || Date.now() - shownAt <= 500) return;
+        shownAt = Date.now();
+        tellFfmpeg({ state: 'downloading', progress });
+      },
+    }).then(async () => {
+      if (!(await ffmpegOnPathAsync(env.PATH))) throw new Error('The downloaded ffmpeg or ffprobe could not run.');
+      tellFfmpeg(true);
+      return null;
+    }).catch((error) => {
+      log(`ffmpeg setup failed: ${error.message}\n`);
+      tellFfmpeg({ state: 'failed', message: error.message });
+      return error.message;
+    });
+  }
+  /* Start Editor now that its runtime setup is known; its boot overlaps the splash frame already on screen. */
+  if (quitting || !win || win.isDestroyed()) return;
+  const shellReady = wireDesktop(env, browsers, ownGit, ffmpegHere);
+  const startEditor = () => runEditor(env, ffmpegSetup, shellReady);
+  editorRestartsOnExit = editorRestarts({
+    start: startEditor,
+    onRetry: (wait) => log(`${new Date().toISOString()} Retrying Editor in ${wait / 1000} s\n`),
+    onFailure: (error) => {
+      const what = `Editor restart failed: ${error.message ?? error}`;
+      log(`${new Date().toISOString()} ${what}\n`);
+      editorProblem('restart', what, error.code);
+    },
+  });
+  // Observe both failures immediately. Desktop wiring errors still reach the outer startup handler.
+  const [, startupFailure] = await Promise.all([shellReady, startEditor().then(() => null, (error) => ({ error }))]);
+  if (quitting || !win || win.isDestroyed()) return;
+  /* Start the login-shell registry read only after Editor's own process is up. On Windows it spawns cmd.exe /
+     reg.exe (and can be blocked by a locked-down runner); starting it beside Editor competed for CPU and delayed
+     the first interactive frame. Agents started later still read the shell environment themselves. */
+  setTimeout(() => {
+    if (quitting) return;
+    void whenShellEnv().then(mergeShell).catch(() => {});
+    if (windows) void firstWindowsApps();
+  }, 3500).unref?.();
+  if (startupFailure) {
+    const error = startupFailure.error;
+    log(`Editor did not start: ${error.stack ?? error}\n`);
+    editorProblem('startup', `Editor could not start: ${error.message ?? error}`, error.code);
+    hideBoot();
+    const v = makeView('failed');
+    v.setVisible(true);
+    void v.webContents.loadFile(here('./failed.html'), { query: { message: String(error.message ?? error) } });
+  }
+}
+
+async function wireDesktop(env, browsers, ownGit, ffmpegHere) {
+  /* Late modules: the splash frame is already on screen, so compile the heavy chat/agent/connector
      dependency graphs now instead of holding the first visible frame back for them. */
   const [chatIpcMod, connectorsMod, agentsMod] = await Promise.all([
     import('./chat-ipc.mjs'), import('./connectors.mjs'), import('./agents.mjs'),
   ]);
+  if (quitting || !win || win.isDestroyed()) return;
+  launched('desktop modules ready');
   ({ readPreferences, registerChatIpc, writePreferences } = chatIpcMod);
   ({ createConnectors, registerConnectorsIpc } = connectorsMod);
   ({ AGENTS, checkAgentProgram, closeEverySession, diagnoseAgent, forgetAgentStatus, listAgents, localAgent,
@@ -2314,65 +2378,7 @@ async function start() {
   /* The menu is built after the first visible frame: its template needs the system language and is not needed to
      paint the window, so keeping it off the critical path shortens the time to the first frame. */
   setTimeout(showMenu, 250).unref?.();
-  /* Now the shell environment is due: merge it into the child env before Editor and the agents inherit it, with the
-     app's ffmpeg and browser settings still ahead of it. A registry read that hangs (a locked-down runner can block
-     reg.exe) must not hold the first interactive frame: wait only briefly, then merge whenever it settles for agents
-     started later, which also read the shell environment again when they start. */
-  const mergeShell = (shell) => {
-    Object.assign(env, childEnvironment({ ...(shell ? { shell } : {}), extra: childExtra }));
-    withRuntime(env);
-  };
-  /* Start the login-shell registry read only after Editor's own process is up. On Windows it spawns cmd.exe /
-     reg.exe (and can be blocked by a locked-down runner); starting it beside Editor competed for CPU and delayed
-     the first interactive frame. Agents started later still read the shell environment themselves. */
-  setTimeout(() => {
-    void whenShellEnv().then(mergeShell).catch(() => {});
-    if (windows) void firstWindowsApps();
-  }, 3500).unref?.();
-  /** @type {Promise<string | null> | undefined} */
-  let ffmpegSetup;
-  if (needFfmpeg && !ffmpegUsable(ffmpegHere)) {
-    let shownAt = 0;
-    tellFfmpeg({ state: 'downloading', progress: 0 });
-    ffmpegSetup = ensureFfmpeg(DATA, {
-      onProgress: (progress) => {
-        if (ffmpegFound?.state !== 'downloading' || Date.now() - shownAt <= 500) return;
-        shownAt = Date.now();
-        tellFfmpeg({ state: 'downloading', progress });
-      },
-    }).then(() => {
-      if (!ffmpegOnPath(env.PATH)) throw new Error('The downloaded ffmpeg or ffprobe could not run.');
-      tellFfmpeg(true);
-      return null;
-    }).catch((error) => {
-      log(`ffmpeg setup failed: ${error.message}\n`);
-      tellFfmpeg({ state: 'failed', message: error.message });
-      return error.message;
-    });
-  }
-  /* Start Editor now that its runtime setup is known; its boot overlaps the splash frame already on screen. */
-  const editorReady = runEditor(env, ffmpegSetup);
-  editorRestartsOnExit = editorRestarts({
-    start: () => runEditor(env, ffmpegSetup),
-    onRetry: (wait) => log(`${new Date().toISOString()} Retrying Editor in ${wait / 1000} s\n`),
-    onFailure: (error) => {
-      const what = `Editor restart failed: ${error.message ?? error}`;
-      log(`${new Date().toISOString()} ${what}\n`);
-      editorProblem('restart', what, error.code);
-    },
-  });
-  try {
-    await editorReady;
-    hideBoot();
-  } catch (error) {
-    if (quitting) return;
-    log(`Editor did not start: ${error.stack ?? error}\n`);
-    editorProblem('startup', `Editor could not start: ${error.message ?? error}`, error.code);
-    hideBoot();
-    const v = makeView('failed');
-    v.setVisible(true);
-    void v.webContents.loadFile(here('./failed.html'), { query: { message: String(error.message ?? error) } });
-  }
+  launched('desktop IPC ready');
 }
 
 /* a terminal's Ctrl-C, or the launcher passing one on: quit the way the menu does, so Editor writes its history */
@@ -2438,6 +2444,6 @@ app.on('before-quit', (event) => {
   quitAfterEditor(event, {
     quitting, markQuitting, editor,
     /* and the ones opened only to ask (signed in? its options?), which belong to no chat */
-    closeAgents: () => { agentUpdates?.stop(); agentCatalogs?.close(); localAgents?.closeAll(); closeEverySession(); }, quit: () => app.quit(),
+    closeAgents: () => { agentUpdates?.stop(); agentCatalogs?.close(); localAgents?.closeAll(); closeEverySession?.(); }, quit: () => app.quit(),
   });
 });

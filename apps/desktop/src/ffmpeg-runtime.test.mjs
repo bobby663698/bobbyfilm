@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fetchFfmpeg, ffmpegIn, ffmpegNewEnough, ffmpegUsable, parseFfmpegVersion, unzipEntry } from './ffmpeg-runtime.mjs';
+import { fetchFfmpeg, ffmpegIn, ffmpegNewEnough, ffmpegUsable, ffmpegUsableAsync, ffmpegOnPath, ffmpegOnPathAsync, parseFfmpegVersion, unzipEntry } from './ffmpeg-runtime.mjs';
 import { zipFiles } from '../../../packages/bobbyfilm/editor/server/zip.mjs';
 
 /** A response whose body comes in one piece. */
@@ -97,3 +97,22 @@ test('a folder whose ffmpeg is there but too old is not usable', () => {
   assert.equal(ffmpegUsable(dir, 'linux'), false);
 });
 
+
+test('async runtime discovery rejects a missing pair or a failed launch', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-async-probe-'));
+  assert.equal(await ffmpegUsableAsync(dir), false);
+  // Deliberately non-executable fixtures. Do not attempt to run any user media.
+  for (const bin of ['ffmpeg', 'ffprobe']) writeFileSync(join(dir, bin), '');
+  assert.equal(await ffmpegUsableAsync(dir, 'linux'), false);
+  assert.equal(await ffmpegOnPathAsync(dir), false);
+});
+
+test('async PATH probes agree with the CLI and let the main loop run', async () => {
+  const path = process.env.PATH ?? '';
+  const expected = ffmpegOnPath(path);
+  let yielded = false;
+  const pending = ffmpegOnPathAsync(path);
+  queueMicrotask(() => { yielded = true; });
+  assert.equal(await pending, expected);
+  assert.equal(yielded, true);
+});

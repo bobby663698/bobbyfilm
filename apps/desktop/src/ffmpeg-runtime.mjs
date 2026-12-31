@@ -13,7 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -112,17 +112,45 @@ export function ffmpegUsable(dir, platform = process.platform) {
  * is reported as not there: the export would fail on an option it does not know.
  */
 export function ffmpegOnPath(path) {
+  const env = pathEnvironment(path);
+  return ['ffmpeg', 'ffprobe'].every((bin) => {
+    const r = spawnSync(bin, ['-hide_banner', '-version'], { encoding: 'utf8', env, windowsHide: true, timeout: 10_000 });
+    if (r.error || r.status !== 0) return false;
+    return bin !== 'ffmpeg' || ffmpegNewEnough(parseFfmpegVersion(r.stdout));
+  });
+}
+
+function pathEnvironment(path) {
   /* On Windows the inherited variable is often `Path`: spreading process.env and then adding `PATH` leaves both,
      and the child can pick the old one. Remove every case variant before setting the one we mean. */
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
   env.PATH = path;
-  return ['ffmpeg', 'ffprobe'].every((bin) => {
-    const r = spawnSync(bin, ['-hide_banner', '-version'], { encoding: 'utf8', env, windowsHide: true, timeout: 10_000 });
-    if (r.error || r.status !== 0) return false;
-    if (bin !== 'ffmpeg') return true;
-    return ffmpegNewEnough(parseFfmpegVersion(String(r.stdout ?? '')));
+  return env;
+}
+
+/* Keep slow process creation / antivirus scans off the desktop main loop. Missing binaries, failed
+   launches and timeouts use the same fallback as the synchronous command-line checks above. */
+function versionProbe(file, env, checkVersion) {
+  return new Promise((resolve) => {
+    try {
+      execFile(file, ['-hide_banner', '-version'], { env, encoding: 'utf8', windowsHide: true, timeout: 10_000 },
+        (error, stdout) => resolve(!error && (!checkVersion || ffmpegNewEnough(parseFfmpegVersion(stdout)))));
+    } catch {
+      resolve(false);
+    }
   });
+}
+
+export async function ffmpegUsableAsync(dir, platform = process.platform) {
+  if (!ffmpegIn(dir, platform)) return false;
+  return versionProbe(join(dir, exe('ffmpeg', platform)), process.env, true);
+}
+
+export async function ffmpegOnPathAsync(path) {
+  const env = pathEnvironment(path);
+  const results = await Promise.all([versionProbe('ffmpeg', env, true), versionProbe('ffprobe', env, false)]);
+  return results.every(Boolean);
 }
 
 /** Whether this machine has a build to download. */
