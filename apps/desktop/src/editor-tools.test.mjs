@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { channel } from 'node:diagnostics_channel';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { onHeadlessDemand, beginHeadlessInstallation, waitForHeadlessInstallation } from 'bobbyfilm/browser';
 import { watchEditorTools } from './editor-tools.mjs';
 
 function child(code) {
@@ -13,8 +13,9 @@ function child(code) {
 
 function fixture(t, overrides = {}) {
   const sent = [], finishes = [], probes = [];
+  let wake;
   const tools = watchEditorTools({
-    port: 39180, delay: 60_000,
+    onDemand: (fn) => { wake = fn; return () => { wake = undefined; }; }, delay: 60_000,
     send: (message) => sent.push(message),
     begin: () => (error) => finishes.push(error),
     spawn: (file, args, opts) => {
@@ -26,24 +27,19 @@ function fixture(t, overrides = {}) {
     ...overrides,
   });
   t.after(() => tools.stop());
-  const post = (url, port = 39180, method = 'POST') => channel('http.server.request.start')
-    .publish({ request: { method, url, socket: { localPort: port } } });
-  return { sent, finishes, probes, tools, post };
+  tools.arm();
+  return { sent, finishes, probes, tools, demand: () => wake?.() };
 }
 
 test('Editor remains idle on the home page, one early export and retry share a single check', async (t) => {
   const probe = Promise.withResolvers(), cleanup = Promise.withResolvers();
   let launches = 0;
-  const { sent, finishes, probes, tools, post } = fixture(t, { launch: () => { launches++; return probe.promise; } });
-  const url = '/api/plugins/film/projects/film1/exports';
-  post(url, 39000);
-  post(url, 39180, 'GET');
-  post('/api/projects');
+  const { sent, finishes, probes, tools, demand } = fixture(t, { launch: () => { launches++; return probe.promise; } });
   await setImmediate();
   assert.equal(launches, 0);
   assert.deepEqual(probes, []);
-  post(url + '?source=desktop');
-  post('/api/plugins/film/batches/b/tasks/t/retry');
+  demand();
+  demand();
   await setImmediate();
   assert.equal(launches, 1);
   assert.deepEqual(probes, [['ffmpeg', ['-version'], true], ['ffprobe', ['-version'], true]]);
@@ -80,14 +76,14 @@ test('idle timer runs real checks, a nonzero exit or spawn error means unavailab
 test('missing Chromium installs once and re-probes before releasing batch exports', async (t) => {
   const installer = child();
   let launches = 0, installs = 0;
-  const { sent, finishes, tools, post } = fixture(t, {
+  const { sent, finishes, tools, demand } = fixture(t, {
     launch: async () => {
       if (!launches++) throw new Error("Executable doesn't exist");
       return { close: async () => {} };
     },
     install: () => { installs++; return installer; },
   });
-  post('/api/plugins/film/batches');
+  demand();
   await setImmediate();
   assert.equal(installs, 1);
   assert.deepEqual(finishes, []);
@@ -133,7 +129,7 @@ test('a stuck media tool times out, quit cancels active children and suppresses 
 test('quit before the timer prevents launches and a late probe closes only its own browser', async (t) => {
   const first = fixture(t);
   await first.tools.stop();
-  first.post('/api/plugins/film/batches');
+  first.demand();
   await first.tools.start();
   assert.deepEqual(first.probes, []);
   const probe = Promise.withResolvers();
@@ -145,4 +141,43 @@ test('quit before the timer prevents launches and a late probe closes only its o
   await Promise.all([done, stopping]);
   assert.equal(closed, 1);
   assert.deepEqual(sent, []);
+});
+
+test('the next export retries a failed browser install, never loops or re-runs the media probes', async (t) => {
+  let downloads = 0, launches = 0;
+  const { sent, tools, probes } = fixture(t, {
+    onDemand: onHeadlessDemand, begin: beginHeadlessInstallation,
+    launch: async () => {
+      launches++;
+      if (downloads < 2) throw new Error("Executable doesn't exist");
+      return { close: async () => {} };
+    },
+    install: () => child(++downloads === 1 ? 7 : 0),
+  });
+  await assert.rejects(waitForHeadlessInstallation(AbortSignal.abort()), { name: 'AbortError' });
+  assert.equal(launches, 0);
+  const wait = () => waitForHeadlessInstallation(new AbortController().signal);
+  await assert.rejects(wait(), /download stopped \(7\)/);
+  await setImmediate();
+  assert.equal(downloads, 1);
+  await Promise.all([wait(), wait()]);
+  await tools.start();
+  assert.equal(downloads, 2);
+  assert.equal(launches, 3);
+  assert.equal(probes.length, 2);
+  assert.deepEqual(sent.map((m) => m.state).filter(Boolean), ['downloading', 'failed', 'downloading', 'ready']);
+});
+
+test('quitting during a probe rejects queued exports and removes the demand listener', async (t) => {
+  const pending = Promise.withResolvers();
+  const { tools } = fixture(t, {
+    onDemand: onHeadlessDemand, begin: beginHeadlessInstallation, launch: () => pending.promise,
+  });
+  const job = waitForHeadlessInstallation(new AbortController().signal);
+  const stopping = tools.stop();
+  await assert.rejects(job, /BobbyFilm is closing/);
+  pending.resolve({ close: async () => {} });
+  await stopping;
+  // CLI and later callers without a desktop listener must not block.
+  await waitForHeadlessInstallation(new AbortController().signal);
 });

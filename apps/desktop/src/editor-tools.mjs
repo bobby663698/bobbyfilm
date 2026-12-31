@@ -1,16 +1,8 @@
 import { spawn as spawnChild } from 'node:child_process';
-import { channel } from 'node:diagnostics_channel';
 
-const requests = channel('http.server.request.start');
-const drawing = /^\/api\/plugins\/film\/(?:projects\/[^/?]+\/(?:export-preview|exports(?:\/[^/?]+\/again)?|community\/render)|batches(?:\/[^/?]+\/(?:tasks\/[^/?]+\/)?retry(?:-blocked)?)?)\/?(?:\?|$)/;
-
-/**
- * Editor has just started serving the shell. Keep its first requests free of process and GPU startup.
- * Wake on the first export (before the queue waits for Chromium) or once startup has settled. The
- * diagnostics subscription only observes the method, local port and path. It does not handle requests.
- */
-export function watchEditorTools({ port, send, begin, launch, install, spawn = spawnChild, delay = 4000, timeout = 10_000 }) {
-  let stopping = false, work, release;
+/** Register the queue listener before startEditor. Only schedule idle checks once serving the shell. */
+export function watchEditorTools({ onDemand, send, begin, launch, install, spawn = spawnChild, delay = 4000, timeout = 10_000 }) {
+  let stopping = false, work, mediaCheck, release;
   const cancel = new Set();
   const report = (message) => { if (!stopping) send(message); };
   const finish = (error) => { release?.(error); release = null; };
@@ -68,24 +60,24 @@ export function watchEditorTools({ port, send, begin, launch, install, spawn = s
     } catch (error) {
       const message = error?.message || String(error);
       // A GPU probe failure does not prove a render cannot work. Only a failed installation blocks it.
+      // Retry a failed download only on another real request. Never loop on the idle timer.
+      if (installing && !stopping) unsubscribe = onDemand(check);
       finish(installing ? message : null);
       report({ type: 'browser', state: 'failed', message });
     }
   }
 
-  function onRequest({ request }) {
-    if (request?.method === 'POST' && request.socket?.localPort === port && drawing.test(request.url)) void start();
-  }
   function detach() {
     clearTimeout(idle);
-    requests.unsubscribe(onRequest);
+    unsubscribe();
   }
-  function start() {
-    if (stopping || work) return work;
+  function check() {
+    if (stopping) return work;
     detach();
-    work = Promise.all([browser(), media()]);
+    work = Promise.all([browser(), mediaCheck ??= media()]);
     return work;
   }
+  function start() { return work ?? check(); }
   async function stop() {
     if (stopping) return;
     stopping = true;
@@ -98,8 +90,12 @@ export function watchEditorTools({ port, send, begin, launch, install, spawn = s
     try { await Promise.race([work, new Promise((resolve) => { timer = setTimeout(resolve, 1500); })]); }
     finally { clearTimeout(timer); }
   }
-  const idle = setTimeout(start, delay);
-  idle.unref();
-  requests.subscribe(onRequest);
-  return { start, stop };
+  let idle;
+  let unsubscribe = onDemand(start);
+  function arm() {
+    if (stopping || work || idle) return;
+    idle = setTimeout(start, delay);
+    idle.unref();
+  }
+  return { start, arm, stop };
 }

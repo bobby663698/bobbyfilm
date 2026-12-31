@@ -31,7 +31,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { startEditor, vaultSealer } from 'bobbyfilm/server';
 import { desktopAccount } from 'bobbyfilm/desktop-account';
-import { beginHeadlessInstallation, launch } from 'bobbyfilm/browser';
+import { onHeadlessDemand, beginHeadlessInstallation, launch } from 'bobbyfilm/browser';
 import { watchEditorTools } from './editor-tools.mjs';
 import { recordProblem } from 'bobbyfilm/problems';
 import { nodeProgram } from 'bobbyfilm/node-program';
@@ -123,6 +123,7 @@ const RELEASE_WAIT_MS = 5000;
 const port = Number(process.env.BOBBYFILM_EDITOR_PORT);
 try {
   const { key, vault } = await secrets;
+  tools = watchEditorTools({ onDemand: onHeadlessDemand, send, begin: beginHeadlessInstallation, launch, install });
   editor = await startEditor({
     ...(key && vault ? { key, keepKey: true, sealer: vaultSealer(Buffer.from(vault, 'hex')) } : {}),
     port: Number.isInteger(port) ? port : 0,
@@ -140,6 +141,7 @@ try {
   });
   send({ type: 'ready', origin: editor.origin, pagesOrigin: editor.pagesOrigin, key: editor.key });
 } catch (e) {
+  await tools?.stop();
   send({ type: 'failed', code: e?.code ?? null, message: e?.message ?? String(e) });
   process.exit(1);
 }
@@ -151,4 +153,4 @@ function install() {
   const node = nodeProgram();
   return spawn(node.command, [node.file(cli), 'install', 'chromium-headless-shell'], { env: node.env, stdio: 'ignore', windowsHide: true });
 }
-if (!stopping) tools = watchEditorTools({ port: editor.port, send, begin: beginHeadlessInstallation, launch, install });
+if (!stopping) tools.arm();

@@ -11,10 +11,20 @@ import { guard } from './browser-memory.mjs';
 import { engineArgs } from './engine.mjs';
 
 // Editor and its export queue share this module in the desktop utility process.
-// Only the Mac desktop starts this gate, from its first browser probe through any
+// The desktop starts this gate on the first actual wait or at idle, through any
 // installation. Once the probe launches, exports do not wait for browser cleanup.
 /** @type {{ events: EventEmitter, timeout: AbortSignal } | null} */
 let installing = null;
+
+/** @type {(() => void) | undefined} A desktop-only, one-shot wake-up. CLI exports have no listener. */
+let wakeHeadless;
+/** Register before Editor recovers batches. The callback starts the gate synchronously.
+ * @param {() => void} start
+ */
+export function onHeadlessDemand(start) {
+  wakeHeadless = start;
+  return () => { if (wakeHeadless === start) wakeHeadless = undefined; };
+}
 
 export function beginHeadlessInstallation() {
   // A stalled download gets one deadline shared by the entire export queue.
@@ -30,6 +40,11 @@ export function beginHeadlessInstallation() {
 /** @param {AbortSignal} signal */
 export async function waitForHeadlessInstallation(signal) {
   signal.throwIfAborted();
+  if (!installing && wakeHeadless) {
+    const start = wakeHeadless;
+    wakeHeadless = undefined;
+    start();
+  }
   if (!installing) return;
   const { events, timeout } = installing;
   let message;

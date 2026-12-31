@@ -12,15 +12,16 @@ test('an export at Editor ready waits for the first browser probe, but not its c
   const probing = Promise.withResolvers();
   const closing = Promise.withResolvers();
   const parent = new EventEmitter();
+  let launches = 0;
   parent.launch = () => {
+    launches++;
     probing.resolve();
     return launch.promise;
   };
   const browser = JSON.stringify(import.meta.resolve('bobbyfilm/browser'));
   const stubs = new Map([
-    ['bobbyfilm/server', 'export const startEditor = async () => ({}), vaultSealer = () => {};'],
-    ['bobbyfilm/browser', `export { beginHeadlessInstallation } from ${browser}; export const launch = process.parentPort.launch;`],
-    ['./ffmpeg-runtime.mjs', 'export const ffmpegInstallation = () => ({}), ffmpegOnPath = () => true;'],
+    ['bobbyfilm/server', 'export const startEditor = async () => { process.parentPort.recover(); return {}; }, vaultSealer = () => {};'],
+    ['bobbyfilm/browser', `export { beginHeadlessInstallation, onHeadlessDemand } from ${browser}; export const launch = process.parentPort.launch;`],
   ]);
   const hooks = registerHooks({
     resolve(name, context, next) {
@@ -44,6 +45,11 @@ test('an export at Editor ready waits for the first browser probe, but not its c
 
   const cancel = new AbortController();
   const results = [];
+  let recoveredBeforeReady = false;
+  parent.recover = () => {
+    void waitForHeadlessInstallation(new AbortController().signal).then(() => results.push('recovered'));
+    recoveredBeforeReady = launches === 1;
+  };
   parent.postMessage = ({ type }) => {
     if (type === 'secrets:read') parent.emit('message', { data: { type: 'secrets' } });
     if (type === 'ready') {
@@ -62,8 +68,9 @@ test('an export at Editor ready waits for the first browser probe, but not its c
   const duringCleanup = [...results];
   cleanup.resolve();
   await utility;
-  /* The browser-install gate lives in film-process.mjs (exports), not editor-process.mjs: Editor's own probe
-     resolves immediately, and only the first launch's cleanup keeps the export waiting. */
-  assert.deepEqual(duringProbe, ['ready', 'second']);
-  assert.deepEqual(duringCleanup, ['ready', 'second']);
+  /* Only the cancelled job can finish while the launch is pending. Cleanup must not block its peer. */
+  assert.equal(recoveredBeforeReady, true);
+  assert.equal(launches, 1);
+  assert.deepEqual(duringProbe, ['AbortError']);
+  assert.deepEqual(duringCleanup, ['AbortError', 'recovered', 'ready']);
 });
