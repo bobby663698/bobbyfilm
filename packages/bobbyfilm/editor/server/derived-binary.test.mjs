@@ -10,25 +10,25 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { ffmpegBin, ffprobeBin, bundledFfmpeg } from './ffmpeg-bin.mjs';
+import { ffmpegBin, bundledFfmpeg } from './ffmpeg-bin.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const probeScript = `
-  import { probe } from ${JSON.stringify(new URL('./derived.mjs', import.meta.url).href)};
+  import { probe, waveform } from ${JSON.stringify(new URL('./derived.mjs', import.meta.url).href)};
   const result = await probe(process.argv[2], process.argv[3]);
-  process.stdout.write(JSON.stringify(result));
+  process.stdout.write(JSON.stringify({ ...result, wave: await waveform(process.argv[2], process.argv[3]) }));
 `;
 
-test('probe works when the Editor process has no ffmpeg on its PATH', async (t) => {
-  if (process.platform !== 'win32' || !bundledFfmpeg()) return;
+test('probe and waveform work when the Editor process has no ffmpeg on its PATH', async (t) => {
+  const bundled = bundledFfmpeg();
+  if (!bundled) return t.skip('No bundled ffmpeg to exercise');
   const dir = mkdtempSync(join(tmpdir(), 'bobbyfilm-probe-path-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'assets'));
-  const bundled = bundledFfmpeg();
   const ffmpeg = ffmpegBin();
-  const ffprobe = ffprobeBin();
+
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=10',
-    '-t', '0.4', '-pix_fmt', 'yuv420p', join(dir, 'assets', 'sample.mp4')], { windowsHide: true });
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '0.4', '-pix_fmt', 'yuv420p', join(dir, 'assets', 'sample.mp4')], { windowsHide: true });
   writeFileSync(join(dir, 'run.mjs'), probeScript);
   const out = execFileSync(process.execPath, [join(dir, 'run.mjs'), dir, 'assets/sample.mp4'], {
     cwd: dir,
@@ -41,4 +41,7 @@ test('probe works when the Editor process has no ffmpeg on its PATH', async (t) 
   assert.equal(facts.width, 64);
   assert.equal(facts.height, 64);
   assert.ok(facts.duration > 0);
+  assert.equal(facts.audio, true);
+  assert.ok(Math.abs(facts.wave.duration - 0.4) < 0.05);
+  assert.ok(facts.wave.peaks.length >= 16 && Math.max(...facts.wave.peaks) > 0);
 });

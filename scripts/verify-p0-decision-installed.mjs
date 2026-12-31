@@ -176,7 +176,7 @@ const planned149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-auto
 const cut149 = (planned149.data.result?.points ?? []).find((/** @type {any} */ p) => p.action === 'remove');
 check(Boolean(cut149 && cut149.startMs === 200 && cut149.endMs === 310), '0149 human-designated real timecodes', JSON.stringify(cut149));
 const beforeVtt149 = await readFile(join(root, 'captions', '0149.vtt'), 'utf8');
-const accepted149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, { pointId: cut149.id, decision: 'accept' });
+const accepted149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, { planId: planned149.data.planId, pointId: cut149.id, decision: 'accept' });
 check(accepted149.status === 200 && accepted149.data.applied?.filmChanged === true, '0149 accept edits real film', JSON.stringify(accepted149.data.applied).slice(0, 220));
 check(Boolean(accepted149.data.exportJobId), '0149 accept queues real export', String(accepted149.data.exportJobId));
 const job149 = accepted149.data.exportJobId ? await waitJob(pid, accepted149.data.exportJobId) : null;
@@ -193,7 +193,7 @@ const corrUnaligned = correlation(listenBefore, listenAfter);
 check(listenAfter.length > 0 && corrAligned > 0.9 && corrAligned - corrUnaligned > 0.4,
   '0149 exported audio matches source shifted by designated 110 ms slate cut',
   `unaligned r=${corrUnaligned.toFixed(4)} aligned r=${corrAligned.toFixed(4)} (${listenBefore.length} -> ${listenAfter.length} bytes)`);
-const undone149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, { pointId: cut149.id, decision: 'undo' });
+const undone149 = await api(`/api/projects/${encodeURIComponent(pid)}/host-autocut/decision`, { planId: planned149.data.planId, pointId: cut149.id, decision: 'undo' });
 check(undone149.status === 200 && undone149.data.applied?.filmChanged === true, '0149 undo restores film', JSON.stringify(undone149.data.applied).slice(0, 220));
 check(await readFile(join(root, 'bobbyfilm.html'), 'utf8') === beforeFilm149, '0149 original film restored', 'differs');
 check(await readFile(join(root, 'captions', '0149.vtt'), 'utf8') === beforeVtt149, '0149 original captions restored', 'differs');

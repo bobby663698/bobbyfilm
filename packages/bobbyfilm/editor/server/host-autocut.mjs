@@ -8,20 +8,21 @@
  * accepted, restored or undone from the project.
  */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { copyFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
-import { readable } from './project-paths.mjs';
+import { inside, readable } from './project-paths.mjs';
 import { readVtt } from '../../src/webvtt.mjs';
 import { measurePicture, measureAudio, scanDelivery } from './host-media-analyze.mjs';
 import { trackMask } from './mask-tracking.mjs';
 import { detectScenes, detectBeats } from './shot-detect.mjs';
 import { planFilmSplit, applyFilmSplit, undoFilmSplit } from './film-split.mjs';
-import { buildReviewReport, proposeCueLayout, sha256File, analyzeAudio } from './host-review-advisor.mjs';
+import { buildReviewReport, proposeCueLayout, analyzeAudio } from './host-review-advisor.mjs';
 
 const FILM_FILE = 'bobbyfilm.html';
 
@@ -719,31 +720,29 @@ const vttStamp = (/** @type {number} */ ms) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(t % 1000).padStart(3, '0')}`;
 };
 const parseStamp = (/** @type {any} */ h, /** @type {any} */ m, /** @type {any} */ s, /** @type {any} */ ms) => ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(ms);
-const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '';
+const attr = (/** @type {string} */ tag, /** @type {string} */ name) => new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? '';
 /** @param {string} s */
 const hashText = (s) => createHash('sha256').update(s).digest('hex');
 
 /** Clips and caption tracks referenced by the project film, in canonical order. @param {string} film */
 export function filmAssets(film) {
   const out = new Set();
-  for (const re of [/<video\b[^>]*>/gi, /<track\b[^>]*>/gi]) {
-    for (const m of String(film || '').matchAll(re)) {
-      const src = attr(m[0], 'src').split('#')[0].trim();
-      if (src && !src.includes('..') && !/^[A-Za-z]:[\\/]/.test(src)) out.add(src.replace(/\\/g, '/'));
-    }
+  for (const [tag] of String(film || '').matchAll(/<(?:video|audio|track|source)\b[^>]*>/gi)) {
+    const src = attr(tag, 'src').split('#')[0].trim();
+    if (src) out.add(src.replace(/\\/g, '/'));
   }
   return [...out].sort();
 }
 
 /** Bind an analysis plan to the film's clips/tracks and the rough-cut point geometry.
  * Film content, referenced assets and point ids/files/timecodes/actions all take part in the fingerprint.
- * @param {string} film @param {any[]} points */
-export function planIdentity(film, points) {
+ * @param {string} film @param {any[]} points @param {{ generation: string, hashes: Record<string, string | null> }} [binding] */
+export function planIdentity(film, points, binding) {
   const geometry = (Array.isArray(points) ? points : []).map((p) => [
     String(p?.id ?? ''), String(p?.file ?? p?.source ?? ''),
     num(p?.startMs), num(p?.endMs), String(p?.action ?? ''),
   ]);
-  return hashText(JSON.stringify({ film: hashText(String(film || '')), assets: filmAssets(film), points: geometry }));
+  return hashText(JSON.stringify({ film: hashText(String(film || '')), assets: filmAssets(film), points: geometry, binding }));
 }
 
 /** @param {string} root @param {string} planId */
@@ -755,47 +754,131 @@ export function roughCutPoints(doc) {
   return Array.isArray(rc?.points) ? rc.points : [];
 }
 
-/**
- * Apply accepted rough-cut decisions to the real project film: trim/split `<video>` clips, shift their `at`,
- * rewrite every referenced WebVTT track's cue and word timestamps, and keep an original snapshot for undo.
- * @param {string} root @param {any} doc @param {Record<string, string>} decisions
- * @param {{ backupDir?: string }} [opts]
- */
-export async function applyRoughCutToFilm(root, doc, decisions = {}, opts = {}) {
-  const spans = acceptedSpans(doc, decisions);
-  const backupDir = opts.backupDir ?? roughCutBackupDir(root, doc?.baseline?.planId);
-  const filmBackup = join(backupDir, 'bobbyfilm.html');
-  const expectedFilm = doc?.baseline?.filmHash ? String(doc.baseline.filmHash) : null;
-  let original;
-  try { original = await readFile(filmBackup, 'utf8'); }
-  catch {
-    if (expectedFilm) return { applied: false, spans, filmChanged: false, cuesShifted: 0, removedMs: 0, reason: 'STALE_BACKUP' };
-    try { original = await readFile(join(root, FILM_FILE), 'utf8'); }
-    catch { return { applied: false, spans, filmChanged: false, cuesShifted: 0, removedMs: 0, reason: 'NO_FILM' }; }
-    await mkdir(backupDir, { recursive: true });
-    await copyFile(join(root, FILM_FILE), filmBackup);
-  }
-  if (expectedFilm && hashText(original) !== expectedFilm)
-    return { applied: false, spans, filmChanged: false, cuesShifted: 0, removedMs: 0, reason: 'STALE_BACKUP' };
-  /* Always rebuild from the plan's original snapshot so accepting, restoring and undoing are idempotent. */
-  let text = original;
-  if (!spans.length) {
-    const current = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
-    const filmChanged = current !== original;
-    if (filmChanged) await writeAtomic(join(root, FILM_FILE), original);
-    let cuesShifted = 0;
-    for (const name of (await readdir(backupDir)).filter((f) => f !== 'bobbyfilm.html')) {
-      const target = join(root, name.replace(/__/g, '/'));
-      const saved = await readFile(join(backupDir, name), 'utf8');
-      if ((await readFile(target, 'utf8').catch(() => '')) !== saved) {
-        await writeAtomic(target, saved);
-        cuesShifted += 1;
-      }
-    }
-    return { applied: true, spans, filmChanged, cuesShifted, removedMs: 0, backupDir };
-  }
+/** Digest the actual file even if a replacement has the same path, size and mtime.
+ * Stream large clips, and reject a replacement during the read.
+ * @param {string} root @param {string} src */
+async function sourceDigest(root, src) {
+  const file = readPath(root, src);
+  const start = await stat(file, { bigint: true });
+  if (!start.isFile()) throw new HttpError(409, 'STALE_ASSET');
+  const hash = createHash('sha256');
+  for await (const bytes of createReadStream(file, { highWaterMark: 1024 * 1024 })) hash.update(bytes);
+  const end = await stat(file, { bigint: true });
+  if (start.ino !== end.ino || start.size !== end.size || start.ctimeNs !== end.ctimeNs || start.mtimeNs !== end.mtimeNs)
+    throw new HttpError(409, 'STALE_ASSET');
+  return hash.digest('hex');
+}
 
-  text = text.replace(/<video\b[^>]*>\s*<\/video>/gi, (whole) => {
+/** @param {string} film */
+function captionSources(film) {
+  const sources = new Set();
+  for (const [tag] of film.matchAll(/<track\b[^>]*>/gi)) {
+    const src = attr(tag, 'src').replace(/\\/g, '/');
+    const kind = attr(tag, 'kind').toLowerCase();
+    if (src && (!kind || kind === 'captions' || kind === 'subtitles')) sources.add(src);
+  }
+  return [...sources];
+}
+
+/** Do not flatten two different subdirectories into the same backup name.
+ * @param {string} dir @param {string} src */
+const captionBackup = (dir, src) => join(dir, /^[^\\/]+\.vtt$/i.test(src) ? src : hashText(src));
+
+/** Only a new rough-cut analysis creates a plan. Other stages never rebind old points to a new film.
+ * @param {string} root @param {any[]} points */
+async function beginPlan(root, points) {
+  const film = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
+  const assets = filmAssets(film);
+  const videos = new Set(Array.from(film.matchAll(/<video\b[^>]*>/gi), ([tag]) => attr(tag, 'src').split('#')[0].replace(/\\/g, '/')));
+  const pointIds = points.map(p => String(p.id));
+  const captions = captionSources(film);
+  /** @type {Record<string, string | null>} */
+  const hashes = Object.create(null);
+  if (points.length) for (const src of assets) hashes[src] = await sourceDigest(root, src).catch(() => null);
+  const generation = randomUUID();
+  const planId = planIdentity(film, points, { generation, hashes });
+  const backupDir = roughCutBackupDir(root, planId);
+  const allowDecisions = points.length > 0 && pointIds.length === new Set(pointIds).size
+    && assets.every(src => hashes[src]) && captions.every(src => hashes[src])
+    && points.every(p => !p.file || videos.has(String(p.file).replace(/\\/g, '/')));
+  if (allowDecisions) {
+    await mkdir(backupDir, { recursive: true });
+    await writeAtomic(join(backupDir, FILM_FILE), film);
+    for (const src of captions) await copyFile(readPath(root, src), captionBackup(backupDir, src));
+  }
+  return { planId, generation, filmHash: hashText(film), assets, hashes, pointIds, backupDir, allowDecisions };
+}
+
+/** Validate original and current revisions before any apply, restore, undo or pending decision.
+ * @param {string} root @param {any} doc @param {unknown} planId */
+async function activePlan(root, doc, planId) {
+  const b = doc.baseline;
+  if (!b?.allowDecisions || !b.generation || !isRecord(b.hashes) || typeof planId !== 'string'
+      || !/^[a-f0-9]{64}$/.test(planId) || planId !== b.planId) throw new HttpError(409, 'STALE_PLAN');
+  const backupDir = roughCutBackupDir(root, planId);
+  const original = await readFile(join(backupDir, FILM_FILE), 'utf8').catch(() => null);
+  if (original === null || hashText(original) !== b.filmHash) throw new HttpError(409, 'STALE_BACKUP');
+  if (planIdentity(original, roughCutPoints(doc), { generation: b.generation, hashes: b.hashes }) !== planId)
+    throw new HttpError(409, 'STALE_PLAN');
+  const expected = doc.appliedHashes ?? b.hashes;
+  for (const src of filmAssets(original)) {
+    const hash = await sourceDigest(root, src).catch(() => null);
+    if (!hash || hash !== expected[src]) throw new HttpError(409, 'STALE_ASSET');
+  }
+  /** @type {Map<string, string>} */
+  const captions = new Map();
+  for (const src of captionSources(original)) {
+    const vtt = await readFile(captionBackup(backupDir, src), 'utf8').catch(() => null);
+    if (vtt === null || hashText(vtt) !== b.hashes[src]) throw new HttpError(409, 'STALE_BACKUP');
+    captions.set(src, vtt);
+  }
+  const current = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
+  if (hashText(current) !== (doc.appliedFilmHash ?? b.filmHash)) throw new HttpError(409, 'STALE_FILM');
+  return { backupDir, original, current, captions };
+}
+
+/** The rewriter below only supports explicit film-time clips. Reject unsupported markup,
+ * cuts in gaps and points outside their named source before changing either film or captions.
+ * @param {string} film @param {any} doc @param {Record<string,string>} decisions */
+function checkCutTargets(film, doc, decisions) {
+  if (/<(?:section|track|video|audio)\b[^>]*\s(?:locked(?=[\s=>])|data-locked\s*=\s*["'](?:true|1)["'])/i.test(film))
+    throw new HttpError(409, 'LOCKED_TRACK');
+  const clips = [];
+  for (const [tag] of film.matchAll(/<video\b[^>]*>/gi)) {
+    const src = attr(tag, 'src');
+    const span = /^([^#]+)#t=([\d.]+),([\d.]+)$/.exec(src);
+    const at = Number(attr(tag, 'at') || '0') * 1000;
+    const speed = Number(attr(tag, 'speed') || '1');
+    if (!span || !Number.isFinite(at) || at < 0 || !Number.isFinite(speed) || !(speed > 0)
+        || !(Number(span[3]) > Number(span[2])) || /\s(?:at|speed|src|id)\s*=\s*[^"]/i.test(tag))
+      throw new HttpError(409, 'UNSUPPORTED_CLIP_TIMING');
+    const end = r3(at + (Number(span[3]) - Number(span[2])) * 1000 / speed);
+    clips.push({ file: span[1].replace(/\\/g, '/'), at: r3(at), end, sourceTime: at === 0 && Number(span[2]) === 0 && speed === 1 });
+  }
+  if (!clips.length || clips.length !== [...film.matchAll(/<video\b[^>]*>\s*<\/video>/gi)].length
+      || [...film.matchAll(/<track\b[^>]*>/gi)].some(([tag]) => !attr(tag, 'src')))
+    throw new HttpError(409, 'UNSUPPORTED_ROUGH_CUT');
+  const detected = doc.result?.['rough-cut']?.detectedFromMedia;
+  for (const point of roughCutPoints(doc)) {
+    if (point.action !== 'remove' || decisions[point.id] !== 'accept') continue;
+    const src = String(point.file ?? '').replace(/\\/g, '/');
+    const targets = clips.filter(c => c.at < point.endMs && c.end > point.startMs);
+    if (targets.some(c => (src && c.file !== src) || (detected && !c.sourceTime))
+        || !mergeSpans(targets.map(c => [c.at, c.end])).some(([a, b]) => a <= point.startMs && b >= point.endMs))
+      throw new HttpError(409, 'CUT_OUTSIDE_SOURCE');
+  }
+}
+
+/** Rebuild only from a checked plan. Never fall back to a legacy or unbound backup.
+ * @param {string} root @param {any} doc @param {Record<string, string>} decisions
+ * @param {Awaited<ReturnType<typeof activePlan>>} plan */
+async function applyRoughCutToFilm(root, doc, decisions, plan) {
+  const spans = acceptedSpans(doc, decisions);
+  const { backupDir, original, current, captions } = plan;
+  const hashes = { ...doc.baseline.hashes };
+  let text = original;
+  if (spans.length) checkCutTargets(original, doc, decisions);
+  if (spans.length) text = text.replace(/<video\b[^>]*>\s*<\/video>/gi, (whole) => {
     const tag = whole.slice(0, whole.indexOf('>') + 1);
     const src = attr(tag, 'src');
     const t = /#t=([\d.]+),([\d.]+)/.exec(src);
@@ -817,24 +900,12 @@ export async function applyRoughCutToFilm(root, doc, decisions = {}, opts = {}) 
       return `${next}</video>`;
     }).join('');
   });
-  const filmChanged = text !== (await readFile(join(root, FILM_FILE), 'utf8').catch(() => ''));
-  if (filmChanged || !spans.length) await writeAtomic(join(root, FILM_FILE), text);
-
+  const filmChanged = text !== current;
   let cuesShifted = 0;
-  for (const tag of (filmChanged ? text.matchAll(/<track\b[^>]*>/gi) : [])) {
-    const src = attr(tag[0], 'src');
-    if (!src || src.includes('..') || /^[A-Za-z]:[\\/]/.test(src)) continue;
-    const kind = attr(tag[0], 'kind').toLowerCase();
-    if (kind && kind !== 'captions' && kind !== 'subtitles') continue;
-    const file = join(root, src);
-    const backup = join(backupDir, src.replace(/[\\/]/g, '__'));
-    let vtt;
-    try { vtt = await readFile(backup, 'utf8'); }
-    catch {
-      try { vtt = await readFile(file, 'utf8'); await copyFile(file, backup); }
-      catch { continue; }
-    }
-    const shifted = vtt
+  /** @type {Map<string, string>} */
+  const writes = new Map();
+  for (const [src, vtt] of captions) {
+    const shifted = !spans.length ? vtt : vtt
       .replace(/(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})/g,
         (_, ah, am, as, ams, bh, bm, bs, bms) => {
           cuesShifted += 1;
@@ -844,13 +915,19 @@ export async function applyRoughCutToFilm(root, doc, decisions = {}, opts = {}) 
         })
       .replace(/<(\d{2,}):(\d{2}):(\d{2})[.,](\d{3})>/g,
         (_, h, m, s, ms) => `<${vttStamp(mapFilmTime(parseStamp(h, m, s, ms), spans))}>`);
-    if (shifted !== vtt) await writeAtomic(file, shifted);
+    hashes[src] = hashText(shifted);
+    if (hashes[src] !== (doc.appliedHashes ?? doc.baseline.hashes)[src]) writes.set(inside(root, src), shifted);
   }
+  if (filmChanged) await writeAtomic(join(root, FILM_FILE), text);
+  for (const [file, value] of writes) await writeAtomic(file, value);
   return {
-    applied: true, spans, filmChanged, cuesShifted, backupDir,
+    applied: true, spans, filmChanged, cuesShifted, backupDir, hashes, filmHash: hashText(text),
     removedMs: Math.round(spans.reduce((n, [a, b]) => n + (b - a), 0)),
   };
 }
+
+/** @type {Set<string>} */
+const writingPlans = new Set();
 
 /**
  * Run one stage or all seven, persisting the result in `host-autocut.json` so it survives project reopen while
@@ -860,12 +937,24 @@ export async function applyRoughCutToFilm(root, doc, decisions = {}, opts = {}) 
  */
 export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
   if (rest !== 'host-autocut' && !rest.startsWith('host-autocut/')) return false;
+  if (req.method !== 'POST') return handleAutocut(req, res, root, rest, hooks);
+  const key = resolve(root);
+  if (writingPlans.has(key)) throw new HttpError(409, 'PLAN_BUSY');
+  writingPlans.add(key);
+  try { return await handleAutocut(req, res, root, rest, hooks); }
+  finally { writingPlans.delete(key); }
+}
+
+/** @param {any} req @param {any} res @param {string} root @param {string} rest
+ * @param {{ queueExport?: () => Promise<string | null> }} hooks */
+async function handleAutocut(req, res, root, rest, hooks) {
   const parts = rest.split('/').filter(Boolean);
   if (parts.length === 1) {
     if (req.method === 'GET') return jsonThenTrue(res, 200, await readHostAutocut(root));
     if (req.method === 'POST') {
       const body = await readJson(req);
       if (!isRecord(body)) throw new HttpError(400, 'a JSON body');
+      if (body.decisions !== undefined) throw new HttpError(409, 'USE_DECISION_ROUTE');
       const stage = String(body.stage ?? '');
       const input = body.input !== undefined ? body.input : body;
       /** @type {any} */
@@ -886,12 +975,12 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
         if (!suggestions?.length && typeof source === 'string' && source.trim()) {
           const found = detectRoughCutsFromMedia(readPath(root, source));
           if (!found.ok) throw new HttpError(422, found.reason ?? "rough cut detection failed");
-          detected = found.suggestions;
+          detected = found.suggestions.map(p => ({ ...p, file: source }));
         }
         result = planRoughCut(suggestions?.length ? suggestions : detected, !Array.isArray(payload) && isRecord(payload) ? payload : {});
         if (detected.length) result.detectedFromMedia = {
           file: source, suggestions: detected, project: basename(resolve(root)),
-          versionHash: sha256File(readPath(root, source)), timeline: 'seconds_on_input', allowAutoCut: false,
+          versionHash: await sourceDigest(root, source), timeline: 'seconds_on_input', allowAutoCut: false,
         };
       } else if (stage === 'review-suggestions') {
         const payload = stageInput(stage, input);
@@ -994,6 +1083,7 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
       } else if (Object.prototype.hasOwnProperty.call(STAGES, stage)) {
         result = /** @type {any} */ (STAGES[/** @type {keyof typeof STAGES} */ (stage)])(stageInput(stage, input));
       } else throw new HttpError(422, `unknown stage: ${stage}`);
+      let planId;
       if (body.save !== false) {
         const prev = await readHostAutocut(root);
         const prevDoc = prev.ok && isRecord(prev.doc) ? prev.doc : null;
@@ -1001,84 +1091,46 @@ export async function hostAutocutRoute(req, res, root, rest, hooks = {}) {
           ? prevDoc.result
           : (prevDoc?.stage && isRecord(prevDoc?.result) ? { [prevDoc.stage]: prevDoc.result } : {});
         const mergedResult = stage === 'all' ? result : { ...prevResult, [stage]: result };
-        const filmNow = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
-        const filmHash = hashText(filmNow);
-        const points = roughCutPoints({ result: mergedResult });
-        const planId = planIdentity(filmNow, points);
-        const prevBaseline = isRecord(prevDoc?.baseline) ? prevDoc.baseline : null;
-        const samePlan = Boolean(prevBaseline && prevBaseline.planId === planId && prevBaseline.filmHash === filmHash);
-        /* A new analysis plan (different film, clips/assets or point geometry) cannot inherit old decisions. */
-        const validIds = new Set(points.map((p) => String(p?.id ?? '')));
-        const inherited = isRecord(body.decisions) ? body.decisions
-          : (samePlan && isRecord(prevDoc?.decisions) ? prevDoc.decisions : {});
-        const decisions = Object.fromEntries(Object.entries(inherited).filter(([id]) => validIds.has(id)));
-        const backupDir = roughCutBackupDir(root, planId);
-        const backupFilm = join(backupDir, FILM_FILE);
-        const hasBackup = (await readFile(backupFilm, 'utf8').catch(() => null)) !== null;
-        if (points.length && !hasBackup && (!samePlan || !prevBaseline?.filmHash || prevBaseline.filmHash === filmHash)) {
-          await mkdir(backupDir, { recursive: true });
-          await writeAtomic(backupFilm, filmNow);
-        }
-        const backedUp = (await readFile(backupFilm, 'utf8').catch(() => null)) !== null;
+        const fresh = stage === 'rough-cut' || stage === 'all';
+        const baseline = fresh ? await beginPlan(root, roughCutPoints({ result: mergedResult })) : prevDoc?.baseline;
+        planId = fresh ? baseline?.planId : undefined;
         const doc = {
-          version: 1, savedAt: new Date().toISOString(), stage,
-          result: mergedResult,
-          decisions,
-          baseline: {
-            planId, filmHash, assets: filmAssets(filmNow),
-            pointIds: [...validIds], backupDir,
-            allowDecisions: points.length > 0 && backedUp,
-          },
-          applied: samePlan ? (prevDoc?.applied ?? null) : null,
-          appliedFilmHash: samePlan ? (prevDoc?.appliedFilmHash ?? null) : null,
+          version: 1, savedAt: new Date().toISOString(), stage, result: mergedResult, baseline,
+          decisions: fresh ? {} : (prevDoc?.decisions ?? {}),
+          applied: fresh ? null : (prevDoc?.applied ?? null),
+          appliedFilmHash: fresh ? null : (prevDoc?.appliedFilmHash ?? null),
+          appliedHashes: fresh ? null : (prevDoc?.appliedHashes ?? null),
         };
         await mkdir(dirname(hostPath(root)), { recursive: true });
         await writeAtomic(hostPath(root), `${JSON.stringify(doc, null, 2)}\n`);
       }
-      return jsonThenTrue(res, 200, { ok: true, stage, result });
+      return jsonThenTrue(res, 200, { ok: true, stage, result, planId });
     }
   }
   if (parts[1] === 'decision' && parts.length === 2 && req.method === 'POST') {
+    const body = await readJson(req);
     const saved = await readHostAutocut(root);
     if (!saved.ok || !saved.doc) throw new HttpError(422, 'NO_HOST_AUTOCUT');
-    const body = await readJson(req);
+    const { planId } = body ?? {};
+    const plan = await activePlan(root, saved.doc, planId);
     const pointId = String(body?.pointId ?? '');
     const decision = String(body?.decision ?? '');
     if (!pointId || !['accept', 'restore', 'undo'].includes(decision)) throw new HttpError(400, 'pointId and decision');
     const points = roughCutPoints(saved.doc);
     if (!points.some((/** @type {any} */ p) => String(p.id) === pointId)) throw new HttpError(422, 'UNKNOWN_POINT');
-    /* Re-validate every binding before touching the film, captions, locked tracks or backup.
-       The film may legitimately be the baseline (before apply) or the recorded revision produced by the
-       last apply on this same plan; any other revision is stale and must leave everything untouched. */
-    const baseline = isRecord(saved.doc.baseline) ? saved.doc.baseline : null;
-    if (!baseline || baseline.allowDecisions === false) throw new HttpError(409, 'STALE_PLAN');
-    const planId = String(baseline.planId ?? '');
-    if (body.planId !== undefined && String(body.planId) !== planId)
-      throw new HttpError(409, 'STALE_PLAN');
-    const filmNow = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
-    const filmHash = hashText(filmNow);
-    const backupDir = roughCutBackupDir(root, planId);
-    const backupFilm = await readFile(join(backupDir, FILM_FILE), 'utf8').catch(() => null);
-    if (backupFilm === null || hashText(backupFilm) !== baseline.filmHash)
-      throw new HttpError(409, 'STALE_BACKUP');
-    if (planIdentity(backupFilm, points) !== planId || hashText(backupFilm) !== String(baseline.filmHash ?? ''))
-      throw new HttpError(409, 'STALE_PLAN');
-    if (filmHash !== baseline.filmHash && filmHash !== saved.doc.appliedFilmHash)
-      throw new HttpError(409, 'STALE_FILM');
     const decisions = { ...(isRecord(saved.doc.decisions) ? saved.doc.decisions : {}), [pointId]: decision };
     /** @type {any} */
     let applied = { applied: false, spans: [], filmChanged: false, cuesShifted: 0, removedMs: 0 };
-    if (body.apply !== false) applied = await applyRoughCutToFilm(root, saved.doc, decisions, { backupDir });
-    if (applied.reason === 'STALE_BACKUP') throw new HttpError(409, 'STALE_BACKUP');
+    if (body.apply !== false) applied = await applyRoughCutToFilm(root, saved.doc, decisions, plan);
     let exportJobId = null, exportError = null;
     if (decision === 'accept' && applied.filmChanged && body.export !== false && hooks.queueExport) {
       try { exportJobId = await hooks.queueExport(); }
       catch (e) { exportError = String(/** @type {any} */ (e)?.message ?? e); }
     }
-    const finalFilm = await readFile(join(root, FILM_FILE), 'utf8').catch(() => '');
     const doc = {
       ...saved.doc, decisions, applied,
-      appliedFilmHash: body.apply === false ? baseline.filmHash : hashText(finalFilm),
+      appliedFilmHash: applied.filmHash ?? saved.doc.appliedFilmHash,
+      appliedHashes: applied.hashes ?? saved.doc.appliedHashes,
       savedAt: new Date().toISOString(),
     };
     await writeAtomic(hostPath(root), `${JSON.stringify(doc, null, 2)}\n`);

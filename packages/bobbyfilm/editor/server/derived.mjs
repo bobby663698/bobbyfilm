@@ -591,7 +591,7 @@ async function streamedPeaks(args, slots = SLOTS) {
   slots.busy++;
   try {
     return await new Promise((resolve, reject) => {
-      const child = spawn('ffmpeg', ['-hide_banner', ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const child = spawn(ffmpegBin(), ['-hide_banner', ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       const counter = peakCounter();
       let err = '';
       child.stdout.on('data', counter.add);

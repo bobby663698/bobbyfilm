@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { gitBinary, gitRun, openRepo, readBlobs } from './history-store.mjs';
 
-const portable = 'C:/Users/JIKU/AppData/Local/Programs/WorkBuddy/versions/5.13.2/resources/vendor/PortableGit/cmd/git.exe';
+const portable = process.env.BOBBYFILM_GIT ?? fileURLToPath(new URL(
+  '../../../../apps/desktop/.release/win-x64/runtime/git/cmd/git.exe', import.meta.url));
 
-test('gitBinary prefers an explicit packaged git and ignores a missing override', () => {
+test('gitBinary prefers an explicit packaged git and ignores a missing override', (t) => {
+  if (!existsSync(portable)) return t.skip('no portable Git in this checkout');
   const old = process.env.BOBBYFILM_GIT;
   try {
     process.env.BOBBYFILM_GIT = portable;
@@ -19,8 +22,8 @@ test('gitBinary prefers an explicit packaged git and ignores a missing override'
   }
 });
 
-test('version history runs with an empty PATH when the app ships its own git', async () => {
-  if (!existsSync(portable)) return;
+test('version history runs with an empty PATH when the app ships its own git', async (t) => {
+  if (!existsSync(portable)) return t.skip('no portable Git in this checkout');
   const oldGit = process.env.BOBBYFILM_GIT;
   const oldPath = process.env.PATH;
   try {

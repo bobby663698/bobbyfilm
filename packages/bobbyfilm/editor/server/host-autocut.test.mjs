@@ -134,13 +134,13 @@ test('route persists stage results and keeps rough-cut decisions undoable', asyn
     assert.equal(saved.doc.version, 1);
     assert.equal(typeof (await readFile(join(dir, HOST_AUTOCUT_FILE), 'utf8')), 'string');
 
-    const req2 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId: 'a', decision: 'accept' })); } };
+    const req2 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ planId: res.body.planId, pointId: 'a', decision: 'accept' })); } };
     const res2 = t();
     assert.equal(await hostAutocutRoute(req2, res2, dir, 'host-autocut/decision'), true);
     assert.equal(res2.body.decisions.a, 'accept');
     assert.equal(res2.body.undoable, true);
 
-    const req3 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId: 'a', decision: 'undo' })); } };
+    const req3 = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ planId: res.body.planId, pointId: 'a', decision: 'undo' })); } };
     const res3 = t();
     assert.equal(await hostAutocutRoute(req3, res3, dir, 'host-autocut/decision'), true);
     assert.equal(res3.body.decisions.a, 'undo');
@@ -229,6 +229,9 @@ test('accepting a rough cut edits the real film, shifts VTT cues, restores on un
       + '  <video id="v2" src="assets/b.mp4#t=0,5" at="10"></video>\n'
       + '</section><track kind="captions" src="captions/a.vtt"></body></html>\n';
     const originalVtt = 'WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nA\n\n00:00:11.000 --> 00:00:13.000\nB\n';
+    await mkdir(join(dir, 'assets'));
+    await writeFile(join(dir, 'assets/a.mp4'), 'a');
+    await writeFile(join(dir, 'assets/b.mp4'), 'b');
     await writeFile(join(dir, 'bobbyfilm.html'), originalFilm);
     await mkdir(join(dir, 'captions'));
     await writeFile(join(dir, 'captions/a.vtt'), originalVtt);
@@ -238,7 +241,7 @@ test('accepting a rough cut edits the real film, shifts VTT cues, restores on un
       assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut', hooks), true);
       return res.body;
     };
-    await post({ stage: 'rough-cut', input: { suggestions: [
+    const { planId } = await post({ stage: 'rough-cut', input: { suggestions: [
       { id: 'a', startMs: 1000, endMs: 3000, category: 'slate', reason: '开拍口令', confidence: 0.98,
         context: { userConfirmedSlate: true } },
       { id: 'b', startMs: 4000, endMs: 5000, category: 'pause', reason: '口播回答', confidence: 0.99,
@@ -248,7 +251,7 @@ test('accepting a rough cut edits the real film, shifts VTT cues, restores on un
     let queued = 0;
     const decision = async (pointId, d, hooks) => {
       const res = t();
-      const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ pointId, decision: d })); } };
+      const req = { method: 'POST', async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ planId, pointId, decision: d })); } };
       assert.equal(await hostAutocutRoute(req, res, dir, 'host-autocut/decision', hooks), true);
       return res.body;
     };

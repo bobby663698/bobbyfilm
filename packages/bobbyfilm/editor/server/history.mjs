@@ -355,9 +355,12 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
     const removed = await readDeletedVersions(gitDir);
     removed.delete(head);
     const now = Date.now();
-    for (const [id, entry] of [...removed]) if (!Number.isFinite(entry.at) || now - entry.at > HISTORY_WINDOW_MS) removed.delete(id);
-    const extra = includeDeletedCount ? { deletedCount: removed.size } : {};
-    if (deleted && !removed.size) return { versions: [], more: false, ...extra };
+    // Expiry hides a record from trash, but its removal still excludes it from the active graph.
+    const recoverable = deleted || includeDeletedCount
+      ? [...removed].filter(([, entry]) => now - entry.at <= HISTORY_WINDOW_MS).map(([id]) => id)
+      : [];
+    const extra = includeDeletedCount ? { deletedCount: recoverable.length } : {};
+    if (deleted && !recoverable.length) return { versions: [], more: false, ...extra };
     /** @type {Map<string, string>} */
     const names = new Map();
     const refs = await git(root, ['for-each-ref', '--sort=creatordate', '--format=%(objectname)%1f%(*objectname)%1f%(refname:strip=2)', 'refs/tags']);
@@ -368,7 +371,7 @@ export function log(root, { limit = 50, deleted = false, includeDeletedCount = f
     }
     const format = '--format=%H%x1f%P%x1f%ct%x1f%s%x1f%b%x1e';
     const out = deleted
-      ? await git(root, ['log', '--no-walk=sorted', format, '--stdin', '--'], { input: [...removed.keys()].join('\n') + '\n' })
+      ? await git(root, ['log', '--no-walk=sorted', format, '--stdin', '--'], { input: recoverable.join('\n') + '\n' })
       : await git(root, ['log', '--date-order', `--max-count=${limit + removed.size + 1}`, format, ...ALL_VERSIONS, '--']);
     /** @type {Version[]} */
     const versions = [];
