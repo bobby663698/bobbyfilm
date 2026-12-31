@@ -66,7 +66,7 @@ import {
 import {
   COVER_FRAME_W, CoverError, HttpError, exportsRoot, keepAside, listProjects, openProject, projectById, readCover, reveal, servable, setCover, trashFile,
 } from 'bobbyfilm/plugin-server';
-import { recentExports, rememberExport } from './server/export-history.mjs';
+import { exportsForReview, recordFinished, flushExportHistory, reviewFile } from './server/export-history.mjs';
 import { screeningRoute } from './server/screening.mjs';
 import { createBatches, freeSpaceOf } from './server/batches.mjs';
 import { previewAssist, assetResolverFor } from './server/assist-preview.mjs';
@@ -328,6 +328,7 @@ export async function close() {
   for (const project of await listProjects().catch(() => [])) cancelPreviews(project.path);
   await closePageFrames();
   await exporting;
+  await flushExportHistory();
   /* whatever the stop interrupted stays waiting in the saved queue for the next launch */
   await batchQueue?.settleShutdown();
 }
@@ -407,6 +408,7 @@ export default (editor) => {
   const exports = exportQueue = createExports({ onChange: (job) => {
     batchQueue?.jobChanged(job);
     const at = exportRoots.get(job.project);
+    if (at) recordFinished(at, job);
     /* a failed or cancelled community render restores the previous delivered video BEFORE listeners are told it
        ended: otherwise a listener that sees `failed` can check the project folder and find the old render missing */
     if (rendersAside.has(job.id) && job.status !== 'waiting' && job.status !== 'running') {
@@ -607,6 +609,7 @@ export default (editor) => {
       const project = await editor.project(params.project);
       const view = url.searchParams.get('view');
       if (view === 'queue') return { exports: exports.list(project.id) };
+      if (view === 'history') return { exports: await exportsForReview(project.id,project.path,exports.list(project.id)) };
       if (view === 'captions') return await exports.captionInfo(project.path);
       if (view === 'project') return await projectSizes(project.path);
       if (view === 'space') {
@@ -857,8 +860,8 @@ export default (editor) => {
     ...answered('transition-pages', ['POST'], (req, res, at, rest) => transitionPageRoutes(req, res, at, rest)),
     /* screening records, notes and revision sheet (screening.mjs), shared with the independent screening window */
     ...answered('screening', ['GET', 'POST'], (req, res, at, rest, _url, projectId) =>
-      batchRefine.serial(at, () => screeningRoute(req, res, at, rest, editor.readJson, {
-        project: projectId, jobs: exports.list(projectId),
+      batchRefine.serial(at, async () => screeningRoute(req, res, at, rest, editor.readJson, {
+        project: projectId, jobs: await exportsForReview(projectId,at,exports.list(projectId)),
         captions: async () => (await (await import('./server/captions.mjs')).subtitlesForExport(at)).cues,
       }))),
     /* renders of the stretches the preview played late, asked for when not made yet: each one's name and state, at
@@ -1018,9 +1021,9 @@ export default (editor) => {
     /* One evidence frame of a registered output, served from its real file (which can be outside the project, in the
        exports folder). Only an id this project actually exported is accepted. */
     'GET /projects/:project/reviews/:outputId/frame': async ({ params, url, res }) => {
-      const job = exports.list(params.project).find((j) => j.id === params.outputId);
-      if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
-      const file = String(job.outputs?.[0] ?? job.out ?? '');
+      const file = await reviewFile(params.project,await root(params.project),exports.list(params.project),
+        params.outputId,url.searchParams.get('v'));
+      if (!file) throw new editor.HttpError(404, 'that export is not registered in this project');
       if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
       const jpeg = await reviewFrameJpeg(file, Number(url.searchParams.get('ms')) || 0, Number(url.searchParams.get('w')) || 360);
       if (!jpeg) throw new editor.HttpError(400, 'could not read a frame of that export');
@@ -1085,10 +1088,10 @@ export default (editor) => {
       return { ...map, reportRev: report?.projectRev ?? null, projectRev, reportFound: Boolean(report) };
     },
     /* 连续回放：把本工程登记的成片按 Range 流式交给浏览器，播放器自行 seek/循环/逐帧/听音。 */
-    'GET /projects/:project/reviews/:outputId/media': async ({ params, req, res }) => {
-      const job = exports.list(params.project).find((j) => j.id === params.outputId);
-      if (!job) throw new editor.HttpError(404, 'that export is not registered in this project');
-      const file = String(job.outputs?.[0] ?? job.out ?? '');
+    'GET /projects/:project/reviews/:outputId/media': async ({ params, req, res, url }) => {
+      const file = await reviewFile(params.project,await root(params.project),exports.list(params.project),
+        params.outputId,url.searchParams.get('v'));
+      if (!file) throw new editor.HttpError(404, 'that export is not registered in this project');
       if (!file || !existsSync(file)) throw new editor.HttpError(404, 'that export output is not there any more');
       return await reviewServeMedia({ file, req, res });
     },

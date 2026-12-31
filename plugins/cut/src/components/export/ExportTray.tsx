@@ -12,7 +12,6 @@ import {
 import { capCutDraftHints } from '../../lib/nle-settings';
 import { destinationAccessKey } from '../../lib/destination-access';
 import { ReviewPanel } from './ReviewPanel';
-import { ReviewCenter } from './ReviewCenter';
 
 /* A card stays until the person closes it: a finished export is found where it was left, its file one click away.
    Closed, the tray is gone until the next export, under whose card the earlier ones are listed (kept by the film
@@ -42,7 +41,7 @@ export interface ExportTrayHandle {
 /**
  * `onError`: a finished export that could not be opened or shown (its file moved or deleted since), in a sentence.
  */
-export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onError?: (message: string) => void; follows?: readonly string[]; onLocate?: (projectId: string, ms: number) => void }>(function ExportTray({ projectId, onError, follows, onLocate }, ref) {
+export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string; onReview: () => void; onError?: (message: string) => void; follows?: readonly string[]; onLocate?: (projectId: string, ms: number) => void }>(function ExportTray({ projectId, onReview, onError, follows, onLocate }, ref) {
   const t = useT();
   const fileAction = (run: Promise<void>) => {
     void run.catch((error) => onError?.(t(error?.code === 'export-open-failed' ? 'plugin.cut.exportTray.openFailed' : 'plugin.cut.exportTray.fileGone')));
@@ -51,7 +50,6 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   const [open, setOpen] = React.useState(false);
   const [phoneJob, setPhoneJob] = React.useState<{ id: string; name: string; project?: string } | null>(null);
   const [reviewJob, setReviewJob] = React.useState<{ id: string; name: string; file: string; project?: string } | null>(null);
-  const [reviewCenter, setReviewCenter] = React.useState(false);
   const id = React.useId();
   const trigger = React.useRef<HTMLButtonElement>(null);
   const panel = React.useCallback((node: HTMLElement | null) => { node?.focus({ preventScroll: true }); }, []);
@@ -189,10 +187,14 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
   }, [projectId, t]);
 
   const visible = jobs.filter((job) => !job.previousSession && !dismissed.has(job.id));
-  /* 批量审片中心一旦打开就保持渲染：它读的是全部历史报告，不依赖当前是否有可见的导出卡片。 */
-  if (!visible.length) {
-    return reviewCenter ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenter(false)} /> : null;
-  }
+  // Keep one review action available before the first export and after dismissing the queue.
+  const review = <button type="button" data-review-center-button="" data-export-review-center=""
+    title={t('plugin.cut.reviewCenter.title')} aria-label={t('plugin.cut.reviewCenter.title')}
+    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+    onClick={() => { setOpen(false); onReview(); }}>
+    <ScanEye size={16} /><span className="max-[940px]:hidden">{t('plugin.cut.reviewCenter.open')}</span>
+  </button>;
+  if (!visible.length) return review;
   const historical = jobs.filter((job) => job.previousSession || dismissed.has(job.id));
   const active = visible.filter(jobIsActive);
   const stopping = active.filter(cancelling).length;
@@ -218,6 +220,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
 
   return (
     <>
+    {!open && review}
     <Popover open={open} onOpenChange={setOpen} align="end" clampToViewport layer={10060}
       onEscapeKeyDown={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); }}
       trigger={
@@ -234,17 +237,7 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
           {icon}
           <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-[var(--text)]">{headline}</span>
-          <button
-            type="button"
-            data-export-review-center=""
-            onClick={() => { setReviewCenter(true); setOpen(false); }}
-            title={t('plugin.cut.reviewCenter.title')}
-            aria-label={t('plugin.cut.reviewCenter.title')}
-            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-          >
-            <ScanEye size={13} />
-            {t('plugin.cut.reviewCenter.open')}
-          </button>
+          {open && review}
           {!active.length && (
             <button
               type="button"
@@ -360,7 +353,6 @@ export const ExportTray = React.forwardRef<ExportTrayHandle, { projectId: string
         onLocate={(ms) => onLocate?.(reviewJob.project ?? projectId, ms)}
       />
     ) : null}
-    {reviewCenter ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenter(false)} /> : null}
     </>
   );
 });

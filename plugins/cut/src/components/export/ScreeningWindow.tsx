@@ -8,7 +8,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronUp, ClipboardList, Columns2, Download, RefreshCw, Sparkles, X } from 'lucide-react';
 
-import { useT } from 'bobbyfilm/editor/react';
+import { useLanguage, useT } from 'bobbyfilm/editor/react';
 import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui';
 import { filmApi } from '@bobbyfilm/film/page';
 
@@ -50,6 +50,15 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
 }) {
   const t = useT();
   const x = (key: string) => t(`plugin.cut.screening.${key}`);
+  const lang = useLanguage();
+  const messages: Record<string, string[]> = {
+    'zh-CN':['转到返修','当前版本与批注不匹配，请重新检查','勾选两条成片进行同步对比'],
+    en:['Open for revision','This note no longer matches the current version.','Select two exports to compare in sync'],
+    es:['Ir a la revisión','Esta nota ya no coincide con la versión actual.','Selecciona dos vídeos para compararlos en sincronía'],
+    ja:['修正に移動','現在のバージョンとコメントが一致しません。','動画を2本選んで同期比較'],
+    ko:['수정으로 이동','현재 버전과 메모가 일치하지 않습니다.','동기화 비교할 영상 두 개 선택'],
+  };
+  const [refineLabel, staleLabel, pairLabel] = messages[lang] ?? messages.en;
   const stateLabel = (value: string) => {
     const state = STATES.find(s => s === value) ?? 'pending';
     return x('state' + state.charAt(0).toUpperCase() + state.slice(1));
@@ -67,6 +76,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   const [bilingual, setBilingual] = React.useState(true);
   const autoNext = React.useRef('');
   const compareSeq = React.useRef(0);
+  const compareControl = React.useRef<HTMLButtonElement>(null);
   const sourceVideo = React.useRef<HTMLVideoElement>(null);
   const [author, setAuthor] = React.useState('');
   const [sheet, setSheet] = React.useState('');
@@ -74,6 +84,12 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   const video = React.useRef<HTMLVideoElement>(null);
   const modifiedVideo = React.useRef<HTMLVideoElement>(null);
 
+  // A bookmark can only select the identical export, never a replacement with the same title.
+  const bookmarkKey = 'bobbyfilm.screening.resume.v1.' + projectId;
+  const bookmark = React.useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(bookmarkKey) ?? 'null'); } catch { return null; }
+  }, [bookmarkKey]);
+  const restored = React.useRef(false);
   const load = React.useCallback(async () => {
     setBusy(true); setError('');
     try {
@@ -82,16 +98,23 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
       setSelected(got.selection ?? []);
       setCurrentId((was) => {
         const items = got.visible ?? got.items ?? [];
-        return items.some((it) => idOf(it) === was) ? was : idOf(items[0] ?? {});
+        if (items.some((it) => idOf(it) === was)) return was;
+        const last = !was && items.find(it => it.registeredExport && it.id === bookmark?.id && it.version === bookmark?.version);
+        return idOf(last || items[0] || {});
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setBusy(false); }
-  }, [projectId]);
+  }, [projectId, bookmark]);
   React.useEffect(() => { void load(); }, [load]);
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !compareOpen) { e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.fullscreenElement) return;
+      e.stopPropagation();
+      if (compareOpen) { setCompareOpen(false); compareControl.current?.focus(); }
+      else onClose();
+    };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, compareOpen]);
@@ -119,20 +142,31 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   const captions = current?.registeredExport && !current.useProjectCues ? [] : (store?.cues ?? []);
   const playback = current?.registeredExport ? exportUrl(projectId, current, 'media') :
     (currentFile ? mediaUrl(projectId, currentFile) : undefined);
+  const pair = selected.map(id => items.find(it => it.id === id && it.registeredExport)).filter(Boolean);
+  const paired = pair.length === 2 && selected.length === 2 && pair.some(it => it.id === current?.id) && pair[0].id !== pair[1].id;
+  // Keep the selected film's player, controls, focus and playhead when B joins it.
+  const other = paired ? pair.find(it => it.id !== current?.id) : null;
   const originalFile = fileOf(current?.originalVersion) || currentFile;
   const modifiedFile = fileOf(current?.modifiedVersion) || currentFile;
-  const canCompare = Boolean(
+  const canCompare = paired || Boolean(
     current?.originalVersion && current?.modifiedVersion &&
     String(current.originalVersion.id ?? current.originalVersion) !== String(current.modifiedVersion.id ?? current.modifiedVersion),
   );
+  const comparing = canCompare && compareOpen;
+  const legacyCompare = comparing && !paired;
+  const playerBox = {height:'min(100%, 177.777778cqw, 54vh)',width:'min(100%, 56.25cqh, 30.375vh)'};
   const frameMs = bindTime ? Math.round(currentMs) : (Number(manualMs) || 0);
 
+  const remember = (at: number) => {
+    if (!current?.registeredExport || !Number.isFinite(at)) return;
+    try { localStorage.setItem(bookmarkKey, JSON.stringify({id:current.id, version:current.version, at})); } catch { /* storage disabled */ }
+  };
   const pick = (item: any, autoplay = false) => {
     autoNext.current = autoplay ? idOf(item) : '';
     setCurrentId(idOf(item));
     setCurrentMs(0);
     setCompareOpen(false);
-    if (video.current) { video.current.pause(); video.current.currentTime = 0; }
+    if (video.current) { video.current.pause(); if (item.id === current?.id) video.current.currentTime = 0; }
   };
   const step = (delta: number) => {
     const at = items.findIndex((it) => idOf(it) === idOf(current));
@@ -145,6 +179,13 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
     if (at >= 0 && items[at + 1]) pick(items[at + 1], true);
   };
   const ready = (el: HTMLVideoElement) => {
+    if (!restored.current && current?.registeredExport && current.id === bookmark?.id && current.version === bookmark?.version &&
+        Number.isFinite(bookmark?.at) && bookmark.at > 0 && bookmark.at < el.duration * 1000) {
+      el.currentTime = bookmark.at / 1000;
+      setCurrentMs(bookmark.at);
+    }
+    restored.current = true;
+    remember(Math.round(el.currentTime * 1000));
     if (current && autoNext.current === idOf(current)) {
       autoNext.current = '';
       void el.play().catch(() => { /* The player remains available if autoplay is blocked. */ });
@@ -152,7 +193,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   };
   const seek = (ms: number) => {
     if (video.current) video.current.currentTime = Math.max(0, ms) / 1000;
-    setCurrentMs(Math.max(0, ms));
+    setCurrentMs(Math.max(0, ms)); remember(ms);
   };
   const setFilter = async (filter: string) => {
     const r = await post({ action: 'filter', filter });
@@ -165,6 +206,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
     setInfo('');
   };
   const persistSelection = async (ids: string[]) => {
+    setCompareOpen(false);
     setSelected(ids);
     await post({ action: 'selection', ids });
     setInfo('');
@@ -214,13 +256,47 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
     onAiReview?.(scope, ids, rangeMs);
   };
   const onPlayTime = () => {
-    if (video.current) setCurrentMs(Math.round(video.current.currentTime * 1000));
+    if (video.current) {
+      const at = Math.round(video.current.currentTime * 1000);
+      setCurrentMs(at); remember(at);
+    }
+  };
+  const canForward = (item:any, n:any) => item?.registeredExport && item.canRefine && item.state !== 'approved' &&
+    n.projectId === projectId && n.itemId === item.id && n.sourceVersion === item.version &&
+    n.state !== 'approved' && Number.isSafeInteger(n.frameMs) && n.frameMs >= 0 && Boolean(n.note?.trim());
+  const forward = async (n:any) => {
+    const active = video.current;
+    if (!active || busy) return;
+    setBusy(true);
+    try {
+      const latest = await filmApi.screening(projectId) as Store;
+      const item = latest.items.find(it => it.id === current?.id);
+      const saved = latest.notes.find(note => note.id === n.id);
+      if (active !== video.current || !saved || !canForward(item,saved) || saved.note !== n.note ||
+          saved.frameMs !== n.frameMs || !(saved.frameMs < active.duration * 1000)) throw new Error(staleLabel);
+      active.pause();
+      onClose();
+      window.dispatchEvent(new CustomEvent('bobbyfilm:refine-note', {
+        detail:{projectId,atMs:saved.frameMs,text:saved.note},
+      }));
+    } catch { setError(staleLabel); } finally { setBusy(false); }
   };
   const syncComparison = async () => {
-    const first = sourceVideo.current, second = modifiedVideo.current;
+    const first = paired ? video.current : sourceVideo.current, second = modifiedVideo.current;
     if (!first || !second || !canCompare || !compareOpen || !second.readyState) return;
     const seq = ++compareSeq.current;
     try {
+      if (paired) {
+        // Explicitly selected files share wall-clock time, without inventing cut anchors.
+        const at = Math.min(first.currentTime, second.duration);
+        if (Math.abs(second.currentTime - at) > 0.06 || first.paused) second.currentTime = at;
+        if (first.paused || at >= second.duration) second.pause();
+        else {
+          second.playbackRate = first.playbackRate;
+          if (second.paused) await second.play();
+        }
+        return;
+      }
       const mapped = await filmApi.screeningPost(projectId, { action: 'compare', original: current.originalVersion,
         modified: current.modifiedVersion, atMs: Math.round(first.currentTime * 1000) });
       if (compareSeq.current !== seq || second !== modifiedVideo.current) return;
@@ -279,7 +355,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
                         <span className="block truncate font-medium">{String(it.title ?? file ?? id)}</span>
                         <span className="block text-[11px] text-[var(--muted)]">{x(`state${String(it.state ?? 'pending').charAt(0).toUpperCase()}${String(it.state ?? 'pending').slice(1)}`)}</span>
                       </span>
-                      <input type="checkbox" checked={selected.includes(id)} onClick={(e) => e.stopPropagation()}
+                      <input type="checkbox" title={pairLabel} checked={selected.includes(id)} onClick={(e) => e.stopPropagation()}
                         onChange={() => void persistSelection(selected.includes(id) ? selected.filter((k) => k !== id) : [...selected, id])} />
                     </button>
                   );
@@ -293,17 +369,42 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
               <span className="truncate text-[12px] font-medium">{current ? String(current.title ?? currentFile ?? idOf(current)) : '—'}</span>
               <button type="button" className="rounded border border-[var(--border)] px-2 py-0.5 text-[11px]" onClick={() => step(1)} disabled={!current || items.indexOf(current) >= items.length - 1}><ChevronDown size={12} />{x('next')}</button>
             </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <div className="aspect-[9/16] max-h-[54vh] w-auto max-w-full overflow-hidden rounded-md bg-black">
-                <video key={draftKey} ref={video} onEnded={advance} onLoadedMetadata={e => ready(e.currentTarget)} className="h-full w-full object-contain" src={playback}
-                  controls playsInline preload="metadata" onTimeUpdate={onPlayTime} />
+            <div className={`grid min-h-0 w-full flex-1 gap-2 ${comparing ? 'grid-cols-2' : 'grid-cols-1'}`}
+              data-screening-compare={comparing ? '' : undefined}>
+              <div className="flex min-h-0 min-w-0 flex-col gap-1">
+                {comparing && <div className="truncate text-center text-[11px] text-[var(--muted)]">{paired ? current?.title : x('compareSync')}</div>}
+                <div className="flex min-h-0 flex-1 items-center justify-center" style={{containerType:'size'}}>
+                  <video key={draftKey} ref={video} onEnded={advance} onLoadedMetadata={e => ready(e.currentTarget)}
+                    style={playerBox}
+                    className={`rounded-md bg-black object-contain ${legacyCompare ? 'hidden' : ''}`} src={playback}
+                    controls playsInline preload="metadata"
+                    onTimeUpdate={() => {onPlayTime(); if (paired && comparing) void syncComparison();}}
+                    onSeeked={() => {onPlayTime(); if (paired && comparing) void syncComparison();}}
+                    onPlay={() => {if (paired && comparing) void syncComparison();}}
+                    onRateChange={() => {if (paired && comparing) void syncComparison();}}
+                    onPause={() => {if (paired && comparing) {modifiedVideo.current?.pause(); void syncComparison();}}} />
+                  {legacyCompare && <video ref={sourceVideo} onTimeUpdate={() => void syncComparison()} onSeeked={() => void syncComparison()}
+                    onPlay={() => void syncComparison()} onRateChange={() => void syncComparison()} onPause={() => { modifiedVideo.current?.pause(); void syncComparison(); }}
+                    className="h-full w-full rounded-md bg-black object-contain"
+                    src={originalFile ? mediaUrl(projectId, originalFile) : undefined} controls playsInline preload="metadata" />}
+                </div>
               </div>
+              {comparing && <div className="flex min-h-0 min-w-0 flex-col gap-1">
+                <div className="truncate text-center text-[11px] text-[var(--muted)]">{paired ? other?.title : x('compare')}</div>
+                <div className="flex min-h-0 flex-1 items-center justify-center" style={{containerType:'size'}}>
+                  <video ref={modifiedVideo} muted onLoadedMetadata={() => void syncComparison()}
+                    style={paired ? playerBox : {height:'100%',width:'100%'}}
+                    className="rounded-md bg-black object-contain"
+                    src={paired ? exportUrl(projectId,other,'media') : modifiedFile ? mediaUrl(projectId, modifiedFile) : undefined} playsInline preload="metadata" />
+                </div>
+              </div>}
             </div>
             <div className="flex w-full flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
               <label className="flex items-center gap-1"><input type="checkbox" checked={bindTime} onChange={(e) => setBindTime(e.target.checked)} />{x('bindTime')}</label>
               <label className="flex items-center gap-1"><input type="checkbox" checked={playNext} onChange={e => setPlayNext(e.target.checked)} />{x('playNext')}</label>
               <span>{fmt(frameMs)}</span>
-              {canCompare ? <button type="button" className="flex items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5" onClick={() => { video.current?.pause(); setCompareOpen(v => !v); }}><Columns2 size={12} />{x('compare')}</button> : null}
+              {canCompare ? <button data-screening-compare-toggle="" type="button" ref={compareControl} aria-pressed={comparing}
+                className="flex max-w-full items-center gap-1 rounded border border-[var(--border)] px-2 py-0.5 aria-pressed:bg-[var(--accent)] aria-pressed:text-white" onClick={() => { video.current?.pause(); setCompareOpen(v => !v); }}><Columns2 size={12} />{x('compare')}</button> : null}
             </div>
           </div>
 
@@ -348,24 +449,14 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
                     </span>
                     <span className="mt-1 block whitespace-pre-wrap text-[12px]">{String(n.note ?? '')}</span>
                   </button>
+                  {canForward(current,n) && <button type="button" data-screening-refine-note={n.id}
+                    className="mt-1 rounded border border-[var(--border)] px-2 py-1 text-[11px]" disabled={busy}
+                    onClick={() => void forward(n)}>{refineLabel}</button>}
                 </div>
               ))}
             </div>
           </div>
         </div>
-
-        {compareOpen && canCompare ? (
-          <div className="grid grid-cols-2 gap-2 shrink-0 rounded-lg border border-[var(--border)] p-2" data-screening-compare>
-            <div className="text-center text-[11px] text-[var(--muted)]">{x('compareSync')}</div>
-            <div className="text-center text-[11px] text-[var(--muted)]">{x('compare')}</div>
-            <video ref={sourceVideo} onTimeUpdate={() => void syncComparison()} onSeeked={() => void syncComparison()}
-              onPlay={() => void syncComparison()} onPause={() => modifiedVideo.current?.pause()}
-              className="aspect-[9/16] max-h-[34vh] w-full bg-black object-contain"
-              src={originalFile ? mediaUrl(projectId, originalFile) : undefined} controls playsInline preload="metadata" />
-            <video ref={modifiedVideo} muted onLoadedMetadata={() => void syncComparison()} className="aspect-[9/16] max-h-[34vh] w-full bg-black object-contain"
-              src={modifiedFile ? mediaUrl(projectId, modifiedFile) : undefined} playsInline preload="metadata" />
-          </div>
-        ) : null}
 
         {sheet ? <pre className="max-h-24 overflow-auto rounded-lg border border-[var(--border)] p-2 text-[11px] whitespace-pre-wrap [overflow-wrap:anywhere]" data-screening-sheet>{sheet}</pre> : null}
         {(error || info) && <div className={`text-[12px] ${error ? 'text-red-400' : 'text-[var(--muted)]'}`}>{error || info}</div>}

@@ -299,6 +299,24 @@ async function captionMtime(root) {
   return modified;
 }
 
+/** Re-identify the file at serve time, using the same version as notes and approvals. @param {any} job */
+export async function screeningVersion(job) {
+  const file = job.outputs?.[0] ?? job.out;
+  if (typeof file !== 'string' || !isAbsolute(file) || /^(?:\\\\|\/\/)|\0/.test(file) ||
+    !/\.(?:mp4|mov|webm|m4v|mkv)$/i.test(file) || file.split(/[\\/]/).includes('..')) return null;
+  const info = await lstat(file, { bigint: true }).catch(() => null);
+  if (!info?.isFile() || !info.ino || info.size <= 0n || (job.bytes > 0 && Number(info.size) !== job.bytes)) return null;
+  const version = createHash('sha256').update(JSON.stringify([job.project, job.id, file, job.at, job.finishedAt,
+    String(info.dev), String(info.ino), String(info.size), String(info.mtimeNs), String(info.ctimeNs)])).digest('hex');
+  return version;
+}
+
+/** @param {string} root */
+export async function screeningTimeline(root) {
+  const film = await readFile(join(root, 'bobbyfilm.html'));
+  return createHash('sha256').update(film).digest('hex');
+}
+
 /** Only server-side queue jobs can name a file. Never return the path or make a stale approval playable.
  * @param {string} root @param {any} saved @param {ScreeningContext} source */
 async function registered(root, saved, source, checkCaptions = false) {
@@ -308,24 +326,24 @@ async function registered(root, saved, source, checkCaptions = false) {
   const seen = new Set();
   const modified = checkCaptions && source.jobs.length
     ? await captionMtime(root).catch(() => Infinity) : Infinity;
+  const timeline = Number.isFinite(modified) && source.jobs.some(job => job?.screeningTimeline)
+    ? await screeningTimeline(root).catch(() => null) : null;
   for (const job of source.jobs) {
     if (job?.project !== source.project || job.status !== 'done' || job.kind !== 'video' ||
         typeof job.id !== 'string' || !/^[\w-]{1,128}$/.test(job.id) || seen.has(job.id)) continue;
     seen.add(job.id);
     const file = job.outputs?.[0] ?? job.out;
-    if (typeof file !== 'string' || !isAbsolute(file) || /^(?:\\\\|\/\/)|\0/.test(file) ||
-        !/\.(?:mp4|mov|webm|m4v|mkv)$/i.test(file) || file.split(/[\\/]/).includes('..')) continue;
-    const info = await lstat(file, { bigint: true }).catch(() => null);
-    if (!info?.isFile() || !info.ino || info.size <= 0n || (job.bytes > 0 && Number(info.size) !== job.bytes)) continue;
-    const version = createHash('sha256').update(JSON.stringify([source.project, job.id, file, job.at, job.finishedAt,
-      String(info.dev), String(info.ino), String(info.size), String(info.mtimeNs), String(info.ctimeNs)])).digest('hex');
+    const version = await screeningVersion(job);
+    if (!version || ((job.previousSession || job.screeningVersion) && job.screeningVersion !== version)) continue;
     const id = 'export:' + job.id + ':' + version;
     const prior = known.get(id);
     known.delete(id);
     const state = prior?.version === version && prior?.outputId === job.id ? prior.state : 'pending';
+    const full = !job.ask?.range && !job.ask?.ranges && !job.ask?.clip && modified <= job.at;
+    const matches = !job.screeningTimeline || timeline === job.screeningTimeline;
     items.push({ id, registeredExport: true, outputId: job.id, title: basename(file), state, version,
       // Never put the current whole-film transcript on a different range or a later edit.
-      useProjectCues: !job.ask?.range && !job.ask?.ranges && !job.ask?.clip && modified <= job.at });
+      canRefine: Boolean(full && job.screeningTimeline && timeline && matches), useProjectCues: full && matches });
   }
   // The original records survive later saves, but cannot be selected as the replacement's approval.
   return { items, history: [...known.values()] };
@@ -357,7 +375,7 @@ export async function screeningRoute(req, res, root, rest, readJson, source) {
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
   const store = await readScreening(root);
   const cues = req.method === 'GET' ? await source?.captions?.().then(screeningCues).catch(() => undefined) : undefined;
-  const linked = source ? await registered(root, store, source, Boolean(cues?.length)) : null;
+  const linked = source ? await registered(root, store, source, req.method !== 'GET' || !source.captions || cues !== undefined) : null;
   if (linked) store.items = linked.items;
   const persist = (/** @type {any} */ next) => writeScreening(root, linked ? { ...next, items: [...next.items, ...linked.history] } : next);
   if (req.method === 'GET') {

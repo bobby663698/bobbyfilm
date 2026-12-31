@@ -12,13 +12,16 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, ClipboardList, Clock3, Loader2, RefreshCw, X } from 'lucide-react';
 
-import { useT } from 'bobbyfilm/editor/react';
-import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui';
+import { useLanguage, useProject, useT } from 'bobbyfilm/editor/react';
+import { reviewText, clock, type LocateReview } from './source-review';
+import { BatchRefinePanel, LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui';
 import { filmApi, listExports, type FilmReview } from '@bobbyfilm/film/page';
 import { aggregateReviews, summarize, type ReviewRow } from '../../lib/review-center';
 import { ReviewPanel } from './ReviewPanel';
 import { ScreeningWindow } from './ScreeningWindow';
 
+const SourceReview=React.lazy(()=>import('./SourceReview'));
+type NoteRequest={ projectId:string; atMs:number; text:string; };
 type Job = { id: string; name: string; file: string; project?: string };
 type Filter = 'all' | 'tofix' | 'unconfirmed' | 'failed' | 'history';
 
@@ -29,7 +32,7 @@ const fmt = (ms: number | null) => {
   return `${m}:${(s - m * 60).toFixed(2).padStart(5, '0')}`;
 };
 
-export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: string; onClose: () => void; onLocate?: (projectId: string, ms: number) => void }) {
+export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: string; onClose: () => void; onLocate?: LocateReview }) {
   const t = useT();
   const x = (key: string) => t(`plugin.cut.reviewCenter.${key}`);
   const [rows, setRows] = React.useState<ReviewRow[]>([]);
@@ -38,6 +41,25 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
   const [filter, setFilter] = React.useState<Filter>('all');
   const [open, setOpen] = React.useState<Job | null>(null);
   const [screeningOpen, setScreeningOpen] = React.useState(false);
+
+  const [sourceMode,setSourceMode] = React.useState(false);
+  const [note,setNote] = React.useState<NoteRequest|null>(null);
+  const [changing,setChanging] = React.useState(false);
+  const [pending,setPending] = React.useState(false);
+  const w=reviewText[useLanguage()];
+  const frame=useProject(projectId);
+  const targets=React.useMemo(()=>[{id:projectId,name:frame?.name || projectId}], [projectId,frame?.name]);
+  React.useEffect(()=>{
+    if(!screeningOpen) return;
+    const handoff=(event:Event)=>{
+      const d=(event as CustomEvent<NoteRequest>).detail;
+      if(!d || d.projectId!==projectId || typeof d.text!=='string' || !d.text.trim()
+          || !Number.isSafeInteger(d.atMs) || d.atMs<0) return;
+      setNote(d); setSourceMode(false); setScreeningOpen(false);
+    };
+    window.addEventListener('bobbyfilm:refine-note',handoff);
+    return ()=>window.removeEventListener('bobbyfilm:refine-note',handoff);
+  },[projectId,screeningOpen]);
 
   const load = React.useCallback(async () => {
     setBusy(true); setError('');
@@ -57,11 +79,16 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !open) { e.stopPropagation(); onClose(); }
+      if (e.key !== 'Escape' || open || screeningOpen) return;
+      e.stopPropagation();
+      if (changing) return;
+      if (note) { setNote(null); setScreeningOpen(true); }
+      else if (sourceMode) setSourceMode(false);
+      else onClose();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+  }, [open, screeningOpen, changing, note, sourceMode, onClose]);
 
   const summary = React.useMemo(() => summarize(rows), [rows]);
   const shown = React.useMemo(() => rows.filter((r) => {
@@ -94,21 +121,31 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
           className={`${LARGE_DIALOG_SURFACE} relative flex h-[min(720px,calc(100dvh-48px))] w-[min(1040px,calc(100vw-48px))] min-w-0 flex-col overflow-hidden outline-none`}>
           <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
             <div className="min-w-0">
-              <h2 className="truncate text-[15px] font-semibold text-[var(--text)]">{x('title')}</h2>
-              <p className="mt-0.5 text-[11.5px] text-[var(--text-faint)]">{x('intro')}</p>
+              <h2 className="truncate text-[14px] font-semibold text-[var(--text)]" title={x('intro')}>{note ? w[17] : sourceMode ? w[0] : x('title')}</h2>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <button type="button" data-review-center-screening="" onClick={() => setScreeningOpen(true)} title={t('plugin.cut.screening.title')} aria-label={t('plugin.cut.screening.title')}
+              {note ? <button type="button" data-note-back="" disabled={changing} onClick={()=>{setNote(null);setScreeningOpen(true);}}
+                className="rounded-md border border-[var(--border)] px-2 py-1 text-[12px]">{w[18]}</button> : <>
+              <button data-review-source-mode="" type="button" aria-pressed={sourceMode} onClick={()=>setSourceMode(!sourceMode)}
+                className="rounded-md border border-[var(--border)] px-2 py-1 text-[12px] hover:bg-[var(--bg-hover)]">{sourceMode?w[1]:w[0]}</button>
+              <button type="button" data-review-center-screening=""  onClick={() => {setSourceMode(false); setScreeningOpen(true);}} title={t('plugin.cut.screening.title')} aria-label={t('plugin.cut.screening.title')}
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
                 <ClipboardList size={13} /> {t('plugin.cut.screening.title')}
               </button>
-              <button type="button" data-review-center-reload="" onClick={() => void load()} title={x('reload')} aria-label={x('reload')}
-                className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><RefreshCw size={15} /></button>
-              <button type="button" data-review-center-close="" onClick={onClose} title={x('close')} aria-label={x('close')}
+              {!sourceMode && <button type="button" data-review-center-reload="" onClick={() => void load()} title={x('reload')} aria-label={x('reload')}
+                className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><RefreshCw size={15} /></button>}</>}
+              <button type="button" data-review-center-close="" disabled={changing} onClick={onClose} title={x('close')} aria-label={x('close')}
                 className="rounded-md p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><X size={16} /></button>
             </div>
           </header>
 
+          {note ? <section className="min-h-0 flex-1 overflow-y-auto p-4" data-review-refine="">
+            <div className="mb-3 flex items-center gap-3 text-[12px]"><b>{targets[0].name}</b><span>{clock(note.atMs/1000)}</span>
+              {pending && <span className="text-[var(--warn)]">{w[24]}</span>}</div>
+            <BatchRefinePanel key={JSON.stringify(note)} targets={targets} initialAtMs={note.atMs} initialCommand={note.text} onBusy={setChanging} onPending={setPending}/>
+          </section> : sourceMode ? <React.Suspense fallback={<Loader2 className="m-auto animate-spin" size={20}/>}>
+            <SourceReview projectId={projectId} onLocate={onLocate}/>
+          </React.Suspense> : <>
           <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--border)] px-4 py-2 text-[11.5px] text-[var(--text-muted)]" data-review-center-summary="">
             <span>{x('versions')} <b className="tabular-nums text-[var(--text)]">{summary.versions}</b></span>
             <span>{x('tofix')} <b className="tabular-nums text-[var(--text)]">{summary.toFix}</b></span>
@@ -182,6 +219,7 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
               </table>
             </div>
           )}
+          </>}
         </div>
       </div>
       {open ? <ReviewPanel projectId={open.project ?? projectId} jobId={open.id} file={open.file} name={open.name} onClose={() => setOpen(null)}

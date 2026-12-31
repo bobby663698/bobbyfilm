@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { ffmpegBin } from './ffmpeg-bin.mjs';
@@ -22,7 +22,11 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
 
 /** @param {string} file */
 export function sha256File(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex');
+  const fd = openSync(file, 'r'), chunk = Buffer.allocUnsafe(1024 * 1024), hash = createHash('sha256');
+  try {
+    for (let n; (n = readSync(fd, chunk, 0, chunk.length, null));) hash.update(chunk.subarray(0, n));
+    return hash.digest('hex');
+  } finally { closeSync(fd); }
 }
 /** @param {string | Buffer} data */
 export function sha256Data(data) {
@@ -387,38 +391,27 @@ export function inspectMotion(file) {
     add(Math.min(...neighbors.map((x) => x.i)) - 5, Math.max(...neighbors.map((x) => x.i)) + 7, 'object',
       `中央浅色区域占比短时升至 ${Math.round(area[i] * 100)}%，其中占观察区域 ${Math.round(frac * 100)}% 的位置前后均偏暗，`
       + (recurring ? '出现多次伸出和回落。' : '轮廓快速改变。')
-      + '请区分临时取物、随包配件和商品展示，结合原声决定。');
-    break;
+      + '请区分取填充物、杂物和随包配件。浅色区域变化不能单独判断物品身份。');
   }
   return { ok: true, movement: chosen.sort((a, b) => a.start - b.start) };
 }
 
 /** @param {string} text */
 export function normText(text) {
-  return String(text ?? '').toLowerCase().replace(/’/g, "'").replace(/[^a-z0-9ぁ-ヿ一-龥']/g, '');
+  return String(text ?? '').normalize('NFKC').toLowerCase().replace(/’/g, "'").replace(/[^\p{L}\p{M}\p{N}']/gu, '');
 }
 /** @param {string} text */
 export function wordTokens(text) {
-  return String(text ?? '').match(/[\w'’$€£¥]+(?:[,.]\d+)*[!?.,。？！、]*/g) || [];
+  return String(text ?? '').match(/[\p{L}\p{M}\p{N}'’$€£¥]+(?:[,.]\d+)*[!?.,。？！，、…]*/gu) || [];
 }
 
 /** @param {string} raw @param {number} duration */
 export function parseSrtWords(raw, duration) {
-  const body = String(raw ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
-  const stamp = (/** @type {string} */ s) => {
-    const m = /^(\d+):(\d{1,2}):(\d{2})[,.](\d{1,3})/.exec(s.trim());
-    return m ? ((+m[1] * 3600 + +m[2] * 60 + +m[3]) * 1000 + +m[4].padEnd(3, '0').slice(0, 3)) / 1000 : NaN;
-  };
+  // Cue boundaries are all we know. Never invent word times inside a caption.
   /** @type {Array<[number, number, string, null]>} */
   const out = [];
-  for (const block of body.split(/\n{2,}/)) {
-    const lines = block.split('\n');
-    const at = lines.findIndex((l) => l.includes('-->'));
-    if (at < 0) continue;
-    const [a, b] = lines[at].split('-->').map(stamp);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
-    const text = lines.slice(at + 1).join(' ').replace(/<[^>]*>/g, '');
-    for (const s of wordTokens(text)) out.push([a, b, s, null]);
+  for (const cue of parseCaptionCues(raw)) {
+    for (const token of wordTokens(cue.text)) out.push([cue.start, cue.end, token, null]);
   }
   return { words: validateWords(out, duration, true), precision: 'cue' };
 }
@@ -455,8 +448,10 @@ export function validateWords(words, duration, cues = false) {
 }
 
 const NUM = /\b(?:\d[\d,]*(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty)(?:\s+(?:thousand|hundred|million))?\s*(?:pieces?|dollars?|yen|euros?|pounds?|cm|inches|items?|个|件|円|枚|元|ドル)/i;
-const CONTROL = /^(?:(?:好[了的]?|准备|好啦)[，,\s]*)?(?:开始|開始|开拍|重来|重新来|再来一遍|よーい|スタート|action|rolling|take (?:two|\d+))\s*[。.!！,，、]?$/i;
-const ACCESSORY = /\b(?:pouch|organizer|dust\s?bag|strap|compartments?|inserts?|interior|inside|authenticity card|coin purse|accessories|wallet)\b|付属|内側|ポーチ|ショルダー|中身|ストラップ|内袋|小袋|内衬|肩带/i;
+const CONTROL = /^(?:(?:好[了的]?|准备|好啦|ready|よーい|3[,、 ]*2[,、 ]*1)[，,、\s]*)?(?:开始|開始|开拍|重来|重新来|再来一遍|よーい|スタート|action|rolling|take (?:two|\d+)|acción|촬영 시작)\s*[。.!！,，、]?$/i;
+const PACKING = /填充(?:纸|物|棉)|塞包纸|拿(?:掉|出)杂物|取出杂物|詰め物|緩衝材|(?:remove|take out|pull out|take off) (?:all )?(?:the |this )?(?:stuffing|tissue paper|packing paper|filler)|(?:stuffing|packing paper) (?:out|inside)|papel de relleno|충전재/iu;
+const CORRECTION = /我?说错了|我?讲错了|重新说|再说一遍|重来一遍|言い直し|訂正します|あ[、, ]*違う|let me (?:start over|correct that)|i meant to say|me equivoqué|다시 말할게/iu;
+const ACCESSORY = /\b(?:pouch|organizer|dust\s?bag|strap|compartments?|inserts?|interior|inside|authenticity card|coin purse|accessories|wallet)\b|付属|内側|ポーチ|ショルダー|中身|ストラップ|内袋|小袋|内衬|肩带|防尘袋|配件|内里|试背|上身效果/i;
 const END = /\b(?:come to|join|see you|live\s?stream|don.t miss|link below|tap the|follow me|which one|would you)\b|ライブ|お待ち|どっち|直播|喜欢哪|关注/i;
 const QUAL = /\bin my opinion\b|\bpersonally\b|\bi (?:think|feel|prefer)\b|私[はの]|个人认为|我觉得/i;
 const CLAIM = /\b(?:waterproof|guaranteed|only\s+\d+|scratch[- ]resistant|first\s+(?:ever|bag|branch)|never\s+(?:made|again))\b|完全防水|世界限定|绝版|全球限量|防刮/i;
@@ -489,9 +484,12 @@ export function deriveReviewSuggestions(m, words, precision = 'word') {
   const add = (/** @type {string} */ k, /** @type {number} */ a, /** @type {number} */ b, /** @type {string} */ detail,
     /** @type {string} */ source = 'transcript', /** @type {string} */ quote = '') => {
     a = Math.max(0, a); b = Math.min(dur, b);
-    if (b <= a) return;
+    if (r3(b) <= r3(a)) return;
+    const startMs = Math.round(a * 1000), endMs = Math.round(b * 1000);
+    const evidenceLevel = source === 'picture' ? 'visual-signal' : source === 'sound' ? 'audio-signal'
+      : source === 'sound+transcript' ? 'audio+text' : precision;
     result.push({
-      start: r3(a), end: r3(b), kind: k, label: KIND[k] || k,
+      start: r3(a), end: r3(b), startMs, endMs, evidenceLevel, kind: k, label: KIND[k] || k,
       state: PROTECT.has(k) ? 'protect' : 'review', detail, signal: source, quote, allowAutoCut: false,
     });
   };
@@ -514,7 +512,7 @@ export function deriveReviewSuggestions(m, words, precision = 'word') {
   if (n) {
     for (let j = 0; j < Math.min(n, 4); j++) {
       if (words[0][0] > 2 || words[j][1] - words[0][0] > 1.8) break;
-      if (CONTROL.test(phrase(0, j)) && (j + 1 === n || words[j + 1][0] - words[j][1] > 0.22 || /[.!。！]$/.test(words[j][2]))) {
+      if (CONTROL.test(phrase(0, j)) && (precision !== 'cue' || j + 1 === n || words[j + 1][0] >= words[j][1]) && (j + 1 === n || words[j + 1][0] - words[j][1] > 0.22 || /[.!。！]$/.test(words[j][2]))) {
         span('slate', 0, j, '分辨场外人和主播，核对首个有效音节。');
         offset = j + 1;
         break;
@@ -530,13 +528,15 @@ export function deriveReviewSuggestions(m, words, precision = 'word') {
     const [a, b, t] = words[i];
     if (i && a - words[i - 1][1] >= 1.35) {
       const u = words[i - 1][1];
-      const measured = (sound.quiet ?? []).some((/** @type {number[]} */ [x, y]) => Math.min(a, y) - Math.max(u, x) > 0.65);
-      add(measured ? 'gap' : 'silence', u, a, '先看有没有转身、试背或展示落位。只压缩重复等待，保住下一句开头。',
-        measured ? 'sound+transcript' : 'transcript', phrase(i - 1, i));
+      const quiet = (sound.quiet ?? []).map((/** @type {number[]} */ [x, y]) => [Math.max(u, x), Math.min(a, y)])
+        .filter((/** @type {number[]} */ [x, y]) => y - x > 0.65);
+      if (quiet.length) {
+        for (const [x, y] of quiet) add('gap', x, y, '低声与转写间隔重合。查看是否展示内里、试背或换款，保留有效动作和下一句首音。', 'sound+transcript', phrase(i - 1, i));
+      } else add('silence', u, a, '只有转写间隔，不能据此判定静音。核对轻声词和试背动作。', 'transcript', phrase(i - 1, i));
     }
     if (t.includes('?') || t.includes('？')) {
       let j = i;
-      while (j > 0 && !/[!?.？！。]$/.test(words[j - 1][2]) && a - words[j - 1][0] < 6) j--;
+      while (j > offset && !/[!?.？！。]$/.test(words[j - 1][2]) && a - words[j - 1][0] < 6) j--;
       if (i > j || !['right', 'okay', 'yes'].includes(w[i])) span('question', j, i, '核对问题、比较对象及回答是否完整，提问时保留主播画面。');
     }
     if (i >= offset && QUAL.test(phrase(i - 3, i)) && !QUAL.test(phrase(i - 3, i - 1))) span('opinion', i - 2, i + 7, '个人偏好不能剪成客观结论。');
@@ -593,6 +593,27 @@ export function deriveReviewSuggestions(m, words, precision = 'word') {
       } else {
         span('restart', Math.max(l, i - 4), Math.min(rr, i + 5), '疑似改口或否定后重述。听完整两句，保留限定、准确的重说和自然呼吸。');
       }
+    }
+  }
+  // Restrict phrase evidence to one continuous utterance. A CJK cue can be a single token.
+  for (let i = 0; i < n; i++) {
+    let j = i;
+    while (j > 0 && i - j < 6 && words[i][1] - words[j - 1][0] <= 5 && words[j][0] - words[j - 1][1] < 0.9) j--;
+    for (const rule of [PACKING, CORRECTION]) {
+      if (!rule.test(phrase(j, i)) || rule.test(phrase(j, i - 1))) continue;
+      let k = i;
+      while (k > j && !rule.test(phrase(k, i))) k--;
+      const kind = rule === PACKING ? 'object' : 'restart';
+      const prior = result.find(x => x.kind === kind && x.start < words[i][1] && x.end > words[k][0]);
+      if (!prior) {
+        span(kind, k, i, kind === 'object' ? '提到填充物或清理动作。先看是否在说明容量、包装或配件，不能仅凭口播判定取物。' : '明确的重说或更正线索，先核听上下句，保留更正后的内容。');
+      } else if (kind === 'object' && prior.signal === 'picture') {
+        prior.signal = 'picture+transcript'; prior.evidenceLevel = 'visual+text'; prior.quote = phrase(k, i);
+      }
+    }
+    if (i && w[i].length >= 5 && /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(w[i]) && w[i] === w[i - 1]
+      && words[i][0] >= words[i - 1][1] && words[i][0] - words[i - 1][1] < 1.8) {
+      span('repeat', i - 1, i, '相邻的整句重复，核实是重说、字幕重复还是刻意强调。');
     }
   }
   for (let i = 3; i < n - 2; i++) {
@@ -760,7 +781,8 @@ export async function buildReviewReport(file, opts = {}) {
   const probed = probeMedia(file);
   if (!probed.ok) return { ok: false, reason: probed.reason };
   const meta = /** @type {NonNullable<typeof probed.meta>} */ (probed.meta);
-  const sha256 = opts.sha256 || sha256File(file);
+  const sha256 = sha256File(file);
+  if (opts.sha256 && opts.sha256.toLowerCase() !== sha256) throw new Error('MEDIA_HASH_MISMATCH');
   const audio = meta.audio && opts.audio !== false ? analyzeAudio(file) : { ok: true, duration: meta.duration, early: [], quiet: [] };
   const picture = meta.video && opts.motion !== false ? inspectMotion(file) : { ok: true, movement: [] };
   if (!audio.ok || !picture.ok) return { ok: false, reason: audio.ok ? (/** @type {{ reason?: string }} */ (picture).reason ?? 'motion inspection failed') : (/** @type {{ reason?: string }} */ (audio).reason ?? 'audio analysis failed') };
@@ -778,11 +800,12 @@ export async function buildReviewReport(file, opts = {}) {
     transcriptPath = transcript;
     const text = raw.toString('utf8').replace(/^\uFEFF/, '');
     let parsed;
-    if (extname(transcript).toLowerCase() === '.srt') {
+    if (['.srt', '.vtt'].includes(extname(transcript).toLowerCase())) {
       if (basename(transcript, extname(transcript)).toLowerCase() !== basename(file, extname(file)).toLowerCase()) {
         throw new Error('字幕与媒体同名后方可配对，仍需确认版本与剪辑时间轴');
       }
       parsed = parseSrtWords(text, meta.duration);
+      if (!parsed.words.length) throw new Error('EMPTY_TRANSCRIPT');
     } else {
       const json = JSON.parse(text);
       const normPath = (/** @type {string} */ p) => String(p ?? '').replace(/\\/g, '/').toLowerCase();
@@ -813,7 +836,12 @@ export async function buildReviewReport(file, opts = {}) {
     media: file, sha256, duration: meta.duration, timeline: 'seconds_on_input',
     precision, transcriptPath, transcriptSha256, transcriptBinding: binding,
     pointWords: words.filter(([a, b]) => a === b).length,
-    coverage: { sound: Boolean(meta.audio), picture: Boolean(meta.video), text: Boolean(words.length) },
+    coverage: { sound: Boolean(meta.audio && opts.audio !== false), picture: Boolean(meta.video && opts.motion !== false), text: Boolean(words.length) },
+    limits: [
+      ...(!words.length ? ['NO_TRANSCRIPT'] : binding !== 'sha256' ? ['UNVERIFIED_TRANSCRIPT'] : []),
+      ...(precision === 'cue' ? ['CUE_TIMES_ONLY'] : []),
+      'NO_OBJECT_IDENTIFICATION', 'NO_SPEECH_UNDERSTANDING',
+    ],
     allowAutoCut: false,
     items, cueLayout,
     protection: {

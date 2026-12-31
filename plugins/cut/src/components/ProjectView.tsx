@@ -9,7 +9,7 @@
 import { retakeGroupRisk, retakeGroups, speechRanges, wordsFromCues, type CueLike, type GestureMark, type RetakeGroup, type SpeechRange, type TakeSentence } from '../lib/speech-ranges.ts';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, ScanEye, Search, Settings2, Sparkles, TriangleAlert, Upload, Wrench } from 'lucide-react';
+import { BookmarkPlus, ClipboardCopy, ClipboardPaste, FolderOpen, Gauge, Layers, LibraryBig, LoaderCircle, MessageSquarePlus, PencilLine, Plus, Search, Settings2, Sparkles, TriangleAlert, Upload, Wrench } from 'lucide-react';
 import { copiedKeys, curveAt, curvedMotion, keyedBox, keyId, movedKeys, pastedKeys, poseAt, withoutKeys, type CopiedKeys } from '../lib/motion-keys';
 import { CoverDesigner, type CoverLivePlace, type CoverPlayer } from './cover/CoverDesigner';
 import { BrollPanel, type AssistPreview } from './BrollPanel';
@@ -120,6 +120,7 @@ import { PasteAttrsDialog } from './PasteAttrsDialog';
 import { RetimeFilmDialog } from './RetimeFilmDialog';
 import { ExportTray, type ExportTrayHandle } from './export/ExportTray';
 import { ReviewCenter } from './export/ReviewCenter';
+import { reviewBlockAt, type SourceLocation } from './export/source-review';
 import { FilmStageSelect, type FilmStageControl, type FilmStageSelectRequest, type LayerGeometry, type StageClipEdit, type StagePick } from './FilmStageSelect';
 import { openSection } from './inspector-fields';
 import { FontScopeContext, type FontScope } from '../lib/use-fonts';
@@ -6029,6 +6030,18 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     || filmProblem || candidate || pickedMedia || libraryTrial || missingHere || preparingHere || ungraded || agentWorking
     ? null : preview.current?.pausedFrame?.(timeRef.current / 1000) ?? null;
   const barDoes = useSteady({
+    async review() {
+      pause();
+      const rev = await film.savedRevision();
+      if (film.error || film.broken) { showError(film.error || t('plugin.cut.reviewCenter.failed')); return; }
+      try {
+        if (rev && (await filmApi.film(projectId)).rev !== rev) {
+          showError(t('plugin.cut.reviewCenter.failed'));
+          return;
+        }
+        setReviewCenterOpen(true);
+      } catch (e) { showError(e instanceof Error ? e.message : String(e)); }
+    },
     pressExport() {
       pressedExport.current = null;
       if (!editorHost?.capture || !/^Win/i.test(navigator.platform) || !film.rev) return;
@@ -6046,32 +6059,33 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   /* the film's export wherever a workbench of the film is shown (the edit, Screening…); not over the canvas, which
      makes material and has bars of its own */
   const exportAway = keptOver;
-  /* CUT16: a finding's output time mapped back to project time: seek there and mark the clip under the playhead */
-  const locateBlockAt = React.useCallback((ms: number) => {
+  /* Source findings must match one specific video in the displayed revision.
+     Export-only findings can seek a time but never guess between overlapping layers. */
+  const reviewRevision = React.useRef(film.rev);
+  reviewRevision.current = film.candidate ? null : film.rev;
+  const locateBlockAt = React.useCallback((ms: number, source?:SourceLocation) => {
+    const hit = reviewBlockAt(blocksRef.current, ms, projectId, reviewRevision.current, source);
+    if (source && !hit) return false;
     pauseRef.current();
     seek(ms);
-    const hit = blocksRef.current.find((b) => b.startMs <= ms && ms < b.endMs)
-      ?? blocksRef.current.reduce<TimelineBlock | null>((best, b) => {
-        if (!best) return b;
-        const d = Math.min(Math.abs(b.startMs - ms), Math.abs(b.endMs - ms));
-        const was = Math.min(Math.abs(best.startMs - ms), Math.abs(best.endMs - ms));
-        return d < was ? b : best;
-      }, null);
+    setStageElement(null);
+    setSelectedKeys(hit ? [hit.clipId ?? hit.id] : []);
     if (hit) {
-      setStageElement(null);
-      setSelectedKeys([hit.clipId ?? hit.id]);
       setInspectorContent('selection');
       setInspectorOpen(true);
     }
-  }, [seek, setSelectedKeys]);
-  const locateFromReview = React.useCallback((id: string, ms: number) => {
+    return true;
+  }, [projectId, seek, setSelectedKeys]);
+  const locateFromReview = React.useCallback((id: string, ms: number, source?:SourceLocation) => {
     if (id !== projectId) {
+      if (source) return false;
       try { sessionStorage.setItem(reviewLocateKey(id), String(ms)); } catch { /* opened without the time */ }
       onProject(id);
       return;
     }
+    if (!locateBlockAt(ms,source)) return false;
     setReviewCenterOpen(false);
-    locateBlockAt(ms);
+    return true;
   }, [projectId, onProject, locateBlockAt]);
   /* a project opened by another project's review panel: go to the time asked for once its blocks are laid out */
   React.useEffect(() => {
@@ -6098,7 +6112,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       </button>
     </Tooltip>
     </>)}
-    <ExportTray ref={exportTrayRef} projectId={projectId} onError={showError} follows={exportFollows} onLocate={locateFromReview} />
+    <ExportTray onReview={barDoes.review} ref={exportTrayRef} projectId={projectId} onError={showError} follows={exportFollows} onLocate={locateFromReview} />
   </>), [barDoes, exportAway, exportOpen, exportFollows, projectId, showError, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const stageW = stage.w, stageH = stage.h, filmClips = filmSummary.clips;
   /* what the edit knows of the film, said on the project's card: its length, its picture's size, its rate, its clips */
@@ -6127,7 +6141,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const viewerReady = Boolean(info);
   return (
     <BlockProject.Provider value={blockPlaces}>
-      {reviewCenterOpen ? <ReviewCenter projectId={projectId} onClose={() => setReviewCenterOpen(false)} onLocate={locateFromReview} /> : null}
+      {reviewCenterOpen ? <ReviewCenter key={projectId} projectId={projectId} onClose={() => setReviewCenterOpen(false)} onLocate={locateFromReview} /> : null}
           {/* the panes, each drawn into its block's place, which the shell lays out among the page's panels
               (shell/arrangement) with the seams between them */}
           <>
@@ -6438,14 +6452,6 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
                         className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${toolboxOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
                         <Wrench size={13} />
                         <span>{t('plugin.cut.capability.label')}</span>
-                      </button> : null}
-                      {devCapabilities ? <button type="button" data-review-center-button="" aria-pressed={reviewCenterOpen}
-                        title={t('plugin.cut.reviewCenter.title')}
-                        aria-label={t('plugin.cut.reviewCenter.title')}
-                        onClick={() => setReviewCenterOpen((on) => !on)}
-                        className={`flex h-[22px] items-center gap-1 whitespace-nowrap rounded px-1.5 text-[11px] ${reviewCenterOpen ? 'bg-[var(--bg-accent)] text-[var(--text-on-accent)]' : 'text-[var(--text-faint)] hover:bg-[var(--bg-hover)]'}`}>
-                        <ScanEye size={13} />
-                        <span>{t('plugin.cut.reviewCenter.title')}</span>
                       </button> : null}
                     </>}
                   />

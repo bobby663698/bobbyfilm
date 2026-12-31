@@ -7,11 +7,12 @@
  * or silently accepts an ambiguous suggestion: every item carries a reason, timecode and review flag, and can be
  * accepted, restored or undone from the project.
  */
+import { Worker } from 'node:worker_threads';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { HttpError, json, readJson } from './http.mjs';
 import { writeAtomic } from 'bobbyfilm/plugin-server';
 import { planDuckingKeys } from './voice-detect.mjs';
@@ -22,7 +23,49 @@ import { measurePicture, measureAudio, scanDelivery } from './host-media-analyze
 import { trackMask } from './mask-tracking.mjs';
 import { detectScenes, detectBeats } from './shot-detect.mjs';
 import { planFilmSplit, applyFilmSplit, undoFilmSplit } from './film-split.mjs';
-import { buildReviewReport, proposeCueLayout, analyzeAudio } from './host-review-advisor.mjs';
+import { proposeCueLayout, analyzeAudio } from './host-review-advisor.mjs';
+
+
+let reviewInFlight = false;
+
+/** @param {string} file @param {any} options @returns {Promise<any>} */
+async function reviewOffThread(file, options) {
+  if (reviewInFlight) throw new HttpError(409, 'REVIEW_BUSY');
+  reviewInFlight = true;
+  try {
+    return await new Promise((resolveResult, reject) => {
+      const worker = new Worker(new URL('./host-review-advisor-worker.mjs', import.meta.url), {
+        workerData: { file, options }, execArgv: [],
+      });
+      worker.once('error', reject);
+      worker.once('exit', () => reject(new Error('REVIEW_WORKER_EXIT')));
+      worker.once('message', msg => {
+        if (msg.error) reject(new Error(msg.error));
+        else resolveResult(msg.result);
+      });
+    });
+  } catch (e) {
+    throw new HttpError(422, e instanceof Error ? e.message : String(e));
+  } finally { reviewInFlight = false; }
+}
+
+/** @param {string} root @param {string} file @param {any} input */
+async function reviewTranscript(root, file, input) {
+  if (input.transcript === false) return { limit: 'TRANSCRIPT_DISABLED' };
+  if (typeof input.transcript === 'string' && input.transcript.trim()) return { path: readPath(root, input.transcript) };
+  if (input.autoTranscript === false) return { limit: 'TRANSCRIPT_DISABLED' };
+  const stem = basename(file, extname(file)).toLowerCase();
+  if (typeof input.captionPath === 'string' && input.captionPath.trim()) {
+    const cap = input.captionPath;
+    return stem === basename(cap, extname(cap)).toLowerCase() && /\.(srt|vtt)$/i.test(cap)
+      ? { path: readPath(root, cap) } : { limit: 'CAPTION_NAME_MISMATCH' };
+  }
+  const files = await readdir(dirname(file), { withFileTypes: true });
+  const matches = files.filter(e => e.isFile() && /\.(srt|vtt)$/i.test(e.name)
+    && basename(e.name, extname(e.name)).toLowerCase() === stem);
+  if (matches.length !== 1) return { limit: matches.length ? 'AMBIGUOUS_TRANSCRIPT' : undefined };
+  return { path: readPath(root, relative(root, join(dirname(file), matches[0].name))) };
+}
 
 const FILM_FILE = 'bobbyfilm.html';
 
@@ -247,7 +290,8 @@ export function planRoughCut(suggestions, opts = {}) {
       else { action = 'review'; reason = '开场疑似口令或空白，默认待看，保护有效首句与提问画面'; }
     }
     else if (conf < threshold) { action = 'review'; reason = '存疑片段默认保留，可回看后决定'; }
-    if (KEEP.has(reason)) action = 'keep';
+    if (s.allowAutoCut === false || s.state === 'review') action = 'review';
+    if (KEEP.has(reason) || s.state === 'protect') action = 'keep';
     points.push({
       id: String(s.id ?? `rc-${i + 1}`),
       file: String(s.file ?? ''),
@@ -987,17 +1031,16 @@ async function handleAutocut(req, res, root, rest, hooks) {
         const file = String(payload?.file ?? payload?.media ?? payload?.source ?? '').trim();
         if (!file) throw new HttpError(422, 'NEED_FILE');
         const abs = readPath(root, file);
-        const transcript = String(payload?.transcript ?? '').trim() ? readPath(root, String(payload.transcript)) : null;
+        const picked = await reviewTranscript(root, abs, payload);
         const captionPath = String(payload?.captionPath ?? '').trim() ? readPath(root, String(payload.captionPath)) : null;
-        try {
-          result = await buildReviewReport(abs, {
+        result = await reviewOffThread(abs, {
             project: String(payload?.project ?? '') || basename(resolve(root)),
             sha256: String(payload?.sha256 ?? '').trim() || undefined,
-            transcript: transcript ?? undefined, captionPath: captionPath ?? undefined,
+            transcript: picked.path, captionPath: captionPath ?? undefined,
             motion: payload?.motion !== false, audio: payload?.audio !== false,
-          });
-        } catch (e) { throw new HttpError(422, String(/** @type {any} */ (e)?.message ?? e)); }
+        });
         if (!result.ok) throw new HttpError(422, result.reason);
+        if (picked.limit) result.limits.push(picked.limit);
         result.project = String(payload?.project ?? '') || basename(resolve(root));
         result.inputFile = file;
         result.versionHash = result.sha256;
