@@ -15,6 +15,9 @@ import { FRAMES_709 } from 'bobbyfilm/kernel/encoders';
 import { framing } from '../server/exports.mjs';
 import { composeMemory, decoderMemory, phoneWorkers, render } from './render.mjs';
 import { open } from './shared.mjs';
+import { isolateColorCache } from '../test/color-cache.mjs';
+
+isolateColorCache();
 
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 const ffmpeg = { skip: !hasFfmpeg && 'no ffmpeg', timeout: 300_000 };

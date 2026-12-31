@@ -13,6 +13,9 @@ import { BrowserMemoryError, guard, MEMORY_MAX_MB } from 'bobbyfilm/kernel/brows
 import { FilmPage, launch } from './host.mjs';
 import { AS_DRAWN, decoderMemory, encodeHighAac, defaultWorkers, machine, moreWorkers, outOfMemory, peakDecoderMemory, peakWorkerMemory, render, workerMemory } from './render.mjs';
 import { chunkFolder } from './render-resume.mjs';
+import { isolateColorCache } from '../test/color-cache.mjs';
+
+isolateColorCache();
 
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 

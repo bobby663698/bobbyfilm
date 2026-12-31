@@ -6,7 +6,7 @@ import { watch } from './watch.mjs';
 import { filmHtml } from './film-doc.mjs';
 import { chromium } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -141,7 +141,17 @@ test("several moments of a film are one sheet, drawn twice in one opening of the
 
 /* the pages under test/: each one a mistake an agent makes (or one that only looks like one), and what look says */
 const page = (name) => fileURLToPath(new URL(`../test/${name}`, import.meta.url));
-const run = async (name) => { const r = await look([page(name)], {}); return { ok: r.ok !== false, text: r.lines.join('\n') }; };
+// look writes comparison frames beside the project. Never share the fixture cache between runs.
+const run = async (name) => {
+  const dir = mkdtempSync(join(tmpdir(), `bf-look-${name}-`));
+  try {
+    copyFileSync(join(page(name), 'index.html'), join(dir, 'index.html'));
+    const r = await look([dir], {});
+    return { ok: r.ok !== false, text: r.lines.join('\n') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
 const SAME = /same t, same picture/;
 const DIFFERENT = /the same t drew two different pictures/;
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { filmHtml } from './film-doc.mjs';
 import { lookArgs, lookProject, runLook } from './plugin-look.mjs';
 import { UsageError } from './shared.mjs';
@@ -53,7 +53,7 @@ test('runLook prints the lines or one JSON object, and exits as bobbyfilm look d
     assert.deepEqual(await ran([], () => { throw new Error('ffmpeg is not there'); }), { code: 1, out: [], err: ['bobbyfilm color look: ffmpeg is not there'] });
     assert.equal((await ran([], () => { throw new UsageError('no clip nope'); })).code, 2);
     assert.equal((await ran(['--bad'], () => found)).code, 2);
-    assert.deepEqual(await ran([], () => found, tmpdir()), { code: 2, out: [], err: [`bobbyfilm color look: ${tmpdir()} is not in a project`] });
+    assert.deepEqual(await ran([], () => found, tmpdir()), { code: 2, out: [], err: [`bobbyfilm color look: ${resolve(tmpdir())} is not in a project`] });
     assert.deepEqual(await ran(['--help'], () => found, tmpdir()), { code: 0, out: ['bobbyfilm color look [what] [t | a-b]'], err: [] });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
