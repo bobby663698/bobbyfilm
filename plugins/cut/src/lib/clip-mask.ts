@@ -43,8 +43,13 @@ import { fadeCss, fadeOf, filterParts, isMaskStroke, MASK_STROKE_ID, type Fade }
 export type MaskShape = 'linear' | 'mirror' | 'ellipse' | 'rect' | 'star' | 'heart';
 export const MASK_SHAPES: readonly MaskShape[] = ['linear', 'mirror', 'ellipse', 'rect', 'star', 'heart'];
 
+export interface PenPoint { x: number; y: number }
+export const MAX_PEN_POINTS = 96;
+
 export interface Mask {
-  shape: MaskShape;
+  shape: MaskShape | 'pen';
+  /** Pen vertices, in clip-box percentages, without a repeated closing vertex. */
+  points?: readonly PenPoint[];
   /** The center, or for linear / mirror a point on the line: % across and down the box. */
   x: number;
   y: number;
@@ -64,7 +69,8 @@ export interface Mask {
 export interface MaskBox { w: number; h: number }
 
 /** Which parameters a shape has: the panel and the handles show only these. */
-export const MASK_FIELDS: Record<MaskShape, { size: 'box' | 'band' | null; rotate: boolean; feather: boolean; radius: boolean }> = {
+export const MASK_FIELDS: Record<Mask['shape'], { size: 'box' | 'band' | null; rotate: boolean; feather: boolean; radius: boolean }> = {
+  pen: { size: null, rotate: false, feather: false, radius: false },
   linear: { size: null, rotate: true, feather: true, radius: false },
   mirror: { size: 'band', rotate: true, feather: true, radius: false },
   ellipse: { size: 'box', rotate: false, feather: true, radius: false },
@@ -90,6 +96,41 @@ const deg360 = (a: number) => { const v = round((((a % 360) + 360) % 360)); retu
 /** −180..180 (the angle as the panel shows it). */
 const deg180 = (a: number) => { const v = round(((((a + 180) % 360) + 360) % 360) - 180); return v === -180 ? 180 : v; };
 const sameAngle = (a: number, b: number) => Math.abs(deg180(a - b)) < 0.05;
+
+/**
+ * A pen mask is a simple polygon. Round once to the same precision we serialize.
+ * The closing edge is tested too, so a bow tie cannot erase an unexpected region.
+ */
+export function penMask(input: readonly PenPoint[], invert = false): Mask | null {
+  if (!Array.isArray(input) || input.length < 3 || input.length > MAX_PEN_POINTS) return null;
+  const valid = (v: number) => Number.isFinite(v) && v >= 0 && v <= 100;
+  if (input.some((p) => !p || !valid(p.x) || !valid(p.y))) return null;
+  const points: PenPoint[] = Array.from(input, (p) => ({ x: round(p.x, 3), y: round(p.y, 3) }));
+  const n = points.length;
+  if (new Set(points.map((p) => p.x + ',' + p.y)).size !== n) return null;
+  const turn = (a: PenPoint, b: PenPoint, c: PenPoint) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const overlap = (a: number, b: number, c: number, d: number) =>
+    Math.min(a,b) <= Math.max(c,d) && Math.min(c,d) <= Math.max(a,b);
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const a = points[i]!, b = points[(i+1)%n]!, next = points[(i+2)%n]!;
+    area += a.x * b.y - a.y * b.x;
+    if (turn(a,b,next) === 0 && (b.x-a.x)*(next.x-b.x) + (b.y-a.y)*(next.y-b.y) < 0) return null;
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = points[j]!, d = points[(j+1)%n]!;
+      if (overlap(a.x,b.x,c.x,d.x) && overlap(a.y,b.y,c.y,d.y)
+        && turn(a,b,c)*turn(a,b,d) <= 0 && turn(c,d,a)*turn(c,d,b) <= 0) return null;
+    }
+  }
+  return Math.abs(area) < 0.00001 ? null : {
+    shape: 'pen', points, invert, x: 50, y: 50, w: 0, h: 0, rotate: 0, radius: 0, feather: 0,
+  };
+}
+
+function penCoordinates(m: Mask, u: U): string {
+  return (m.points ?? []).map((p) => fmt(p.x * u.W / 100, 3) + ',' + fmt(p.y * u.H / 100, 3)).join(' ');
+}
 
 /** The box in units: its shorter side 100. */
 function unitsOf(box?: MaskBox | null): { W: number; H: number } {
@@ -258,6 +299,18 @@ function svgShapeOf(layer: string): Mask | null {
   const body = m[3]!.trim();
   const pct = (n: number, of: number) => round((n / of) * 100);
   const short = Math.min(W, H) / 100;
+  /* Only our numeric polygon is editable. Leave other SVG and attributes to Advanced. */
+  if (W === 100 && H === 100 && body.length <= MAX_PEN_POINTS * 16 + 32) {
+    const polygon = /^<polygon points='([0-9., ]+)'\/>$/.exec(body);
+    if (polygon) {
+      const vertices = polygon[1]!.split(' ').map((v) => {
+        const [x,y] = v.split(',');
+        return {x: Number(x), y: Number(y)};
+      });
+      const mask = penMask(vertices);
+      return mask && penCoordinates(mask, {W,H}) === polygon[1] ? mask : null;
+    }
+  }
   const p = PATH_RE.exec(body);
   if (p) {
     const shape = p[6] === STAR_D ? 'star' : p[6] === HEART_D ? 'heart' : null;
@@ -335,6 +388,12 @@ export function shapeLayers(mask: Mask, box?: MaskBox | null): MaskLayer[] {
   const layer = (image: string): MaskLayer => ({ image, op: 'intersect' });
   const inverted = (list: MaskLayer[]): MaskLayer[] => (m.invert ? [{ image: FULL, op: 'exclude' }, ...list] : list);
   switch (m.shape) {
+    case 'pen': {
+      const box = { W: 100, H: 100 };
+      const path = penMask(m.points ?? []);
+      if (!path) return [];
+      return inverted([layer(svgOf(box, "<polygon points='" + penCoordinates(path, box) + "'/>"))]);
+    }
     case 'linear': {
       const deg = m.rotate;
       const L = lineLength(u, deg);
@@ -387,7 +446,7 @@ function shapeOfLayers(layers: string[], ops: string[], u: U): Mask | null {
   /* an inverted rect or SVG: the whole, excluded */
   if (n >= 2 && FULL_RE.test(layers[0]!) && ops[0] === 'exclude') {
     const inner = shapeOfLayers(layers.slice(1), ops.slice(1), u);
-    return inner && (inner.shape === 'rect' || inner.shape === 'star' || inner.shape === 'heart') && !inner.invert ? { ...inner, invert: true } : null;
+    return inner && (inner.shape === 'pen' || inner.shape === 'rect' || inner.shape === 'star' || inner.shape === 'heart') && !inner.invert ? { ...inner, invert: true } : null;
   }
   if (n === 2) {
     if (ops[0] !== 'intersect') return null;
@@ -585,6 +644,8 @@ function shapeElement(m: Mask, u: U): string {
   const px = (m.x / 100) * u.W;
   const py = (m.y / 100) * u.H;
   switch (m.shape) {
+    case 'pen':
+      return "<polygon id='s' points='" + penCoordinates(m, u) + "'/>";
     case 'linear':
     case 'mirror': {
       /* along the gradient's line (d) and across it (e); the picture shows before the line, or within the band */
@@ -696,7 +757,8 @@ export function maskCss(
   const now = maskStackOf(read('mask-image'), read('mask-composite'), box);
   if (now.shape === null) return null;
   const u = unitsOf(box);
-  const m = mask ? clampMask(mask, box) : null;
+  const m = mask?.shape === 'pen' ? penMask(mask.points ?? [], mask.invert) : mask ? clampMask(mask, box) : null;
+  if (mask && !m) return null;
   const filter = read('filter');
   const parts = filterParts(filter);
   const was = parts?.find(isMaskStroke);

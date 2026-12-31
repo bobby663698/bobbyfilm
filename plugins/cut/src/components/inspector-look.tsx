@@ -8,9 +8,10 @@
  * `style` in bobbyfilm.html, a layer's override) is the panel's business, not the section's.
  */
 import * as React from 'react';
+import { penWords } from './mask-pen-words';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Ban, ChevronDown, Circle, Crop as CropIcon, Heart, Minus, Plus, RotateCcw, Scan, Square,
-  SquareDashed, Star, Strikethrough, Underline,
+  PenTool, SquareDashed, Star, Strikethrough, Underline,
 } from 'lucide-react';
 
 import { useLanguage, useLibraryIndex, type useT } from 'bobbyfilm/editor/react';
@@ -23,7 +24,7 @@ import {
   type StrokePosition, type StrokeStyle,
 } from '@bobbyfilm/film/page';
 import {
-  MASK_FIELDS, MASK_SHAPES, MASK_STROKE_POSITIONS, fadeIn, maskCss, maskDefault, maskOf, maskOwned, maskStrokeOf, withFade,
+  MAX_PEN_POINTS, penMask, type PenPoint, MASK_FIELDS, MASK_SHAPES, MASK_STROKE_POSITIONS, fadeIn, maskCss, maskDefault, maskOf, maskOwned, maskStrokeOf, withFade,
   type Mask, type MaskBox, type MaskShape, type MaskStroke, type MaskStrokePosition,
 } from '../lib/clip-mask';
 import type { MaskSession } from '../lib/stage-mask';
@@ -297,6 +298,14 @@ export function MaskSection({
   const now = mask === MIXED ? null : mask;
   const [editing, setEditing] = React.useState(false);
   const canEdit = Boolean(onEditMask && target && look.n === 1);
+  const words = penWords[useLanguage()];
+  const [draft, setDraft] = React.useState<{ key: string; steps: (readonly PenPoint[])[] } | null>(null);
+  const targetKey = target ? JSON.stringify(target) : null;
+  const source = canEdit && mask !== null ? JSON.stringify([targetKey, now]) : null;
+  const active = draft && draft.key === source ? draft : null;
+  const activeRef = React.useRef(active);
+  activeRef.current = active;
+  React.useEffect(() => { if (draft && !active) setDraft(null); }, [draft, active]);
 
   /* the shape's stroke (a filter) is drawn again with it */
   const write = (next: Mask | null): LookEdit => (read) => maskCss(read, next, mbox) ?? {};
@@ -305,6 +314,7 @@ export function MaskSection({
     return m ? write(fn(m))(read) : {};
   };
   const pick = (shape: string) => {
+    setDraft(null);
     if (shape === 'none') { setEditing(false); look.commit(write(null)); return; }
     look.commit((read) => {
       const m = maskOf(read('mask-image'), read('mask-composite'), mbox);
@@ -324,8 +334,37 @@ export function MaskSection({
   lookRef.current = look;
   const boxRef = React.useRef(mbox);
   boxRef.current = mbox;
-  const maskKey = editing && canEdit && now ? JSON.stringify(now) : null;
-  const targetKey = target ? JSON.stringify(target) : null;
+  const maskKey = active ? JSON.stringify(now ?? maskDefault('rect'))
+    : editing && canEdit && now && now.shape !== 'pen' ? JSON.stringify(now) : null;
+  const inverted = now?.invert ?? false;
+  const pen = React.useMemo<MaskSession['pen']>(() => {
+    if (!active) return undefined;
+    const points = active.steps.at(-1)!;
+    return {
+      points,
+      change: (next) => setDraft((d) => d === active ? { ...active, steps: [...active.steps.slice(-127), next] } : d),
+      undo: () => setDraft((d) => d === active && active.steps.length > 1 ? { ...active, steps: active.steps.slice(0,-1) } : d),
+      cancel: () => setDraft((d) => d === active ? null : d),
+      finish: () => {
+        const shape = penMask(points, inverted);
+        if (activeRef.current !== active || !shape) return;
+        activeRef.current = null;
+        setDraft(null);
+        lookRef.current.commit((read) => maskCss(read, shape, boxRef.current) ?? {});
+      },
+    };
+  }, [active, inverted]);
+  React.useEffect(() => {
+    if (!pen) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || (e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return;
+      const action = e.key === 'Escape' ? pen.cancel : e.key === 'Enter' ? pen.finish
+        : e.key === 'Backspace' || e.key === 'Delete' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') ? pen.undo : null;
+      if (action) { e.preventDefault(); e.stopPropagation(); action(); }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [pen]);
   React.useEffect(() => {
     if (!onEditMask) return;
     if (!maskKey || !targetKey) { onEditMask(null); return; }
@@ -333,11 +372,12 @@ export function MaskSection({
     onEditMask({
       target: JSON.parse(targetKey) as MaskSession['target'],
       mask: JSON.parse(maskKey) as Mask,
+      ...(pen ? { pen } : {}),
       preview: (m) => lookRef.current.preview(put(m)),
       commit: (m) => lookRef.current.commit(put(m)),
       cancel: () => lookRef.current.revert(),
     });
-  }, [maskKey, targetKey, onEditMask]);
+  }, [maskKey, targetKey, onEditMask, pen]);
   React.useEffect(() => () => onEditMask?.(null), [onEditMask]);
 
   const num = (key: 'x' | 'y' | 'w' | 'h' | 'rotate' | 'radius', label: string, prefix: React.ReactNode, unit: string, range: { min?: number; max?: number } = {}) => {
@@ -365,7 +405,7 @@ export function MaskSection({
       title={t('plugin.cut.inspector.mask')}
       aside={(
         <>
-          {canEdit && now ? (
+          {canEdit && now && now.shape !== 'pen' && !active ? (
             <button
               type="button"
               aria-pressed={editing}
@@ -375,13 +415,25 @@ export function MaskSection({
               <SquareDashed size={11} />{t('plugin.cut.inspector.maskEditOnPicture')}
             </button>
           ) : null}
-          {mask ? (
+          {mask && !active ? (
             <SectionAction label={t('plugin.cut.inspector.maskRemove')} onClick={() => pick('none')}><RotateCcw size={11} /></SectionAction>
           ) : null}
         </>
       )}
     >
-      {mask === null ? (
+      {active && pen ? (
+        <div className="flex flex-col gap-2 text-[11px]">
+          <span className="text-[var(--text-muted)]" role="status">{pen.points.length} / {MAX_PEN_POINTS} · {
+            pen.points.length >= 3 && !penMask(pen.points) ? words.invalid
+              : pen.points.length >= MAX_PEN_POINTS ? words.limit : words.hint
+          }</span>
+          <div className="flex flex-wrap gap-1">
+            <button type="button" className={PEN_BTN} data-pen-undo="" onClick={pen.undo} disabled={active.steps.length < 2}>{words.undo}</button>
+            <button type="button" className={PEN_BTN} data-pen-cancel="" onClick={pen.cancel}>{words.cancel}</button>
+            <button type="button" className={PEN_BTN + ' text-[var(--accent)]'} data-pen-finish="" onClick={pen.finish} disabled={!penMask(pen.points)}>{words.finish}</button>
+          </div>
+        </div>
+      ) : mask === null ? (
         <p className="text-[10.5px] leading-[15px] text-[var(--text-faint)]">{t('plugin.cut.inspector.maskCustom')}</p>
       ) : (
         <Segmented
@@ -395,12 +447,21 @@ export function MaskSection({
           onChange={pick}
         />
       )}
-      {now && fields ? (
+      {source && !active ? (
+        <button
+          type="button" data-pen-start="" title={words.hint} className={PEN_BTN + ' flex items-center justify-center gap-1'}
+          onClick={() => {
+            setEditing(false);
+            setDraft({ key: source, steps: [now?.points ?? []] });
+          }}
+        ><PenTool size={14} />{now?.shape === 'pen' ? words.edit : words.draw}</button>
+      ) : null}
+      {now && fields && !active ? (
         <>
-          <Row>
+          {now.shape !== 'pen' ? <Row>
             {num('x', t('plugin.cut.inspector.maskX'), 'X', '%', { min: -500, max: 600 })}
             {num('y', t('plugin.cut.inspector.maskY'), 'Y', '%', { min: -500, max: 600 })}
-          </Row>
+          </Row> : null}
           {fields.size === 'box' ? (
             <Row>
               {num('w', t('plugin.cut.inspector.maskW'), 'W', '%', { min: 0.5, max: 1000 })}
@@ -443,6 +504,8 @@ export function MaskSection({
     </Section>
   );
 }
+
+const PEN_BTN = 'rounded-[6px] bg-[var(--bg-field)] px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-40';
 
 /* a new stroke, px on the stage */
 const MASK_STROKE_PX = 4;

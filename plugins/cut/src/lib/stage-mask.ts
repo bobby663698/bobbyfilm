@@ -11,7 +11,7 @@
  *   the round knob above it (along the line for linear / mirror)   turns it (Shift: 15° steps)
  *   the knob below it, pulled outward                              feathers it
  */
-import { MASK_FIELDS, clampMask, type Mask, type MaskBox } from './clip-mask.ts';
+import { MASK_FIELDS, clampMask, type Mask, type MaskBox, type PenPoint } from './clip-mask.ts';
 import { pivotCenter, resizedFrame, type FramePivot, type StageFrame } from './stage-gesture.ts';
 
 /** What the inspector hands the stage while "Edit on picture" is on: the mask of the thing in hand and how to write it. */
@@ -19,6 +19,14 @@ export interface MaskSession {
   /** Whose mask: a whole clip (its bobbyfilm.html loc), or a layer inside one (its loc). */
   target: { kind: 'clip'; clipLoc: string } | { kind: 'layer'; loc: string; clipLoc?: string };
   mask: Mask;
+  /** Draft only. Drawing and dragging do not touch the document until finish. */
+  pen?: {
+    points: readonly PenPoint[];
+    change(points: readonly PenPoint[]): void;
+    undo(): void;
+    cancel(): void;
+    finish(): void;
+  };
   /** Shows a mask on the picture, nothing written. */
   preview(mask: Mask): void;
   /** Writes it: one change, one undo step. */
@@ -45,6 +53,12 @@ export function toLocal(frame: StageFrame, p: P): P {
   const c = Math.cos(rad(-frame.r));
   const s = Math.sin(rad(-frame.r));
   return { x: dx * c - dy * s + frame.w / 2, y: dx * s + dy * c + frame.h / 2 };
+}
+
+export function penPointAt(frame: StageFrame, point: P): PenPoint {
+  const local = toLocal(frame, point);
+  const pct = (v: number, size: number) => Math.max(0, Math.min(100, Math.round(v / size * 100000) / 1000));
+  return {x: pct(local.x, frame.w), y: pct(local.y, frame.h)};
 }
 
 /** A point in the box's own px on the stage. */

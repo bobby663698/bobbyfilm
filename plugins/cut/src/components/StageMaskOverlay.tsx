@@ -9,6 +9,7 @@
  */
 import * as React from 'react';
 
+import { MaskPenOverlay } from './MaskPenOverlay';
 import { FRAME_COLOR, GestureHint, type FrameGeometry } from './StageTransformFrame';
 import { useT } from 'bobbyfilm/editor/react';
 import { HEART_D, STAR_D, type Mask } from '../lib/clip-mask';
@@ -31,7 +32,13 @@ const HANDLE_ANGLE: Record<MaskHandleId, number> = { e: 0, w: 0, n: 90, s: 90, n
 
 const fmt = (n: number) => String(Math.round(n * 10) / 10);
 
-export function StageMaskOverlay({ frame, session }: {
+export function StageMaskOverlay({ frame, session }: { frame: FrameGeometry; session: MaskSession }) {
+  return session.pen
+    ? <MaskPenOverlay frame={frame} pen={session.pen} />
+    : <PresetMaskOverlay frame={frame} session={session} />;
+}
+
+function PresetMaskOverlay({ frame, session }: {
   /** The box the mask is drawn in, on the overlay (whole: a crop does not move a mask). */
   frame: FrameGeometry;
   session: MaskSession;
