@@ -29,7 +29,7 @@ const STATES = ['pending', 'needsFix', 'fixing', 'recheck', 'approved'] as const
 const fmt = (ms: unknown) => {
   const n = Number(ms);
   if (!Number.isFinite(n) || n < 0) return '—';
-  const s = Math.round(n) / 1000;
+  const s = Math.round(n / 10) / 100;
   return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 };
 const fileOf = (item: any) => String(item?.file ?? item?.src ?? item?.path ?? '');
@@ -50,6 +50,10 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
 }) {
   const t = useT();
   const x = (key: string) => t(`plugin.cut.screening.${key}`);
+  const stateLabel = (value: string) => {
+    const state = STATES.find(s => s === value) ?? 'pending';
+    return x('state' + state.charAt(0).toUpperCase() + state.slice(1));
+  };
   const [store, setStore] = React.useState<Store | null>(null);
   const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -167,7 +171,12 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   };
   const addNote = async () => {
     if (!note.trim() || !current) { setError(x('noSelection')); return; }
-    const [a, b] = range.split(',').map((v) => Number(v.trim()));
+    const [a, b] = range.split(/[,，]/).map((v) => v.trim() ? Number(v.trim()) : NaN);
+    if ((range.trim() && (!Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b <= a || range.split(/[,，]/).length !== 2)) ||
+        (!bindTime && (!manualMs.trim() || !Number.isFinite(Number(manualMs)) || Number(manualMs) < 0))) {
+      setError(x('invalidTime')); return;
+    }
+    setError('');
     const rangeMs = Number.isFinite(a) && Number.isFinite(b) && b > a
       ? [Math.round(a * 1000), Math.round(b * 1000)] : null;
     const r = await post({
@@ -230,13 +239,13 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
   return createPortal(
     <div className={LARGE_DIALOG_BACKDROP} data-screening-window>
       <div className={`${LARGE_DIALOG_SURFACE} flex h-[90vh] max-h-[90vh] w-[min(1200px,96vw)] flex-col gap-2 overflow-auto p-4`}>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 title={x('intro')} className="text-[16px] font-semibold">{x('title')}</h2>
+            <h2 className="text-[16px] font-semibold">{x('title')}</h2>
 
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" className="rounded-md border border-[var(--border)] px-2 py-1 text-[12px]" onClick={() => void load()} title={x('reload') ?? '重新读取'}><RefreshCw size={13} /></button>
+            <button type="button" className="rounded-md border border-[var(--border)] px-2 py-1 text-[12px]" onClick={() => void load()} title={x('reload')} aria-label={x('reload')}><RefreshCw size={13} /></button>
             <button type="button" className="rounded-md border border-[var(--border)] px-2 py-1 text-[12px]" onClick={onClose} title={x('close')}><X size={14} /></button>
           </div>
         </div>
@@ -254,21 +263,21 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
         <div className="grid min-h-[335px] flex-1 gap-2 md:grid-cols-[190px_minmax(0,1fr)_290px]">
           {/* Left: film thumbnails */}
           <div className="flex min-h-[320px] flex-col overflow-auto rounded-lg border border-[var(--border)]" data-screening-films>
-            {busy ? <div className="p-3 text-[12px] text-[var(--muted)]">{x('loading') ?? '…'}</div>
+            {busy ? <div className="p-3 text-[12px] text-[var(--muted)]">{x('loading')}</div>
               : items.length === 0 ? <div className="p-3 text-[12px] text-[var(--muted)]">{x('empty')}</div>
                 : items.map((it) => {
                   const id = idOf(it), file = fileOf(it);
                   const poster = it.registeredExport ? exportUrl(projectId, it, 'frame') : (file ? posterUrl(projectId, file) : null);
                   return (
                     <button key={id} type="button" data-screening-item={id}
-                      className={`flex items-center gap-2 border-b border-[var(--border)] p-1.5 text-left text-[11.5px] ${id === idOf(current) ? 'bg-[var(--bg-hover)]' : ''}`}
+                      className={`flex items-center gap-2 border-b border-[var(--border)] p-1.5 text-left text-[12px] ${id === idOf(current) ? 'bg-[var(--bg-hover)]' : ''}`}
                       onClick={() => pick(it)}>
-                      <span className="flex h-14 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-[var(--bg-subtle)]">
+                      <span className="flex h-16 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-[var(--bg-subtle)]">
                         {poster ? <img loading="lazy" src={poster} alt="" className="h-full w-full object-cover" /> : null}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{String(it.title ?? file ?? id)}</span>
-                        <span className="block text-[10px] text-[var(--muted)]">{x(`state${String(it.state ?? 'pending').charAt(0).toUpperCase()}${String(it.state ?? 'pending').slice(1)}`)}</span>
+                        <span className="block text-[11px] text-[var(--muted)]">{x(`state${String(it.state ?? 'pending').charAt(0).toUpperCase()}${String(it.state ?? 'pending').slice(1)}`)}</span>
                       </span>
                       <input type="checkbox" checked={selected.includes(id)} onClick={(e) => e.stopPropagation()}
                         onChange={() => void persistSelection(selected.includes(id) ? selected.filter((k) => k !== id) : [...selected, id])} />
@@ -299,11 +308,11 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
           </div>
 
           {/* Right: captions + notes + state */}
-          <div className="flex min-h-[320px] flex-col gap-2 overflow-auto rounded-lg border border-[var(--border)] p-2">
+          <div className="flex min-h-[320px] min-w-0 flex-col gap-2 overflow-y-auto overflow-x-hidden rounded-lg border border-[var(--border)] p-2">
             <div className="flex justify-between text-[12px] font-medium" title={x('subtitlesJump')}>{x('captions')}
               {captions.some(c => c.translation) && <label><input type="checkbox" checked={bilingual} onChange={e => setBilingual(e.target.checked)} /> {x('dualCaptions')}</label>}
             </div>
-            <div className="max-h-28 overflow-auto rounded border border-[var(--border)] text-[11px]" data-screening-captions>
+            <div className="max-h-36 min-h-8 overflow-y-auto overflow-x-hidden rounded border border-[var(--border)] text-[12px] [overflow-wrap:anywhere]" data-screening-captions>
               {captions.map((cue) => (
                 <button key={cue.id} type="button" className="flex w-full gap-2 border-b border-[var(--border)] px-1.5 py-1 text-left last:border-0 hover:bg-[var(--bg-hover)]"
                   onClick={() => seek(cue.startMs)}>
@@ -315,25 +324,29 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
             <div className="flex flex-wrap gap-1">
               {STATES.map((s) => (
                 <button key={s} type="button" data-screening-state={s} disabled={!current || busy}
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${String(current?.state ?? 'pending') === s ? 'bg-[var(--accent)] text-white' : 'border border-[var(--border)]'}`}
+                  className={`rounded px-1.5 py-0.5 text-[11px] ${String(current?.state ?? 'pending') === s ? 'bg-[var(--accent)] text-white' : 'border border-[var(--border)]'}`}
                   onClick={() => current && void setState(idOf(current), s)}>{x(`state${s.charAt(0).toUpperCase()}${s.slice(1)}`)}</button>
               ))}
             </div>
             <div className="text-[12px] font-medium">{x('notes')} <span className="text-[var(--muted)]">{fmt(frameMs)}</span></div>
             <div className="grid grid-cols-2 gap-1 text-[11px]">
-              <input className="rounded border border-[var(--border)] bg-transparent px-1.5 py-1" placeholder={x('author')} value={author} onChange={(e) => setAuthor(e.target.value)} data-screening-author />
+              <input className="min-w-0 rounded border border-[var(--border)] bg-transparent px-1.5 py-1" placeholder={x('author')} value={author} onChange={(e) => setAuthor(e.target.value)} data-screening-author />
               {bindTime ? <span className="self-center font-mono text-[var(--muted)]">{fmt(frameMs)}</span>
-                : <input className="rounded border border-[var(--border)] bg-transparent px-1.5 py-1" placeholder={x('frameMs')} value={manualMs} onChange={(e) => editDraft({manualMs: e.target.value})} data-screening-frame />}
+                : <input className="min-w-0 rounded border border-[var(--border)] bg-transparent px-1.5 py-1" placeholder={x('frameMs')} value={manualMs} onChange={(e) => editDraft({manualMs: e.target.value})} data-screening-frame />}
             </div>
-            <input className="rounded border border-[var(--border)] bg-transparent px-1.5 py-1 text-[11px]" placeholder={`${x('frame')}（0.0, 9.1）`} value={range} onChange={(e) => editDraft({range: e.target.value})} data-screening-range />
-            <textarea className="rounded border border-[var(--border)] bg-transparent px-1.5 py-1 text-[11px] md:col-span-4" rows={2} placeholder={x('note')} value={note} onChange={(e) => editDraft({note: e.target.value})} data-screening-note />
-            <button type="button" className="rounded bg-[var(--accent)] px-2 py-1 text-[11px] text-white" onClick={() => void addNote()} data-screening-add-note>{x('addNote')}</button>
-            <div className="max-h-28 overflow-auto rounded border border-[var(--border)] p-1 text-[11px]">
+            <input className="min-w-0 rounded border border-[var(--border)] bg-transparent px-1.5 py-1 text-[11px]" placeholder={x('timeRange')} value={range} onChange={(e) => editDraft({range: e.target.value})} data-screening-range />
+            <textarea className="min-w-0 rounded border border-[var(--border)] bg-transparent px-1.5 py-1 text-[11px] md:col-span-4" rows={2} placeholder={x('note')} value={note} onChange={(e) => editDraft({note: e.target.value})} data-screening-note />
+            <button type="button" className="rounded bg-[var(--accent)] px-2 py-1 text-[11px] text-white" onClick={() => void addNote()} disabled={busy || !current || !note.trim()} data-screening-add-note>{x('addNote')}</button>
+            <div className="min-h-16 min-w-0 flex-1 overflow-y-auto overflow-x-hidden rounded border border-[var(--border)] p-1.5 text-[11px]">
               {notes.map((n) => (
                 <div key={String(n.id)} className="border-b border-[var(--border)] py-1 last:border-0">
-                  <button type="button" className="text-left" onClick={() => seek(Number(n.frameMs ?? n.rangeMs?.[0] ?? 0))}>
-                    <span className="text-[var(--muted)]">{String(n.projectId ?? '')} · {String(n.itemId ?? '')} · {String(n.author ?? '')} · {fmt(n.frameMs)} · {String(n.state ?? '')}</span>{' '}
-                    {String(n.note ?? '')}
+                  <button type="button" className="block w-full min-w-0 text-left [overflow-wrap:anywhere]" onClick={() => seek(Number(n.frameMs ?? n.rangeMs?.[0] ?? 0))}>
+                    <span className="flex min-w-0 items-center gap-2 text-[11px] text-[var(--muted)]">
+                      <span className="shrink-0 font-mono tabular-nums">{fmt(n.frameMs)}</span>
+                      <span className="min-w-0 flex-1 truncate">{!n.author || n.author === '审片人' ? x('author') : String(n.author)}</span>
+                      <span className="shrink-0">{stateLabel(n.state)}</span>
+                    </span>
+                    <span className="mt-1 block whitespace-pre-wrap text-[12px]">{String(n.note ?? '')}</span>
                   </button>
                 </div>
               ))}
@@ -342,7 +355,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
         </div>
 
         {compareOpen && canCompare ? (
-          <div className="grid grid-cols-2 gap-2 rounded-lg border border-[var(--border)] p-2" data-screening-compare>
+          <div className="grid grid-cols-2 gap-2 shrink-0 rounded-lg border border-[var(--border)] p-2" data-screening-compare>
             <div className="text-center text-[11px] text-[var(--muted)]">{x('compareSync')}</div>
             <div className="text-center text-[11px] text-[var(--muted)]">{x('compare')}</div>
             <video ref={sourceVideo} onTimeUpdate={() => void syncComparison()} onSeeked={() => void syncComparison()}
@@ -354,7 +367,7 @@ export function ScreeningWindow({ projectId, onClose, onIncremental, onAiReview 
           </div>
         ) : null}
 
-        {sheet ? <pre className="max-h-24 overflow-auto rounded-lg border border-[var(--border)] p-2 text-[11px] whitespace-pre-wrap" data-screening-sheet>{sheet}</pre> : null}
+        {sheet ? <pre className="max-h-24 overflow-auto rounded-lg border border-[var(--border)] p-2 text-[11px] whitespace-pre-wrap [overflow-wrap:anywhere]" data-screening-sheet>{sheet}</pre> : null}
         {(error || info) && <div className={`text-[12px] ${error ? 'text-red-400' : 'text-[var(--muted)]'}`}>{error || info}</div>}
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">

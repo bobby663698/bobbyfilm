@@ -9,6 +9,8 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, lstat } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
+import { inProject } from 'bobbyfilm/kernel/server/files';
+import { transcriptPath, translationsOf } from 'bobbyfilm/kernel/server/transcripts';
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 
 const FILE = '.bobbyfilm/screening.json';
@@ -249,14 +251,63 @@ export async function writeScreening(root, store) {
 
 /** @typedef {{project:string,jobs:any[],captions?:()=>Promise<readonly any[]>}} ScreeningContext */
 
+/**
+ * Caption edits can leave the HTML unchanged. Include declared tracks and, when no track is
+ * declared, the media transcripts and translations used by the export reader. An ambiguous
+ * path only disables borrowed cues, never playback, notes or the original approval.
+ * @param {string} root
+ */
+async function captionMtime(root) {
+  const path = join(root, 'bobbyfilm.html');
+  const film = await readFile(path, 'utf8');
+  const declared = new Set(/** @type {string[]} */ ([]));
+  const media = new Set(/** @type {string[]} */ ([]));
+  for (const match of film.matchAll(/<(track|video|audio)\b/gi)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const end = film.indexOf('>', start);
+    if (end < 0) return Infinity;
+    const attributes = film.slice(start, end);
+    const sources = [...attributes.matchAll(/(?:^|\s)src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi)];
+    if (sources.length !== 1) return Infinity;
+    const src = sources[0][1] ?? sources[0][2] ?? sources[0][3];
+    if (!src || /&(?:#\w+|\w+);/i.test(src) || attributes.includes('<')) return Infinity;
+    if (match[1].toLowerCase() === 'track') {
+      if (!/\.(vtt|srt)$/i.test(src)) return Infinity;
+      declared.add(src);
+    } else media.add(src.split('#')[0]);
+  }
+  let modified = (await lstat(path)).mtimeMs;
+  if (!declared.size) {
+    for (const src of media) {
+      const rel = transcriptPath(src);
+      const file = inProject(root, rel);
+      if (!file) return Infinity;
+      const st = await lstat(file).catch(e => { if (e.code !== 'ENOENT') throw e; });
+      if (!st) continue;
+      if (!st.isFile()) return Infinity;
+      modified = Math.max(modified, st.mtimeMs);
+      for (const language of await translationsOf(root, src)) declared.add(transcriptPath(src, language));
+    }
+  }
+  for (const rel of declared) {
+    const file = inProject(root, rel);
+    if (!file) return Infinity;
+    const st = await lstat(file);
+    if (!st.isFile() || !st.size) return Infinity;
+    modified = Math.max(modified, st.mtimeMs);
+  }
+  return modified;
+}
+
 /** Only server-side queue jobs can name a file. Never return the path or make a stale approval playable.
  * @param {string} root @param {any} saved @param {ScreeningContext} source */
-async function registered(root, saved, source) {
+async function registered(root, saved, source, checkCaptions = false) {
   const old = /** @type {any[]} */ (Array.isArray(saved.items) ? saved.items : []);
   const items = old.filter(item => item?.registeredExport !== true);
   const known = new Map(old.filter(item => item?.registeredExport === true).map(item => [item.id, item]));
   const seen = new Set();
-  const modified = await lstat(join(root, 'bobbyfilm.html')).then(s => s.mtimeMs, () => Infinity);
+  const modified = checkCaptions && source.jobs.length
+    ? await captionMtime(root).catch(() => Infinity) : Infinity;
   for (const job of source.jobs) {
     if (job?.project !== source.project || job.status !== 'done' || job.kind !== 'video' ||
         typeof job.id !== 'string' || !/^[\w-]{1,128}$/.test(job.id) || seen.has(job.id)) continue;
@@ -305,12 +356,12 @@ export async function screeningRoute(req, res, root, rest, readJson, source) {
   };
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
   const store = await readScreening(root);
-  const linked = source ? await registered(root, store, source) : null;
+  const cues = req.method === 'GET' ? await source?.captions?.().then(screeningCues).catch(() => undefined) : undefined;
+  const linked = source ? await registered(root, store, source, Boolean(cues?.length)) : null;
   if (linked) store.items = linked.items;
   const persist = (/** @type {any} */ next) => writeScreening(root, linked ? { ...next, items: [...next.items, ...linked.history] } : next);
   if (req.method === 'GET') {
     const filter = url.searchParams.get('filter') ?? store.filter;
-    const cues = await source?.captions?.().then(screeningCues).catch(() => undefined);
     send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter), suggestions: await readReviewSuggestions(root), cues });
     return true;
   }

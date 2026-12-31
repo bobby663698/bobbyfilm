@@ -166,3 +166,41 @@ test('existing manual screening entries keep their playback, author, marks and s
   assert.deepEqual(reply.got.selection,['old']);
   assert.equal(reply.got.notes[0].author,'QA');
 });
+
+test('screening guards old exports against changed, missing or unparseable caption sidecars',async t=>{
+  const {mkdir,writeFile,utimes}=await import('node:fs/promises');
+  const root=await mkdtemp(join(tmpdir(),'bf-screen-sidecar-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await mkdir(join(root,'captions'));
+  const movie=join(root,'review.mp4'),html=join(root,'bobbyfilm.html'),at=Date.now()+30000;
+  await writeFile(movie,'clip fixture');
+  const cue={startMs:230,durMs:450,text:'test'};
+  const job={project:'p',kind:'video',id:'old',status:'done',outputs:[movie],at};
+  const get=async(captions=async()=>[cue])=>{
+    const res={writeHead(status){assert.equal(status,200)},end(text){this.body=JSON.parse(text)}};
+    await screeningRoute({method:'GET',url:'/screening'},res,root,'screening',async()=>{},{
+      project:'p',jobs:[job,{...job,id:'later',at:at+30000}],captions,
+    });
+    return res.body.visible.map(i=>[i.outputId,i.useProjectCues]);
+  };
+  const both=[['old',true],['later',true]],later=[['old',false],['later',true]],neither=[['old',false],['later',false]];
+  for(const rel of ['captions/first take.vtt','captions/a.srt']){
+    const file=join(root,rel);
+    await writeFile(html,"<section><track kind='captions' src='"+rel+"'></section>");
+    await writeFile(file,'WEBVTT\n\n00:00:00.230 --> 00:00:00.680\ntest\n');
+    assert.deepEqual(await get(),both);
+    await utimes(file,new Date(at+8000),new Date(at+8000));
+    assert.deepEqual(await get(),later);
+    assert.deepEqual(await get(async()=>{throw Error('bad captions')}),neither);
+  }
+  for(const input of ['<track src="captions/missing.vtt">','<track src="../outside.srt">','<track src=','<track data-src="captions/a.srt">']){
+    await writeFile(html,input);assert.deepEqual(await get(),neither);
+  }
+  await writeFile(html,'<video src="review.mp4"></video>');
+  assert.equal((await get(async()=>[])).length,2);
+  await writeFile(join(root,'review.vtt'),'WEBVTT\n\n00:00:00.230 --> 00:00:00.680\ntest\n');
+  await writeFile(join(root,'review.ja.vtt'),'WEBVTT\n\n00:00:00.230 --> 00:00:00.680\ntest\n');
+  assert.deepEqual(await get(),both);
+  await utimes(join(root,'review.ja.vtt'),new Date(at+8000),new Date(at+8000));
+  assert.deepEqual(await get(),later);
+});
