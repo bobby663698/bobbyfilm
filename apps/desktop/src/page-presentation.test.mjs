@@ -577,3 +577,22 @@ test('a view resurfaced is made a pixel shorter and given its size back, then in
   resurface(view({ x: 0, y: 0, width: 1280, height: 800 }, true));
   assert.deepEqual(events, [], 'a closed page is left');
 });
+
+test('a service restart during tab discovery discards the hidden homepage, even after load', async () => {
+  for (const readyBeforeExit of [true, false]) {
+    const { pages, events, loads } = fixture();
+    const warm = pages.warm('home');
+    const original = loads.get('home');
+    if (readyBeforeExit) { original.resolve(); await warm; }
+    assert.equal(pages.drop('home'), true);
+    const fresh = pages.warm('home');
+    const replacement = loads.get('home');
+    assert.notEqual(original, replacement);
+    if (!readyBeforeExit) { original.reject(new Error('editor exited')); await warm; }
+    assert.equal(pages.currentId(), null);
+    replacement.resolve();
+    await fresh;
+    assert.equal(await pages.show('home'), true);
+    assert.deepEqual(events, ['prepare:home', 'discard:home', 'prepare:home', 'present:home']);
+  }
+});

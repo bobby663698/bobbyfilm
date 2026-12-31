@@ -1326,6 +1326,9 @@ async function runEditor(env, ffmpegSetup, shellReady) {
       exited = true;
       exportActivity(false);
       if (quitting) return;
+      // HOME may already be preloaded with the dead Editor's port and key. A restart
+      // before initial tab setup must prepare a new document even if the old one finished.
+      if (!tabs) dropView(HOME);
       const what = `Editor process exited (${code})`;
       log(`${new Date().toISOString()} ${what}\n`);
       editorProblem('utility process', what, String(code));
