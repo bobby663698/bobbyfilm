@@ -27,9 +27,11 @@ const PILL = 'flex h-8 items-center rounded-[8px] border-[0.5px] !border-[var(--
 /* a line of the popup menu (globals.css .of-menu-item) */
 const ROW = 'group/row of-menu-item';
 
-export function BoardSwitcher({ boards, current, getRev, onPick, onAdd, onRename, onCopy, onRemove, onOpenApart }: {
+export function BoardSwitcher({ boards, current, nameNew, getRev, onPick, onAdd, onRename, onCopy, onRemove, onOpenApart }: {
   boards: readonly CanvasBoard[];
   current: string;
+  /** Revision of a newly created board awaiting its first name. */
+  nameNew?: string | undefined;
   onPick: (id: string) => void;
   /** a new board, named; it is shown */
   onAdd: () => Promise<{ id: string; rev: string } | null>;
@@ -41,19 +43,19 @@ export function BoardSwitcher({ boards, current, getRev, onPick, onAdd, onRename
   onOpenApart?: (id: string) => void;
 }) {
   const t = useT();
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(!!nameNew);
   /* a row's ··· open: which, and how far down the list it is */
   const [more, setMore] = React.useState<string | null>(null);
   const [moreTop, setMoreTop] = React.useState(0);
   const panel = React.useRef<HTMLDivElement>(null);
-  const [renaming, setRenaming] = React.useState<string | null>(null);
+  const [renaming, setRenaming] = React.useState<string | null>(nameNew ? current : null);
   /* what is typed as its name; untouched, the name it has (a board just made comes into the list a moment later) */
   const [draft, setDraft] = React.useState<string | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
   /* newest first, as made */
   const listed = [...boards].reverse();
   /* An open editor or confirmation refers to the version the person saw, even if a refresh arrives. */
-  const renameBase = React.useRef<string | undefined>(undefined);
+  const renameBase = React.useRef<string | undefined>(nameNew);
   const deleteBase = React.useRef<string | undefined>(undefined);
   const rename = (id: string, token = getRev(id)) => { renameBase.current = token; setRenaming(id); setDraft(null); setMore(null); };
   const done = () => {
@@ -66,7 +68,7 @@ export function BoardSwitcher({ boards, current, getRev, onPick, onAdd, onRename
         trigger={(
           <span className={PILL}>
             <button type="button" onClick={() => setOpen((v) => !v)}
-              className={`flex h-8 max-w-[220px] items-center gap-1 rounded-[8px] px-2 text-[13px] text-[var(--cv-ink)] transition hover:bg-[var(--cv-float-hover)] ${open ? 'bg-[var(--cv-float-hover)]' : ''}`}>
+              className={`flex h-8 max-w-[min(220px,30cqw)] items-center gap-1 rounded-[8px] px-2 text-[13px] text-[var(--cv-ink)] transition hover:bg-[var(--cv-float-hover)] ${open ? 'bg-[var(--cv-float-hover)]' : ''}`}>
               <span className="truncate">{boardName(boards, current, t)}</span><ChevronDown size={12} className={`shrink-0 text-[var(--cv-ink-2)] transition ${open ? 'rotate-180' : ''}`} />
             </button>
           </span>

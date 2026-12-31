@@ -31,7 +31,7 @@ import { pluginApi, type PluginApi } from '@/lib/plugin-api';
 import { frameStore } from '@/shell/frame';
 import { OPEN_SETTINGS_EVENT } from '@/components/settings/use-settings';
 import { historyApi } from '@/lib/project-history';
-import { addTo, editorHelps, onCommand, open, provide, topBarTools, type EditorHelp, type TopBarTool, type Workbench, type WorkbenchCommand } from './hub';
+import { addTo, commandTo, editorHelps, onCommand, open, provide, topBarTools, type EditorHelp, type TopBarTool, type Workbench, type WorkbenchCommand } from './hub';
 import { blockKey, drawing, mountOf, shownBlocks } from './blocks';
 import { boxOf, parseLink, timeOf } from '@/lib/links';
 
@@ -308,6 +308,10 @@ export const blocks = {
  * code tells the project's pages (`events(projectId, listener)`).
  */
 export { addTo, onCommand, open, pluginApi, provide };
+
+/** Open the project's existing Cut panel. No transcription, export or review is automatically submitted. */
+export const openCutTool = (projectId: string, tool: 'captions' | 'review' | 'export'): void =>
+  commandTo('cut', { type: 'open-cut-tool', projectId, tool });
 
 /**
  * The plugins' actions (src/actions.mjs): `actions.list(projectId)`, what there are for a project now; and

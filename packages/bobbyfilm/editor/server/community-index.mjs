@@ -46,17 +46,17 @@ export function indexIs(tag) {
 
 /** The index's tag now: as the Community said it, else as it was read last; null when neither is known. */
 export function indexTag() {
-  return told ?? [...lastRead.values()].at(-1)?.tag ?? null;
+  return told ?? lastRead.get(`${communityService()}/v1/community/index`)?.tag ?? null;
 }
 
 /** Whether the index read last is the one the Community said it is now. */
 export function indexCurrent() {
-  return [...lastRead.values()].some((r) => sameTag(r.tag, told));
+  return sameTag(lastRead.get(`${communityService()}/v1/community/index`)?.tag, told);
 }
 
 /* a tag as compression on the way may have made it weak (W/"…"): the same index */
 const sameTag = (/** @type {string | null | undefined} */ a, /** @type {string | null | undefined} */ b) => Boolean(a && b) && a?.replace(/^W\//, '') === b?.replace(/^W\//, '');
-/** @type {Map<string, Promise<{ status: number, raw?: any }>>} */
+/** @type {Map<string, Promise<{ status: number, raw?: any, stale?: boolean }>>} */
 const asking = new Map();
 /** @type {Map<string, number>} */
 const limitedUntil = new Map();
@@ -67,7 +67,7 @@ export function indexRetryMs() {
 }
 
 /** The index at `base`, as its answer says it (304: the one read last), one read at a time. @param {string} base @param {typeof fetch} get @param {AbortSignal} [signal]
- * @param {boolean} [refresh] @returns {Promise<{ status: number, raw?: any }>} */
+ * @param {boolean} [refresh] @returns {Promise<{ status: number, raw?: any, stale?: boolean }>} */
 function readAt(base, get, signal, refresh = false) {
   const kept = lastRead.get(base);
   const announced = told;
@@ -83,26 +83,35 @@ function readAt(base, get, signal, refresh = false) {
   const clock = AbortSignal.timeout(EACH_MS);
   const read = Promise.race([(async () => {
     const res = await get(at, { signal: clock, headers: { accept: 'application/json', ...(kept ? { 'if-none-match': kept.tag } : {}), ...(refresh ? { 'cache-control': 'no-cache' } : {}) }, cache: 'no-store' });
-    if (res.status === 429) {
-      const seconds = Number(res.headers.get('retry-after'));
-      limitedUntil.set(base, Date.now() + (seconds > 0 && Number.isFinite(seconds) ? seconds : 10) * 1000);
+    const edge = res.headers.get('x-bobbyfilm-edge') ?? res.headers.get('x-openfilm-edge');
+    if (res.status === 429 || (edge === 'stale' && res.headers.has('retry-after'))) {
+      const value = res.headers.get('retry-after')?.trim() ?? '';
+      const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+      limitedUntil.set(base, Date.now() + (delay > 0 && Number.isFinite(delay) ? delay : 10_000));
     }
     /* the edge's copy past its max-age, given at once while it reads the service again behind (cloud apps/site
        worker.js): a visit's check (`refresh`) that the edge could not make is said as not made; a plain read, once
        one was read, keeps that one, which may be newer than the edge's. Before, a plain read failed on it, and with
        the edge fresh only 15 s, Discover said most times it opened that the Community could not be read */
-    if ((refresh || kept) && res.headers.get('x-bobbyfilm-edge') === 'stale') {
+    if (edge === 'stale' && kept) {
       await res.body?.cancel().catch(() => {});
-      return refresh || !kept ? { status: 503 } : { status: 200, raw: kept.raw };
+      return { status: 200, raw: kept.raw, stale: true };
     }
-    if (res.status === 304 && kept) { await res.body?.cancel().catch(() => {}); return { status: 200, raw: kept.raw }; }
+    if (res.status === 304 && kept) {
+      await res.body?.cancel().catch(() => {});
+      if (announced !== told || (told && !sameTag(kept.tag, told))) return { status: 409 };
+      return { status: 200, raw: kept.raw };
+    }
     if (!res.ok) { await res.body?.cancel().catch(() => {}); return { status: res.status }; }
     const raw = await res.json();
+    if (edge === 'stale') return { status: 200, raw, stale: true };
     const tag = res.headers.get('etag');
     if (announced !== told || clock.aborted) return { status: 409 };
-    // Older edges can still serve a previous unversioned response after a live
-    // update. Do not replace the announced copy with an older cache hit.
-    if (refresh && told && !sameTag(told, tag) && res.headers.get('x-bobbyfilm-edge') === 'hit') return { status: 409 };
+    // Only a versioned read is waiting for a particular new announcement.
+    // A normal revalidation may discover an update the stream never sent.
+    if (at !== base && !sameTag(told, tag) && edge === 'hit') return { status: 409 };
+    if (!raw || typeof raw !== 'object' || (raw.version !== 1 && !Array.isArray(raw.examples)) ||
+        ![raw.skills, raw.news, raw.examples].some(Array.isArray)) return { status: 200, raw };
     if (refresh && told && tag && !sameTag(told, tag)) told = tag;
     if (tag && raw && typeof raw === 'object') lastRead.set(base, { tag, raw }); else lastRead.delete(base);
     return { status: 200, raw };
@@ -123,17 +132,18 @@ function joinedOn(read, signal) {
  * does. @param {typeof fetch} [get] (BobbyFilm's service over its kept connection unless said)
  * @param {{ signal?: AbortSignal, accept?: (raw: any) => boolean, refresh?: boolean }} [options]
  * `accept`: what counts as one (an index of version 1 unless said)
- * @returns {Promise<{ raw: any, from: string }>}
+ * @returns {Promise<{ raw: any, from: string, stale?: boolean }>}
  */
 export async function fetchCommunityIndex(get = serviceFetch, { signal, accept = (raw) => raw?.version === 1 && Array.isArray(raw.skills), refresh = false } = {}) {
   /** @type {string[]} */
   const tried = [];
   for (const at of communityServices().map((b) => `${b}/v1/community/index`)) {
     try {
-      const { status, raw } = await readAt(at, get, signal, refresh);
+      const { status, raw, stale } = await readAt(at, get, signal, refresh);
+      if (refresh && stale) { tried.push(`${at}: 503`); continue; }
       if (status !== 200) { tried.push(`${at}: ${status}`); continue; }
       if (!accept(raw)) { tried.push(`${at}: not an index`); continue; }
-      return { raw: withoutDeleted(raw), from: at };
+      return { raw: withoutDeleted(raw), from: at, ...(stale ? { stale: true } : {}) };
     } catch (e) {
       if (signal?.aborted) throw e;
       tried.push(`${at}: ${/** @type {Error} */ (e)?.message ?? e}`);

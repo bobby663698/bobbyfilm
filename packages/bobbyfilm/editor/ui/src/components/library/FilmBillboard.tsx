@@ -9,6 +9,7 @@
  * asks for less motion, the window is put away or the billboard is scrolled out of sight.
  */
 import * as React from 'react';
+import { canReuse } from '@/lib/creator-directory';
 import { CopyPlus, Play } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { useSocial } from '@/lib/community-social';
@@ -187,7 +188,7 @@ export function FilmBillboard({ films, onRemix }: { films: readonly FilmExample[
             .filter((w): w is string => Boolean(w)).map((w) => <span key={w}>{w}</span>)}
         </p>
         <span className={styles.acts}>
-          <button type="button" className={styles.remix} onClick={() => onRemix(film)} title={t('film.remixHow')} data-film-remix=""><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>
+          {canReuse(film) && <button type="button" className={styles.remix} onClick={() => onRemix(film)} title={t('film.remixHow')} data-film-remix=""><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>}
           <button type="button" className={styles.watch} onClick={() => openExample(film.id)}><Play size={15} fill="currentColor" aria-hidden />{t('film.watch')}</button>
         </span>
       </div>

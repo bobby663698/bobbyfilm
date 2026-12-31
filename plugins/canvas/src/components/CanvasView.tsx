@@ -10,7 +10,7 @@
  *
  * Its toolbar is at its foot (add, select or move, templates, undo, the keys, the agent); a node's ⊕ adds what is
  * made from it (right) or what goes into it (left), and its panel is under it while it is the one selected. Two
- * fingers pan, a pinch zooms, a drag on the board selects (H, the hand, or Space: it moves the board); a double click,
+ * fingers pinch or the wheel zooms, a drag on the board selects (H, middle mouse or Space: it moves the board); a double click,
  * `/`, or a wire let go on the board opens the menu of what to add there. ⌘Z ⇧⌘Z, ⌘C ⌘V ⌘D, ⌘A, ⌘G ⇧⌘G, ⌘L and
  * Delete do as they say; a right click has the same in its menus. The board is React Flow (@xyflow/react): its nodes are ours.
  *
@@ -19,19 +19,19 @@
 import React from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
-  MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesState, useReactFlow, useStoreApi, useUpdateNodeInternals,
+  getViewportForBounds, MiniMap, ReactFlow, ReactFlowProvider, SelectionMode, useEdgesState, useNodesState, useReactFlow, useStoreApi, useUpdateNodeInternals,
   type Connection, type Edge, type FinalConnectionState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Bookmark, Clapperboard, Download, FolderSearch, LayoutTemplate, Maximize2, MousePointerClick, Play, Plus, Replace, Scissors, Sparkles, Square, Upload, UserRound } from 'lucide-react';
-import { useLanguage, useLibraryVoices, useProviders, useT, useThemeChanges } from 'bobbyfilm/editor/react';
+import { Bookmark, Clapperboard, Download, Focus, FolderSearch, LayoutTemplate, Maximize2, MousePointerClick, Play, Plus, Replace, Scissors, Sparkles, Square, Upload, UserRound, X } from 'lucide-react';
+import { useLanguage, useLibraryVoices, usePluginsOn, useProviders, useT, useThemeChanges } from 'bobbyfilm/editor/react';
 import { agentWriteStream, ApiError, inApp, isComputerFileDrag, keyOf, makeMedia, project, readResourceDragData, RESOURCE_DRAG_TYPE, resourceKindOf, WRITING_ATTACHMENT_LIMIT, writingModel, type ClipToolAsk, type ImportProgress, type MediaSources, type ProjectFile as WorkspaceResource } from 'bobbyfilm/editor';
 import type { NodeRef } from '../lib/node-reference';
 import { ContextMenu, type ContextMenuEntry } from 'bobbyfilm/editor/ui';
 import { BoardSwitcher, boardName, nextBoardName } from './boards';
 import {
-  askedNode, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
-  mergeCanvasDocsDetailed, nextOrder, readCanvasDoc, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
+  askedNode, askKey, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
+  mergeCanvasDocsDetailed, nextOrder, readCanvasDoc, redo, remember, reorder, resolveMergeConflicts, undo, withVersion, withinCanvasLimits,
   type CanvasDoc, type CanvasHistory, type MakeInput, type MediaOf, type MergeConflict,
 } from '../lib/canvas';
 import { defaultVoice, serviceOf, voicesOf } from './voices';
@@ -40,7 +40,10 @@ import {
   BoardContext, allChoicesFor, boxOf, cancelRun, choiceOf, choicesFor, defaultChoice, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runKey, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
   numberOf, type AssistKind, type Board, type Choice, type BoardNode, type FileNode, type PictureTool, type FrameData, type FrameNode, type MakeData, type MakingNode, type NoteData, type Side, type SpawnKind, type UploadStatus,
 } from './board';
-import { BottomToolbar, CornerBar, Dots, EmptyBoard, Outline, Ripples, ToolCorner, Viewer } from './chrome';
+import { BottomToolbar, CornerBar, Dots, EmptyBoard, ModeBar, Outline, PreviewBar, Ripples, ToolCorner, Viewer } from './chrome';
+import { StoryPanel, type CanvasMode } from './StoryPanel';
+import { resolveCut } from '../lib/storyboard';
+import styles from './canvas-tools.module.css';
 import { AddMenu, type MenuAt } from './menus';
 import { CANVAS_EDGE_OPTIONS, CANVAS_EDGE_TYPES, DraggedWire, MenuWire } from './connections';
 import { CharacterLibrary, HistoryModal, MaterialLibrary, SUBJECT_KINDS, SUBJECT_PARTS, loadSubjects } from './libraries';
@@ -52,7 +55,7 @@ import { CLIP_TOOLS, clipModels, isOwn, type ClipTool, type ClipToolKey } from '
 import { cameraOf, cameraText, picksAnything } from '../lib/canvas-camera';
 import { RedrawEditor, type RedrawJob, type RedrawStart } from './redraw';
 import { EXPAND_ASK, ExpandEditor, expandName, expandPlan, framedPicture, type Expanded } from './expand';
-import { readViewport, writeViewport } from '../lib/canvas-viewport';
+import { readViewport, writeViewport, type Viewport } from '../lib/canvas-viewport';
 import { CropEditor } from './crop';
 import { AdjustEditor } from './adjust';
 import { LightPanel } from './light';
@@ -118,8 +121,27 @@ type PendingUpload = UploadStatus & Pick<UploadTarget, 'from' | 'version'> & {
   path?: string;
 };
 
-function BoardView({ shown = true, front = true, projectId, conversation = null, folder, files, sources, onAddToFilm, onSendToFilm, onImportFiles, onOpenSettings, onReveal, chat, onError, onNotice, focus, insert, addFiles, onRefer, onBoard, onAgentChange, restored = 0 }: CanvasViewProps) {
+/** Only the inputs and settings that were confirmed. Layout edits are harmless. The current
+ * wave is expected to replace its outputs, but cannot change any prompt, input wire or source. */
+function generationPlan(doc: CanvasDoc, targets: ReadonlySet<string>, writing: ReadonlySet<string>) {
+  const nodes = new Map(doc.nodes.map(n => [n.id, n]));
+  const involved = new Set(targets);
+  const wires = doc.edges.filter(e => targets.has(e.to)).map(e => {
+    involved.add(e.from);
+    return [e.from, e.to, e.order];
+  });
+  const cards = [...involved].map(id => {
+    const n = nodes.get(id);
+    if (!n) return [id, null];
+    return [id, n.inst, n.parent, n.title ?? '', n.text ?? '', askKey({ ...n, prompt: n.prompt ?? '' }),
+      writing.has(id) ? null : [n.path, n.made]];
+  });
+  return JSON.stringify([cards, wires]);
+}
+
+function BoardView({ shown = true, front = true, projectId, conversation = null, folder, files, sources, onAddToFilm, onSendToFilm, onImportFiles, onOpenSettings, onReveal, chat, onError, onNotice, focus, insert, addFiles, onRefer, onBoard, restored = 0 }: CanvasViewProps) {
   const t = useT();
+  const hasCut = usePluginsOn(projectId).includes('cut');
   const flow = useReactFlow<BoardNode, Edge>();
   const updateNodeInternals = useUpdateNodeInternals();
   const flowStore = useStoreApi();
@@ -128,7 +150,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   /** New videos share the last shape chosen here for as long as this canvas is open. */
   const lastVideoRatio = React.useRef<string | undefined>(undefined);
-  const [ready, setReady] = React.useState(false);
+  const [loadState, setLoadState] = React.useState<'loading' | 'loaded' | 'failed'>('loading');
+  const ready = loadState === 'loaded';
   /* the board is seen once it is fitted to what is on it: never first drawn close up and then pulled out to all of it */
   const [fitted, setFitted] = React.useState(false);
   /* Warming may lay out overlapping nodes, but must not save that layout before the board is ever opened. */
@@ -142,6 +165,15 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /** the board's last press, for a double click on it */
   const boardPress = React.useRef<{ at: number; x: number; y: number } | null>(null);
   const [tool, setTool] = React.useState<'select' | 'hand'>('select');
+  const [holdingSpace, setHoldingSpace] = React.useState(false);
+  const hand = tool === 'hand' || holdingSpace;
+  const [mode, setMode] = React.useState<CanvasMode>('free');
+  const [arrival, setArrival] = React.useState<{ ids: string[]; made: boolean; group?: boolean } | null>(null);
+  const chooseMode = (value: CanvasMode) => {
+    setOutline(false);
+    setMap(false);
+    setMode(value);
+  };
   /* the nodes just added, which come in with a small pop (or, wired as they come, a fade, so the wire meets them where
      they stay), and the rings where the board was double-clicked */
   const [born, setBorn] = React.useState<ReadonlyMap<string, 'cv-born' | 'cv-born-fade' | 'cv-flash'>>(() => new Map());
@@ -176,6 +208,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const openLibrary = (which: 'characters' | 'styles' | 'effects', node?: string) => { setModalFor(node ?? null); setModal(which); };
   const boardRef = React.useRef(boardId);
   boardRef.current = boardId;
+  const lastOpened = React.useRef<string | null>(null);
   const switchingBoards = React.useRef(false);
   const saved = React.useRef('');
   /* the board as last read or written here, with its revision: what a write goes over, and what a change made
@@ -187,8 +220,24 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const holdConflict = React.useCallback((held: HeldConflict) => { conflictRef.current = held; setConflict(held); }, []);
   /* the board's writes, one after the other */
   const saving = React.useRef<Promise<unknown>>(Promise.resolve());
+  const saveImmediately = React.useRef<string | null>(null);
+  const inFlight = React.useRef(false);
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  const [checkSave, recheckSave] = React.useReducer((n: number) => n + 1, 0);
   const rootRef = React.useRef<HTMLDivElement>(null);
   const lastViewSize = React.useRef<{ board: string; width: number; height: number } | null>(null);
+  /* The flow library dispatches move-end on a timer. Flush the final view even on an immediate reload or switch. */
+  const moving = React.useRef<{ project: string; board: string; view: Viewport } | null>(null);
+  const keepView = React.useCallback(() => {
+    const latest = moving.current;
+    if (!latest) return;
+    writeViewport(globalThis.localStorage, latest.project, latest.board, latest.view);
+    moving.current = null;
+  }, []);
+  React.useEffect(() => {
+    window.addEventListener('pagehide', keepView);
+    return () => { window.removeEventListener('pagehide', keepView); keepView(); };
+  }, [projectId, boardId, shown, front, keepView]);
   /* A dock can shrink or move the canvas. Keep the same world point in its center, without refitting or touching nodes. */
   React.useLayoutEffect(() => {
     const root = rootRef.current;
@@ -206,27 +255,6 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const observer = new ResizeObserver(resize); observer.observe(root);
     return () => observer.disconnect();
   }, [fitted,shown,boardId]);
-  /* ⌘ with the wheel zooms round the pointer wherever the keys are being typed: React Flow hears of ⌘ only from a
-     keydown reaching the document, which a composer being typed in keeps to itself, and it would pan instead */
-  React.useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const wheel = (event: WheelEvent) => {
-      if (!event.metaKey || event.ctrlKey || (event.target as Element).closest('.nowheel')) return;
-      const pane = root.querySelector('.react-flow')?.getBoundingClientRect();
-      if (!pane) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const { x, y, zoom } = flow.getViewport();
-      const { minZoom, maxZoom } = flowStore.getState();
-      const step = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
-      const next = Math.min(maxZoom, Math.max(minZoom, zoom * 2 ** (-event.deltaY * step)));
-      const px = event.clientX - pane.left, py = event.clientY - pane.top;
-      void flow.setViewport({ x: px - ((px - x) * next) / zoom, y: py - ((py - y) * next) / zoom, zoom: next }, { duration: 0 });
-    };
-    root.addEventListener('wheel', wheel, { capture: true, passive: false });
-    return () => root.removeEventListener('wheel', wheel, { capture: true });
-  }, [flow, flowStore]);
   const pickerRef = React.useRef<HTMLInputElement>(null);
   const themeChanges = useThemeChanges();
   const dark = React.useMemo(() => document.documentElement.dataset.theme === 'dark', [themeChanges]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -235,9 +263,81 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const now = React.useRef({ nodes, edges });
   now.current = { nodes, edges };
   const docNow = () => fromFlow(now.current.nodes, now.current.edges);
+  /** Explicit navigation frames the usable area, with room for the sequence/workflow inspector and toolbars. */
+  const viewingArea = () => {
+    const root = rootRef.current;
+    if (!root) return null;
+    const pane = root.getBoundingClientRect();
+    const panel = root.querySelector('[data-canvas-panel], [data-canvas-outline]')?.getBoundingClientRect();
+    const bottom = root.querySelector('[data-canvas-dock]')?.getBoundingClientRect().top ?? pane.bottom - 66;
+    const width = Math.max(Math.min(pane.width, 200), (panel?.left ?? pane.right) - pane.left);
+    return { pane, width, bottom };
+  };
+  const frameNodes = (ids: string[]) => {
+    const area = viewingArea();
+    const targets = ids.filter(id => flow.getNode(id));
+    if (area && targets.length && area.width > 0) {
+      const bounds = flow.getNodesBounds(targets);
+      const composer = targets.length === 1 && flow.getNode(targets[0]!)?.type === 'make';
+      const top = 90;
+      const height = Math.max(100, area.bottom - area.pane.top - top - (composer ? Math.min(260, area.pane.height * 0.35) : 10));
+      const viewport = getViewportForBounds(bounds, area.width, height, 0.1, 1, 0.13);
+      void flow.setViewport({ ...viewport, y: top + viewport.y }, { duration: 220 });
+    }
+    setArrival(null);
+  };
+  const frameAll = () => frameNodes(now.current.nodes.map(n => n.id));
+  const visibleNodes = (ids: string[]) => {
+    const area = viewingArea();
+    if (!area) return false;
+    const bounds = flow.getNodesBounds(ids);
+    const a = flow.flowToScreenPosition(bounds);
+    const b = flow.flowToScreenPosition({ x: bounds.x + bounds.width, y: bounds.y + bounds.height });
+    return a.x >= area.pane.left && a.y >= area.pane.top + 48 && b.x <= area.pane.left + area.width && b.y <= area.bottom;
+  };
+  /** A first, explicitly requested workflow has no previous subject. A user's existing view always wins. */
+  const firstLayout = (ids: string[]) => {
+    const start = flow.getViewport();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const view = flow.getViewport();
+      if (boardRef.current === boardId && start.x === view.x && start.y === view.y && start.zoom === view.zoom) frameNodes(ids);
+    }));
+  };
+  /** Background work must not move the camera. Let the user visit new nodes on their own time. */
+  const offerView = (ids: string[], made = false) => {
+    if (!ids.length) return;
+    requestAnimationFrame(() => {
+      if (boardRef.current !== boardId || !rootRef.current) return;
+      const available = new Map(now.current.nodes.map(n => [n.id, n]));
+      const present = ids.filter(id => available.has(id));
+      if (!present.length) return;
+      // Every new group replaces the previous target. Keep the user's viewport and reveal the
+      // current group selector even if the previous workflow was scrolled down to sharing.
+      const group = !made && present.find(id => available.get(id)?.type === 'frame');
+      if (group) {
+        const sidebar = rootRef.current.querySelector<HTMLElement>('[data-workflow-scroll]');
+        if (sidebar) sidebar.scrollTop = 0;
+        setArrival({ ids: [group], made: false, group: true });
+        return;
+      }
+      if (!made && visibleNodes(present)) { setArrival(null); return; }
+      setArrival(previous => ({
+        ids: made && previous?.made ? [...new Set([...previous.ids, ...present])].filter(id => available.has(id)) : present,
+        made,
+      }));
+    });
+  };
+  React.useEffect(() => {
+    if (!arrival) return;
+    const timeout = window.setTimeout(() => setArrival(null), 12000);
+    return () => window.clearTimeout(timeout);
+  }, [arrival]);
   const show = (doc: CanvasDoc, select?: ReadonlySet<string>) => {
     const next = toFlow(withInstances(doc).doc);
-    setNodes(next.nodes.map((n) => ({ ...n, selected: select?.has(n.id) ?? false })));
+    const shown = next.nodes.map((n) => ({ ...n, selected: select?.has(n.id) ?? false }));
+    // A queued save may run before React paints an undo or the result of a merge.
+    now.current = { nodes: shown, edges: next.edges };
+    setNodes(shown);
     setEdges(next.edges);
   };
 
@@ -263,6 +363,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     let mine = doc;
     for (let tries = 0; tries < 5; tries++) {
       const had = base.current?.board === board ? base.current : null;
+      if (!withinCanvasLimits(mine)) throw new Error(t('plugin.canvas.canvas.studio.capacity'));
       const r = await canvasApi.putCanvas(projectId, mine, board, had?.rev);
       if (!r.stale) {
         base.current = { board, doc: readCanvasDoc(r), ...(r.rev === undefined ? {} : { rev: r.rev }) };
@@ -280,17 +381,6 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       mine = merged.doc;
     }
     throw new Error('the canvas kept changing as it was written');
-  };
-  /** the board shown written now, after any write on its way (a board left, copied or deleted: all of it first); a
-      board with a collision held is not written over: its draft stays in the held conflict until the person picks */
-  const writeNow = (board: string, doc: CanvasDoc) => {
-    const next = saving.current.then(() => {
-      const held = conflictRef.current;
-      if (held && held.project === projectId && held.board === board) return { doc, merged: false, held: true };
-      return putBoard(board, doc);
-    }).then(({ doc: written, held }) => { if (!held && boardRef.current === board) saved.current = canvasKey(written); });
-    saving.current = next.catch(() => {});
-    return next;
   };
   /**
    * The person picked a side for what collided: the board it collided on (whatever is shown now) is read as it is at
@@ -324,6 +414,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           return;
         }
         const finalDoc = resolveMergeConflicts(merged.doc, latest, merged.conflicts, side, held.base);
+        if (!withinCanvasLimits(finalDoc)) throw new Error(t('plugin.canvas.canvas.studio.capacity'));
         const r = await canvasApi.putCanvas(held.project, finalDoc, held.board, rev);
         if (!r.stale) {
           if (boardRef.current === held.board) {
@@ -349,7 +440,12 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const loadBoards = React.useCallback(() => canvasApi.canvasBoards(projectId).then(({ boards: list, home: kept }) => {
     setBoards(list);
     if (kept) home.current = kept;
-    if (!list.some((b) => b.id === boardRef.current)) { setReady(false); setBoardId(MAIN_BOARD); }
+    if (boardRef.current !== MAIN_BOARD && !list.some((b) => b.id === boardRef.current)) {
+      // A stale listing or an external deletion must not silently discard a draft.
+      if (base.current?.board === boardRef.current && (inFlight.current || conflictRef.current || canvasKey(docNow()) !== saved.current)) return list;
+      setLoadState('loading');
+      setBoardId(MAIN_BOARD);
+    }
     return list;
   }, () => boards), [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   /* in a timeline, the board shown last in the project, in any of its timelines (one a link names stays) */
@@ -363,25 +459,45 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   React.useEffect(() => { void loadBoards().then((list) => { if (home.current !== projectId) followLast(list); }); }, [loadBoards]); // eslint-disable-line react-hooks/exhaustive-deps
   /* another board shown: this one written first if it has a change not yet kept */
   const showBoard = async (id: string) => {
-    if (id === boardRef.current || switchingBoards.current) return;
+    const from = boardRef.current;
+    if (id === from || switchingBoards.current || conflictRef.current) return;
     switchingBoards.current = true;
-    const doc = docNow();
-    const held = conflictRef.current;
-    /* a collision held on this board keeps its draft in the conflict (written there when the person picks), not over it here */
-    if (ready && canvasKey(doc) !== saved.current && !(held && held.project === projectId && held.board === boardRef.current)) await writeNow(boardRef.current, doc).catch(() => {});
-    setReady(false);
-    setEditing(null);
-    setBoardId(id);
-    keepLastBoard(home.current, id, conversation);
-    switchingBoards.current = false;
+    try {
+      if (base.current?.board === from) {
+        const initial = canvasKey(docNow());
+        // Even an apparently clean board may be an undo of a PUT that hasn't finished yet.
+        await writeNow(from);
+        if (boardRef.current !== from || conflictRef.current) return;
+        const latest = canvasKey(docNow());
+        if (latest !== initial || latest !== saved.current) {
+          if (latest !== saved.current) saveImmediately.current = from;
+          recheckSave();
+          onNotice(t('plugin.canvas.canvas.boards.stayed'));
+          return;
+        }
+      }
+      setLoadState('loading');
+      setFitted(false);
+      setEditing(null);
+      setBoardId(id);
+    } catch (error) {
+      setSaveFailed(true);
+      onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', error instanceof Error ? error.message : String(error)));
+    } finally {
+      switchingBoards.current = false;
+    }
   };
+  // The switcher is unmounted throughout a read. Reopen the name field only on the new board.
+  const naming = React.useRef<{ id: string; rev: string } | null>(null);
+  React.useEffect(() => { if (ready && fitted) naming.current = null; }, [boardId, ready, fitted]);
   const addBoard = async (from?: string) => {
     try {
       const list = await loadBoards();
       const name = from ? t('plugin.canvas.canvas.boards.copyName').replace('{name}', boardName(list, from, t)) : nextBoardName(list, t);
-      if (from === boardRef.current) await writeNow(from, docNow()).catch(() => {});
+      if (from === boardRef.current) await writeNow(from);
       const made = await canvasApi.newCanvasBoard(projectId, { name, ...(from ? { from } : {}) });
       await loadBoards();
+      if (!from) naming.current = made;
       await showBoard(made.id);
       onNotice(t(from ? 'plugin.canvas.canvas.boards.copied' : 'plugin.canvas.canvas.boards.added'));
       return made;
@@ -416,7 +532,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       /* the first one deleted: the next one is the first now, under its id */
       const shownNow = boardRef.current;
       if (id === shownNow || !list.some((b) => b.id === shownNow)) {
-        setReady(false);
+        setLoadState('loading');
         keepLastBoard(home.current, MAIN_BOARD, conversation);
         if (shownNow === MAIN_BOARD) reloadBoard.current(); else setBoardId(MAIN_BOARD);
       }
@@ -427,12 +543,57 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
 
   /* Read once a board is mounted (possibly in the background), fitted before it is shown. */
   const [loads, setLoads] = React.useState(0);
+  // A → B → A is a new visit even when every node id and the board revision are unchanged.
+  // Jobs already sent may still land on their original board. They cannot launch another step.
+  const visit = React.useMemo(() => ({ groups: 0, warned: false }), [projectId, boardId, loads]);
+  const activeVisit = React.useRef<typeof visit | null>(null);
+  const here = () => activeVisit.current === visit && boardRef.current === boardId && base.current?.board === boardId;
+  const stillHere = () => {
+    if (here()) return true;
+    if (!visit.warned) {
+      visit.warned = true;
+      onNotice(t('plugin.canvas.canvas.make.switched'));
+    }
+    return false;
+  };
+  React.useLayoutEffect(() => {
+    if (!ready || !fitted) return;
+    activeVisit.current = visit;
+    return () => {
+      activeVisit.current = null;
+      if (visit.groups) stillHere();
+    };
+  }, [visit, ready, fitted]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingBoard = React.useRef<{ key:string; promise:ReturnType<typeof canvasApi.canvas> } | null>(null);
   reloadBoard.current = () => setLoads((n) => n + 1);
   React.useEffect(() => {
     let live = true;
     const version = editVersion.current;
+    // A different board owns a different revision, undo stack, selection and set of tools.
+    // Never carry the previous document through a pending or failed GET.
+    base.current = null;
+    saved.current = '';
+    history.current = emptyHistory();
+    show({ nodes: [], edges: [] });
+    setLoadState('loading');
     setFitted(false);
+    setEditing(null);
+    setMenu(null);
+    setContext(null);
+    setCutAt(null);
+    setPicking(null);
+    setViewing(null);
+    setModal(null);
+    setModalFor(null);
+    setRedraw(null);
+    setPictureTool(null);
+    setTrimming(null);
+    setClipAI(null);
+    setCameraFor(null);
+    setCutoutThen(null);
+    setArrival(null);
+    setSaveFailed(false);
+    saveImmediately.current = null;
     const key = `${projectId}/${boardId}/${loads}`;
     /* StrictMode replays setup before the first request resolves. Reuse only that in-flight read, never a stale board. */
     if (pendingBoard.current?.key !== key) {
@@ -442,15 +603,17 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       void request.promise.then(settled,settled);
     }
     void pendingBoard.current.promise.then((raw) => {
-      if (!live) return;
+      if (!live || boardRef.current !== boardId) return;
+      if (!Array.isArray(raw?.nodes) || !Array.isArray(raw?.edges)) { setLoadState('failed'); return; }
       const doc = readCanvasDoc(raw);
       /* cards from before they had an instance get one: kept with the board by the save that follows (saved stays as read) */
       const fresh = withInstances(doc).stamped;
       base.current = { board: boardId, doc, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
       saved.current = canvasKey(doc);
-      history.current = emptyHistory();
       show(doc);
-      setReady(true);
+      if (lastOpened.current !== null) keepLastBoard(home.current, boardId, conversation);
+      lastOpened.current = boardId;
+      setLoadState('loaded');
       /* once the cards are measured: every group round what is in it (a board an agent laid out loosely), then all in view */
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (!live) return;
@@ -469,13 +632,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         else if (!doc.nodes.length) seen();
         else void flow.fitView({ padding: 0.2, maxZoom: 1 }).then(seen, seen);
       }));
-    }, (e: unknown) => {
-      if (!live) return;
-      setFitted(true);
-      /* a board that is not there (any more): the first */
-      if (e instanceof ApiError && e.status === 404 && boardId !== MAIN_BOARD) { setBoardId(MAIN_BOARD); keepLastBoard(home.current, MAIN_BOARD, conversation); return; }
-      setReady(true);
-      onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e)));
+    }, () => {
+      if (live && boardRef.current === boardId) setLoadState('failed');
     });
     return () => { live = false; };
   }, [projectId, boardId, loads]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -486,24 +644,22 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   React.useEffect(() => { toldBoard.current?.(boardId); }, [boardId]);
   /* what an agent changed (`bobbyfilm canvas apply`, the plugin's `{ changed: true, board }`) comes onto the board at
      once, merged with what the person did here since it was last read or written (the person's stands where both
-     changed a node), and ⌘Z takes it back as any change; the canvas is shown on it (`onAgentChange`). A change of another board
+     changed a node), and ⌘Z takes it back as any change. Keep the current workbench and viewport. A change of another board
      (another conversation's) only updates the list. A board put back (a version restored, the folder moved, an agent's
      turn undone: `restored`) is only read again, as it is, its undo starting there. The page of another of the
      project's timelines coming to the front (`quiet`): what was done on the board from another since, merged in the
      same way, nothing shown for it */
-  const agentChanged = React.useRef(onAgentChange);
-  agentChanged.current = onAgentChange;
   const readAgain = React.useRef((_how: 'agent' | 'reset' | 'quiet') => {});
   readAgain.current = (how) => {
+    if (!ready) return;
     const reset = how === 'reset';
-    if (how === 'agent') agentChanged.current?.();
     if (reset) {
       history.current = emptyHistory();
       void loadBoards();
     }
     const board = boardRef.current;
     void canvasApi.canvas(projectId, board, true).then((raw) => {
-      if (boardRef.current !== board) return;
+      if (boardRef.current !== board || base.current?.board !== board) return;
       const theirs = readCanvasDoc(raw);
       const had = base.current?.board === board ? base.current : null;
       base.current = { board, doc: theirs, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
@@ -537,9 +693,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       if (!reset) willChange();
       const before = new Set(now.current.nodes.map((n) => n.id));
       show(doc, selectedIds());
-      /* what it added, brought into view */
-      const added = doc.nodes.filter((n) => !before.has(n.id) && !n.parent).map((n) => ({ id: n.id }));
-      if (added.length && how === 'agent') requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: added, padding: 0.15, maxZoom: 1, duration: 300 }); }));
+      if (how === 'agent') offerView(doc.nodes.filter(n => !before.has(n.id) && !n.parent).map(n => n.id));
     }, () => {});
   };
   React.useEffect(() => canvasApi.events(projectId, (data) => {
@@ -564,41 +718,63 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     void loadBoards().then((list) => { if (!followLast(list) && ready) readAgain.current('quiet'); });
   }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* written a moment after the last change that says something new (a selection says nothing) */
-  React.useEffect(() => {
-    if (!ready || !opened.current || nodes.some((node) => node.resizing)) return undefined;
+  /* Leaving, copying and autosaving drain the same queue. Read the document only once the preceding
+     write (including a possible merge) has finished. Never replay a snapshot taken before an undo. */
+  const writeNow = (boardId: string) => {
+    const next = saving.current.then(async () => {
+      if (boardRef.current !== boardId || base.current?.board !== boardId || conflictRef.current?.board === boardId) return;
+      const sent = docNow();
+      if (canvasKey(sent) === saved.current) return;
+      inFlight.current = true;
+      const { doc: written, merged, held } = await putBoard(boardId, sent).finally(() => { inFlight.current = false; });
+      if (boardRef.current !== boardId) return;
+      if (!held) saved.current = canvasKey(written);
+      /* merged with a change made elsewhere meanwhile: shown, with what was done here since it was sent on top */
+      if (!merged) return;
+      const back = mergeCanvasDocsDetailed(sent, docNow(), written);
+      const shownNow = back.doc;
+      if (back.conflicts.length) {
+        /* the same place changed again while saving: held on this board, as ours, until the person picks a side */
+        holdConflict({ project: projectId, board: boardId, ...(base.current?.rev === undefined ? {} : { rev: base.current.rev }), base: sent, ours: docNow(), doc: shownNow, theirs: written, conflicts: back.conflicts });
+        saved.current = canvasKey(shownNow);
+      }
+      if (canvasKey(shownNow) === canvasKey(docNow())) return;
+      willChange();
+      show(shownNow, selectedIds());
+    });
+    saving.current = next.catch(() => {});
+    return next;
+  };
+
+  /* A selection is not a new document. Explicit imports and storyboard edits skip the typing debounce, but
+     always enter the same serialized, revision-checked write queue. Recheck after each success in case the
+     user edited (or undid the last change) while a write was in flight. */
+  const draftKey = React.useMemo(() => canvasKey(fromFlow(nodes, edges)), [nodes, edges]);
+  const dirty = !!conflict || inFlight.current || draftKey !== saved.current;
+  const resizing = nodes.some(node => node.resizing);
+  React.useLayoutEffect(() => {
+    if (!ready || (!shown && !opened.current) || resizing) return undefined;
     /* a collision is held for this board: nothing is written over it until the person picks a side */
     const held = conflictRef.current;
     if (held && held.project === projectId && held.board === boardId) return undefined;
-    const doc = fromFlow(nodes, edges);
-    const key = canvasKey(doc);
-    if (key === saved.current) return undefined;
-    const write = setTimeout(() => {
-      const next = saving.current.then(async () => {
-        if (boardRef.current !== boardId) return;
-        const sent = docNow();
-        if (canvasKey(sent) === saved.current) return;
-        const { doc: written, merged } = await putBoard(boardId, sent);
-        if (boardRef.current !== boardId) return;
-        saved.current = canvasKey(written);
-        /* merged with a change made elsewhere meanwhile: shown, with what was done here since it was sent on top */
-        if (!merged) return;
-        const back = mergeCanvasDocsDetailed(sent, docNow(), written);
-        const shownNow = back.doc;
-        if (back.conflicts.length) {
-          /* the same place changed again while saving: held on this board, as ours, until the person picks a side */
-          holdConflict({ project: projectId, board: boardId, ...(base.current?.rev === undefined ? {} : { rev: base.current.rev }), base: sent, ours: docNow(), doc: shownNow, theirs: written, conflicts: back.conflicts });
-          saved.current = canvasKey(shownNow);
-        }
-        if (canvasKey(shownNow) === canvasKey(docNow())) return;
-        willChange();
-        show(shownNow, selectedIds());
+    if (draftKey === saved.current) { setSaveFailed(false); return undefined; }
+    const write = () => {
+      setSaveFailed(false);
+      void writeNow(boardId).then(() => {
+        if (boardRef.current === boardId) recheckSave();
+      }, (e: unknown) => {
+        if (boardRef.current === boardId) setSaveFailed(true);
+        onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e)));
       });
-      saving.current = next.catch(() => {});
-      next.catch((e: unknown) => onError(t('plugin.canvas.canvas.saveFailed').replace('{error}', e instanceof Error ? e.message : String(e))));
-    }, SAVE_AFTER_MS);
-    return () => clearTimeout(write);
-  }, [nodes, edges, ready, projectId, boardId, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+    };
+    if (saveImmediately.current === boardId) {
+      saveImmediately.current = null;
+      write();
+      return undefined;
+    }
+    const timer = setTimeout(write, SAVE_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [draftKey, ready, projectId, boardId, shown, checkSave, resizing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── what can be done to the board ── */
   const selectedIds = () => new Set(now.current.nodes.filter((n) => n.selected).map((n) => n.id));
@@ -614,7 +790,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   };
   const removeSelected = () => remove([...selectedIds()]);
   const add = (doc: CanvasDoc, select = true) => {
-    willChange();
+    if (boardRef.current !== boardId || base.current?.board !== boardId) return false;
     const current = docNow();
     /* a copy out of a group that is gone since lands on the board itself */
     const groups = new Set([...current.nodes, ...doc.nodes].filter((n) => n.group != null).map((n) => n.id));
@@ -624,7 +800,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       ...(parent && groups.has(parent) ? { parent } : {}),
       ...(node.z ? { z: node.z + layer } : {}),
     }));
-    show({ nodes: [...current.nodes, ...added], edges: [...current.edges, ...doc.edges] }, select ? new Set(added.map((n) => n.id)) : undefined);
+    const next = { nodes: [...current.nodes, ...added], edges: [...current.edges, ...doc.edges] };
+    if (!withinCanvasLimits(next)) { onError(t('plugin.canvas.canvas.studio.capacity')); return false; }
+    willChange();
+    saveImmediately.current = boardId;
+    show(next, select ? new Set(added.map((n) => n.id)) : undefined);
+    offerView(added.map(n => n.id));
+    return true;
   };
   const copy = () => {
     const ids = selectedIds();
@@ -682,7 +864,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /** a node selected alone and brought into view */
   const showNode = (id: string) => {
     setNodes((list) => list.map((n) => ({ ...n, selected: n.id === id })));
-    requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1, duration: 250 }); });
+    requestAnimationFrame(() => frameNodes([id]));
   };
 
   /* the project's media on the board that Editor's list for this page has not: a timeline's own (a picture its canvas
@@ -741,16 +923,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       /* its handles were measured while it was still growing: measured again, as it stays */
       updateNodeInternals(node.id);
     }, 400);
-    /* off the screen: the board moves to it, as far zoomed as it is */
-    if (!wireDrop) requestAnimationFrame(() => requestAnimationFrame(() => {
-      const box = rootRef.current?.getBoundingClientRect();
-      const at = flow.flowToScreenPosition(node.position);
-      const zoom = flow.getZoom();
-      const w = (node.width ?? FILE_W) * zoom;
-      if (box && (at.x < box.left || at.y < box.top || at.x + w > box.right || at.y + 200 * zoom > box.bottom - 80)) {
-        void flow.fitView({ nodes: [{ id: node.id }], padding: 0.4, minZoom: zoom, maxZoom: zoom, duration: 250 });
-      }
-    }));
+    if (!wireDrop) offerView([node.id]);
     setNodes((list) => [...list.map((n) => ({ ...n, selected: false })), { ...node, selected: true }]);
     setEdges(unselectEdges);
     if (from) {
@@ -805,6 +978,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /** a file made only on the way (a subject cut out to select, a picture before it was cut to size): into the trash */
   const dropWork = (path: string) => { void project(projectId).removeFile(path).catch(() => {}); };
   const addFile = (path: string, placement: NodePlacement, size?: { w: number; h: number }, title?: string) => {
+    if (boardRef.current !== boardId || base.current?.board !== boardId) return;
     const width = size?.w ?? (placement.wire ? fileCardWidth(byPath.get(path)) : FILE_W);
     place({ id: canvasId('n'), type: 'file', position: topLeft(placement, width, size?.h ?? CARD_H), data: { path, ...(title ? { title } : {}) }, ...(size ? { width: size.w, height: size.h } : {}) }, placement.from, placement.wire);
   };
@@ -822,11 +996,17 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
 
   const addedRequest = React.useRef<number | null>(null);
   React.useEffect(() => {
-    if (!shown || !ready || !addFiles || addedRequest.current === addFiles.n) return;
+    if (!addFiles || addedRequest.current === addFiles.n) return;
+    if (loadState === 'failed') {
+      addedRequest.current = addFiles.n;
+      onError(t('plugin.canvas.canvas.boards.importBlocked'));
+      return;
+    }
+    if (!shown || !ready || !fitted) return;
     addedRequest.current = addFiles.n;
     const at = middle();
     for (const [i,path] of addFiles.paths.entries()) addFile(path, { at: { x: at.x + i * (FILE_W + 24), y: at.y } });
-  }, [shown, ready, addFiles?.n]);
+  }, [shown, loadState, fitted, addFiles?.n]);
 
   /** The picker hands off local files immediately so each caller can show what is being imported. */
   const pickLocalFiles = (accept: string, multiple = true) => new Promise<File[]>((done) => {
@@ -925,6 +1105,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     }
     setUploads((previous) => previous.filter((upload) => !finished.has(upload.id)));
     if (!added.length && !versions.size) return;
+    offerView(added.map(node => node.id));
     willChange();
     setNodes((previous) => [
       ...previous.map((node) => {
@@ -984,12 +1165,23 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       on its card (gone, another kind or instance, asking something else, or the board kept changing) is said, not lost */
   const madeOf = (r: { made: boolean; placed: boolean }): boolean => {
     if (r.made && !r.placed) onNotice(t('plugin.canvas.canvas.make.keptInAssets'));
-    return r.made;
+    return r.made && r.placed;
   };
-  const makeNow = (id: string): Promise<boolean> => {
+  const makeNow = (id: string, planValid?: () => boolean, placed?: (path: string) => void): Promise<boolean> => {
+    if (!stillHere() || (planValid && !planValid())) return Promise.resolve(false);
     const doc = docNow();
     const node = doc.nodes.find((n) => n.id === id);
     if (!node?.make || !folder) return Promise.resolve(false);
+    const target = new Set([id]);
+    const initial = generationPlan(doc, target, target);
+    const accepts = (current: CanvasDoc) => generationPlan(current, target, target) === initial;
+    const canSubmit = () => {
+      if (!stillHere() || (planValid && !planValid())) return false;
+      if (!conflictRef.current && accepts(docNow())) return true;
+      onNotice(t('plugin.canvas.canvas.make.planChanged'));
+      return false;
+    };
+    const permit = { canSubmit, accepts, ...(placed ? { placed } : {}) };
     const fail = (key: string) => { runErrors.set(runKey(projectId, boardId, id), t(key)); runsChanged(); return Promise.resolve(false); };
     /* what is wired in is used, so nothing wired in is left out unsaid: words still to write, a node still to make */
     const wired = doc.edges.filter((e) => e.to === id).map((e) => doc.nodes.find((n) => n.id === e.from));
@@ -1001,9 +1193,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (node.preset === 'cutout') {
       const picture = inputs.find((i) => 'media' in i && i.media === 'image');
       if (!picture || !('path' in picture)) return fail('plugin.canvas.canvas.makeNeeds.refs');
-      if (!providers?.use.cutout) { setCutoutThen({ run: () => { void makeNow(id); } }); return Promise.resolve(false); }
+      if (!providers?.use.cutout) { setCutoutThen({ run: () => { if (canSubmit()) void makeNow(id, planValid, placed); } }); return Promise.resolve(false); }
       return startRun(projectId, folder, id, { verb: 'cutout', args: { src: picture.path, out: makeName(node as MakingNode) } }, {}, inputsKey(node, inputs),
-        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId).then(madeOf);
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId, undefined, permit).then(madeOf);
     }
     const choice = choiceOf(providers, node.make, node.via, node.model);
     const spec = choice?.spec;
@@ -1018,13 +1210,17 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       return (async () => {
         try {
           const framed = await framedPicture(srcOf(picture.path), srcOf(mask), plan.place);
+          if (!canSubmit()) return false;
           const held = await keepWork(framed, `expand-${Date.now().toString(36)}.png`);
           if (!held) return false;
           const asked = { ...node, prompt: [EXPAND_ASK, node.prompt?.trim()].filter(Boolean).join('\n\n') } as MakingNode;
           const request = makeRequest(asked, [{ from: picture.from, path: held, media: 'image' }], makeName(node as MakingNode), spec);
           const pick = pickFor(providers, node.make ?? 'image', node.via, node.model);
-          const ok = madeOf(await startRun(projectId, folder, id, request, pick, inputsKey(node, inputs), { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId));
-          if (ok) await cropMade(id, plan.crop).catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+          const ok = madeOf(await startRun(projectId, folder, id, request, pick, inputsKey(node, inputs), { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId, undefined, permit));
+          if (ok && here()) {
+            const cropped = await cropMade(id, plan.crop).catch((e: unknown) => { onError(e instanceof Error ? e.message : String(e)); });
+            if (cropped) placed?.(cropped);
+          }
           /* made again from the picture and the mask each time: the framed picture was only for this run */
           dropWork(held);
           return ok;
@@ -1060,7 +1256,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     /* how long it took, kept to measure the progress of the next run with this model */
     const timed = async (run: ReturnType<typeof makeRequest>) => {
       const started = Date.now();
-      const ok = madeOf(await startRun(projectId, folder, id, run, pick, inputsKey(node, inputs), say, boardId, recovery));
+      const ok = madeOf(await startRun(projectId, folder, id, run, pick, inputsKey(node, inputs), say, boardId, recovery, permit));
       if (ok && choice && !resumed) keepModelTime(choice.via, choice.model, (Date.now() - started) / 1000);
       return ok;
     };
@@ -1068,6 +1264,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     return (async () => {
       let made = false;
       for (let i = 0; i < count; i++) {
+        if (!canSubmit()) break;
         const again = i ? makeRequest(asked, inputs, makeName(asked), spec) : request;
         if (node.make === 'video') again.args.force = 'true';
         const ok = await timed(again);
@@ -1086,6 +1283,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
    * failed stops what it feeds.
    */
   const makeAll = async (groupId: string) => {
+    if (!stillHere()) return;
     const start = docNow();
     const members = start.nodes.filter((n) => n.parent === groupId && n.make).map((n) => n.id);
     const inGroup = new Set(members);
@@ -1102,13 +1300,45 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (!need.size) { onNotice(t('plugin.canvas.canvas.upToDate')); return; }
     const done = new Set(members.filter((id) => !need.has(id)));
     const failed = new Set<string>();
-    for (;;) {
-      const next = [...need].filter((id) => !done.has(id) && !failed.has(id) && feeds.get(id)!.every((f) => done.has(f)));
-      if (!next.length) break;
-      await Promise.all(next.map(async (id) => { (await makeNow(id) ? done : failed).add(id); }));
-      /* what was made is on the board before what it feeds is asked */
-      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-    }
+    let expected = start;
+    let stopped = false;
+    visit.groups++;
+    try {
+      while (stillHere()) {
+        const next = [...need].filter((id) => !done.has(id) && !failed.has(id) && feeds.get(id)!.every((f) => done.has(f)));
+        if (!next.length) break;
+        const writing = new Set(next);
+        const plan = generationPlan(expected, inGroup, writing);
+        const valid = () => {
+          if (stopped || !stillHere()) return false;
+          if (!conflictRef.current && generationPlan(docNow(), inGroup, writing) === plan) return true;
+          stopped = true;
+          onNotice(t('plugin.canvas.canvas.make.planChanged'));
+          return false;
+        };
+        if (!valid()) return;
+        const outputs = new Map<string, string>();
+        await Promise.all(next.map(async (id) => {
+          const made = await makeNow(id, valid, path => outputs.set(id, path));
+          (made ? done : failed).add(id);
+        }));
+        if (!stillHere()) return;
+        /* what was made is on the board before what it feeds is asked */
+        await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+        if (!valid()) return;
+        expected = docNow();
+        for (const id of next) {
+          if (!done.has(id)) continue;
+          const card = expected.nodes.find(n => n.id === id);
+          // An earlier version can have exactly the same prompt and settings. Only the result
+          // delivered by this wave is eligible as the next step's automatic input.
+          if (!card?.path || card.path !== outputs.get(id) || card.made !== inputsKey(card, inputsOf(expected, id, mediaOf))) {
+            onNotice(t('plugin.canvas.canvas.make.planChanged'));
+            return;
+          }
+        }
+      }
+    } finally { visit.groups--; }
   };
 
   /* ── templates: the person's own, and BobbyFilm's ── */
@@ -1123,7 +1353,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       const doc = template.builtIn ? builtIns.find((b) => b.id === template.id)!.doc : readCanvasDoc(await canvasApi.useCanvasTemplate(projectId, template.id));
       const laid = copyOf(doc, new Set(doc.nodes.filter((n) => !n.parent).map((n) => n.id)), at);
       /* nothing picked: the first words left to write are open to write in */
-      add(laid, false);
+      if (!add(laid, false)) return;
       const first = laid.nodes.filter((n) => n.group == null && !n.make && !n.cut && n.path == null && !n.text?.trim()).sort((a, b) => a.y - b.y || a.x - b.x)[0];
       if (first) setEditing(first.id);
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
@@ -1134,6 +1364,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const [writing, setWriting] = React.useState<ReadonlyMap<string, number>>(new Map());
   const writers = React.useRef(new Map<string, AbortController>());
   const write = async (id: string, ask: string, attachments: string[]): Promise<string | null> => {
+    if (!stillHere()) return null;
     const inputs = edges.filter((e) => e.target === id).map((e) => nodes.find((n) => n.id === e.source))
       .flatMap((n) => (n?.type === 'note' && n.data.text.trim() ? [n.data.text] : []));
     const own = nodes.find((n) => n.id === id);
@@ -1143,7 +1374,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     writers.current.set(id, stop);
     setWriting((ids) => new Map(ids).set(id, Date.now()));
     /* the words onto the card as the agent writes them, in place of what it said before; one undo takes them all back */
-    const put = (data: Partial<NoteData>) => setNodes((all) => all.map((n) => (n.id === id && n.type === 'note' ? { ...n, data: { ...n.data, ...data } } : n)));
+    const put = (data: Partial<NoteData>) => {
+      if (!here()) return;
+      setNodes((all) => all.map((n) => (n.id === id && n.type === 'note' ? { ...n, data: { ...n.data, ...data } } : n)));
+    };
     let said = '';
     try {
       const model = writingModel.selection();
@@ -1168,17 +1402,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       setWriting((ids) => { const next = new Map(ids); next.delete(id); return next; });
     }
   };
-  /** a node flashed where it is; brought into view (the board's zoom kept) only when it is not all in sight */
+  /** Flash a visible reference in place. Explicitly locating a step in the side panel reveals its controls. */
   const locate = (id: string) => {
-    const node = flow.getInternalNode(id);
-    const pane = rootRef.current?.getBoundingClientRect();
-    if (node && pane) {
-      const { x, y } = node.internals.positionAbsolute;
-      const a = flow.flowToScreenPosition({ x, y });
-      const b = flow.flowToScreenPosition({ x: x + (node.measured.width ?? 0), y: y + (node.measured.height ?? 0) });
-      const seen = a.x >= pane.left && a.y >= pane.top && b.x <= pane.right && b.y <= pane.bottom;
-      if (!seen) void flow.fitView({ nodes: [{ id }], padding: 0.5, minZoom: flow.getZoom(), maxZoom: flow.getZoom(), duration: 300 });
-    }
+    if (flow.getNode(id) && (!visibleNodes([id]) || rootRef.current?.querySelector('[data-canvas-panel]'))) frameNodes([id]);
     setBorn((ids) => new Map(ids).set(id, 'cv-flash'));
     window.setTimeout(() => setBorn((ids) => { if (ids.get(id) !== 'cv-flash') return ids; const next = new Map(ids); next.delete(id); return next; }), 1400);
   };
@@ -1228,6 +1454,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       /* already wired into it: nothing more */
       if (target && now.current.edges.some((e) => e.target === target && (now.current.nodes.find((n) => n.id === e.source)?.data as { title?: string } | undefined)?.title === character.name)) return;
       const used = await canvasApi.useCanvasCharacter(projectId, character.id);
+      if (boardRef.current !== boardId || base.current?.board !== boardId) return;
       if (target) {
         const main = used.pictures.find((p) => p.role === 'face') ?? used.pictures.find((p) => p.role === 'body') ?? used.pictures[0];
         const shape: Record<string, string> = { face: '1:1', body: '9:16', expressions: '1:1', turnaround: '16:9' };
@@ -1254,7 +1481,6 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         ],
         edges: [],
       });
-      requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id: group }], padding: 0.2, maxZoom: 1, duration: 300 }); }));
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
   };
   /**
@@ -1292,7 +1518,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         ...rest.flatMap((p) => [{ id: canvasId('e'), from: note, to: p.id, order: 0 }, { id: canvasId('e'), from: face.id, to: p.id, order: 1 }]),
       ],
     });
-    requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id: group }], padding: 0.15, maxZoom: 1, duration: 300 }); void makeAll(group); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { void makeAll(group); }));
   };
   /* the connected models that redraw part of a picture; the one picked first: the picture's own node's model, else the
      last picture model used, when it redraws so */
@@ -1317,7 +1543,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     try {
       /* what was marked, kept in the project: the mask or the marks the model reads */
       const kept = drawn ? await keepWork(drawn, `${way}-${Date.now().toString(36)}.png`) : undefined;
-      if (drawn && !kept) return;
+      if (!stillHere() || (drawn && !kept)) return;
       const picture = byPath.get(source.path);
       const ratio = picture?.w && picture.h ? ratioOf(`${picture.w}:${picture.h}`, choice.spec) : undefined;
       const size = makeSize('image', ratio);
@@ -1344,6 +1570,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const picture = byPath.get(path);
     if (!folder || !picture) { reject(new Error(t('plugin.canvas.canvas.missing'))); return; }
     const go = () => {
+      if (!stillHere()) { reject(new Error(t('plugin.canvas.canvas.make.switched'))); return; }
       void makeMedia(folder, 'cutout', { src: path, out: `${picture.name.replace(/\.[^.]+$/, '')}-subject` }, {}).then((text) => {
         const receipt = receiptOf<{ src?: string; images?: Array<{ src?: string }> }>(text);
         const made = receipt.src ?? receipt.images?.[0]?.src;
@@ -1378,7 +1605,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       nodes: [{ id: group, x: at.x, y: at.y, w, h, group: label, color: 'gray' }, ...made],
       edges: made.map((n) => ({ id: canvasId('e'), from: sourceId, to: n.id, order: 0 })),
     });
-    requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id: group }], padding: 0.2, maxZoom: 1, duration: 300 }); void makeAll(group); }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { void makeAll(group); }));
   };
   /** a picture widened: one node beside it, wired from it, made at once from it and the mask (its canvas in its name) */
   const outpaint = async (sourceId: string, expanded: Expanded, model?: string) => {
@@ -1387,6 +1614,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (!choice) { onError(t('plugin.canvas.canvas.redraw.noModel')); return; }
     try {
       const mask = await keepWork(expanded.mask, expandName(Date.now().toString(36), expanded.place, expanded.crop));
+      if (!stillHere()) return;
       if (!mask) return;
       const ratio = ratioOf(expanded.ratio, choice.spec);
       const size = makeSize('image', `${expanded.crop.width}:${expanded.crop.height}`);
@@ -1407,6 +1635,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const cropMade = async (id: string, crop: Expanded['crop']) => {
     /* the version just made reaches the board a render later */
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    if (!here()) return;
     const node = now.current.nodes.find((n) => n.id === id);
     const path = node?.type === 'make' ? node.data.path : undefined;
     if (!path) return;
@@ -1420,13 +1649,14 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, crop.x * img.naturalWidth, crop.y * img.naturalHeight, crop.w * img.naturalWidth, crop.h * img.naturalHeight, 0, 0, crop.width, crop.height);
     const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/png'));
-    if (!blob) return;
+    if (!blob || !here()) return;
     const [cut] = await onImportFiles([new File([blob], `${path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? 'expanded'}-${crop.width}x${crop.height}.png`, { type: 'image/png' })]);
-    if (!cut) return;
+    if (!cut || !here() || !now.current.nodes.some(n => n.id === id && n.type === 'make' && n.data.path === path)) return;
     setNodes((list) => list.map((n) => (n.id === id && n.type === 'make'
       ? { ...n, data: { ...n.data, versions: [...(n.data.versions ?? []).filter((v) => v !== path), cut], path: cut } } : n)));
     /* the uncut one was only on the way */
     dropWork(path);
+    return cut;
   };
   /** an edited copy of a picture (cropped, colored) brought in beside it, wired from it */
   const bringEdited = async (sourceId: string, file: File, tool: string) => {
@@ -1467,6 +1697,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       /* known as a clip before it is sent as one */
       await listed(input);
     }
+    if (!stillHere()) return;
     /* what goes in besides: in a column between the clip and what is made from it, each wired in its order */
     const ins = [...(made.part ? [input] : []), ...made.extras];
     const COLUMN = ins.length ? FILE_W + 80 : 0;
@@ -1497,17 +1728,19 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     keepLastModel('video', made.choice);
     setClipAI(null);
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    void flow.fitView({ nodes: [{ id: sourceId }, { id }], padding: 0.2, maxZoom: 1, duration: 300 });
+    if (!stillHere()) return;
     const ok = await makeLatest.current(id);
     /* carried on: the clip and its continuation joined, shown as the card's newest version (the continuation alone before it) */
     if (!ok || tool.key !== 'extend') return;
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    if (!here()) return;
     const node = now.current.nodes.find((n) => n.id === id);
     const continued = node?.type === 'make' ? node.data.path : undefined;
     if (!continued) return;
     try {
       const whole = (await project(projectId).clipTool({ op: 'join', path, then: continued })).paths[0]!;
       await listed(whole);
+      if (!here() || !now.current.nodes.some(n => n.id === id && n.type === 'make' && n.data.path === continued)) return;
       setNodes((list) => list.map((n) => (n.id === id && n.type === 'make'
         ? { ...n, data: { ...n.data, versions: [...(n.data.versions ?? [continued]).filter((v) => v !== whole), whole], path: whole } } : n)));
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
@@ -1533,7 +1766,6 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         ],
         edges: [],
       });
-      requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id: group }], padding: 0.2, maxZoom: 1, duration: 300 }); }));
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
   };
   /** the agent reading a clip by its shots into words beside it: its shot list, or a prompt to make it again */
@@ -1560,7 +1792,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
    * shape, a little larger, as a mask a model fills in — in a group beside it.
    */
   const splitLayers = async (sourceId: string, path: string) => {
-    if (!folder) return;
+    if (!folder || !stillHere()) return;
     const source = byPath.get(path);
     if (!source) return;
     if (!providers?.use.cutout) { setCutoutThen({ run: () => { void splitLayers(sourceId, path); } }); return; }
@@ -1590,6 +1822,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       ctx.drawImage(cut, 0, 0);
       const mask = await new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('no mask was made'))), 'image/png'));
       const maskPath = await keepWork(mask, `${base}-layer-mask.png`);
+      if (!stillHere()) return;
       const choice = choicesFor(providers, 'image').find((c) => c.spec?.mask);
       const ratio = frameRatio(source.w, source.h, choice?.spec) ?? '1:1';
       const size = makeSize('image', ratio);
@@ -1686,10 +1919,11 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   };
   /* what is made while this board is shown comes onto it (and can be undone, as any change), onto the card that asked
      it only: same kind, same instance, same ask. The board's card decides when it is shown (it is newer than what is kept) */
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!ready) return undefined;
     shownBoards.set(projectId, { board: boardId,
       take: (id, made, guard) => {
+        if (boardRef.current !== boardId || base.current?.board !== boardId || (guard?.accepts && !guard.accepts(docNow()))) return false;
         const node = now.current.nodes.find((n) => n.id === id);
         if (!node || node.type !== 'make') return false;
         const data = node.data as MakeData;
@@ -1704,6 +1938,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         }
         willChange();
         setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' ? { ...n, data: withVersion(n.data, made) } : n)));
+        offerView([id], true);
         return true;
       },
       kindOf: (id) => { const n = now.current.nodes.find((one) => one.id === id); return n?.type === 'make' ? (n.data as MakeData).make : undefined; },
@@ -1840,7 +2075,6 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           ],
           edges: [],
         });
-        requestAnimationFrame(() => requestAnimationFrame(() => { void flow.fitView({ nodes: [{ id: group }], padding: 0.2, maxZoom: 1, duration: 300 }); }));
       }).catch((e: unknown) => onError(e instanceof Error && e.message === 'no grid found' ? t('plugin.canvas.canvas.split.none') : e instanceof Error ? e.message : String(e)));
     },
     remove,
@@ -1899,8 +2133,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       setEdges((list) => [...list, { id: canvasId('e'), source: from.node, target: id, data: { order: nextOrder(docNow(), id) } }]);
     },
     sendToFilm: (id) => {
-      const shots = inputViews(now.current.nodes, now.current.edges, id, mediaOf).flatMap((i) => (i.path && byPath.get(i.path) ? [byPath.get(i.path)!] : []));
-      if (shots.length) onSendToFilm(shots);
+      if (!hasCut) { onNotice(t('plugin.canvas.canvas.cut.disabled')); return; }
+      const { sequence } = resolveCut(docNow(), id, files);
+      if (!sequence) { onNotice(t('plugin.canvas.canvas.cut.incomplete')); return; }
+      onSendToFilm(sequence);
     },
     view: (path) => setViewing(path),
     ...(onReveal ? { reveal: onReveal } : {}),
@@ -1920,7 +2156,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     ...(chat ? { write, writing: (id: string) => writing.get(id), stopWriting: (id: string) => writers.current.get(id)?.abort(), uploadWritingFiles: onImportFiles } : {}),
     locate,
     ...(onRefer ? { refer: (id: string) => { const node = now.current.nodes.find((n) => n.id === id); const ref = node ? refOf(node) : null; if (ref) onRefer([ref]); } } : {}),
-  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, setNodes, editing, single, redraw, pictureTool, trimming, clipAI, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, hasCut, onSendToFilm, onNotice, t, setNodes, editing, single, redraw, pictureTool, trimming, clipAI, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDrop = (event: React.DragEvent) => {
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -2008,7 +2244,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   /* a board copied in (an example's): laid down below what is there, and shown */
   const laid = React.useRef<number | null>(null);
   React.useEffect(() => {
-    if (!insert || !ready || laid.current === insert.n) return;
+    if (!insert || laid.current === insert.n) return;
+    if (loadState === 'failed') {
+      laid.current = insert.n;
+      onError(t('plugin.canvas.canvas.boards.importBlocked'));
+      return;
+    }
+    if (!ready || !fitted || conflict) return;
     laid.current = insert.n;
     const here = now.current.nodes.filter((n) => !n.parentId);
     const at = here.length
@@ -2018,31 +2260,35 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const x0 = top.length ? Math.min(...top.map((n) => n.x)) : 0;
     const y0 = top.length ? Math.min(...top.map((n) => n.y)) : 0;
     const copied = copyOf(insert.doc, new Set(top.map((n) => n.id)), { x: at.x - x0, y: at.y - y0 });
-    add(copied);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      void flow.fitView({ nodes: copied.nodes.filter((n) => !n.parent).map((n) => ({ id: n.id })), padding: 0.15, maxZoom: 1, duration: 250 });
-    }));
-  }, [insert, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!copied.nodes.length) { onError(t('plugin.canvas.canvas.loadFailed')); return; }
+    if (!add(copied)) return;
+    chooseMode(insert.workflow ? 'workflow' : 'free');
+    if (!here.length && !readViewport(globalThis.localStorage, projectId, boardId)) {
+      firstLayout(copied.nodes.filter(n => !n.parent).map(n => n.id));
+    }
+  }, [insert, loadState, fitted, conflict]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── keys: the board's own, and the page's while nothing else has them (a menu closed, a node drawn again): the
      board covers the edit, so Editor's ⌘Z, Space and the rest are not to act on a film out of sight ── */
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!shown || !fitted) return;
+    if (!shown || !front || !fitted || !ready || conflict) return;
     /* not under a page drawn over the editor (the Community, the library: the editor is inert then) */
     if (rootRef.current?.closest('[inert]')) return;
     const target = event.target as HTMLElement;
     if (target !== document.body && !rootRef.current?.contains(target)) return;
     /* a menu open has the keys (its Escape closes it, and only it); a dialog over the board has them all (its own undo) */
     if (menu || context) return;
-    if (modal || redraw || pictureTool || trimming || clipAI || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
+    if (modal || redraw || pictureTool || trimming || clipAI || cameraFor || cutoutThen || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
     if (viewing) { if (event.key === 'Escape') { event.preventDefault(); setViewing(null); } return; }
     if (picking && event.key === 'Escape') { event.preventDefault(); setPicking(null); return; }
     if (cutAt && event.key === 'Escape') { event.preventDefault(); setCutAt(null); return; }
-    if (target.closest('input, textarea, [contenteditable="true"], [data-canvas-video-controls], [data-canvas-title]')) return;
+    if (target.isContentEditable || target.closest('input, textarea, select, [data-canvas-video-controls], [data-canvas-title]')) return;
+    if (target.closest('button, [role="button"]') && [' ', 'Enter', 'Tab'].includes(event.key)) return;
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     const done = () => { event.preventDefault(); event.stopPropagation(); };
-    if (mod && key === 'z') { done(); step(!event.shiftKey); }
+    if (!mod && !event.altKey && !event.isComposing && event.code === 'Space') { done(); setHoldingSpace(true); }
+    else if (mod && key === 'z') { done(); step(!event.shiftKey); }
     else if (mod && key === 'y') { done(); step(false); }
     else if (mod && key === 'c') { if (copy()) done(); }
     else if (mod && key === 'x') { if (copy()) { done(); removeSelected(); } }
@@ -2054,8 +2300,11 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     else if (mod && (key === '=' || key === '+')) { done(); void flow.zoomIn({ duration: 150 }); }
     else if (mod && key === '-') { done(); void flow.zoomOut({ duration: 150 }); }
     else if (mod && key === 'enter' && single && now.current.nodes.find((n) => n.id === single)?.type === 'make') { done(); void makeNow(single); }
-    else if (!mod && event.shiftKey && event.code === 'Digit1') { done(); void flow.fitView({ padding: 0.2, maxZoom: 1, duration: 200 }); }
-    else if (!mod && event.shiftKey && event.code === 'Digit0') { done(); void flow.zoomTo(1, { duration: 150 }); }
+    else if ((mod && key === '0') || (!mod && event.shiftKey && event.code === 'Digit1')) { done(); frameAll(); }
+    else if ((mod && key === '1') || (!mod && event.shiftKey && event.code === 'Digit0')) { done(); void flow.zoomTo(1, { duration: 150 }); }
+    else if (!mod && !event.shiftKey && !event.altKey && !event.isComposing && key === 'f' && selected.length) { done(); frameNodes([...selectedIds()]); }
+    else if (!mod && !event.altKey && !event.isComposing && key === 'v') { done(); setTool('select'); }
+    else if (!mod && !event.altKey && !event.isComposing && key === 'h') { done(); setTool('hand'); }
     /*
      * a text node selected and typed into (or Enter): its words opened and the focus in them before the key does what it
      * does, so what is typed lands there as typed — an input method's composing too, which a key put in by hand broke
@@ -2071,24 +2320,30 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       });
       rootRef.current?.querySelector<HTMLTextAreaElement>(`.react-flow__node[data-id="${CSS.escape(single)}"] textarea`)?.focus();
     }
-    else if (!mod && key === 'v') { done(); setTool('select'); }
-    else if (!mod && key === 'h') { done(); setTool('hand'); }
     else if (!mod && (key === 'backspace' || key === 'delete')) { done(); removeSelected(); }
-    else if (mod && key === '0') { done(); void flow.fitView({ padding: 0.2, maxZoom: 1, duration: 200 }); }
-    else if (mod && key === 'f') { done(); setOutline(true); }
+    else if (mod && key === 'f') { done(); setMode('free'); setOutline(true); }
     else if (!mod && (key === '/' || (key === 'tab' && selected.length < 2))) {
       done();
       const box = rootRef.current!.getBoundingClientRect();
       openMenu(box.left + box.width / 2 - 130, box.top + box.height / 3);
-    } else if (key === 'escape') { setNodes((list) => list.map((n) => (n.selected ? { ...n, selected: false } : n))); setEdges(unselectEdges); }
+    } else if (key === 'escape' && mode !== 'free') { done(); setMode('free'); }
+    else if (key === 'escape') { setNodes((list) => list.map((n) => (n.selected ? { ...n, selected: false } : n))); setEdges(unselectEdges); }
     else if (target === document.body) event.stopPropagation();
   };
   const keys = React.useRef(onKeyDown);
   keys.current = onKeyDown;
   React.useEffect(() => {
     const listen = (event: KeyboardEvent) => keys.current(event);
+    const release = () => setHoldingSpace(false);
+    const up = (event: KeyboardEvent) => { if (event.code === 'Space') release(); };
     window.addEventListener('keydown', listen, true);
-    return () => window.removeEventListener('keydown', listen, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', listen, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', release);
+    };
   }, []);
 
   /* the wires: those into and out of the node selected lit; those into a node with more than one, numbered in their order */
@@ -2203,7 +2458,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       { id: 'paste', label: t('plugin.canvas.canvas.paste'), shortcut: `${MOD}V`, disabled: !clipboard, hint: t('plugin.canvas.canvas.nothingCopied'), onSelect: paste },
       { id: 'all', label: t('plugin.canvas.canvas.selectAll'), shortcut: `${MOD}A`, onSelect: selectAll },
       { id: 's', separator: true },
-      { id: 'fit', label: t('plugin.canvas.canvas.fit'), shortcut: '⇧1', onSelect: () => { void flow.fitView({ padding: 0.2, maxZoom: 1, duration: 200 }); } },
+      { id: 'fit', label: t('plugin.canvas.canvas.fit'), shortcut: `${MOD}0`, onSelect: frameAll },
+      { id: 'actual', label: t('plugin.canvas.canvas.zoom.actual'), shortcut: `${MOD}1`, onSelect: () => { void flow.zoomTo(1, { duration: 150 }); } },
       ...(() => { const file = pickedFile(); return file ? [{ id: 'saveToLibrary', label: t('plugin.canvas.canvas.actions.savedToLibrary'), icon: <Bookmark size={15} />, onSelect: () => { void saveToLibrary(file); } }] : []; })(),
     ] });
   };
@@ -2222,16 +2478,68 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   };
 
   const viewed = viewing ? byPath.get(viewing) ?? null : null;
+  const arrived = React.useMemo(() => {
+    if (!arrival) return [];
+    const existing = new Set(nodes.map(n => n.id));
+    return arrival.ids.filter(id => existing.has(id));
+  }, [arrival, nodes]);
+  const createAtCenter = (kind: SpawnKind) => {
+    setMenu(null);
+    setContext(null);
+    const at = middle();
+    const size = kind === 'note' || kind === 'cut' ? { w: WIDE[kind], h: CARD_H } : makeSize(kind);
+    addKind(kind, { at: clearNear({ x: at.x, y: at.y - 90 / flow.getZoom() }, size.w, size.h), corner: true });
+  };
+  const upload = () => { setMenu(null); setContext(null); void pickUpload({ at: middle() }); };
+  const showPlan = (doc: CanvasDoc, select?: ReadonlySet<string>) => {
+    if (boardRef.current !== boardId || base.current?.board !== boardId) return;
+    saveImmediately.current = boardId;
+    const existing = new Set(now.current.nodes.map(n => n.id));
+    show(doc, select);
+    if (!existing.size && mode === 'workflow' && !readViewport(globalThis.localStorage, projectId, boardId)) {
+      firstLayout(doc.nodes.filter(n => !n.parent).map(n => n.id));
+    } else offerView(doc.nodes.filter(n => !existing.has(n.id)).map(n => n.id));
+  };
+  if (!ready) {
+    const previous = lastOpened.current ?? MAIN_BOARD;
+    const failed = loadState === 'failed';
+    return (
+      <div data-editor-canvas="" data-canvas-ready="0" aria-busy={!failed}
+        className={`${styles.surface} relative h-full w-full`}
+        onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'none'; }}
+        onDrop={(event) => { event.preventDefault(); event.stopPropagation(); }}>
+        {!failed ? <CanvasLoading /> : (
+          <div data-canvas-load-failed="" role="alert"
+            className="flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--cv-bg)] px-4 text-center text-[13px] text-[var(--cv-label)]">
+            <strong className="max-w-full truncate text-[var(--cv-ink)]">{boardName(boards, boardId, t)}</strong>
+            <span>{t('plugin.canvas.canvas.loadFailed')}</span>
+            <button type="button" onClick={() => { setLoadState('loading'); reloadBoard.current(); }}
+              className="rounded-lg border !border-[var(--cv-float-line)] bg-[var(--cv-float)] px-3 py-2 text-[var(--cv-ink)] hover:bg-[var(--cv-float-hover)]">
+              {t('plugin.canvas.canvas.reload')}
+            </button>
+            {previous !== boardId && boards.some(b => b.id === previous) && (
+              <button type="button" className="max-w-full truncate hover:underline" onClick={() => void showBoard(previous)}>
+                {t('plugin.canvas.canvas.boards.back').replace('{name}', boardName(boards, previous, t))}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <BoardContext.Provider value={board}>
       <div
         ref={rootRef}
         data-editor-canvas=""
         data-canvas-ready={fitted ? '1' : '0'}
+        data-canvas-dirty={dirty ? '1' : '0'}
+        inert={!fitted}
         aria-busy={!fitted}
         tabIndex={-1}
-        className="relative h-full w-full outline-none"
-        onPointerDown={(event) => { if (!(event.target as HTMLElement).closest('input, textarea, [contenteditable="true"], [data-writing-bar], [data-canvas-video-controls]')) rootRef.current?.focus({ preventScroll: true }); }}
+        className={`${styles.surface} relative h-full w-full outline-none`}
+        data-canvas-hand={hand || undefined}
+        onPointerDown={(event) => { if (!(event.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"], [data-writing-bar], [data-canvas-video-controls], [data-canvas-panel]')) rootRef.current?.focus({ preventScroll: true }); }}
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes(RESOURCE_DRAG_TYPE) && !isComputerFileDrag(event.dataTransfer)) return;
           event.preventDefault();
@@ -2243,7 +2551,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
          * browser's own double click is lost when the first press starts a selection or lands on what lies on the board
          */
         onPointerDownCapture={(event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || hand) { boardPress.current = null; return; }
           const target = event.target as Element;
           const onBoard = target.closest('.react-flow__pane')
             && !target.closest('.react-flow__node, .react-flow__edge, .react-flow__nodesselection, .react-flow__panel, .react-flow__handle, button, input, textarea, [contenteditable="true"]');
@@ -2269,7 +2577,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           }}
           onEdgesChange={onEdgesChange}
           /* every pan, zoom and fit is kept by board, so switching away and back keeps the eye where it was */
-          onMoveEnd={(_event, viewport) => writeViewport(globalThis.localStorage, projectId, boardId, viewport)}
+          onMove={(_event, view) => {
+            if (fitted && ready && front && shown) moving.current = { project: projectId, board: boardId, view };
+          }}
+          onMoveEnd={keepView}
           onNodeDragStart={willChange}
           onNodeDragStop={(_event, _node, moved) => setNodes((list) => fitGroups(raiseCards(list, moved)))}
           onSelectionDragStart={willChange}
@@ -2329,11 +2640,12 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
             setNodes((list) => list.map((n) => ({ ...n, selected: n.id === into })));
           }}
           colorMode={dark ? 'dark' : 'light'}
-          panOnScroll
           zoomOnPinch
-          zoomOnScroll={false}
-          panOnDrag={tool === 'hand' ? true : [1, 2]}
-          selectionOnDrag={tool === 'select'}
+          zoomOnScroll
+          autoPanOnNodeFocus={false}
+          panActivationKeyCode={null}
+          panOnDrag={hand ? [0, 1] : [1]}
+          selectionOnDrag={!hand}
           selectionMode={SelectionMode.Partial}
           onSelectionStart={() => {
             const rect = flowStore.getState().userSelectionRect;
@@ -2374,7 +2686,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           minZoom={0.1}
           maxZoom={4}
           proOptions={{ hideAttribution: true }}
-          className={`bobbyfilm-canvas ${fitted ? 'opacity-100' : 'opacity-0'} ${tool === 'hand' ? 'cursor-grab' : ''}`}
+          className={`bobbyfilm-canvas ${fitted ? 'opacity-100' : 'opacity-0'} ${hand ? 'cursor-grab' : ''}`}
         >
           <Dots />
           {menu?.wire ? <MenuWire menu={menu} /> : null}
@@ -2398,15 +2710,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           </div>
         ) : null}
         {picking ? null : <BottomToolbar
-          onKind={(kind) => {
-            setMenu(null);
-            setContext(null);
-            /* a little above the middle (so the panel under it clears the toolbar), clear of the rest */
-            const at = middle();
-            const size = kind === 'note' || kind === 'cut' ? { w: WIDE[kind], h: CARD_H } : makeSize(kind);
-            addKind(kind, { at: clearNear({ x: at.x, y: at.y - 90 / flow.getZoom() }, size.w, size.h), corner: true });
-          }}
-          onUpload={() => { setMenu(null); setContext(null); void pickUpload({ at: middle() }); }}
+          onKind={createAtCenter}
+          onUpload={upload}
           onTemplates={(from) => { setContext(null); setMenu({ screen: { x: from.left, y: from.top }, above: true, at: middle(), view: 'templates' }); }}
           onLibrary={(which) => openLibrary(which)} onCharacters={() => openLibrary('characters')} onHistory={() => setModal('history')}
         />}
@@ -2483,18 +2788,40 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
               return [{ path, media: file.kind, url: file.kind === 'image' ? sources.still?.(file) ?? sources.file(file) : sources.poster?.(file) }];
             })} />
         ) : null}
-        <BoardSwitcher boards={boards} current={boardId}
+        {fitted && <BoardSwitcher boards={boards} current={boardId} nameNew={naming.current?.id === boardId ? naming.current.rev : undefined}
           getRev={(id) => base.current?.board === id ? base.current.rev : boards.find((b) => b.id === id)?.rev}
           onPick={(id) => { void showBoard(id); }} onAdd={() => addBoard()} onRename={renameBoard} onCopy={(id) => { void addBoard(id); }}
           onRemove={(id, rev) => { void removeBoard(id, rev); }}
-          {...(inApp ? {} : { onOpenApart: (id: string) => { const url = new URL(window.location.href); url.searchParams.set('canvas', id); window.open(url.toString(), '_blank'); } })} />
-        <ToolCorner tool={tool} onTool={setTool} />
-        <CornerBar outline={outline} onOutline={() => setOutline((v) => !v)} map={map} onMap={() => setMap((v) => !v)}
+          {...(inApp ? {} : { onOpenApart: (id: string) => { const url = new URL(window.location.href); url.searchParams.set('canvas', id); window.open(url.toString(), '_blank'); } })} />}
+        {!picking && <ModeBar mode={mode} onMode={chooseMode} chat={chat} onRefer={onRefer && selected.length ? refer : undefined} />}
+        {ready && fitted && dirty && !conflict && (
+          <div className={styles.save} role="status">
+            {saveFailed ? <button type="button" onClick={() => { saveImmediately.current = boardId; recheckSave(); }}>{t('plugin.canvas.canvas.studio.retry')}</button>
+              : t('plugin.canvas.canvas.studio.saving')}
+          </div>
+        )}
+        <StoryPanel key={boardId} {...{ mode, setMode, projectId, nodes, edges, board, onNotice, onError, chat, show: showPlan, clearSpot, templates, loadTemplates, layTemplate,
+          shown: shown && front && ready && fitted && !conflict && !picking }} />
+        <ToolCorner tool={hand ? 'hand' : 'select'} onTool={setTool} canRefer={!!onRefer}
+          undo={history.current.past.length ? () => step(true) : undefined} redo={history.current.future.length ? () => step(false) : undefined} />
+        <CornerBar outline={outline} onOutline={() => { setMode('free'); setOutline((v) => !v); }} map={map} onMap={() => { setMode('free'); setMap((v) => !v); }}
+          onFit={frameAll}
+          onFocus={selected.length ? () => frameNodes([...selectedIds()]) : undefined}
           wires={wires} onWires={() => setWires((v) => !v)} snap={snap} onSnap={() => setSnap((v) => !v)} />
         {outline ? (
           <Outline nodes={nodes} fileOf={board.fileOf} sources={sources} onShow={showNode} onClose={() => setOutline(false)} />
         ) : null}
-        {ready && nodes.length === 0 && !board.readOnly ? <EmptyBoard shown={shown && fitted} /> : null}
+        {ready && fitted && mode === 'free' && !outline && !map && !drawnNodes.length && !board.readOnly ?
+          <EmptyBoard onUpload={upload} onGenerate={() => createAtCenter('image')} onMode={chooseMode} /> : null}
+        {arrived.length && !picking ? (
+          <div role="status" className={styles.arrival} data-canvas-arrival={arrival?.group ? 'group' : 'nodes'}>
+            <button type="button" onClick={() => frameNodes(arrived)}>
+              <Focus size={14} />{arrival?.group ? t('plugin.canvas.canvas.studio.newGroup')
+                : t(arrival?.made ? 'plugin.canvas.canvas.studio.made' : 'plugin.canvas.canvas.studio.added').replace('{n}', String(arrived.length))}
+            </button>
+            <button type="button" aria-label={t('plugin.canvas.canvas.outline.close')} onClick={() => setArrival(null)}><X size={14} /></button>
+          </div>
+        ) : null}
         <Ripples taps={taps} onDone={(id) => setTaps((list) => list.filter((tap) => tap.id !== id))} />
         {menu ? (
           <AddMenu
@@ -2561,11 +2888,9 @@ export interface CanvasViewProps {
   /** a node to show (a chat's reference to it clicked): selected and in view; `n` is new each time */
   focus?: { id: string | null; board?: string; n: number } | null;
   /** a board to lay down below what is there (an example's canvas, copied in): its nodes new; `n` is new each time */
-  insert?: { doc: CanvasDoc; n: number } | null;
+  insert?: { doc: CanvasDoc; n: number; workflow?: true } | null;
   /** the board shown, by its id (`main`, another's), each time it changes */
   onBoard?: (board: string) => void;
-  /** an agent changed the board (`bobbyfilm canvas apply`): what is to show it */
-  onAgentChange?: () => void;
   /** how many times its boards were put back (a version restored, an agent's turn undone): each time, read again */
   restored?: number;
   /** Files chosen in the independent project library, placed at the current board center. */
@@ -2678,9 +3003,14 @@ function Preview({ doc, fileUrl }: { doc: CanvasDoc; fileUrl: (path: string) => 
         nodesConnectable={false}
         elementsSelectable={false}
         colorMode={dark ? 'dark' : 'light'}
-        panOnScroll
         zoomOnPinch
-        zoomOnScroll={false}
+        zoomOnScroll
+        panOnDrag={[0, 1]}
+        panActivationKeyCode={null}
+        deleteKeyCode={null}
+        selectionKeyCode={null}
+        nodesFocusable={false}
+        edgesFocusable={false}
         zoomOnDoubleClick={false}
         fitView
         fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
@@ -2696,14 +3026,12 @@ function Preview({ doc, fileUrl }: { doc: CanvasDoc; fileUrl: (path: string) => 
 }
 
 export function CanvasPreview(props: { doc: CanvasDoc; fileUrl: (path: string) => string }) {
-  const t = useT();
   return (
     <ReactFlowProvider>
-      <Preview {...props} />
-      {/* how it is looked at, under the board */}
-      <span style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', pointerEvents: 'none', whiteSpace: 'nowrap', padding: '3px 10px', borderRadius: 999, fontSize: 11.5, color: 'var(--text-faint)', background: 'color-mix(in srgb, var(--bg-panel) 82%, transparent)' }}>
-        {t('plugin.canvas.gallery.canvasHint')}
-      </span>
+      <div className={styles.previewSurface}>
+        <Preview {...props} />
+        <PreviewBar />
+      </div>
     </ReactFlowProvider>
   );
 }

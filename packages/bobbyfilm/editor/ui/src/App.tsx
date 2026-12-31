@@ -18,7 +18,8 @@ import { DesktopHome } from './shell/desktop-home';
 import { editorHost } from './lib/host';
 import { go } from './lib/navigate';
 import { WhatsNew } from './components/WhatsNew';
-import { sourcesApi } from './lib/project-sources';
+import { SKILLS_CHANGED, sourcesApi } from './lib/project-sources';
+import { heardFromBobbyFilm } from './lib/community-live';
 import { LIST_WAIT_MS, notifyProjectCoverChanged, within } from './lib/projects-page';
 import { useLibraries } from './lib/plugins';
 import { activatePlugin } from './components/surfaces';
@@ -49,6 +50,8 @@ export function App() {
     window.addEventListener('popstate', onPop);
     /* `bobbyfilm open` while this page is open: show the project it opened (with tabs, the app says which tab does) */
     const stop = listen('events', (event) => {
+      if (event.type === 'community') { heardFromBobbyFilm(event); return; }
+      if (event.type === 'skills-changed') { window.dispatchEvent(new Event(SKILLS_CHANGED)); return; }
       if (event.type === 'project-cover') { notifyProjectCoverChanged(event.projectId); return; }
       if (event.type !== 'open') return;
       if (tabs) tabs.openRequest(event.to); else go(event.to);

@@ -1,0 +1,170 @@
+.panel {
+  position: absolute;
+  inset: 64px 12px 78px auto;
+  z-index: 22;
+  width: min(316px, 100% - 24px);
+  max-height: max-content;
+  margin-bottom: auto;
+  display: flex;
+  flex-direction: column;
+  color: var(--cv-ink);
+  background: var(--cv-float);
+  box-shadow: var(--cv-float-shadow);
+  border-radius: 15px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+.panel :is(header, footer), .row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.panel header, .panel footer {
+  padding: 10px 12px;
+}
+.panel header {
+  border-bottom: 1px solid var(--cv-float-line);
+}
+.panel footer {
+  border-top: 1px solid var(--cv-float-line);
+}
+.panel strong {
+  font-size: 13px;
+  font-weight: 600;
+  margin-right: auto;
+}
+.panel :is(button, input, select, textarea) {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 7px;
+}
+.panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 6px;
+  transition: background-color 120ms;
+}
+.panel button:hover:enabled, .panel button:focus-visible {
+  background: var(--cv-float-hover);
+}
+.panel button:disabled {
+  opacity: .42;
+  cursor: default;
+}
+.panel button[aria-pressed=true] {
+  background: var(--cv-on);
+}
+.panel :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--cv-edge-lit);
+  outline-offset: -2px;
+}
+.panel :is(input, select, textarea), .panel .secondary {
+  padding: 7px 9px;
+  background: var(--cv-chip);
+  width: 100%;
+}
+.panel option { color: var(--cv-ink); background: var(--cv-float); }
+.panel textarea { resize: vertical; min-height: 52px; }
+.panel .primary, .panel .primary:hover:enabled {
+  background: var(--cv-invert);
+  color: var(--cv-on-invert);
+  width: 100%;
+  font-weight: 600;
+  padding: 8px;
+}
+.panel .primary:hover:enabled { opacity: .88; }
+.panel :is(p, small) {
+  margin: 0;
+  color: var(--cv-ink-2);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.panel summary { cursor: pointer; padding: 2px 0; font-weight: 500; }
+.panel summary:hover { color: var(--cv-edge-lit); }
+.panel hr { border: 0; border-top: 1px solid var(--cv-float-line); margin: 4px 0; }
+.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  scrollbar-width: thin;
+  padding: 12px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stack > * { flex-shrink: 0; }
+.panel details > .stack { margin-top: 8px; }
+.panel .muted { color: var(--cv-ink-2); }
+.panel .warning { color: var(--cv-ink); background: var(--cv-chip); padding: 8px; border-radius: 7px; }
+.panel .badge { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--cv-ink-2); }
+.panel .expand {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+.ellipsis { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.panel .shot {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--cv-float-deep);
+  border: 1px solid var(--cv-float-line);
+}
+.shot[draggable=true] { cursor: grab; }
+.panel .shot[data-drop=true] { border-color: var(--cv-edge-lit); }
+.shot button { padding: 4px; }
+.panel .thumb {
+  width: 52px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--cv-chip);
+}
+.thumb img { width: 100%; height: 100%; object-fit: contain; }
+.panel .shotText { display: block; }
+.panel .shotText > * { display: block; }
+.panel .shotText small { font-size: 10px; }
+.panel .choice {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  color: var(--cv-ink);
+  background: var(--cv-chip);
+  padding: 9px 10px;
+}
+.panel .choice small { font-size: 11px; }
+.panel .choice span { font-weight: 500; }
+.starter { background: var(--cv-chip); padding: 7px 10px; border-radius: 8px; }
+.starter .badge { flex-shrink: 0; }
+.starter .row { align-items: flex-start; }
+.starter .row > span { overflow-wrap: anywhere; }
+.panel .slot {
+  flex: 0 0 min(116px, 45%);
+  justify-content: flex-start;
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.panel .meta { display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+.panel .meta svg { color: var(--cv-ink-2); flex-shrink: 0; }
+.panel .model { display: block; margin: -3px 6px 2px; }
+@media (max-height: 560px) {
+  .panel { inset-block: 54px 64px; }
+  .panel header, .panel footer, .scroll { padding: 7px; }
+}

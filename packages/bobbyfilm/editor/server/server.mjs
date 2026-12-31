@@ -36,6 +36,7 @@ import { createHistoryPreviews } from './history-previews.mjs';
 import { ownHost, servable, startPages } from './pages.mjs';
 import { transferLibraryEntries } from './library-transfer.mjs';
 import { HttpError, asking, cookie, errorText, json, readJson } from './http.mjs';
+import { bookmarks as creatorBookmarks, creatorMedia, editorRequest } from './creator-hub.mjs';
 import { acceptWebSocket } from './websocket.mjs';
 import {
   ProjectError, createFolder, createProject, deleteFolder, deleteProject, duplicateProject, libraryRoot, listFolders, listProjects, locateProject, markOpened, moveFolder, moveLibrary,
@@ -46,7 +47,7 @@ import { envNames, providerKey, readSettings, sealKeysWith, sealPlainKeys } from
 /* the app's Editor seals the person's keys with it (startEditor `sealer`) */
 export { vaultSealer } from './keys.mjs';
 import { BrowseError, browseFolder, browsePlaces } from './browse.mjs';
-import { exampleFolder, exampleVideo, listExamples, listFeatured, listMore, listNews, listTutorials } from './examples.mjs';
+import { exampleFolder, exampleVideo, listExamples, listFeatured, listMore, listNews, listTutorials, reusableExample } from './examples.mjs';
 import { pickFiles, pickFolder } from './folder-picker.mjs';
 import { PROXY_HEIGHTS, readPrefs, writePrefs } from './prefs.mjs';
 import { deleteBeautyPreset, readBeautyPresets, renameBeautyPreset, saveBeautyPreset } from './beauty-presets.mjs';
@@ -85,6 +86,8 @@ import { communityStats, countInstall } from './community-stats.mjs';
 import { FeedError, readFeed } from './community-feed.mjs';
 import { searchCommunity } from './community-search.mjs';
 import { checkCommunityRefresh } from './community-refresh.mjs';
+import { startPublicCommunity } from './community-live.mjs';
+import { socialChanged } from './community-share.mjs';
 import { addComment, keepCommentPicture, communityProfile, communityService, entryComments, likedComments, setCommentLike, follow, mySubmissions, notifications, readNotifications, unreadNotifications, people, readPublicProfile, removeComment, reportEntry, setLike, setSave, socialCounts, socialMine, saveCommunityProfile, shareJob, shareJobs, shareables, sharesRunning, README, startCodeShare, startShare, withdrawSubmission, deleteWork, communityTutorial, keepTutorialPicture, keepTutorialPictureFrom, keepTutorialMedia, startTutorialShare, tutorialMediaFile, tutorialPictureFile, tutorialAgain, articleAgain, myWorks, setAvatar, removeAvatar, workWords, setWorkWords } from './community-share.mjs';
 import { fetchHostedProject, hostedAddress, parseHosted } from './fetch-hosted.mjs';
 import { picture, tutorialCover, tutorialPictureKey, withFilmPictures, withTutorialPictures } from './community-pictures.mjs';
@@ -154,6 +157,8 @@ export function desktopInstaller(os, arch, base = DESKTOP_FILES) {
  * @param {string[]} parts the path after /api/ @param {string} method
  */
 export function personsSay(parts, method) {
+  // Unlike the public catalog, these views include private drafts, comments and moderation queues.
+  if (['creator-hub','creator-bookmarks','creator-media'].includes(parts[0])) return true;
   if (method === 'GET' || method === 'HEAD') return false;
   const [head] = parts;
   if (head === 'providers' || head === 'local-models' || head === 'prefs' || head === 'voices') return true;
@@ -290,6 +295,14 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
   let pagesConnected = 0;
   /** @type {(event: unknown) => void} */
   const toPages = (event) => { for (const send of editorPages.keys()) send(event); };
+  // A catalog read may return before the updates finish. Notify open galleries
+  // only after an actual installation, without blocking the catalog response.
+  /** @param {Parameters<typeof autoUpdateSkills>[0]} catalog */
+  const applyAutomaticUpdates = async (catalog) => {
+    if ((await autoUpdateSkills(catalog)).length) toPages({ type: 'skills-changed' });
+  };
+  /** @type {ReturnType<typeof startPublicCommunity> | null} */
+  let publicCommunity = null;
   let origin = '';
   let pagesOrigin = '';
 
@@ -336,9 +349,14 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
   /** @param {(event: unknown) => void} send @param {{ visible: boolean }} page */
   const editorStream = (send, page) => {
     editorPages.set(send, page);
+    publicCommunity ??= startPublicCommunity({ publish: toPages, invalidateSocial: () => socialChanged(null) });
+    if (publicCommunity.state().live) send({ type: 'community', live: true });
     pagesConnected += 1;
     pageCame();
-    return () => { editorPages.delete(send); };
+    return () => {
+      editorPages.delete(send);
+      if (!editorPages.size) { publicCommunity?.stop(); publicCommunity = null; }
+    };
   };
   /** @param {Awaited<ReturnType<typeof projectById>>} project @param {(event: any) => void} send */
   const projectStream = (project, send) => {
@@ -1011,6 +1029,17 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
       const places = await browsePlaces({ library: libraryRoot(), recent: (await listProjects({ listedOnly: true })).filter((p) => !p.missing).map((p) => p.path) });
       return json(res, 200, { ...listing, ...places });
     }
+    // A user can choose the private shelf even when a shared service is set.
+    // Local writes never receive the shared endpoint or its credentials.
+    const creatorEnv = url.searchParams.get('local') === '1' ? {} : process.env;
+    if (parts[0] === 'creator-media' && parts.length <= 2) return creatorMedia(parts[1],req,res,creatorEnv);
+    if (parts[0] === 'creator-bookmarks' && parts.length === 1 && (req.method === 'GET' || req.method === 'POST')) {
+      return json(res, 200, creatorBookmarks(req.method === 'GET' ? null : await readJson(req, 4096)));
+    }
+    if (parts[0] === 'creator-hub' && parts.length === 1 && (req.method === 'GET' || req.method === 'POST')) {
+      const request = req.method === 'GET' ? {} : await readJson(req, 256 * 1024);
+      return json(res, 200, await editorRequest(request,creatorEnv));
+    }
     /* the example films (examples.mjs): none when the index cannot be read */
     if (parts[0] === 'examples' && parts.length === 1 && req.method === 'GET') {
       /* each with where Editor keeps its poster and, once kept, its look (community-pictures.mjs) */
@@ -1209,7 +1238,7 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
       try {
         const catalog = await readDiscover({ fresh });
         /* what updates by itself, after the answer */
-        void autoUpdateSkills(catalog).catch(() => {});
+        void applyAutomaticUpdates(catalog).catch(() => {});
         return json(res, 200, { catalog: { read: catalog.read, incomplete: catalog.incomplete?.length ?? 0 } });
       } catch (e) {
         throw new HttpError(502, `Discover could not be read now: ${e instanceof Error ? e.message : String(e)}`);
@@ -1447,7 +1476,9 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     }
     if (parts[0] === 'community' && parts[1] === 'tutorials' && parts.length === 2 && req.method === 'GET') {
       /* each with its cover's look once kept (community-pictures.mjs) */
-      return json(res, 200, { tutorials: await withTutorialPictures(await listTutorials(), (owner, name) => tutorialCover(owner, name, communityTutorial)) });
+      const [tutorials, more] = await Promise.all([listTutorials(), listMore()]);
+      return json(res, 200, { tutorials: await withTutorialPictures(tutorials, (owner, name) => tutorialCover(owner, name, communityTutorial)),
+        ...(more ? { more: { posts: more.tutorials, head: more.head } } : {}) });
     }
     /* a listed film's poster and an article's cover as Editor keeps them (community-pictures.mjs): from this computer at
        once, fetched from BobbyFilm's service and kept the first time; asked for by its version (`v`), kept for good */
@@ -1636,7 +1667,14 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     /* a film from GitHub (fetch-repo.mjs): POST { url } `projects/fetch` starts it → { job }; GET `projects/fetch/:id`
        says how it goes (`project` once it is opened); DELETE stops it */
     if (parts[1] === 'fetch') {
-      if (parts.length === 2 && req.method === 'POST') return json(res, 200, { job: fetches.start(/** @type {{ url?: string }} */ (await readJson(req)).url) });
+      if (parts.length === 2 && req.method === 'POST') {
+        const { url } = /** @type {{ url?: string }} */ (await readJson(req));
+        const film = parseHosted(url);
+        if (!film) return json(res, 200, { job: fetches.start(url) });
+        const listed = await reusableExample(film.owner + '.' + film.name);
+        if (film.manifest && listed.url !== url) throw new HttpError(409, 'This film has changed. Refresh the Community and try again.');
+        return json(res, 200, { job: fetches.start(listed.url) });
+      }
       if (parts.length === 3 && req.method === 'GET') return json(res, 200, { job: fetches.get(parts[2]) });
       if (parts.length === 3 && req.method === 'DELETE') { fetches.cancel(parts[2]); return json(res, 200, {}); }
     }
@@ -2366,9 +2404,9 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
   }
   if (advertise) {
     /* Discover read as Editor starts, so its skills are there when it first opens (and on an empty conversation) */
-    readDiscover({ fresh: 60_000 }).then((catalog) => autoUpdateSkills(catalog)).catch(() => { /* offline: what was read before, said so when Discover opens */ });
+    readDiscover({ fresh: 60_000 }).then(applyAutomaticUpdates).catch(() => { /* offline: what was read before, said so when Discover opens */ });
     /* read again every six hours while Editor runs: what updates by itself does */
-    setInterval(() => { readDiscover({ fresh: 0 }).then((catalog) => autoUpdateSkills(catalog)).catch(() => {}); }, 6 * 3_600_000).unref();
+    setInterval(() => { readDiscover({ fresh: 0 }).then(applyAutomaticUpdates).catch(() => {}); }, 6 * 3_600_000).unref();
     mkdirSync(editorHome(), { recursive: true });
     /* `supervisor`: the process that starts this one again if it ends unexpectedly (main.mjs), stopped with it */
     const supervisor = Number(process.env.BOBBYFILM_EDITOR_SUPERVISOR) || undefined;
@@ -2394,6 +2432,8 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
        closes, its half-made files gone before Editor) */
     const plugins = closePlugins();
     stopVisionDownloads();
+    publicCommunity?.stop();
+    publicCommunity = null;
     fetches.stopAll();
     autoVersions.stop();
     if (sweepMedia) clearTimeout(sweepMedia);

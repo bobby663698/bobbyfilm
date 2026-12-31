@@ -9,6 +9,7 @@ import * as React from 'react';
 import { useT } from '@/i18n';
 import { chat } from '@/editor';
 import { commandTo } from '@/editor/hub';
+import { canReuse } from '@/lib/creator-directory';
 import { usePluginsOf } from '@/lib/project-plugins';
 import { openProject } from '@/lib/navigate';
 import { closePlugins, showPluginsLine } from '@/lib/plugins-window';
@@ -31,7 +32,7 @@ export function useRemix(): { remix: (film: Example) => void; dialog: React.Reac
       onMinimize={(job) => { keepRemix({ id: job.id, title: getting.title, url: getting.url }); setGetting(null); }}
       onClose={() => setGetting(null)} />
   ) : null;
-  return { remix: setGetting, dialog };
+  return { remix: film => { if (canReuse(film)) setGetting(film); }, dialog };
 }
 
 export function ExamplePage({ id, projectId, onBack }: { id: string; projectId: string | null; onBack: () => void }) {
@@ -67,7 +68,8 @@ export function ExamplePage({ id, projectId, onBack }: { id: string; projectId: 
     <>
       {film ? (
         <FilmPage key={film.id} film={film} films={films ?? []} onRemix={remix} {...(inPage ? {} : { onBack })}
-          onReference={refer} onExplain={explain} onUseKept={useKept} />
+          onReference={canReuse(film) ? refer : undefined} onExplain={canReuse(film) ? explain : undefined}
+          onUseKept={canReuse(film) ? useKept : undefined} />
       ) : films ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center" data-community-example-page={id}>
           <p role="status" className="text-[14px] text-[var(--text-muted)]">{t('film.missing')}</p>

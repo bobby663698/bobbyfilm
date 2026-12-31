@@ -56,6 +56,7 @@ import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/cl
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
 import { placeMedia, type SourceChoice } from '../lib/media-place';
+import { canvasSequence } from '../lib/canvas-sequence';
 import { LibraryTrial, type TemplatePreviewState } from './library/LibraryTrial';
 import { useLibraryGeneration } from './library/useLibraryGeneration';
 import { hugText } from '../lib/text-box';
@@ -2172,12 +2173,37 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     }
     return true;
   }, [editModel, edit, pause, seek, t, toast, sayOtherSounds]);
-  /* a cut on the canvas: its files at the timeline's end, one after the other, then the edit shown */
-  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[]) => {
-    for (const file of list) if (!(await addMedia(file))) return;
-    toast.show(t('plugin.cut.canvas.cut.sent').replace('{n}', String(list.length)));
-    showWorkbench('cut');
-  }, [addMedia, t, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* A canvas transfer is one edit: missing files or a locked destination must not leave a partial sequence. */
+  const sendingFromCanvas = React.useRef(false);
+  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number) => {
+    if (sendingFromCanvas.current) return;
+    if (list.length !== count) { toast.show(t('plugin.cut.timeline.dropNotClip')); return; }
+    const current = filmRef.current;
+    const tracks = tracksRef.current;
+    const plan = !current || current.tracks.some((tr, i) => tr.clips.length && !tracks.some(row => row.docIndex === i && row.blocks.length))
+      ? { error: 'pending' as const } : canvasSequence(list, tracks, stageRef.current);
+    if ('error' in plan) {
+      if (plan.error === 'hidden' || plan.error === 'muted') {
+        const issue = plan.error === 'hidden'
+          ? (language === 'zh-CN' ? '请先在剪辑中显示主画面轨，再发送分镜。' : 'Show the main picture track in Cut before sending these shots.')
+          : (language === 'zh-CN' ? '请先在剪辑中取消主画面轨静音，再发送分镜。' : 'Unmute the main picture track in Cut before sending these shots.');
+        toast.show(issue);
+        return;
+      }
+      toast.show(plan.error === 'pending'
+        ? (language === 'zh-CN' ? '正在读取素材或时间线，请稍后重新发送。' : 'Media or timeline still loading. Please retry.')
+        : t(plan.error === 'locked' ? 'plugin.cut.timeline.trackLocked' : 'plugin.cut.timeline.dropNotClip'));
+      return;
+    }
+    sendingFromCanvas.current = true;
+    try {
+      const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop');
+      if (failed) { toast.show(failed); return; }
+      sayOtherSounds(list);
+      toast.show(t('plugin.cut.canvas.cut.sent').replace('{n}', String(list.length)));
+      showWorkbench('cut');
+    } finally { sendingFromCanvas.current = false; }
+  }, [edit, language, sayOtherSounds, t, toast]); // eslint-disable-line react-hooks/exhaustive-deps
   /* a file on the canvas put on the timeline: at its end, as the Assets' "+" does when nothing is picked */
   const addFromCanvas = React.useCallback(async (file: WorkspaceResource) => {
     if (await addMedia(file)) toast.show(t('plugin.cut.canvas.added'));
@@ -5878,6 +5904,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
      layout reads of the edit's panes; what the library does here; and what the edit has on the top bar (below). The
      edit's own functions are called as the latest render made them */
   const forShell = React.useRef({ addFromCanvas, sendFromCanvas, listing });
+  const openTool = React.useRef<(tool: 'captions' | 'review' | 'export') => void>(() => {});
   forShell.current = { addFromCanvas, sendFromCanvas, listing };
   /* what others put in the film (bobbyfilm/editor addTo: the canvas's file, or its cut, then the film shown), by path;
      the links to the film it shows (lib/links: a clip, a moment, a stretch, as the app's commands they stand for); and
@@ -5891,6 +5918,9 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     const describe = (link: string) => describeFilm.current(link);
     const leaveEdit = provide('cut', {
       opens: [FILM],
+      command: (cmd) => {
+        if (cmd.type === 'open-cut-tool' && inFrontRef.current && cmd.projectId === projectId) openTool.current(cmd.tool);
+      },
       show,
       describe,
       /* a subtitle line pressed in the chat is marked, its panel opened on it; a track's clips selected. The rest of the
@@ -5908,14 +5938,14 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         const { listing: listed } = forShell.current;
         const all = listed ? [...listed.files, ...listed.pages] : [];
         const files = paths.flatMap((path) => all.find((f) => f.path === path) ?? []);
-        if (show) { void forShell.current.sendFromCanvas(files); return; }
+        if (show) { void forShell.current.sendFromCanvas(files, paths.length); return; }
         void (async () => { for (const file of files) await forShell.current.addFromCanvas(file); })();
       },
       settle: () => forHistory.current.settle(),
       restored: () => forHistory.current.restored(),
     });
     return () => { leaveEdit(); };
-  }, [inFront]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inFront, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => onCommand((command) => { if (inFrontRef.current) hostCommands.current(command); }), []);
   /* the window is laid out by the shell (shell/layout); how the edit's blocks are drawn there is given here, for
      wherever they are and for the layout's menu, which draws each arrangement with it: each shown or not, its size
@@ -6056,6 +6086,17 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       openBobbyfilmExport(pointer && take ? take(pausedFrame()) : null);
     },
   });
+  openTool.current = (tool) => {
+    showWorkbench('cut');
+    if (tool === 'captions') {
+      setInspectorContent('make-captions');
+      setInspectorOpen(true);
+    } else if (tool === 'review') {
+      void barDoes.review();
+    } else if (tool === 'export') {
+      barDoes.askExport(false);
+    }
+  };
   /* the film's export wherever a workbench of the film is shown (the edit, Screening…); not over the canvas, which
      makes material and has bars of its own */
   const exportAway = keptOver;

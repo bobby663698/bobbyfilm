@@ -1,13 +1,15 @@
 // A local proxy that gives the editor the real upstream Community. The editor's community-*.mjs modules ask
 // 127.0.0.1:4510 for /v1/community/*. Public reads are forwarded to the configured upstream and returned as-is, so what
 // appears in the editor is the real index (28 skills, 46 examples, tutorials, featured shelves), social counts and
-// search. Writes and signed-in-only reads are answered locally: the proxy keeps no key and sends nothing upstream.
+// search. The public proxy never forwards credentials and does not accept writes.
 //
 //   node community-proxy.mjs --host 127.0.0.1 --port 4510 --upstream <url>
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
@@ -126,6 +128,9 @@ const PUBLIC = [
 
 /** Upstream unreachable or throttled: what was seen last time beats an empty one; the index beats an empty list. */
 const isIndex = path => path.split('?')[0] === '/v1/community/index';
+// A source manifest may carry short-lived file URLs and a creator's current
+// permission to copy. Neither should be persisted or inferred from a fallback.
+const isManifest = path => /^\/v1\/community\/films\/[^/]+\/[^/?]+\/?(?:\?|$)/.test(path);
 const isFeed = path => /^\/v1\/com(?:munity)?\/feed(?:\?|$)/.test(path);
 function feedUsable(body) {
   try {
@@ -135,6 +140,7 @@ function feedUsable(body) {
 }
 
 function fallback(res, path) {
+  if (isManifest(path)) return json(res, 503, { error: 'Unable to verify project access.' });
   if (isIndex(path)) {
     const index = readCache();
     return json(res, 200, index ?? emptyIndex(), { [STALE_HEADER]: 'stale' });
@@ -155,18 +161,19 @@ function fallback(res, path) {
 }
 
 /** One try at the upstream: its answer, or null when it did not answer (it was slow, or it was not there). */
-async function tryUpstream(path, method, timeoutMs) {
+async function tryUpstream(path, method, timeoutMs, conditional) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const r = await fetch(`${UPSTREAM}${path}`, {
       method: method === 'HEAD' ? 'GET' : method,
-      headers: { accept: 'application/json', 'user-agent': 'bobbyfilm-community-proxy/1' },
+      headers: { accept: 'application/json', 'user-agent': 'bobbyfilm-community-proxy/1', ...conditional },
       signal: ctrl.signal,
       cache: 'no-store',
     });
     const text = await r.text();
-    return { status: r.status, text, tag: r.headers.get('etag'), edge: r.headers.get(STALE_HEADER), type: r.headers.get('content-type') || 'application/json; charset=utf-8' };
+    return { status: r.status, text, tag: r.headers.get('etag'), edge: r.headers.get(STALE_HEADER) ?? r.headers.get('x-openfilm-edge'),
+      retry: r.headers.get('retry-after'), type: r.headers.get('content-type') || 'application/json; charset=utf-8' };
   } catch {
     return null;
   } finally {
@@ -174,22 +181,32 @@ async function tryUpstream(path, method, timeoutMs) {
   }
 }
 
-async function forward(res, path, method) {
+let requestedIndex = 0;
+let storedIndex = 0;
+async function forward(res, path, method, incoming) {
+  const sequence = isIndex(path) ? ++requestedIndex : 0;
+  const conditional = {};
+  if (isIndex(path) && incoming['if-none-match']) conditional['if-none-match'] = incoming['if-none-match'];
+  if (isIndex(path) && incoming['cache-control'] === 'no-cache') conditional['cache-control'] = 'no-cache';
   /* A slow or briefly broken upstream is tried again once, with a shorter deadline: a hiccup on the way should not
      cost the person the whole community. A throttled one is not: it would only be throttled harder. */
-  let r = await tryUpstream(path, method, TIMEOUT);
+  let r = await tryUpstream(path, method, TIMEOUT, conditional);
   if (!r || r.status >= 500) {
-    const again = await tryUpstream(path, method, Math.round(TIMEOUT / 2));
+    const again = await tryUpstream(path, method, Math.round(TIMEOUT / 2), conditional);
     if (again) r = again;
   }
   if (!r) return fallback(res, path);
   /* A throttled or broken upstream must not put the editor's panels into an error state: answer from the last
      good index when we have one, otherwise an index-shaped empty answer so the banner stays away. */
-  if (r.status === 429 || r.status >= 500) return fallback(res, path);
+  if (r.status === 429 || r.status >= 500) {
+    if (r.retry || r.status === 429) res.setHeader('retry-after', r.retry || '10');
+    return fallback(res, path);
+  }
+  if (r.edge === 'stale' && (isIndex(path) || isFeed(path) || isManifest(path))) return fallback(res, path);
   const headers = { 'content-type': r.type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
+  if (r.status === 304 && isIndex(path)) return res.writeHead(304, { ...headers, ...(r.tag ? { etag: r.tag } : {}) }).end();
   if (r.status === 200 && (isIndex(path) || isFeed(path))) {
     // An upstream cache hit marked stale is never a new version, even if it answered HTTP 200.
-    if (r.edge === 'stale') return fallback(res, path);
     if (isIndex(path)) {
       let index;
       try { index = JSON.parse(r.text); } catch { return fallback(res, path); }
@@ -197,15 +214,46 @@ async function forward(res, path, method) {
       if (r.edge === 'hit') headers[STALE_HEADER] = 'hit';
       // refresh reads ETag. Preserve a real tag, including a weak one, or version the content itself.
       headers.etag = r.tag || '"' + createHash('sha256').update(r.text).digest('hex') + '"';
-      writeCache(index);
+      if (sequence < storedIndex) return fallback(res, path);
+      if (writeCache(index)) storedIndex = sequence;
+      if (incoming['if-none-match'] === headers.etag) return res.writeHead(304, headers).end();
     } else if (!feedUsable(r.text)) return fallback(res, path);
   }
   /* every public read is kept, so the next time the upstream is not there it is answered from here */
-  if (r.status === 200 && method === 'GET') {
+  if (r.status === 200 && method === 'GET' && !isIndex(path) && !isManifest(path)) {
     try { writeResponse(path, r.text); } catch { /* not JSON: forward it as the upstream sent it */ }
   }
   res.writeHead(r.status, headers);
   res.end(r.text);
+}
+
+/* Do not decode poster bytes as UTF-8, or buffer an endless SSE connection as JSON.
+   A disconnected local reader also closes the upstream connection. */
+async function streamPublic(res, path, events, method) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
+  const close = () => ctrl.abort();
+  res.once('close', close);
+  try {
+    const upstream = await fetch(UPSTREAM + path, { method, signal: ctrl.signal, cache: 'no-store',
+      redirect: events ? 'error' : 'follow', headers: { accept: events ? 'text/event-stream' : 'image/*' } });
+    const type = upstream.headers.get('content-type') || '';
+    if (!upstream.ok || !(events ? /^text\/event-stream\b/i : /^image\/(jpeg|png|webp|avif|gif)\b/i).test(type)) {
+      await upstream.body?.cancel();
+      return res.writeHead(upstream.ok ? 502 : upstream.status).end();
+    }
+    if (events) clearTimeout(timer);
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    res.flushHeaders();
+    if (!upstream.body) return res.end();
+    await pipeline(Readable.fromWeb(upstream.body), res);
+  } catch {
+    if (!res.headersSent && !res.destroyed) res.writeHead(502).end();
+    else if (!res.destroyed) res.destroy();
+  } finally {
+    clearTimeout(timer);
+    res.off('close', close);
+  }
 }
 
 const server = createServer(async (req, res) => {
@@ -216,12 +264,15 @@ const server = createServer(async (req, res) => {
   if (p === '/health' || p === '/api/health') {
     return json(res, 200, { product: 'bobbyfilm-community-proxy', version: 1, upstream: UPSTREAM });
   }
-  // Never forward anonymous mutations or report a publication that did not take place.
-  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
-      !req.headers.authorization && !req.headers['x-bobbyfilm-key'] && !req.headers.cookie) {
+  res.setHeader('x-bobbyfilm-community-access', 'read-only');
+  if (method !== 'GET' && method !== 'HEAD') {
     return json(res, 405, { error: 'The anonymous community proxy is read-only.' }, { allow: 'GET, HEAD' });
   }
-  if (PUBLIC.some((re) => re.test(p))) return forward(res, p, method);
+  if (url.pathname === '/v1/community/events') return streamPublic(res, url.pathname, true, method);
+  if (/^\/v1\/community\/(films\/[^/]+\/[^/]+\/poster|tutorials\/[^/]+\/[^/]+\/cover)$/.test(url.pathname)) {
+    return streamPublic(res, p, false, method);
+  }
+  if (PUBLIC.some((re) => re.test(p))) return forward(res, p, method, req.headers);
 
   // Signed-in reads: anonymous means "nothing of yours", which is the truth for a proxy with no key.
   if (/^\/v1\/community\/(profile|social\/mine|notifications|follows|reports)(?:\/|\?|$)/.test(p)) {
@@ -231,14 +282,8 @@ const server = createServer(async (req, res) => {
     if (p.startsWith('/v1/community/follows')) return json(res, 200, { following: [] });
     return json(res, 200, { ok: true });
   }
-  // Writes: answered so the UI never errors; nothing is uploaded and no key is kept.
-  if (method !== 'GET') {
-    if (p.startsWith('/v1/community/comments')) return json(res, 200, { comment: { id: 'local', body: '' }, ok: true });
-    if (p.startsWith('/v1/community/submissions')) return json(res, 200, { submission: { id: 'local', state: 'local' }, ok: true });
-    return json(res, 200, { ok: true });
-  }
   // Anything else public-shaped: try the upstream, fall back to an empty answer.
-  if (p.startsWith('/v1/community/') || p.startsWith('/v1/library/')) return forward(res, p, method);
+  if (p.startsWith('/v1/community/') || p.startsWith('/v1/library/')) return forward(res, p, method, req.headers);
   return json(res, 404, { error: 'not found', path: p });
 });
 

@@ -14,7 +14,7 @@ const fixtures = {
   'bobbyfilm/editor': 'export const keyOf = null, makerName = null, madeWithOf = null, modelsOf = null, resolvePick = null, wayOf = null;'
     + 'export const makeMedia = (...args) => globalThis.fakeMake(...args);'
     + 'export const pluginApi = () => ({ get: (p) => globalThis.send("GET", p), put: (p, d) => globalThis.send("PUT", p, d), post: (p, d) => globalThis.send("POST", p, d), patch: (p, d) => globalThis.send("PATCH", p, d), delete: (p) => globalThis.send("DELETE", p) });',
-  '../lib/canvas-media-recovery': 'export const pendingCanvasMedia = null;',
+  '../lib/canvas-media-recovery': 'export const pendingCanvasMedia = (...args) => globalThis.fakePending(...args);',
 };
 const hooks = registerHooks({
   resolve(s, c, next) {
@@ -78,6 +78,50 @@ async function project() {
   return { root, copy: copy.id, waiting, cards, show: (b) => { shown = b; }, off: () => shownBoards.delete('p') };
 }
 const say = { nothing: 'nothing came back', balance: 'top up' };
+
+test('a run rechecks its originating visit after the saved card and recovery lookups, before sending', async () => {
+  const p = await project();
+  try {
+    let allowed = true;
+    const permit = { canSubmit: () => allowed, accepts: () => true };
+    const card = p.cards.get('main')[0];
+    delete card.prompt; // forces the saved-card read
+    const pending = startRun('p', p.root, 'a', { verb: 'image', args: {} }, {}, 'key', say, 'main', undefined, permit);
+    allowed = false;
+    assert.equal((await pending).reason, 'changed');
+    card.prompt = 'blue bag';
+    for (const resumed of [true, false]) {
+      let cleared = false;
+      allowed = true;
+      globalThis.fakePending = async () => {
+        allowed = false;
+        return { resumed, finish() { cleared = true; } };
+      };
+      const result = await startRun('p', p.root, 'a', { verb: 'image', args: {} }, {}, 'key', say, 'main', { scope: 'mock' }, permit);
+      assert.equal(result.reason, 'changed');
+      assert.equal(cleared, !resumed, 'a marker for an earlier request must survive');
+    }
+    assert.equal(p.waiting.length, 0);
+    assert.equal(runs.has(runKey('p', 'main', 'a')), false);
+  } finally { delete globalThis.fakePending; p.off(); }
+});
+
+test('a result cannot overwrite a closed board whose upstream input was replaced', async () => {
+  const p = await project();
+  try {
+    const permit = { canSubmit: () => true, accepts: doc => doc.edges.length === 0 };
+    const pending = startRun('p', p.root, 'a', { verb: 'image', args: {} }, {}, 'key', say, 'main', undefined, permit);
+    await tick();
+    p.show(p.copy);
+    const changed = original();
+    changed.nodes.push({ id: 'words', x: 0, y: 400, text: 'different input' });
+    changed.edges.push({ id: 'wire', from: 'words', to: 'a' });
+    await writeCanvas(p.root, changed);
+    p.waiting[0].resolve('assets/previous.png');
+    assert.deepEqual(await pending, { made: true, placed: false, reason: 'changed' });
+    assert.equal(nodeOf(await readCanvas(p.root, 'main')).path, undefined);
+  } finally { p.off(); }
+});
 
 test('the same card id on two boards makes at once, and stopping on one board leaves the other waiting', async () => {
   const p = await project();

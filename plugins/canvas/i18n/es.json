@@ -100,6 +100,9 @@
       "takeOff": "Mover a Más"
     },
     "boards": {
+      "back": "Volver a {name}",
+      "stayed": "Se modificó el lienzo mientras se guardaba. Vuelve a cambiar de lienzo cuando quieras.",
+      "importBlocked": "No se añadió nada. Vuelve a cargar el lienzo e intenta importar de nuevo.",
       "changed": "El lienzo ha cambiado. Revisa la última versión e inténtalo de nuevo.",
       "add": "Nuevo lienzo",
       "added": "Lienzo creado",
@@ -342,6 +345,8 @@
       "count": "{n} clips",
       "empty": "Conecta nodos de vídeo o imagen y envíalos a la edición en el orden de sus conexiones",
       "how": "En el orden de las conexiones, uno tras otro al final de la línea de tiempo",
+      "disabled": "Activa el complemento de edición para enviar la secuencia.",
+      "incomplete": "Vincula las entradas, termina la generación o quita las tomas no disponibles.",
       "send": "Enviar a la edición",
       "waiting": "Conecta clips para enviarlos a la edición"
     },
@@ -437,11 +442,11 @@
       "make": "Crear",
       "move": "Mover el lienzo",
       "other": "Otros",
-      "pinch": "Pellizcar o ⌘ + rueda",
+      "pinch": "Rueda o pellizco",
       "redo": "Rehacer",
-      "scroll": "Rueda para mover",
+      "scroll": "Arrastra con botón central",
       "select": "Seleccionar",
-      "space": "mantén Espacio",
+      "space": "Mantén y arrastra",
       "title": "Atajos",
       "undo": "Deshacer",
       "wire": "Conectar lo seleccionado",
@@ -539,6 +544,8 @@
     },
     "loadFailed": "No se pudo cargar el lienzo",
     "make": {
+      "switched": "Se cambió de lienzo y se detuvieron los pasos pendientes. Las solicitudes enviadas pueden completarse en el lienzo anterior.",
+      "planChanged": "El flujo cambió y se detuvieron los pasos pendientes. Revisa las entradas y vuelve a ejecutarlo.",
       "again": "Crear de nuevo",
       "audio": "Audio",
       "background": "Fondo",
@@ -1065,6 +1072,31 @@
       "actual": "Tamaño real 100%",
       "in": "Acercar",
       "out": "Alejar"
+    },
+    "studio": {
+      "newGroup": "Localizar grupo nuevo",
+      "title": "Planifica tus tomas",
+      "intro": "Organiza los medios y conecta nodos de IA. Envía el guion gráfico a la línea de tiempo en el orden que quieras.",
+      "import": "Importar medios",
+      "generate": "Generar imagen",
+      "plan": "Crear guion",
+      "use": "Usar flujo",
+      "gestures": "Doble clic para añadir · Arrastra para seleccionar · Espacio o botón central para mover · Rueda para el zoom",
+      "modes": "Modo de lienzo",
+      "free": "Lienzo libre",
+      "story": "Guion gráfico",
+      "workflow": "Flujo de IA",
+      "freeHint": "Organiza medios, referencias y notas",
+      "storyHint": "Ordena las tomas y envíalas a edición",
+      "workflowHint": "Conecta nodos de IA y reutiliza plantillas",
+      "chat": "Chat de IA",
+      "readOnly": "Solo lectura",
+      "focus": "Enfocar selección",
+      "made": "Listo · Ver nodos ({n})",
+      "added": "Ver nodos nuevos ({n})",
+      "capacity": "Se superan los límites de tamaño o posición del lienzo. Prueba con uno nuevo.",
+      "saving": "Guardando…",
+      "retry": "Sin guardar · Reintentar"
     }
   },
   "host": {
@@ -1091,6 +1123,6 @@
     "words": "Texto"
   },
   "gallery": {
-    "canvasHint": "El lienzo con el que se hizo: arrastra para recorrerlo, pellizca para ampliar"
+    "canvasHint": "Arrastra para mover · Rueda o pellizco para el zoom"
   }
 }

@@ -31,7 +31,9 @@ export const tellCommand = (command: EditorCommand): void => commands.tell(comma
  * What the shell asks of one workbench alone: what it kept of an example taken into the project (`take-example`: the
  * example by its id, which the workbench brings in itself, then shows). A thing of it to show is a link (`show`).
  */
-export type WorkbenchCommand = EditorCommand | { type: 'take-example'; example: string };
+export type WorkbenchCommand = EditorCommand | { type: 'take-example'; example: string }
+  | { type: 'take-workflow'; projectId: string; workflow: unknown }
+  | { type: 'open-cut-tool'; projectId: string; tool: 'captions' | 'review' | 'export' };
 
 /** What a workbench lets others ask of it while it is in the page. Each is optional. */
 export interface Workbench {

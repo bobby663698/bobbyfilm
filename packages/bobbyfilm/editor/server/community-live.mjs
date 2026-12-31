@@ -20,7 +20,7 @@
  * such stream yet; at once when the account signed in changes.
  */
 import { serviceFetch } from './service-fetch.mjs';
-import { communityService } from './community-index.mjs';
+import { communityService, indexCurrent, indexIs } from './community-index.mjs';
 
 /** Nothing heard for this long (the service says something every 25 s): the stream is taken for dead. */
 export const SILENT_MS = 70_000;
@@ -48,8 +48,12 @@ export function sseReader(on) {
   let data = [];
   return (text) => {
     rest += text;
-    const lines = rest.split(/\r\n|\r|\n/);
-    rest = lines.pop() ?? '';
+    // The two bytes of CRLF can arrive separately. An extra empty line would
+    // dispatch an unfinished event or drop its name.
+    const endsCR = rest.endsWith('\r');
+    const lines = (endsCR ? rest.slice(0, -1) : rest).split(/\r\n|\r|\n/);
+    rest = (lines.pop() ?? '') + (endsCR ? '\r' : '');
+    if (rest.length > 1_048_576) throw new Error('Invalid community event');
     for (const line of lines) {
       if (line === '') {
         if (data.length) {
@@ -66,7 +70,10 @@ export function sseReader(on) {
       const field = at < 0 ? line : line.slice(0, at);
       const value = at < 0 ? '' : line.slice(at + 1).replace(/^ /, '');
       if (field === 'event') event = value;
-      else if (field === 'data') data.push(value);
+      else if (field === 'data') {
+        if (value.length > 1_048_576 || data.length > 256) throw new Error('Invalid community event');
+        data.push(value);
+      }
       else if (field === 'retry' && /^\d+$/.test(value)) on({ event: 'retry', data: Number(value) });
     }
   };
@@ -117,11 +124,13 @@ export function startCommunityLive({ key, told, changed = () => {}, fetch: get =
     const control = new AbortController();
     current = control;
     const k = await key().catch(() => null);
+    if (stopped || control.signal.aborted) return { status: 0, lasted: 0 };
     if (k !== refused) refused = null;
     keyed = k === refused ? null : k;
     const began = Date.now();
     /** @type {Response} */
     let res;
+    const headersTimeout = setTimeout(() => control.abort(new Error('no stream')), 15_000);
     try {
       res = await get(`${base()}/v1/community/events`, {
         signal: control.signal, cache: 'no-store', redirect: 'error',
@@ -129,8 +138,8 @@ export function startCommunityLive({ key, told, changed = () => {}, fetch: get =
       });
     } catch {
       return { status: 0, lasted: 0 };
-    }
-    if (res.status !== 200 || !res.body) {
+    } finally { clearTimeout(headersTimeout); }
+    if (res.status !== 200 || !res.body || !/^text\/event-stream\b/i.test(res.headers.get('content-type') ?? '')) {
       await res.body?.cancel().catch(() => {});
       return { status: res.status, lasted: 0 };
     }
@@ -148,7 +157,7 @@ export function startCommunityLive({ key, told, changed = () => {}, fetch: get =
         silent = setTimeout(() => control.abort(new Error('silent')), SILENT_MS);
         read(decoder.decode(chunk, { stream: true }));
       }
-    } catch { /* ended: cut, silent, another account, stopped */ }
+    } catch { control.abort(); }
     clearTimeout(silent);
     return { status: 200, lasted: Date.now() - began };
   }
@@ -183,6 +192,45 @@ export function startCommunityLive({ key, told, changed = () => {}, fetch: get =
       clearInterval(keyWatch);
       current?.abort(new Error('stopped'));
     },
+  };
+}
+
+/**
+ * One anonymous stream for the editor's pages. Only a public catalog hint or a
+ * set of changed social ids crosses the boundary. No account events or tokens.
+ * @param {{publish: (event: Record<string, unknown>) => void, invalidateSocial?: () => void, fetch?: typeof fetch}} options
+ */
+export function startPublicCommunity({ publish, invalidateSocial = () => {}, fetch }) {
+  let stopped = false;
+  let previous = '';
+  const watcher = startCommunityLive({
+    key: async () => null,
+    fetch,
+    changed({ live }) {
+      if (stopped) return;
+      if (!live) { previous = ''; indexIs(null); }
+      publish({ type: 'community', live });
+    },
+    told({ event, data }) {
+      if (stopped) return;
+      if (event === 'index' || event === 'hello') {
+        const tag = event === 'hello' ? data?.index : data?.tag;
+        if (typeof tag !== 'string' || !tag || tag.length > 256 || tag === previous) return;
+        previous = tag;
+        indexIs(tag);
+        if (!indexCurrent()) publish({ type: 'community', change: 'index' });
+      } else if (event === 'social') {
+        const ids = Array.isArray(data?.ids)
+          ? data.ids.slice(0, 250).filter((/** @type {unknown} */ id) => typeof id === 'string' && id.length <= 220)
+          : [];
+        invalidateSocial();
+        publish({ type: 'community', change: 'social', ids: ids.length ? ids : ['*'] });
+      }
+    },
+  });
+  return {
+    state: watcher.state,
+    stop() { stopped = true; indexIs(null); watcher.stop(); },
   };
 }
 

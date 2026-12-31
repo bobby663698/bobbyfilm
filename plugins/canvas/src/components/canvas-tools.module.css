@@ -1,0 +1,167 @@
+/* The canvas can be a narrow pane even on a large display. Fit its tools to the pane. */
+.surface, .previewSurface {
+  container-type: inline-size;
+  position: relative;
+  height: 100%;
+  width: 100%;
+  color: var(--cv-ink);
+}
+.surface[data-canvas-hand] :global(.react-flow__viewport) * {
+  pointer-events: none !important;
+}
+.modes, .welcome h2, .actions, .gestures, .history, .arrival, .preview, .badge, .previewZoom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.welcome {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: absolute;
+  inset: 52px 12px 80px;
+  isolation: isolate;
+}
+.welcome::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: min(100%, 880px);
+  height: min(100%, 380px);
+  background: radial-gradient(ellipse, var(--cv-bg) 20%, transparent 72%);
+}
+.welcome h2 {
+  gap: 8px;
+  font-size: clamp(18px, 3.5cqw, 26px);
+  letter-spacing: -.025em;
+  font-weight: 600;
+}
+.welcome p {
+  margin: 8px 0 24px;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--cv-ink-2);
+}
+.gestures {
+  margin-top: 24px;
+  text-wrap: balance;
+  color: var(--cv-ink-2);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.actions { gap: 8px; }
+.actions button, .modes button, .arrival button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--cv-ink);
+  transition: background-color 120ms;
+  padding: 0 10px;
+  border-radius: 7px;
+  height: 30px;
+}
+.actions button {
+  pointer-events: auto;
+  padding: 0 15px;
+  height: 42px;
+  background: var(--cv-bar);
+  box-shadow: inset 0 0 0 1px var(--cv-bar-line), 0 2px 4px #00000008;
+  font-size: 13px;
+  border-radius: 11px;
+}
+.actions button:first-child { background: var(--cv-invert); color: var(--cv-on-invert); }
+.actions button:first-child:hover { opacity: .84; }
+.actions button:not(:first-child):hover { background: var(--bg-pressed); }
+.modes, .arrival, .preview {
+  position: absolute;
+  gap: 2px;
+  background: var(--cv-bar);
+  border: 1px solid var(--cv-bar-line);
+  border-radius: 11px;
+  box-shadow: 0 2px 6px #00000008;
+  padding: 3px;
+  font-size: 12.5px;
+  z-index: 20;
+}
+.modes { top: 8px; right: 8px; }
+.modes button { color: var(--cv-ink-2); }
+.modes button[aria-pressed="true"] {
+  background: var(--cv-on);
+  color: var(--cv-ink);
+}
+.modes button[aria-pressed="true"] svg { color: var(--cv-edge-lit); }
+.modes button:hover, .arrival button:hover { background: var(--cv-float-hover); color: var(--cv-ink); }
+.surface :is(button, input):focus-visible, .preview button:focus-visible {
+  outline: 2px solid var(--cv-edge-lit);
+  outline-offset: 1px;
+}
+.history { border-left: 1px solid var(--cv-bar-line); padding-left: 4px; }
+.arrival { top: 56px; left: 10px; font-size: 12px; }
+.arrival svg { color: var(--cv-edge-lit); }
+.save {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: var(--cv-bar);
+  color: var(--cv-ink-2);
+  pointer-events: none;
+}
+.save button { pointer-events: auto; cursor: pointer; text-decoration: underline; color: var(--cv-ink); }
+.preview { bottom: 8px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11.5px; }
+.previewHint { color: var(--cv-ink-2); margin-inline: 8px; }
+.badge { gap: 5px; margin-inline: 6px; }
+.previewZoom { font-variant-numeric: tabular-nums; }
+.help > div { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: calc(100vh - 160px); }
+.outline { max-width: calc(100% - 16px); }
+@container (width < 930px) {
+  .dock { bottom: 60px; }
+  .surface [data-canvas-panel], .outline { bottom: 122px; }
+  .surface :global(.react-flow__minimap) { margin-bottom: 122px !important; }
+  .help { bottom: 60px; }
+  .help > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (width < 1200px) {
+  .save { top: auto; bottom: 132px; left: 8px; transform: none; }
+  .surface:has([data-canvas-panel]) [data-canvas-group-tools] > button {
+    padding-inline: 4px;
+    gap: 3px;
+    font-size: 12px;
+  }
+}
+@container (width < 800px) {
+  .modes button:not([aria-pressed="true"]) span,
+  .modes button:not([data-canvas-mode]) span { display: none; }
+  .welcome { bottom: 130px; }
+  .actions { display: grid; grid-template-columns: repeat(2, 1fr); }
+}
+@container (width < 550px) {
+  .previewHint, .history, .modes button span { display: none; }
+  .modes button { padding: 0 8px; }
+  .help > div { grid-template-columns: minmax(0, 1fr); }
+  .dock, .dock > div { max-width: calc(100cqw - 12px); }
+  .dock > div { overflow: auto; scrollbar-width: none; }
+  .dock > div button { flex-shrink: 0; width: min(40px, calc((100cqw - 68px) / 9)); }
+  .welcome p { text-wrap: balance; }
+}
+@container (width < 395px) {
+  .actions button { padding: 0 6px; gap: 4px; font-size: 11.5px; }
+  .tools, .navigation { gap: 0; padding: 0 2px; }
+  .tools button, .navigation button { min-width: 24px; padding: 0 2px; }
+}
+@media (max-height: 540px) {
+  .gestures { display: none; }
+  .welcome p { margin: 4px 0 12px; }
+}

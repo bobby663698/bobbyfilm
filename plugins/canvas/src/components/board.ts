@@ -290,7 +290,7 @@ export const madeWith = (state: ProvidersState | null, kind: MakeKind) => madeWi
  */
 export const runKey = (project: string, board: string, node: string) => `${project}/${board}/${node}`;
 /** What a card was when it asked for what is being made: its kind, its instance and what it asked. */
-export type MakeGuard = { kind?: MakeKind; inst?: string; ask?: string };
+export type MakeGuard = { kind?: MakeKind; inst?: string; ask?: string; accepts?: (doc: CanvasDoc) => boolean };
 /** What came of a run: made (the file is in the project's assets/), and put on the card that asked (or why not). */
 export type RunOutcome = { made: boolean; placed: boolean; reason?: 'busy' | 'failed' | 'stopped' | 'cancelled' | 'changed' | 'gone' | 'conflict' };
 /** a run: when it started; `left` once the person stopped waiting for it (what it makes still lands in the project);
@@ -355,7 +355,9 @@ export const useRuns = () => React.useSyncExternalStore((watch) => { runWatchers
  * person to claim, and the outcome says so (`made` but not `placed`).
  */
 export async function startRun(project: string, folder: string, node: string, request: { verb: string; args: Record<string, string | string[]> }, pick: { via?: string; model?: string }, key: string,
-  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void}): Promise<RunOutcome> {
+  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void},
+  permit?: { canSubmit: () => boolean; accepts: (doc: CanvasDoc) => boolean; placed?: (path: string) => void }): Promise<RunOutcome> {
+  if (permit && !permit.canSubmit()) return { made: false, placed: false, reason: 'changed' };
   const id = runKey(project, board, node);
   if (runs.has(id)) return { made: false, placed: false, reason: 'busy' };
   const abort = new AbortController();
@@ -364,6 +366,7 @@ export async function startRun(project: string, folder: string, node: string, re
   const showing = shownBoards.get(project);
   const onBoard = showing?.board === board;
   const guard: MakeGuard = {
+    ...(permit ? { accepts: permit.accepts } : {}),
     ...(onBoard && showing?.kindOf ? { kind: showing.kindOf(node) } : {}),
     ...(onBoard && showing?.instOf ? { inst: showing.instOf(node) } : {}),
     ...(onBoard && showing?.askOf ? { ask: showing.askOf(node) } : {}),
@@ -386,7 +389,14 @@ export async function startRun(project: string, folder: string, node: string, re
       }
     }
     if (run.left || run.cancelled) return { made: false, placed: false, reason: run.cancelled ? 'cancelled' : 'stopped' };
+    if (permit && !permit.canSubmit()) return { made: false, placed: false, reason: 'changed' };
     const pending = recovery ? await pendingCanvasMedia([folder,board,node,recovery.scope],request,pick) : null;
+    // Both the saved-card lookup and recovery lookup yield. A different board may now be active.
+    // Drop only a marker we just created for this unsent request, never an existing recovery.
+    if (run.cancelled || run.left || (permit && !permit.canSubmit())) {
+      if (pending && !pending.resumed) pending.finish();
+      return { made: false, placed: false, reason: run.cancelled ? 'cancelled' : run.left ? 'stopped' : 'changed' };
+    }
     if (pending?.resumed) recovery?.onResumed?.();
     /* the person pressed Make on it: what it costs is not asked again, as an agent's would be */
     const asked = pending?.request ?? request;
@@ -408,6 +418,7 @@ export async function startRun(project: string, folder: string, node: string, re
       if (land !== 'placed') { pending?.finish(); return { made: true, placed: false, reason: land }; }
     }
     pending?.finish();
+    permit?.placed?.(path);
     return { made: true, placed: true };
   } catch (e) {
     /* what the service's account lacked is said to the person (its dialog says where to top it up), not as told to an agent */
@@ -437,6 +448,7 @@ async function landMade(project: string, board: string, node: string, guard: Mak
     if (guard.kind && target.make !== guard.kind) return 'changed';
     if (guard.inst !== undefined && target.inst !== guard.inst) return 'changed';
     if (guard.ask !== undefined && !asksSame(guard.ask, target)) return 'changed';
+    if (guard.accepts && !guard.accepts(doc)) return 'changed';
     const next = { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) };
     const written = await canvasApi.putCanvas(project, next, board, raw.rev);
     if (!written.stale) return 'placed';

@@ -29,7 +29,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setSharedPref, setSharedPrefs, sharedHome, sharedPref } from '../../src/locations.mjs';
-import { REVOKED_FILE, SKILL_NAME, SOURCE_FILE, TRUSTED_FILE, discoverDir, discoverFolder, hostedRepo, officialSkillsDir, readSkill, revocations, skillSource, skillUid, skillsIn, trustedUids } from '../../src/skills.mjs';
+import { REVOKED_FILE, SKILL_NAME, SOURCE_FILE, TRUSTED_FILE, discoverDir, discoverFolder, hostedRepo, officialSkillsDir, readSkill, revocationOf, revocations, revokedNow, skillSource, skillUid, skillsIn, trustedUids } from '../../src/skills.mjs';
 import { communityService, fetchCommunityIndex } from './community-index.mjs';
 import { approvedByBobbyFilm, trustedSigned } from '../../src/trust.mjs';
 import { downloadFiles, listFiles } from './fetch-github.mjs';
@@ -418,6 +418,7 @@ export function updateAdds(now, next) {
 export function installedStanding(catalog = readCatalog()) {
   const out = new Map();
   if (!catalog) return out;
+  const withdrawn = revokedNow();
   const offered = new Map((catalog.listed ?? catalog.entries).map((entry) => [uidOf(entry), entry]));
   for (const skill of skillsIn(officialSkillsDir(), 'official')) {
     const source = skillSource(skill.folder);
@@ -426,6 +427,10 @@ export function installedStanding(catalog = readCatalog()) {
     if (!entry) out.set(skill.uid, { retired: true });
     else if (entry.commit !== source.commit) {
       const next = readSkill(catalogFolder(entry), 'official');
+      // Check the proposed version, not the installed one: an unaffected fix
+      // for a withdrawn version must still be offered. An incomplete download
+      // can only be checked by the uid and commit listed in the catalog.
+      if (next ? revocationOf(next, withdrawn) : withdrawn.some(r => r.uid === skill.uid && (!r.commits || r.commits.includes(entry.commit)))) continue;
       const adds = updateAdds(skill, next);
       /* a version that runs outside a page's sandbox (a program, an element in the editor, scripts an agent runs)
          updates by itself only when BobbyFilm signed its approval (src/trust.mjs); one not signed waits for the person */
@@ -441,6 +446,12 @@ export function installedStanding(catalog = readCatalog()) {
 /** An installed skill by uid, or null. @param {string} uid */
 const installedOne = (uid) => skillsIn(officialSkillsDir(), 'official').find((k) => k.uid === uid) ?? null;
 
+/** A withdrawal applies to first installs, updates and rollbacks alike.
+ * @param {import('../../src/skills.mjs').Skill} target */
+function checkWithdrawal(target) {
+  if (revocationOf(target)) throw Object.assign(new Error('This version has been withdrawn and cannot be installed.'), { status: 403 });
+}
+
 /**
  * Install a skill Discover shows, at its commit there (or put that commit in place of one installed: an update, the
  * old one to the trash). → the skill installed. @param {string} uid
@@ -449,6 +460,7 @@ export async function installSkill(uid) {
   if (readCatalog()?.incomplete?.includes(uid)) throw Object.assign(new Error('This skill could not be refreshed. Try Discover again before installing it.'), { status: 503 });
   const from = catalogSkills().find((k) => k.uid === uid);
   if (!from) throw Object.assign(new Error('Discover has no such skill: read the index again.'), { status: 404 });
+  checkWithdrawal(from);
   if (!bobbyFilmMeets(from.entry.minBobbyFilm)) throw Object.assign(new Error(`This version needs BobbyFilm ${from.entry.minBobbyFilm} or later: update BobbyFilm first.`), { status: 409, needsBobbyFilm: from.entry.minBobbyFilm });
   /* checked by the one standard before it is put in place (src/plugin-check.mjs) */
   assertInstallable(from.folder, uid);
@@ -458,9 +470,14 @@ export async function installSkill(uid) {
   const to = there?.folder ?? join(dir, uid.replace('/', '-'));
   const staging = `${to}.installing-${process.pid}`;
   await rm(staging, { recursive: true, force: true });
-  await cp(from.folder, staging, { recursive: true });
-  await keepPrevious(uid, to);
-  await rename(staging, to);
+  try {
+    await cp(from.folder, staging, { recursive: true });
+    // The catalog can change while copying. Recheck the staged files before
+    // touching the person's existing installation.
+    checkWithdrawal({ ...from, folder: staging });
+    await keepPrevious(uid, to);
+    await rename(staging, to);
+  } finally { await rm(staging, { recursive: true, force: true }); }
   const made = readSkill(to, 'official');
   if (!made) throw new Error(`${basename(to)} is not a skill.`);
   return made;
@@ -583,7 +600,9 @@ export async function rollbackSkill(uid, version, { get = fetch, hosts } = {}) {
         await writeFile(join(staging, SOURCE_FILE), `${JSON.stringify({ repo: entry.repo, path: entry.path, commit: asked.commit, version }, null, 2)}\n`);
       }
     }
-    if (!readSkill(staging, 'official')) throw new Error(`Version ${version} is not a skill.`);
+    const target = readSkill(staging, 'official');
+    if (!target) throw new Error(`Version ${version} is not a skill.`);
+    checkWithdrawal(target);
     await keepPrevious(uid, to);
     await rename(staging, to);
   } finally { await rm(staging, { recursive: true, force: true }); }

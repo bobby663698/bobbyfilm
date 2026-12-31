@@ -133,9 +133,9 @@ export const signInFirst = () => new HttpError(409, 'Sign in to your BobbyFilm a
 /**
  * One call to BobbyFilm's service. Its refusals come back as they were said, with their code (`name_taken`,
  * `profile_required`, `not_yours`, `in_progress`, `rate_limited`, `not_configured` …) for the editor's own words.
- * @param {string} method @param {string} path @param {{ key?: string | null, body?: unknown, fetch?: typeof fetch, timeoutMs?: number }} [o]
+ * @param {string} method @param {string} path @param {{ key?: string | null, body?: unknown, fetch?: typeof fetch, timeoutMs?: number, probeWrites?: boolean }} [o]
  */
-export async function ask(method, path, { key, body, fetch: get = serviceFetch, timeoutMs = 30_000 } = {}) {
+export async function ask(method, path, { key, body, fetch: get = serviceFetch, timeoutMs = 30_000, probeWrites = false } = {}) {
   let res;
   try {
     res = await get(`${api()}${path}`, {
@@ -148,6 +148,9 @@ export async function ask(method, path, { key, body, fetch: get = serviceFetch, 
     throw new HttpError(502, 'BobbyFilm\'s service could not be reached. Check your connection and try again.', { code: 'network' });
   }
   const answer = await res.json().catch(() => null);
+  if (probeWrites && res.headers.get('x-bobbyfilm-community-access') === 'read-only') {
+    throw new HttpError(503, 'This community is read-only.', { code: 'unavailable' });
+  }
   if (res.ok) return answer;
   if (res.status === 401) throw new HttpError(409, 'Your BobbyFilm sign-in is no longer valid. Sign in again.', { code: 'sign-in' });
   const { error, message, ...more } = answer && typeof answer === 'object' ? answer : {};
@@ -170,7 +173,7 @@ export async function communityService({ fetch: get, now = Date.now() } = {}) {
   if (serviceSeen && now - serviceSeen.at < (serviceSeen.state === 'offline' ? 30_000 : 300_000)) return { state: serviceSeen.state };
   /** @type {'available' | 'unavailable' | 'offline'} */
   let state = 'available';
-  try { await ask('GET', '/v1/community/profiles/bobbyfilm', { fetch: get, timeoutMs: 6000 }); } catch (e) {
+  try { await ask('GET', '/v1/community/profiles/bobbyfilm', { fetch: get, timeoutMs: 6000, probeWrites: true }); } catch (e) {
     const code = e instanceof HttpError ? /** @type {{ code?: string }} */ (e.extra ?? {}).code : null;
     state = code === 'unavailable' ? 'unavailable' : code === 'network' || (e instanceof HttpError && e.status === 502) ? 'offline' : 'available';
   }

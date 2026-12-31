@@ -308,6 +308,8 @@ export type EditorNotice = { id: string; kind: 'balance'; provider: string; prov
 
 export type FolderEvent = { type: 'followed'; file: string | null; rev?: string; missing?: true } | { type: 'files'; paths?: string[]; reconnected?: number; made?: boolean } | { type: 'history' } | { type: 'open'; to: string }
   | { type: 'project-cover'; projectId: string }
+  | { type: 'skills-changed' }
+  | ({ type: 'community' } & import('./lib/community-live').CommunityEvent)
   | { type: 'history-progress'; op: string; phase: string; done: number; total: number }
   | { type: 'ask'; ask: SpendAsk } | { type: 'asked'; id: string } | { type: 'notice'; notice: EditorNotice } | { type: 'project'; project: Project }
   /* files in Editor's folder put back (an agent's turn undone), which the workbenches that show them read again */

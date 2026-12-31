@@ -91,6 +91,25 @@ test('a public read is answered by the upstream and kept for when it is not ther
   }
 });
 
+test('a source manifest is neither persisted nor reused after permission can no longer be checked', async t => {
+  const data = mkdtempSync(join(tmpdir(), 'bf-proxy-'));
+  let stale = false;
+  const upstream = createServer((req, res) => {
+    if (stale) res.setHeader('x-openfilm-edge', 'stale');
+    res.end(JSON.stringify({ remixable: true, files: [{ url: 'https://example.invalid/file' }] }));
+  });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const { address, stop } = await startProxy(`http://127.0.0.1:${upstream.address().port}`, data);
+  t.after(() => { stop(); upstream.close(); });
+  const path = '/v1/community/films/mira/sea?v=1';
+  assert.equal((await get(address, path)).status, 200);
+  assert.deepEqual(readdirSync(data), []);
+  stale = true;
+  assert.equal((await get(address, path)).status, 503);
+  await new Promise(r => upstream.close(r));
+  assert.equal((await get(address, path)).status, 503);
+});
+
 test('one path\'s kept answer is not given for another', async () => {
   const data = mkdtempSync(join(tmpdir(), 'bf-proxy-'));
   const upstream = createServer((req, res) => {
@@ -347,6 +366,57 @@ test('the anonymous read proxy never forwards or acknowledges publication writes
     assert.equal(reply.status, 405);
   }
   assert.equal(seen, 0);
+});
+
+test('an existing login does not make the public proxy writable or forward credentials', async t => {
+  let calls = 0;
+  const address = await isolatedProxy(t, (_, res) => { calls++; res.end('{}'); });
+  const reply = await fetch(address + '/v1/community/submissions', { method: 'POST', headers: { cookie: 'mock=1' } });
+  assert.equal(reply.status, 405);
+  assert.equal(calls, 0);
+});
+
+test('directory revalidation passes the ETag, honors stale and throttle signals and never passes credentials', async t => {
+  let mode = 'fresh';
+  const requests = [];
+  const address = await isolatedProxy(t, (req, res) => {
+    requests.push(req.headers);
+    if (mode === 'throttle') return res.writeHead(429, { 'retry-after': '17' }).end();
+    if (mode === 'unchanged') return res.writeHead(304, { etag: '"one"' }).end();
+    res.writeHead(200, { etag: '"one"', 'x-openfilm-edge': mode });
+    res.end(JSON.stringify({ version: 1, skills: [], examples: [{ name: mode }] }));
+  });
+  const url = address + '/v1/community/index';
+  const headers = { 'if-none-match': '"one"', 'cache-control': 'no-cache', cookie: 'private=1' };
+  assert.equal((await fetch(url)).status, 200);
+  mode = 'unchanged';
+  assert.equal((await fetch(url, { headers })).status, 304);
+  assert.equal(requests[1]['if-none-match'], '"one"');
+  assert.equal(requests[1].cookie, undefined);
+  mode = 'stale';
+  const stale = await fetch(url, { headers });
+  assert.equal(stale.headers.get('x-bobbyfilm-edge'), 'stale');
+  assert.equal((await stale.json()).examples[0].name, 'fresh');
+  mode = 'throttle';
+  const limited = await fetch(url);
+  assert.equal(limited.headers.get('retry-after'), '17');
+  assert.equal(limited.headers.get('x-bobbyfilm-edge'), 'stale');
+});
+
+test('public events flow before the upstream closes, and poster bytes survive unchanged', { timeout: 12_000 }, async t => {
+  const bytes = Buffer.from([255, 216, 0, 255, 217]);
+  const address = await isolatedProxy(t, (req, res) => {
+    if (req.url.endsWith('/poster')) return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(bytes);
+    assert.equal(req.headers.accept, 'text/event-stream');
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write('event: hello\ndata: {"index":"one"}\n\n');
+  });
+  const poster = await fetch(address + '/v1/community/films/user/film/poster');
+  assert.deepEqual(Buffer.from(await poster.arrayBuffer()), bytes);
+  const stream = await fetch(address + '/v1/community/events', { signal: AbortSignal.timeout(3000) });
+  const reader = stream.body.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /event: hello/);
+  await reader.cancel();
 });
 
 test('refresh gets a genuine upstream version or a reproducible content tag, never a cache timestamp', async t => {

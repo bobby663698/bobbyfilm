@@ -151,11 +151,21 @@ async function listHosted(film, { signal, fetch: get = serviceFetch } = {}) {
     files.push({ path: file.path, bytes: file.bytes, sha256: file.sha256, url: file.url });
   }
   const marks = projectMarks().filter((mark) => !mark.startsWith('.'));
-  if (!marks.some((mark) => files.some((f) => f.path === mark))) {
-    throw new FetchError('There is no file BobbyFilm opens in what the service listed: it is not an BobbyFilm project.', 422, 'not-a-project');
+  const legacy = marks.includes('bobbyfilm.html') && !files.some(f => f.path === 'bobbyfilm.html') && files.find(f => f.path === 'film.html');
+  if (body.remixable === false || (legacy && body.remixable !== true)) {
+    throw new FetchError('The creator made this film available for viewing only.', 403, 'access');
   }
   if (film.manifest && manifestOf(files) !== film.manifest) {
     throw new FetchError('The film is not the one the Community lists.', 502, 'failed');
+  }
+  // OpenFilm's entry has a different basename. Verify the source names and
+  // digests first. Only the local destination changes, never the file bytes.
+  if (legacy) {
+    if (files.some(f => f.path.toLowerCase() === 'bobbyfilm.html')) throw new FetchError('Ambiguous film entry.', 422, 'not-a-project');
+    legacy.path = 'bobbyfilm.html';
+  }
+  if (!marks.some((mark) => files.some((f) => f.path === mark))) {
+    throw new FetchError('There is no file BobbyFilm opens in what the service listed.', 422, 'not-a-project');
   }
   const renderPath = typeof body.render === 'string' ? body.render : null;
   const render = renderPath ? files.find((f) => f.path === renderPath) ?? null : null;

@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { startEditor } from './server.mjs';
 import { hostedAddress } from './fetch-hosted.mjs';
@@ -58,6 +59,23 @@ test('the examples, from the index Editor is pointed at', async () => {
   assert.deepEqual(body.examples.map((e) => [e.id, e.duration, e.url]), [['bobbyfilm.one-prompt', 89, hostedAddress('bobbyfilm', 'one-prompt', 'b'.repeat(64))]]);
 });
 
+test('a public preview-only film cannot be copied by job URL or by a cached folder request', async () => {
+  const manifest = 'c'.repeat(64);
+  const film = { name: 'preview', owner: 'mira', via: 'openfilm', title: 'Preview', hosted: { manifest, remixable: false },
+    playback: { master: 'https://example.test/film.m3u8', preview: 'https://example.test/demo.mp4' } };
+  writeFileSync(process.env.BOBBYFILM_EXAMPLES_INDEX, JSON.stringify({ examples: [film] }));
+  const { forgetIndex } = await import('./examples.mjs');
+  forgetIndex();
+  const [preview] = (await api('examples')).body.examples;
+  assert.equal(preview.video, film.playback.preview);
+  for (const digest of ['', manifest]) {
+    const url = hostedAddress(film.owner, film.name, digest);
+    const reply = await api('projects/fetch', { method: 'POST', body: { url } });
+    assert.equal(reply.status, 403);
+  }
+  assert.equal((await api('examples/mira.preview/folder', { method: 'POST' })).status, 403);
+});
+
 test('a project whose folder moved is located, though its folder is gone; it opens again', async () => {
   const { body: { project } } = await api('projects', { method: 'POST', body: { path: join(scratch, 'was-here') } });
   renameSync(project.path, join(scratch, 'is-here'));
@@ -67,4 +85,47 @@ test('a project whose folder moved is located, though its folder is gone; it ope
   assert.equal(located.status, 200);
   assert.equal(located.body.project.id, project.id);
   assert.equal((await api(`projects/${project.id}`)).status, 200);
+});
+
+test('the editor keeps previews but rejects both copy routes from stale or disk-only OpenFilm listings', async t => {
+  const { forgetIndex } = await import('./examples.mjs');
+  const local = process.env.BOBBYFILM_EXAMPLES_INDEX;
+  const before = process.env.BOBBYFILM_COMMUNITY_URL;
+  const film = { name: 'scene', owner: 'mira', via: 'openfilm', title: 'Scene', hosted: { manifest: 'a'.repeat(64), remixable: true },
+    playback: { master: 'https://example.test/film.m3u8', preview: 'https://example.test/demo.mp4' } };
+  const index = JSON.stringify({ version: 1, skills: [], examples: [film] });
+  let stale = false;
+  const service = createServer((req, res) => {
+    if (stale) res.setHeader('x-bobbyfilm-edge', 'stale');
+    res.setHeader('content-type', 'application/json');
+    res.end(index);
+  });
+  t.after(() => {
+    service.close();
+    process.env.BOBBYFILM_EXAMPLES_INDEX = local;
+    if (before === undefined) delete process.env.BOBBYFILM_COMMUNITY_URL;
+    else process.env.BOBBYFILM_COMMUNITY_URL = before;
+    forgetIndex();
+  });
+  await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+  process.env.BOBBYFILM_COMMUNITY_URL = 'http://127.0.0.1:' + service.address().port;
+  process.env.BOBBYFILM_EXAMPLES_INDEX = 'bobbyfilm';
+  forgetIndex();
+  const check = async () => {
+    const copy = await api('projects/fetch', { method: 'POST', body: { url: hostedAddress(film.owner, film.name) } });
+    assert.equal(copy.status, 503);
+    assert.equal(copy.body.code, 'network');
+    assert.match(copy.body.error, /connection.*try again/i);
+    const folder = await api('examples/mira.scene/folder', { method: 'POST' });
+    assert.equal(folder.status, 503);
+    assert.match(folder.body.error, /connection.*try again/i);
+    assert.equal((await api('examples')).body.examples[0].video, film.playback.preview);
+  };
+  assert.equal((await api('examples')).body.examples[0].remixable, true);
+  stale = true;
+  await check();
+  process.env.BOBBYFILM_EXAMPLES_INDEX = local;
+  writeFileSync(local, index);
+  forgetIndex();
+  await check();
 });
