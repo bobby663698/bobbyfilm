@@ -21,7 +21,7 @@
 import { moveToTrash } from './trash.mjs';
 import { recycle } from './recycle-bin.mjs';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { constants, createReadStream, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { constants, createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, stat, statfs, symlink, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -584,9 +584,68 @@ export async function moveProjectToFolder(/** @type {string} */ id, /** @type {s
   });
 }
 
-/** The project with this id, or a 404. */
-export async function projectById(/** @type {string} */ id) {
-  const found = (await readState()).recent.find((r) => r.id === id);
+/** A recovered id must belong to this folder. Never follow a junction or a linked marker. */
+function diskId(/** @type {string} */ path) {
+  try {
+    const dir = join(path, TOOL_DIR), file = join(dir, 'id');
+    if (!lstatSync(path).isDirectory() || !lstatSync(dir).isDirectory()) return;
+    const info = lstatSync(file);
+    if (!info.isFile() || info.size > 128) return;
+    const id = readFileSync(file, 'utf8').trim();
+    if (/^[\w-]{6,40}$/.test(id)) return id;
+  } catch { /* missing, unreadable, or still being copied */ }
+}
+
+/** A queue may be resumed before the projects page is opened. Share one discovery across
+ * concurrent misses. Unlike a full listing this never assigns ids or changes any project.
+ * @type {Map<string, { ids: Set<string>, task: Promise<Recent[]> }>} */
+const discoveries = new Map();
+function discoverLibrary(/** @type {string} */ id) {
+  const library = libraryRoot(), saved = savedRoot(), key = JSON.stringify([statePath(), library, saved]);
+  const pending = discoveries.get(key);
+  if (pending) { pending.ids.add(id); return pending.task; }
+  const ids = new Set([id]);
+  const task = exclusive(async () => {
+    const state = await readState();
+    const listed = new Map(state.recent.map(r => [r.id, r]));
+    if ([...ids].every(want => { const r = listed.get(want); return r && diskId(r.path) === want; })) return state.recent;
+    if (!existsSync(library)) return [];
+    const root = realpathSync(library);
+    /** @type {Map<string, string | null>} */
+    const matches = new Map();
+    for (const item of await readdir(root, { withFileTypes: true })) {
+      if (!item.isDirectory() || item.name.startsWith('.')) continue;
+      const path = join(root, item.name);
+      if (!relative(path, saved)) continue;
+      const candidate = diskId(path);
+      if (candidate) matches.set(candidate, matches.has(candidate) ? null : path);
+    }
+    // A missing or ambiguous request alone must not rewrite the index.
+    if (![...ids].some(want => matches.get(want))) return [];
+    const occupied = new Set(state.recent.map(r => r.path));
+    for (const [candidate, path] of matches) {
+      if (!path || occupied.has(path)) continue;
+      const entry = listed.get(candidate);
+      if (entry) {
+        if (diskId(entry.path) !== candidate) entry.path = path;
+      } else {
+        state.recent.push({ id: candidate, path, openedAt: Math.round(statSync(path).mtimeMs) });
+      }
+    }
+    await writeState(state);
+    return state.recent;
+  }).finally(() => discoveries.delete(key));
+  discoveries.set(key, { ids, task });
+  return task;
+}
+
+/** The project with this id, or a 404. Discovery is opt-in for work that may precede a list request. */
+export async function projectById(/** @type {string} */ id, { discover = false } = {}) {
+  let found = (await readState()).recent.find((r) => r.id === id);
+  if (discover && (!found || diskId(found.path) !== id)) {
+    if (!/^[\w-]{6,40}$/.test(id)) throw new ProjectError('no such project', 404);
+    found = (await discoverLibrary(id)).find(r => r.id === id && diskId(r.path) === id);
+  }
   if (!found) throw new ProjectError('no such project', 404);
   return describe(found);
 }

@@ -68,7 +68,7 @@ export const PLUGIN_SERVER = 'server.mjs';
 /**
  * @typedef {{
  *   id: string, folder: string,
- *   project: (id: string) => Promise<{ id: string, name: string, path: string }>,
+ *   project: (id: string, options?: { discover?: boolean }) => Promise<{ id: string, name: string, path: string }>,
  *   inside: typeof inside, readable: typeof readable,
  *   emit: (root: string, data: unknown) => void,
  *   projectCoverChanged: (id: string) => void,
@@ -123,8 +123,8 @@ export function createPluginServers({ emit, exampleFolder, projectCoverChanged, 
     const said = (/** @type {unknown[]} */ words) => [`plugin ${id}:`, ...words];
     return {
       id, folder: join(pluginsDir(), id),
-      async project(projectId) {
-        const { id: found, name, path } = await projectById(projectId);
+      async project(projectId, options) {
+        const { id: found, name, path } = await projectById(projectId, options);
         if (projectMissing(path) === 'folder') throw new HttpError(410, 'This project’s folder is not there any more: it was moved, renamed or deleted.', { code: 'missing' });
         return { id: found, name, path };
       },

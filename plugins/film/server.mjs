@@ -419,7 +419,7 @@ export default (editor) => {
   } });
   const batches = batchQueue = createBatches({
     exports,
-    projectOf: async (id) => { try { return await editor.project(id); } catch { return null; } },
+    projectOf: async (id) => { try { return await editor.project(id, { discover: true }); } catch { return null; } },
   });
   void batches.ready();
   /** A batch as the window reads it: the saved tasks, with a running task's live progress from the engine. @param {any} batch */
