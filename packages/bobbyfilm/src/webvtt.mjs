@@ -315,8 +315,8 @@ export function cueCss(css, scope) {
 }
 
 /**
- * How every caption is drawn before its file's STYLE says otherwise: WebVTT's own default (white on black, 5% of the
- * frame's height), laid over the picture without taking clicks. A cue's text (`.cue-text`, what `::cue` styles) holds
+ * How every caption is drawn before its file's STYLE says otherwise: the editor default (white on black, 5% of the
+ * frame's short edge), laid over the picture without taking clicks. A cue's text (`.cue-text`, what `::cue` styles) holds
  * its words (`.cue-words`). The library text's variables style them as they style a text (library/text/text): font,
  * size, weight, color, fill, outline, shadow, glow, box, spacing, and how they come in, move and go out (its motions,
  * `__film/caption-text.css`), on the cue's own time (`--clip-length` its length). Plain CSS in `::cue` overrides them.
@@ -328,8 +328,9 @@ export const CAPTION_BASE_CSS = `
 [data-film-captions] .cue-auto > .cue { position: relative; width: 100%; }
 [data-film-captions] .cue-region { position: absolute; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
 [data-film-captions] .cue-region > .cue { position: relative; width: 100%; }
-[data-film-captions] .cue-text { color: var(--color, #fff); background: var(--box, rgba(0, 0, 0, .8)); padding: var(--box-pad, 0 .25em);
-  border-radius: var(--box-radius, 0); font-family: var(--font, sans-serif); font-size: var(--size, 5cqh); font-weight: var(--weight, normal);
+[data-film-captions] .cue-text { display: inline-block; box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere;
+  color: var(--color, #fff); background: var(--box, rgba(0, 0, 0, .8)); padding: var(--box-pad, 0 .25em);
+  border-radius: var(--box-radius, 0); font-family: var(--font, sans-serif); font-size: var(--size, 5cqmin); font-weight: var(--weight, normal);
   font-style: var(--italic, normal); letter-spacing: var(--spacing, normal); line-height: 1.25;
   -webkit-text-stroke: var(--stroke, 0) var(--stroke-color, transparent); paint-order: stroke fill; text-shadow: var(--shadow, none);
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
@@ -342,7 +343,7 @@ export const CAPTION_BASE_CSS = `
 
 /* ── where a cue sits ───────────────────────────────────────────────────── */
 
-/** How high one line is, % of the frame: the base font (5% of its height) at its line height. */
+/** WebVTT line and region placement grid, in percent of frame height. Independent of cue font size. */
 export const CAPTION_LINE_PCT = 6.25;
 
 const pct = (/** @type {string | undefined} */ v) => { const n = Number(String(v ?? '').replace(/%$/, '')); return String(v ?? '').endsWith('%') && Number.isFinite(n) ? n : null; };

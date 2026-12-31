@@ -67,9 +67,9 @@ function pixels(value, stage, em) {
   return Number.isFinite(px) ? px : undefined;
 }
 
-/** WebVTT's base style sets 5cqh and a line height of 1.25. @param {ReturnType<typeof captionFont>} font @param {Stage} stage */
+/** WebVTT's base style sets 5cqmin and a line height of 1.25. @param {ReturnType<typeof captionFont>} font @param {Stage} stage */
 function metrics(font, stage) {
-  const px = Math.max(Math.min(stage.width, stage.height) / 144, pixels(font.size, stage, 16) ?? stage.height * 0.05);
+  const px = Math.max(Math.min(stage.width, stage.height) / 144, pixels(font.size, stage, 16) ?? Math.min(stage.width, stage.height) * 0.05);
   const height = pixels(font.leading, stage, px) ?? Number(font.leading) * px;
   return { px, line: Number.isFinite(height) && height > 0 ? height : px * 1.25 };
 }
