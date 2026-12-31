@@ -10,9 +10,10 @@
  * Exit 0 when every check passes, 1 otherwise. No dependencies beyond Node and the playwright-core shipped in
  * the build (only needed with --pages).
  */
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, mkdtempSync, rmSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,8 +23,8 @@ const at = (flag, fallback) => { const i = args.indexOf(flag); return i >= 0 && 
 const built = join(ROOT, 'apps/desktop/.release/win-x64/out/win-unpacked');
 const INSTALL = at('--install', existsSync(built) ? built : at('--installed', 'F:/新建文件夹/bobbyfilm'));
 const PAGES = args.includes('--pages');
-const CDP = at('--cdp', 'http://127.0.0.1:9222');
-const COMMUNITY = at('--community', 'http://127.0.0.1:4510');
+const CDP = at('--cdp', process.env.BOBBYFILM_CDP || 'http://127.0.0.1:9222');
+const COMMUNITY = at('--community', process.env.BOBBYFILM_COMMUNITY_CHECK || 'http://127.0.0.1:4510');
 
 let failures = 0;
 const ok = (name, pass, detail = '') => {
@@ -70,34 +71,36 @@ if (existsSync(join(ffmpegDir, 'ffmpeg.exe'))) {
   ok('ffmpeg is 5.1 or newer', !!m && (Number(m[1]) > 5 || (Number(m[1]) === 5 && Number(m[2] ?? 0) >= 1)),
     m ? `${m[1]}.${m[2] ?? '0'}` : 'unknown');
   /* the export's own options, run for real: the version alone does not say they are there */
-  const out = join(ROOT, 'apps/desktop/.release/ffmpeg-smoke.mp4');
+  const scratch = mkdtempSync(join(tmpdir(), 'bf-smoke-'));
+  const out = join(scratch, 'ffmpeg-smoke.mp4');
   const smoke = run(['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=0.3',
     '-fps_mode', 'passthrough', '-enc_time_base', 'demux', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', out]);
   const said = String(smoke.stderr ?? '');
   ok('ffmpeg exports with the options the export uses', smoke.status === 0 && existsSync(out),
     said ? said.split('\n')[0].slice(0, 90) : 'the file was written');
-  if (existsSync(out)) {
-    const { unlinkSync } = await import('node:fs');
-    unlinkSync(out);
-  }
+  rmSync(scratch, { recursive: true, force: true });
 }
 
 // 2. checksums, when the sums file is beside the build
-const sums = join(ROOT, 'release/SHA256SUMS.txt');
+const release = resolve(process.env.BOBBYFILM_RELEASE_DIR || join(ROOT, 'release'));
+const sums = join(release, 'SHA256SUMS.txt');
+if (process.env.BOBBYFILM_RELEASE_DIR) ok('explicit release manifest', existsSync(sums) && readFileSync(sums,'utf8').trim().length > 0);
 if (existsSync(sums)) {
   const lines = readFileSync(sums, 'utf8').split(/\r?\n/).filter(Boolean);
   for (const line of lines) {
-    const [want, rawName] = line.split(/\s+/);
+    const match = line.match(/^([0-9a-f]{64})\s+(.+)$/i);
+    if (!match) { ok('valid checksum line', false); continue; }
+    const [, want, rawName] = match;
     /* sha256sum writes `hash *file` for a file read in binary mode */
     const name = (rawName ?? '').replace(/^\*/, '');
-    const candidates = [
+    const candidates = process.env.BOBBYFILM_RELEASE_DIR ? [resolve(release, name)] : [
       join(ROOT, 'release', name),
       join(ROOT, 'apps/desktop/.release/win-x64/out', name),
       /* sha256sum may write paths relative to ROOT (`release/...`) or absolute paths */
       join(ROOT, name), isAbsolute(name) ? name : resolve(ROOT, '..', name),
     ];
     const file = candidates.find(existsSync);
-    ok(`sha256 ${name}`, !!file && sha(file) === want, file ? 'matches' : 'file not found');
+    ok(`sha256 ${name}`, !!file && sha(file) === want.toLowerCase(), file ? 'matches' : 'file not found');
   }
 }
 
@@ -127,7 +130,7 @@ if (PAGES) {
       for (const c of browser.contexts()) pages = pages.concat(c.pages());
       ok('CDP has pages', pages.length > 0, `${pages.length} page(s)`);
       for (const p of pages) {
-        const url = p.url();
+        const url = p.url().split(/[?#]/)[0];
         const errors = [];
         p.on('pageerror', (e) => errors.push(e.message));
         const info = await p.evaluate(() => ({

@@ -15,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/* Installed candidates may supply BOBBYFILM_RELEASE_ZIP, BOBBYFILM_RELEASE_DIR, BOBBYFILM_CDP and BOBBYFILM_COMMUNITY_CHECK. */
 const FULL = process.argv.includes('--full');
 
 /** What is checked, and how it is run. */
@@ -25,7 +26,7 @@ const CHECKS = [
   ['the features the document says', ['python', ['scripts/check-features.py']]],
   ['what the app leaves behind', ['node', ['scripts/audit-runtime.mjs', ROOT]]],
   ['the community without the upstream', ['python', ['scripts/check_community_offline.py']]],
-  ['the package that is published', ['python', ['scripts/verify_package.py']]],
+  ['the package that is published', ['python', ['scripts/verify_package.py', ...(process.env.BOBBYFILM_RELEASE_ZIP ? [process.env.BOBBYFILM_RELEASE_ZIP] : [])]]],
   ['what the README promises (the app)', ['python', ['verify_app.py', '.']]],
   ['what the README promises (the features)', ['python', ['verify_features.py', '.']]],
   ['the app as it is made', ['node', ['scripts/verify_release.mjs', ...(process.env.BOBBYFILM_INSTALL ? ['--install', process.env.BOBBYFILM_INSTALL] : [])]]],

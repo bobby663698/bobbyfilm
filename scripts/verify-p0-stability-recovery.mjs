@@ -2,7 +2,7 @@
 // @ts-check
 /**
  * P0-09 real stability and isolated interruption-recovery evidence on the installed Windows build.
- * Uses a private APPDATA/LOCALAPPDATA + BOBBYFILM_EDITOR_PORT so the daily running Editor,
+ * Uses a private APPDATA/LOCALAPPDATA + BOBBYFILM_QA_PORT so the daily running Editor,
  * projects and confirmed exports are never touched.
  *
  * Covers: concurrent submissions, duplicate batch id / conflicting signature, cancellation,
@@ -11,18 +11,23 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const APP = process.env.BOBBYFILM_APP || 'F:/新建文件夹/bobbyfilm/bobbyfilm.exe';
 const FFMPEG = process.env.BOBBYFILM_FFMPEG || 'F:/新建文件夹/bobbyfilm/resources/runtime/ffmpeg/ffmpeg.exe';
 const PW = process.env.BOBBYFILM_PLAYWRIGHT || 'F:/新建文件夹/bobbyfilm/resources/cli/node_modules/playwright-core';
-const OUT = process.env.BOBBYFILM_EVIDENCE_DIR || 'F:/bobbyfilm-build-tmp/export-evidence/overnight-20261230/round-02';
-const PROFILE = 'F:/bobbyfilm-build-tmp/isolated-stability';
-const EDITOR_PORT = 4747;
-const CDP_PORT = 9416;
-mkdirSync(OUT, { recursive: true });
+const OUT = process.env.BOBBYFILM_EVIDENCE_DIR || join(require('node:os').tmpdir(), 'bf-stability-' + Date.now());
+mkdirSync(OUT, {recursive:true});
+const PROFILE = mkdtempSync(join(resolve(OUT), 'bf-qa-recovery-'));
+const EDITOR_PORT = Number(process.env.BOBBYFILM_PORT_BASE || 28865);
+const CDP_PORT = EDITOR_PORT + 4;
+if(!Number.isInteger(EDITOR_PORT) || EDITOR_PORT < 10240 || CDP_PORT > 65535) throw Error('Bad QA port');
+for(const dir of ['profile','local','roaming','shared','exports','data','temp']) mkdirSync(join(PROFILE,dir));
+writeFileSync(join(PROFILE,'data','preferences.json'),JSON.stringify({tray:false,closeAsked:true}),{flag:'wx'});
 mkdirSync(join(PROFILE, 'AppData', 'Roaming'), { recursive: true });
 mkdirSync(join(PROFILE, 'AppData', 'Local'), { recursive: true });
 mkdirSync(join(PROFILE, 'home'), { recursive: true });
@@ -62,34 +67,26 @@ const ffmpeg = (...args) => {
 
 let key = null;
 let child = null;
-let dailyClosed = false;
-const closeDailyApp = async () => {
-  const running = await fetch('http://127.0.0.1:4747/api/health', { signal: AbortSignal.timeout(800) }).then(() => true, () => false);
-  if (!running) return;
-  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    '$p = Get-Process bobbyfilm -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "bobbyfilm" } | Select-Object -First 1; if($p){ $p.CloseMainWindow() | Out-Null }'], { encoding: 'utf8', timeout: 30000 });
-  await waitFor(async () => {
-    const r = await fetch('http://127.0.0.1:4747/api/health', { signal: AbortSignal.timeout(600) });
-    return r.ok ? null : true;
-  }, 15000, 250);
-  dailyClosed = true;
-};
-const reopenDailyApp = async () => {
-  if (!dailyClosed) return;
-  const c = spawn(APP, ['--remote-debugging-port=9222'], { stdio: 'ignore', windowsHide: false });
-  c.unref();
-  await waitFor(async () => {
-    const r = await fetch('http://127.0.0.1:4747/api/health', { signal: AbortSignal.timeout(800) });
-    return r.ok ? r.json() : null;
-  }, 30000, 300);
-};
+const free = port => new Promise((resolve,reject)=>{
+  const s=createServer();
+  s.once('error',reject);
+  s.listen(port,'127.0.0.1',()=>s.close(resolve));
+});
 const startApp = async () => {
-  await closeDailyApp();
+  key = null;
+  for(let i=EDITOR_PORT; i<=CDP_PORT; i++){
+    if(!await waitFor(async()=>{await free(i);return true;},12000)) throw Error('QA port still occupied: '+i);
+  }
   const env = {
     ...process.env,
-    BOBBYFILM_HOME: join(PROFILE, 'home'),
+    BOBBYFILM_QA_ROOT: PROFILE, BOBBYFILM_QA_PORT: String(EDITOR_PORT),
+    BOBBYFILM_HOME: join(PROFILE, 'home'), BOBBYFILM_LIBRARY: join(PROFILE, 'projects'),
+    BOBBYFILM_EXPORTS: join(PROFILE, 'exports'), BOBBYFILM_SHARED_HOME: join(PROFILE, 'shared'),
+    HOME: join(PROFILE,'profile'), USERPROFILE: join(PROFILE,'profile'),
+    APPDATA: join(PROFILE,'roaming'), LOCALAPPDATA: join(PROFILE,'local'),
+    TMP: join(PROFILE,'temp'), TEMP: join(PROFILE,'temp'),
   };
-  delete env.BOBBYFILM_EDITOR_KEY;
+  for(const k of ['ELECTRON_RUN_AS_NODE','NODE_OPTIONS','BOBBYFILM_EDITOR_KEY','CODEX_HOME','CLAUDE_CONFIG_DIR']) delete env[k];
   child = spawn(APP, [`--remote-debugging-port=${CDP_PORT}`], { stdio: 'ignore', env, windowsHide: false });
   const ready = await waitFor(async () => {
     const r = await fetch(`http://127.0.0.1:${EDITOR_PORT}/api/health`, { signal: AbortSignal.timeout(1000) });
@@ -100,7 +97,7 @@ const startApp = async () => {
     const pages = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
     for (const page of pages) {
       const u = String(page?.url ?? '');
-      if (!u || !u.includes(String(EDITOR_PORT))) continue;
+      if (!u.startsWith('http://127.0.0.1:' + EDITOR_PORT + '/')) continue;
       try { key = new URL(u).searchParams.get('key'); } catch { /* ignore malformed target */ }
       if (key) break;
     }
@@ -111,9 +108,10 @@ const startApp = async () => {
 };
 const stopApp = async (abnormal = false) => {
   const pid = child?.pid;
+  if (!pid || child.exitCode !== null) return pid;
   if (abnormal) {
     /* Simulate a crash: terminate immediately without giving shutdown handlers a turn. */
-    ps(`Stop-Process -Id ${pid} -Force -ErrorAction SilentlyContinue`);
+    child.kill();
   } else {
     ps(`$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { $p.CloseMainWindow() | Out-Null }`);
     await waitFor(async () => (child?.exitCode !== null ? true : null), 10000, 200);
@@ -155,7 +153,7 @@ const check = (ok, label, detail) => {
 };
 const RUN = Date.now().toString(36);
 const evidence = { at: new Date().toISOString(), app: APP, profile: PROFILE, editorPort: EDITOR_PORT,
-  isolation: 'daily app closed gracefully before isolated tests and reopened afterwards; packaged Editor fixed port 4747, BOBBYFILM_HOME + CDP port',
+  isolation: 'isolated packaged app, temporary QA profile and independent ports',
   checks: {}, firstFailures: [] };
 
 try {
@@ -168,6 +166,7 @@ try {
     const made = await api('/api/projects', { name });
     const project = made.data.project ?? made.data;
     const root = project.path;
+    if (!root || dirname(resolve(root)) !== join(PROFILE,'projects')) throw Error('Unexpected QA project path');
     mkdirSync(join(root, 'assets'), { recursive: true });
     const src = join(root, 'assets', filename);
     ffmpeg('-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
@@ -289,8 +288,8 @@ try {
   /* Only bobbyfilm.exe children count: the query's own powershell.exe command line contains the same
      profile / CDP strings and would otherwise match itself as a false-positive "orphan". */
   const orphanCmd = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'bobbyfilm.exe' -and ($_.CommandLine -like '*${PROFILE.replace(/\\/g, '\\\\')}*' -or $_.CommandLine -like '*--remote-debugging-port=${CDP_PORT}*') } | Select-Object -ExpandProperty ProcessId`;
-  const readOrphans = () => ((ps(orphanCmd).stdout || '').split(/\r?\n/).map((s) => s.trim())
-    .filter((s) => /^\d+$/.test(s) && Number(s) !== finalPid));
+  const readOrphans = () => { const result = ps('$ErrorActionPreference="Stop"; '+orphanCmd); if(result.status!==0) throw Error("Orphan query failed"); return ((result.stdout || '').split(/\r?\n/).map((s) => s.trim())
+    .filter((s) => /^\d+$/.test(s) && Number(s) !== finalPid)); };
   const immediateOrphans = readOrphans();
   /* Chromium's utility process may finish its own teardown a moment after the main window closes */
   let orphanPids = immediateOrphans;
@@ -308,12 +307,12 @@ try {
   problems.push(`harness exception: ${msg}`);
   evidence.firstFailures.push(msg);
   try { await stopApp(true); } catch { /* ignore */ }
-  try { await reopenDailyApp(); } catch { /* ignore */ }
 }
-try { await reopenDailyApp(); } catch { /* ignore */ }
 
 evidence.problems = problems;
 evidence.ok = problems.length === 0;
 const file = join(OUT, 'p0-09-stability-recovery.json');
 writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
 console.log(`P0-09 stability evidence ok=${evidence.ok} problems=${problems.length} file=${file}`);
+
+if (!evidence.ok) process.exitCode = 1;

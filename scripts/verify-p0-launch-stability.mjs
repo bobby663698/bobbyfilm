@@ -6,7 +6,7 @@
  * External timing contract (no internal startup logs substituted):
  *   t0 = performance.now() in this controller immediately before spawning bobbyfilm.exe.
  *   windowVisibleMs       = first external CDP observation of a visible app window with rendered DOM.
- *   firstEffectiveOpMs    = first successful real operation in that page (read rendered content + /api/health).
+ *   firstEffectiveOpMs    = first click with a visible sidebar state change after /api/health.
  *   Targets: 1000 ms window visible, 3000 ms first effective operation.
  *
  * Isolation: each launch uses its own data, home, library, export and cache roots and ports, so the
@@ -129,8 +129,8 @@ for (let i = 0; i < 6; i++) {
       }
       return null;
     }, 20000, 30);
-    rec.windowVisibleMs = Math.round(performance.now() - t0);
     if (!found) throw new Error('No visible rendered Electron window within 20s');
+    rec.windowVisibleMs = Math.round(performance.now() - t0);
 
     /* The splash is visible before Editor listens, so wait for the real /api/health after the first frame. */
     const health = await waitFor(async () => {
@@ -155,8 +155,23 @@ for (let i = 0; i < 6; i++) {
       return null;
     }, 15000, 30);
     if (!interactive) throw new Error('The real project home never took focus');
+    // The enabled focus target may already exist while the project list is still loading.
+    // Time a real pointer interaction through to a visible state change, then restore the profile.
+    rec.focusMs = Math.round(performance.now() - t0);
+    const toggle = interactive.page.locator('[data-project-sidebar-trigger]').first();
+    await toggle.waitFor({ state: 'visible', timeout: 15000 });
+    const before = await toggle.getAttribute('aria-expanded');
+    if (before !== 'true' && before !== 'false') throw Error('Missing sidebar state');
+    const after = before === 'true' ? 'false' : 'true';
+    await toggle.click({ timeout: 10000 });
+    await interactive.page.locator('[data-project-sidebar-trigger][aria-expanded="' + after + '"]').first()
+      .waitFor({ state: 'visible', timeout: 10000 });
+    const panel = interactive.page.locator('[data-project-sidebar]').first();
+    await panel.waitFor({ state: after === 'true' ? 'visible' : 'hidden', timeout: 10000 });
     rec.firstEffectiveOpMs = Math.round(performance.now() - t0);
-    rec.firstOperation = { kind: 'focus enabled button on Editor page + health', ...interactive.op };
+    rec.firstOperation = { kind: 'click Editor sidebar and observe changed panel + health', before, after, ...interactive.op };
+    await toggle.click({ timeout: 10000 });
+    await panel.waitFor({ state: before === 'true' ? 'visible' : 'hidden', timeout: 10000 });
     const shot = join(OUT, `launch-${i + 1}-${cold ? 'cold' : 'hot'}.png`);
     await interactive.page.screenshot({ path: shot, timeout: 15000 }).catch((e) => { rec.screenshotError = String(e?.message ?? e); });
     rec.screenshot = shot;
@@ -230,7 +245,7 @@ const evidence = {
   at: new Date().toISOString(),
   app: APP,
   version: runs.find((run) => run.health)?.health.version ?? null,
-  timingContract: 'external spawn to CDP visible rendered DOM, then focus on real Editor UI with a healthy Editor',
+  timingContract: 'external spawn to CDP visible rendered DOM, then click and observe the sidebar change with a healthy Editor',
   isolationContract: 'each cold run gets its own QA root and ports, warm uses that same root, no daily app touched',
   cold: summaryFor(coldRuns),
   hot: summaryFor(hotRuns),
