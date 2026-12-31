@@ -112,8 +112,13 @@ export function ffmpegUsable(dir, platform = process.platform) {
  * is reported as not there: the export would fail on an option it does not know.
  */
 export function ffmpegOnPath(path) {
+  /* On Windows the inherited variable is often `Path`: spreading process.env and then adding `PATH` leaves both,
+     and the child can pick the old one. Remove every case variant before setting the one we mean. */
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+  env.PATH = path;
   return ['ffmpeg', 'ffprobe'].every((bin) => {
-    const r = spawnSync(bin, ['-hide_banner', '-version'], { encoding: 'utf8', env: { ...process.env, PATH: path }, windowsHide: true, timeout: 10_000 });
+    const r = spawnSync(bin, ['-hide_banner', '-version'], { encoding: 'utf8', env, windowsHide: true, timeout: 10_000 });
     if (r.error || r.status !== 0) return false;
     if (bin !== 'ffmpeg') return true;
     return ffmpegNewEnough(parseFfmpegVersion(String(r.stdout ?? '')));

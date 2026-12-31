@@ -21,6 +21,7 @@ import { hasAlpha, keyFrameGap } from '../../src/seekable.mjs';
 import { readable } from './files.mjs';
 import { TOOL_DIR } from './projects.mjs';
 import { replaceFile, writeAtomic } from './atomic.mjs';
+import { ffmpegBin, ffprobeBin } from './ffmpeg-bin.mjs';
 
 /**
  * A sound as a mix lays it (the film's, as its host reads it): a file's stream, from `from` to `to` (s) of it, at `at`
@@ -52,8 +53,9 @@ async function tool(/** @type {'ffmpeg' | 'ffprobe'} */ name, /** @type {string[
   if (slots.busy >= slots.size) await new Promise((r) => slots.waiting.push(() => r(undefined)));
   slots.busy++;
   try {
+    const bin = name === 'ffmpeg' ? ffmpegBin() : ffprobeBin();
     return await new Promise((resolve, reject) => {
-      const child = execFile(name, args, { encoding: 'buffer', maxBuffer: 64 << 20, windowsHide: true }, (error, stdout, stderr) => {
+      const child = execFile(bin, args, { encoding: 'buffer', maxBuffer: 64 << 20, windowsHide: true }, (error, stdout, stderr) => {
         if (!error) return resolve(stderrOut ? stderr : stdout);
         if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') {
           return reject(new MediaError(`${name} is not installed (macOS: brew install ffmpeg · Debian/Ubuntu: sudo apt install ffmpeg · Windows: winget install ffmpeg)`, 501));

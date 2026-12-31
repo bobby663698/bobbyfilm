@@ -1485,9 +1485,16 @@ async function start() {
   /* Put the app's own ffmpeg on the child PATH before Editor starts, not only when the login shell answers later:
      otherwise Editor inherits a PATH without it and routes that spawn bare `ffmpeg` fail with ENOENT. */
   const withRuntime = (target) => {
-    if (ffmpegHere && !pathOf(target).split(PATH_SEP).some((p) => p.toLowerCase() === ffmpegHere.toLowerCase())) {
-      target.PATH = [ffmpegHere, pathOf(target)].join(PATH_SEP);
+    /* Windows programs inherit `Path`; giving a child both `Path` and `PATH` lets it pick the one without our
+       runtime. Keep one `PATH` and put the installer's ffmpeg and git folders ahead of it. */
+    for (const key of Object.keys(target)) if (key.toLowerCase() === 'path' && key !== 'PATH') {
+      target.PATH ??= target[key];
+      delete target[key];
     }
+    const extraDirs = [ffmpegHere, ...(ownGit ? [join(dirname(ownGit), '..', 'usr', 'bin'), join(dirname(ownGit), '..', 'mingw64', 'bin'), dirname(ownGit)] : [])].filter(Boolean);
+    const current = pathOf(target).split(PATH_SEP).filter(Boolean);
+    const merged = [...extraDirs, ...current].filter((p, i, list) => list.findIndex((q) => q.toLowerCase() === p.toLowerCase()) === i);
+    target.PATH = merged.join(PATH_SEP);
     Object.assign(target, browsers);
     if (ownGit) target.BOBBYFILM_GIT = ownGit;
   };

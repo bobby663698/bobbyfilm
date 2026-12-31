@@ -42,3 +42,22 @@ export function ffmpegBin() {
   if (runs('ffmpeg')) return (resolved = 'ffmpeg');
   return (resolved = bundledFfmpeg() ?? 'ffmpeg');
 }
+
+const probeExe = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
+
+/**
+ * The ffprobe beside the ffmpeg this Editor uses. A utility process can have a PATH without the installer's runtime
+ * folder even when the app itself put it there (a login-shell merge or a different launch path), so bare `ffprobe`
+ * fails there; asking for the sibling of the resolved ffmpeg makes probes work in every Editor process.
+ */
+export function ffprobeBin() {
+  const bin = ffmpegBin();
+  const sibling = join(dirname(bin), probeExe);
+  if (existsSync(sibling)) return sibling;
+  const bundled = bundledFfmpeg();
+  if (bundled) {
+    const besideBundled = join(dirname(bundled), probeExe);
+    if (existsSync(besideBundled)) return besideBundled;
+  }
+  return probeExe;
+}

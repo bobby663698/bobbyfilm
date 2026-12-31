@@ -84,7 +84,19 @@ const filmText = (pid) => {
         page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/projects/')) ?? null;
       }
     }
-    if (!page) throw new Error('no project workbench opened');
+    if (!page) {
+      /* The docked projects side page can intercept the home card's click; open a real project workbench by its
+         own route instead of skipping the GUI checks. */
+      const candidates = (await getJson('/api/projects'))?.projects ?? [];
+      let opened = false;
+      for (const p of candidates.filter((x) => existsSync(join(x.path, 'bobbyfilm.html'))).slice(0, 25)) {
+        await app.goto(`${EDITOR}/projects/${encodeURIComponent(p.id)}?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
+        await app.waitForTimeout(700);
+        if (await app.locator('button[title="导入素材，找模板、音乐和特效"]').count()) { opened = true; break; }
+      }
+      if (!opened) throw new Error('no project workbench opened (none rendered the asset drawer)');
+      page = app;
+    }
     /* Exit editor fullscreen if a previous layout left the host panel collapsed (0 px viewport width). */
     const fs = page.locator('[data-editor-fullscreen]');
     if (await fs.count() && (await fs.first().getAttribute('aria-label'))?.includes('退出')) {

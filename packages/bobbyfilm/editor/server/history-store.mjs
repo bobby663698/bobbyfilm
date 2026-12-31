@@ -18,7 +18,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, createReadStream, existsSync, readFileSync } from 'node:fs';
 import { chmod, copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { debuglog, promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { replaceFile, tempPath, writeAtomic } from './atomic.mjs';
@@ -26,6 +26,7 @@ import { cloneFile } from './clone.mjs';
 import { isMediaFile } from './folder-files.mjs';
 import { TOOL_DIR } from './projects.mjs';
 import { referenceSource } from '../../src/media-links.mjs';
+import { ffmpegBin } from './ffmpeg-bin.mjs';
 
 const sourcePath = (/** @type {string} */ root, /** @type {string} */ rel) => {
   const path = join(root, rel);
@@ -93,15 +94,43 @@ export class HistoryError extends Error {
 const SETTINGS = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', '-c', 'core.bigFileThreshold=1m',
   '-c', 'core.looseCompression=1', '-c', 'pack.compression=6', '-c', 'gc.autoDetach=true'];
 
-const gitEnv = (/** @type {string} */ root, /** @type {string} */ gitDir, /** @type {Record<string, string>} */ extra = {}) => ({
-  ...process.env,
-  GIT_DIR: gitDir,
-  GIT_WORK_TREE: root,
-  GIT_AUTHOR_NAME: 'BobbyFilm Editor', GIT_AUTHOR_EMAIL: 'editor@127.0.0.1:4510',
-  GIT_COMMITTER_NAME: 'BobbyFilm Editor', GIT_COMMITTER_EMAIL: 'editor@127.0.0.1:4510',
-  GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
-  ...extra,
-});
+/** Directories of the installer's own git and ffmpeg, when Editor runs from a packaged Windows installation. */
+const bundledRuntimePath = () => {
+  if (process.platform !== 'win32') return [];
+  const cmdDir = dirname(gitBinary());
+  const dirs = [];
+  if (/[/\\]runtime[/\\]git[/\\]cmd$/i.test(cmdDir)) {
+    const gitRoot = dirname(cmdDir);
+    dirs.push(join(gitRoot, 'usr', 'bin'), join(gitRoot, 'mingw64', 'bin'), cmdDir);
+  }
+  const ffmpeg = ffmpegBin();
+  if (isAbsolute(ffmpeg)) dirs.push(dirname(ffmpeg));
+  if (process.env.SystemRoot) dirs.push(join(process.env.SystemRoot, 'System32'));
+  return dirs;
+};
+
+const gitEnv = (/** @type {string} */ root, /** @type {string} */ gitDir, /** @type {Record<string, string>} */ extra = {}) => {
+  /** @type {Record<string, string>} */
+  const env = {
+    ...process.env,
+    GIT_DIR: gitDir,
+    GIT_WORK_TREE: root,
+    GIT_AUTHOR_NAME: 'BobbyFilm Editor', GIT_AUTHOR_EMAIL: 'editor@127.0.0.1:4510',
+    GIT_COMMITTER_NAME: 'BobbyFilm Editor', GIT_COMMITTER_EMAIL: 'editor@127.0.0.1:4510',
+    GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+    ...extra,
+  };
+  if (process.platform === 'win32') {
+    /* Windows spells the variable `Path` while Node and the app set `PATH`: a child with both can pick the wrong
+       one, and a utility process can have one that lacks the installer's runtime. Give git one merged, ordered PATH. */
+    const keys = Object.keys(env).filter((k) => k.toLowerCase() === 'path');
+    const existing = keys.map((k) => env[k]).find(Boolean) ?? '';
+    for (const k of keys) delete env[k];
+    const parts = [...bundledRuntimePath(), ...String(existing).split(';')].filter(Boolean);
+    env.PATH = [...new Map(parts.map((p) => [p.toLowerCase(), p])).values()].join(';');
+  }
+  return env;
+};
 
 /**
  * git on the history in `gitDir`, the project folder `root` named as its work tree (no command here reads it).
