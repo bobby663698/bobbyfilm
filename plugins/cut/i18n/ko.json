@@ -970,6 +970,8 @@
     "bindTime": "현재 재생 시간 연동",
     "frame": "구간 지정",
     "compareSync": "동기 화면 비교",
+    "playNext": "연속 재생",
+    "dualCaptions": "이중 언어 자막",
     "aiClip": "AI: 현재 구간",
     "aiFilm": "AI: 현재 영상",
     "aiSelected": "AI: 선택 항목",

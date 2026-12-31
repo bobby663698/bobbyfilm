@@ -23,6 +23,11 @@ const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.string
 /* The request echoes the full preview. Bind its ops, scope, protected/failed IDs and candidate to
  * what this Editor actually issued. On service restart a fresh preview is required. No project data is cached. */
 const planKey = randomBytes(32);
+// A signed preview must also be outstanding. An exact undo can bring its old document revision back.
+// Keep only proof IDs, never project data. An evicted preview needs to be made again.
+/** @type {Set<string>} */
+const outstanding = new Set();
+const MAX_OUTSTANDING = 4096;
 /** @param {unknown} value */
 const proofOf = (value) => createHmac('sha256', planKey).update(JSON.stringify(value)).digest('hex');
 /** @template {object} T @param {T} value */
@@ -45,31 +50,49 @@ export function resolveRefineTargets(doc, body) {
   const all = clipsOf(doc);
   const scope = String(body?.scope ?? '');
   if (!REFINE_SCOPES.includes(scope)) throw refineError('UNKNOWN_SCOPE', `unknown scope: ${scope}`);
-  /** @type {string[]} */
-  let ids = [];
-  if (scope === 'current-clip') {
-    const atMs = Number(body?.atMs);
-    if (Number.isFinite(atMs) && atMs >= 0) {
-      const hit = all.find((c) => {
-        const dur = (c.time[1] - c.time[0]) / (c.speed || 1);
-        return atMs / 1000 >= c.at && atMs / 1000 < c.at + dur;
-      });
-      if (hit) ids = [hit.id];
-    }
-    if (!ids.length && body?.clipId) ids = [String(body.clipId)];
-  } else if (scope === 'single') {
-    if (!body?.clipId) throw refineError('INPUT_MISSING', 'single scope needs clipId');
-    ids = [String(body.clipId)];
-  } else if (scope === 'selected') {
-    if (!Array.isArray(body?.clipIds) || !body.clipIds.length) throw refineError('INPUT_MISSING', 'selected scope needs clipIds');
-    ids = [...new Set(body.clipIds.map(String))];
-  } else ids = all.map((c) => c.id);
-
-  const protectedIds = new Set(Array.isArray(body?.protectedClipIds) ? body.protectedClipIds.map(String) : []);
+  /** @param {unknown} id @returns {id is string} */
+  const validId = id => typeof id === 'string' && Boolean(id.trim());
+  if (body.protectedClipIds !== undefined &&
+      (!Array.isArray(body.protectedClipIds) || !body.protectedClipIds.every(validId)))
+    throw refineError('INVALID_INPUT', 'protectedClipIds must name clips');
+  const protectedIds = new Set(body.protectedClipIds ?? []);
   /** @type {Map<string, any>} */
   const raw = new Map();
   for (const track of doc?.tracks ?? []) for (const c of track?.clips ?? []) if (c?.id) raw.set(String(c.id), c);
   const byId = new Map(all.map((c) => [c.id, c]));
+  if (byId.size !== all.length) throw refineError('AMBIGUOUS_CLIP', 'duplicate clip ID');
+  /** @param {typeof all[number]} c */
+  const locked = c => c.locked || raw.get(c.id)?.locked === true;
+  /** @type {string[]} */
+  let ids = [];
+  if (scope === 'current-clip') {
+    const { atMs, clipId } = body;
+    if (clipId !== undefined && !validId(clipId)) throw refineError('INVALID_INPUT', 'invalid clipId');
+    if (atMs !== undefined) {
+      if (!Number.isFinite(atMs) || atMs < 0) throw refineError('INVALID_INPUT', 'invalid atMs');
+      const hits = all.filter(c => {
+        const dur = (c.time[1] - c.time[0]) / (c.speed || 1);
+        return atMs / 1000 >= c.at && atMs / 1000 < c.at + dur;
+      });
+      if (clipId) {
+        if (!hits.some(c => c.id === clipId)) throw refineError('CLIP_TIME_MISMATCH', 'the clip does not cover this time');
+        ids = [clipId];
+      } else {
+        const editable = hits.filter(c => !locked(c));
+        const choices = editable.length ? editable : hits;
+        if (choices.length > 1) throw refineError('AMBIGUOUS_CLIP', 'name the clip at this time');
+        if (choices.length) ids = [choices[0].id];
+      }
+    } else if (clipId) ids = [clipId];
+    else throw refineError('INPUT_MISSING', 'current clip needs atMs or clipId');
+  } else if (scope === 'single') {
+    if (!validId(body.clipId)) throw refineError('INPUT_MISSING', 'single scope needs clipId');
+    ids = [body.clipId];
+  } else if (scope === 'selected') {
+    if (!Array.isArray(body.clipIds) || !body.clipIds.length || !body.clipIds.every(validId))
+      throw refineError('INPUT_MISSING', 'selected scope needs clipIds');
+    ids = [...new Set(body.clipIds)];
+  } else ids = all.map((c) => c.id);
   /** @type {typeof all} */
   const targets = [];
   /** @type {Array<{ clipId: string, reason: string }>} */
@@ -77,7 +100,7 @@ export function resolveRefineTargets(doc, body) {
   for (const clipId of ids) {
     const c = byId.get(clipId);
     if (!c) { unknown.push({ clipId, reason: 'CLIP_NOT_FOUND' }); continue; }
-    if (c.locked || raw.get(clipId)?.locked === true) { skipped.push({ clipId, reason: 'LOCKED_TRACK' }); continue; }
+    if (locked(c)) { skipped.push({ clipId, reason: 'LOCKED_TRACK' }); continue; }
     if (protectedIds.has(clipId)) { skipped.push({ clipId, reason: 'CONFIRMED_VERSION' }); continue; }
     targets.push(c);
   }
@@ -118,6 +141,8 @@ export function previewRefine({ projectId, before, body }) {
   if (!isRec(body)) throw refineError('INPUT_MISSING', 'a JSON body');
   const doc = before.value;
   if (!isRec(doc) || !Array.isArray(doc.tracks)) throw refineError('NO_FILM', 'the project has no film');
+  if (body.annotations !== undefined && !Array.isArray(body.annotations))
+    throw refineError('INVALID_INPUT', 'annotations must be a list');
   /** @type {any[] | null} */
   const annotations = Array.isArray(body.annotations) ? body.annotations : null;
   const capability = String(body.capability ?? '');
@@ -125,13 +150,25 @@ export function previewRefine({ projectId, before, body }) {
   const protectedIds = Array.isArray(body.protectedClipIds) ? body.protectedClipIds.map(String) : [];
   /** @type {Array<{ clipId: string, capability: string, input: any }>} */
   let tasks = [];
-  let scope = String(body.scope ?? '');
+  // Resolve the declared scope before looking at annotations. An annotation may only narrow it.
+  const info = resolveRefineTargets(doc, body);
+  const scope = info.scope;
   /** @type {Array<{ clipId: string, reason: string }>} */
   let skipped = [], unknown = [];
   let total = 0;
   if (annotations) {
     if (!annotations.length) throw refineError('INPUT_MISSING', 'annotations is empty');
-    const scopeInfo = resolveRefineTargets(doc, { ...body, scope: 'selected', clipIds: annotations.map((a) => a?.clipId) });
+    const ids = annotations.map(a => {
+      if (!isRec(a) || typeof a.clipId !== 'string' || !a.clipId.trim())
+        throw refineError('INVALID_INPUT', 'each annotation needs a clipId');
+      return a.clipId;
+    });
+    if (new Set(ids).size !== ids.length)
+      throw refineError('DUPLICATE_TARGET', 'combine annotations for the same clip before preview');
+    const allowed = new Set([...info.targets.map(c => c.id), ...info.skipped.map(s => s.clipId), ...info.unknown.map(s => s.clipId)]);
+    if (scope !== 'batch' && ids.some(id => !allowed.has(id)))
+      throw refineError('OUT_OF_SCOPE', 'the annotation names a clip outside the selection');
+    const scopeInfo = resolveRefineTargets(doc, { ...body, scope: 'selected', clipIds: ids });
     skipped = scopeInfo.skipped; unknown = scopeInfo.unknown; total = annotations.length;
     const byId = new Map(scopeInfo.targets.map((c) => [c.id, c]));
     tasks = annotations.filter((a) => byId.has(String(a?.clipId))).map((a) => ({
@@ -140,8 +177,6 @@ export function previewRefine({ projectId, before, body }) {
       input: { ...(isRec(body.input) ? body.input : {}), ...(isRec(a.input) ? a.input : {}) },
     }));
   } else {
-    const info = resolveRefineTargets(doc, body);
-    scope = info.scope;
     skipped = info.skipped; unknown = info.unknown; total = info.total;
     tasks = info.targets.map((c) => ({ clipId: c.id, capability, input: isRec(body.input) ? body.input : {} }));
   }
@@ -177,7 +212,7 @@ export function previewRefine({ projectId, before, body }) {
       verdict = { verdict: 'reject', reason: { code: 'CANDIDATE_FAILED', message: e instanceof Error ? e.message : String(e) } };
     }
   } else candidate = doc;
-  return issue({
+  const plan = issue({
     ok: verdict.verdict === 'allow',
     batchId: `ref-${randomBytes(6).toString('hex')}`,
     projectId, scope, capability: capability || null,
@@ -188,6 +223,11 @@ export function previewRefine({ projectId, before, body }) {
     confirmedRev: body.confirmedRev ? String(body.confirmedRev) : null,
     allowAutoCut: false,
   });
+  if (plan.ok && plan.ops.length) {
+    outstanding.add(plan.proof);
+    if (outstanding.size > MAX_OUTSTANDING) outstanding.delete(/** @type {string} */ (outstanding.values().next().value));
+  }
+  return plan;
 }
 
 /**
@@ -207,6 +247,7 @@ export function confirmRefine({ projectId, before, body }) {
     return { code: 'NOTHING_TO_APPLY', ops: [], receipt: null };
   const verdict = validateRefineCandidate(before.value, plan.candidate, plan.affectedClipIds ?? [], plan.protectedClipIds ?? []);
   if (verdict.verdict !== 'allow') return { code: verdict.reason?.code ?? 'PROTECTED', ops: [], receipt: null };
+  if (!outstanding.delete(plan.proof)) return { code: 'STALE_REV', ops: [], receipt: null };
   return {
     code: 'OK', ops: plan.ops,
     receipt: {

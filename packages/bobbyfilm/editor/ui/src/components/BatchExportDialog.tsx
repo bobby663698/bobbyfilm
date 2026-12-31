@@ -10,6 +10,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { Check, CircleAlert, Download, Film, FolderOpen, Loader2, PauseCircle, SkipForward, X } from 'lucide-react';
 
+import { BatchRefinePanel } from './BatchRefinePanel';
 import { pluginApi } from '@/lib/plugin-api';
 import { useT } from '@/i18n';
 import { CHILD_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from './dialog-chrome';
@@ -59,6 +60,8 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   resumeBatchId?: string | null;
 }) {
   const t = useT();
+  const [refinePending, setRefinePending] = React.useState(false);
+  const [refineBusy, setRefineBusy] = React.useState(false);
   const [preset, setPreset] = React.useState<BatchPreset>('hd');
   const [batch, setBatch] = React.useState<Batch | null>(null);
   const [phase, setPhase] = React.useState<'pick' | 'running' | 'error'>('pick');
@@ -78,6 +81,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     setFrozen(incoming.current.map((x) => ({ id: x.id, name: x.name })));
+    setRefineBusy(false);
     setPreset('hd');
     setBatch(null);
     setPhase('pick');
@@ -133,7 +137,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
   };
 
   const start = async () => {
-    if (phase !== 'pick' || !frozen.length || starting.current) return;
+    if (refineBusy || refinePending || phase !== 'pick' || !frozen.length || starting.current) return;
     starting.current = true;
     setError('');
     life.current?.abort();
@@ -232,7 +236,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
     if (e.key === 'Escape' && !e.defaultPrevented) {
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      if (!refineBusy) onClose();
       return;
     }
     if (e.key === 'Tab') {
@@ -261,30 +265,23 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
         aria-label={x('title')}
         tabIndex={-1}
         className={LARGE_DIALOG_SURFACE}
-        style={{ width: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(720px, calc(100vh - 48px))', overflow: 'hidden', outline: 'none' }}
+        style={{ display: 'flex', flexDirection: 'column', width: 'min(560px, calc(100vw - 32px))', maxHeight: 'min(720px, calc(100vh - 48px))', overflow: 'hidden', outline: 'none' }}
         onKeyDown={onDialogKey}
       >
-        <header className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+        <header className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-4 py-3">
           <Film size={17} className="shrink-0 text-[var(--accent)]" />
           <h2 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-[var(--text)]">{x('title')}</h2>
-          <button type="button" aria-label={t('confirm.cancel')} onClick={onClose}
+          <button type="button" aria-label={t('confirm.cancel')} disabled={refineBusy} onClick={onClose}
             className="rounded-md p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"><X size={16} /></button>
         </header>
 
-        <div className="max-h-[480px] overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-auto max-h-[480px] overflow-y-auto px-4 py-3">
           {phase === 'pick' ? (
             <>
               <p className="mb-3 text-[12.5px] leading-snug text-[var(--text-muted)]">
                 {x('intro').replace('{n}', String(frozen.length))}
               </p>
-              <div className="mb-3 flex flex-col gap-1">
-                {frozen.map((target) => (
-                  <div key={target.id} className="flex items-center gap-2 rounded-[7px] bg-[var(--bg-field)] px-2.5 py-1.5 text-[12.5px] text-[var(--text)]">
-                    <Film size={14} className="shrink-0 text-[var(--text-faint)]" />
-                    <span className="min-w-0 flex-1 truncate">{target.name}</span>
-                  </div>
-                ))}
-              </div>
+              <BatchRefinePanel targets={frozen} onBusy={setRefineBusy} onPending={setRefinePending} />
               <div className="text-[12px] font-medium text-[var(--text-muted)]">{x('presetLabel')}</div>
               <div className="mt-1.5 flex gap-1.5">
                 {BATCH_PRESETS.map((id) => (
@@ -394,12 +391,12 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] px-4 py-3">
           {phase === 'pick' ? (
             <>
-              <button type="button" onClick={onClose}
+              <button type="button" disabled={refineBusy} onClick={onClose}
                 className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)]">{t('confirm.cancel')}</button>
-              <button type="button" onClick={() => void start()} disabled={!frozen.length}
+              <button type="button" onClick={() => void start()} disabled={refineBusy || refinePending || !frozen.length}
                 className="h-8 rounded-lg bg-[var(--accent)] px-4 text-[12.5px] font-medium text-[var(--accent-ink)] transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
                 {x('start').replace('{n}', String(frozen.length))}
               </button>
@@ -431,7 +428,7 @@ export function BatchExportDialog({ open, targets, onClose, resumeBatchId = null
                   <Download size={13} /> {x('downloadFailures')}
                 </button>
               ) : null}
-              <button type="button" onClick={onClose}
+              <button type="button" disabled={refineBusy} onClick={onClose}
                 className="h-8 rounded-lg px-3 text-[12.5px] text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)]">
                 {x('close')}
               </button>

@@ -970,6 +970,8 @@
     "bindTime": "Fijar tiempo actual",
     "frame": "Rango del encuadre",
     "compareSync": "Comparación sincronizada",
+    "playNext": "Reproducción continua",
+    "dualCaptions": "Subtítulos bilingües",
     "aiClip": "IA: fragmento actual",
     "aiFilm": "IA: vídeo actual",
     "aiSelected": "IA: selección",

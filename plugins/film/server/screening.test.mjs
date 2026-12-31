@@ -107,3 +107,62 @@ test('single-version comparison never throws; a 9.1 s note keeps its text, film,
     assert.equal(again.notes[0].frameMs, 9100);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('registered finished exports populate screening without seeding, pin approval and notes to the file version', async t => {
+  const {writeFile}=await import('node:fs/promises');
+  const root=await mkdtemp(join(tmpdir(),'bf-screen-fresh-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const file=join(root,'first.mp4');
+  await writeFile(file,'fixture-A');
+  await writeFile(join(root,'bobbyfilm.html'),'<section></section>');
+  const video={id:'test-output',project:'p',kind:'video',status:'done',outputs:[file],at:Date.now()+1000,ask:{}};
+  const jobs=[video, {...video,id:'audio',kind:'audio'}, {...video,id:'waiting',status:'running'},
+    {...video,id:'another',project:'other'}, {...video,id:'missing',outputs:[join(root,'gone.mp4')]},
+    {...video,id:'unsafe',outputs:['../../file.mp4']}, {...video,id:'nonmovie',outputs:[join(root,'bobbyfilm.html')]}];
+  const call=async body=>{
+    const res={status:0,payload:null,writeHead(code){this.status=code},end(data){this.payload=JSON.parse(data)}};
+    const req={method:body?'POST':'GET',url:'/api/screening'};
+    await screeningRoute(req,res,root,'screening',async()=>body,{
+      project:'p',jobs,captions:async()=>[{startMs:230,durMs:670,text:'one',alt:{zh:'一'}}],
+    });
+    return res;
+  };
+  const got=(await call()).payload;
+  assert.equal(got.items.length,1);
+  assert.equal(got.visible[0].outputId,video.id);
+  assert.equal(got.visible[0].state,'pending');
+  assert.equal(got.cues[0].startMs,230);
+  assert.equal(got.cues[0].endMs,900);
+  assert.equal(got.cues[0].translation,'一');
+  assert.equal(JSON.stringify(got).includes('bf-screen-fresh-'),false);
+  await assert.rejects(readFile(join(root,'.bobbyfilm','screening.json')),{code:'ENOENT'});
+  const id=got.items[0].id;
+  assert.equal((await call({action:'state',id,state:'approved'})).status,200);
+  assert.equal((await call({itemId:id,note:'original',frameMs:230})).status,200);
+  assert.equal((await call()).payload.items[0].state,'approved');
+  await writeFile(file,'different output');
+  const updated=(await call()).payload;
+  assert.notEqual(updated.visible[0].id,id);
+  assert.equal(updated.visible[0].state,'pending');
+  assert.equal((await call({action:'state',id,state:'pending'})).status,422);
+  assert.equal((await call({action:'state',id:updated.visible[0].id,state:'needsFix'})).status,200);
+  const saved=await readScreening(root);
+  assert.equal(saved.items.find(item=>item.id===id).state,'approved');
+  assert.equal(saved.notes[0].itemId,id);
+  assert.equal(saved.notes[0].note,'original');
+  jobs.length=0;
+  assert.deepEqual((await call()).payload.visible,[]);
+  assert.equal((await call()).payload.notes.length,1);
+});
+
+test('existing manual screening entries keep their playback, author, marks and selection',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'bf-screen-old-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const old={id:'old',file:'old.mp4',state:'approved',version:'1'};
+  await writeScreening(root,{items:[old],notes:[{author:'QA',itemId:'old'}],selection:['old']});
+  const reply={writeHead(){},end(body){this.got=JSON.parse(body)}};
+  await screeningRoute({method:'GET',url:'/screening'},reply,root,'screening',async()=>{}, {project:'p',jobs:[]});
+  assert.deepEqual(reply.got.visible,[old]);
+  assert.deepEqual(reply.got.selection,['old']);
+  assert.equal(reply.got.notes[0].author,'QA');
+});

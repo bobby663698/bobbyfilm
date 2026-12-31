@@ -167,6 +167,7 @@ test('R03: a delivery already made in another folder is never reused for a diffe
     const b = await batches.createBatch({ batchId: 'r03-b', folder: outB, preset: 'hd', targets: [{ id: 'p1' }] });
     await waitFor(() => ['running', 'exists', 'blocked', 'failed'].includes(b.tasks[0].status));
     assert.equal(b.tasks[0].status, 'running', 'the requested folder must be rendered, not skipped from another folder');
+    await waitFor(() => Boolean(b.tasks[0].attempt?.jobId));
     assert.equal(eng.submitted.length, 2, 'the export engine received a submission for the new folder');
     assert.equal(eng.submitted[1].folder, outB);
     const secondFile = await eng.end(b.tasks[0].attempt.jobId);

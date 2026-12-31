@@ -4358,8 +4358,9 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
      * @param {{id: string, name: string, path: string}} project @param {VideoAsk & { range?: [number, number], ranges?: [number, number][] }} request
      * @param {string | undefined} revision @param {AbortSignal} signal
      * @param {(file: string) => Promise<void>} consume
+     * @param {string} [refined] trusted candidate from createBatchRefine only, never part of the HTTP video request
      */
-    async selectionPreview(project, request, revision, signal, consume) {
+    async selectionPreview(project, request, revision, signal, consume, refined) {
       if (request?.kind !== 'video' || !request.range || request.ranges || request.clip) throw new ExportError('Choose one video range to preview.');
       // Keep the chosen framing, output clock, grade, captions, cover and audio mix. This is a
       // screen-size H.264 preview; ancillary deliveries and the final codec/bit budget are unrelated.
@@ -4390,7 +4391,7 @@ export function createExports({ onChange = () => {}, captions = subtitlesForExpo
         active.throwIfAborted();
         const folder = dir;
         const completed = new Promise(/** @param {(job: ExportJob) => void} resolve */ (resolve) => {
-          job = queue(project, ask, folder, undefined, timeline, undefined, order, undefined, resolve);
+          job = queue(project, ask, folder, undefined, refined ?? timeline, undefined, order, undefined, resolve);
         });
         preparing.delete(order);
         next();

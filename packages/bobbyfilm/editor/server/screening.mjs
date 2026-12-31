@@ -6,8 +6,9 @@
  * really are present; incremental export only redoes outputs whose version changed or that are broken, and a queued
  * job stays pinned to the version it was queued with.
  */
-import { mkdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, lstat } from 'node:fs/promises';
+import { basename, isAbsolute, join } from 'node:path';
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 
 const FILE = '.bobbyfilm/screening.json';
@@ -246,12 +247,56 @@ export async function writeScreening(root, store) {
   return store;
 }
 
+/** @typedef {{project:string,jobs:any[],captions?:()=>Promise<readonly any[]>}} ScreeningContext */
+
+/** Only server-side queue jobs can name a file. Never return the path or make a stale approval playable.
+ * @param {string} root @param {any} saved @param {ScreeningContext} source */
+async function registered(root, saved, source) {
+  const old = /** @type {any[]} */ (Array.isArray(saved.items) ? saved.items : []);
+  const items = old.filter(item => item?.registeredExport !== true);
+  const known = new Map(old.filter(item => item?.registeredExport === true).map(item => [item.id, item]));
+  const seen = new Set();
+  const modified = await lstat(join(root, 'bobbyfilm.html')).then(s => s.mtimeMs, () => Infinity);
+  for (const job of source.jobs) {
+    if (job?.project !== source.project || job.status !== 'done' || job.kind !== 'video' ||
+        typeof job.id !== 'string' || !/^[\w-]{1,128}$/.test(job.id) || seen.has(job.id)) continue;
+    seen.add(job.id);
+    const file = job.outputs?.[0] ?? job.out;
+    if (typeof file !== 'string' || !isAbsolute(file) || /^(?:\\\\|\/\/)|\0/.test(file) ||
+        !/\.(?:mp4|mov|webm|m4v|mkv)$/i.test(file) || file.split(/[\\/]/).includes('..')) continue;
+    const info = await lstat(file, { bigint: true }).catch(() => null);
+    if (!info?.isFile() || !info.ino || info.size <= 0n || (job.bytes > 0 && Number(info.size) !== job.bytes)) continue;
+    const version = createHash('sha256').update(JSON.stringify([source.project, job.id, file, job.at, job.finishedAt,
+      String(info.dev), String(info.ino), String(info.size), String(info.mtimeNs), String(info.ctimeNs)])).digest('hex');
+    const id = 'export:' + job.id + ':' + version;
+    const prior = known.get(id);
+    known.delete(id);
+    const state = prior?.version === version && prior?.outputId === job.id ? prior.state : 'pending';
+    items.push({ id, registeredExport: true, outputId: job.id, title: basename(file), state, version,
+      // Never put the current whole-film transcript on a different range or a later edit.
+      useProjectCues: !job.ask?.range && !job.ask?.ranges && !job.ask?.clip && modified <= job.at });
+  }
+  // The original records survive later saves, but cannot be selected as the replacement's approval.
+  return { items, history: [...known.values()] };
+}
+
+/** FilmSubtitleCue times are milliseconds even during the first second. @param {readonly any[]} values */
+function screeningCues(values) {
+  return values.flatMap((cue, i) => {
+    if (!Number.isFinite(cue?.startMs) || !Number.isFinite(cue?.durMs) || cue.durMs <= 0 || !text(cue.text)) return [];
+    const translation = text(cue.translation) || Object.values(cue.alt ?? {}).map(text).find(Boolean);
+    return [{ id: 'cue-' + i, startMs: ms(cue.startMs), endMs: ms(cue.startMs + cue.durMs), text: cue.text,
+      ...(translation ? { translation } : {}) }];
+  });
+}
+
 /**
  * Screening route: GET reads the store (with optional `?filter=`), POST saves a note or asks for the revision sheet.
  * @param {import('node:http').IncomingMessage} req @param {import('node:http').ServerResponse} res
  * @param {string} root @param {string} rest @param {(req: import('node:http').IncomingMessage) => Promise<any>} readJson
+ * @param {ScreeningContext} [source]
  */
-export async function screeningRoute(req, res, root, rest, readJson) {
+export async function screeningRoute(req, res, root, rest, readJson, source) {
   if (rest !== 'screening' && !rest.startsWith('screening/')) return false;
   /** @param {number} status @param {unknown} data */
   const send = (status, data) => {
@@ -260,9 +305,13 @@ export async function screeningRoute(req, res, root, rest, readJson) {
   };
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
   const store = await readScreening(root);
+  const linked = source ? await registered(root, store, source) : null;
+  if (linked) store.items = linked.items;
+  const persist = (/** @type {any} */ next) => writeScreening(root, linked ? { ...next, items: [...next.items, ...linked.history] } : next);
   if (req.method === 'GET') {
     const filter = url.searchParams.get('filter') ?? store.filter;
-    send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter), suggestions: await readReviewSuggestions(root) });
+    const cues = await source?.captions?.().then(screeningCues).catch(() => undefined);
+    send(200, { ...store, filter, visible: filterItems(store.items ?? [], filter), suggestions: await readReviewSuggestions(root), cues });
     return true;
   }
   if (req.method === 'POST') {
@@ -277,7 +326,7 @@ export async function screeningRoute(req, res, root, rest, readJson) {
     }
     if (body.action === 'filter') {
       store.filter = text(body.filter) || 'all';
-      await writeScreening(root, store);
+      await persist(store);
       send(200, { ok: true, filter: store.filter, visible: filterItems(store.items ?? [], store.filter) });
       return true;
     }
@@ -287,14 +336,14 @@ export async function screeningRoute(req, res, root, rest, readJson) {
       const item = (/** @type {any[]} */ (store.items ?? [])).find((x) => String(x.id) === id);
       if (!item || !state) { send(422, { ok: false, error: 'unknown item or state' }); return true; }
       item.state = state;
-      await writeScreening(root, store);
+      await persist(store);
       send(200, { ok: true, item, visible: filterItems(store.items ?? [], store.filter) });
       return true;
     }
     if (body.action === 'selection') {
       store.selection = Array.isArray(body.ids) ? body.ids.map(String) : [];
       store.rangeMs = Array.isArray(body.rangeMs) && body.rangeMs.length === 2 ? [ms(body.rangeMs[0]), ms(body.rangeMs[1])] : null;
-      await writeScreening(root, store);
+      await persist(store);
       send(200, { ok: true, selection: store.selection, rangeMs: store.rangeMs, targets: incrementalTargets((/** @type {any[]} */ (store.items ?? [])).filter((x) => store.selection.includes(String(x.id))), store.made ?? []) });
       return true;
     }
@@ -316,12 +365,17 @@ export async function screeningRoute(req, res, root, rest, readJson) {
         send(422, { ok: false, error: 'a note needs text, film/item id and a non-negative timecode' });
         return true;
       }
+      const itemId = text(input?.itemId) || text(input?.filmId);
+      const current = linked?.items.find(item => item?.id === itemId);
+      if (linked && itemId.startsWith('export:') && !current) {
+        send(409, { ok: false, error: 'export changed' }); return true;
+      }
       const next = upsertNote(store, {
         ...input,
         projectId: input.projectId ?? store.projectId ?? null,
-        sourceVersion: input.sourceVersion ?? store.version ?? input.version ?? null,
+        sourceVersion: (current?.registeredExport ? current.version : undefined) ?? input.sourceVersion ?? store.version ?? input.version ?? null,
       });
-      await writeScreening(root, next);
+      await persist(next);
       send(200, { ok: true, note: next.notes.at(-1) });
       return true;
     }

@@ -970,6 +970,8 @@
     "bindTime": "再生位置を連動",
     "frame": "範囲指定",
     "compareSync": "同期画面比較",
+    "playNext": "連続再生",
+    "dualCaptions": "二言語字幕",
     "aiClip": "AI: 現在の区間",
     "aiFilm": "AI: 現在の動画",
     "aiSelected": "AI: 選択項目",

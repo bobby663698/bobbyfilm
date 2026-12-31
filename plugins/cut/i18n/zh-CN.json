@@ -970,6 +970,8 @@
     "bindTime": "绑定当前播放时间",
     "frame": "画框范围",
     "compareSync": "同步画面对比",
+    "playNext": "连播",
+    "dualCaptions": "双语字幕",
     "aiClip": "AI 改当前片段",
     "aiFilm": "AI 改当前视频",
     "aiSelected": "AI 改选中多条",

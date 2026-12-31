@@ -970,6 +970,8 @@
     "bindTime": "Bind playhead",
     "frame": "Frame range",
     "compareSync": "Synced picture comparison",
+    "playNext": "Autoplay next",
+    "dualCaptions": "Bilingual captions",
     "aiClip": "AI: current clip",
     "aiFilm": "AI: current film",
     "aiSelected": "AI: selected",

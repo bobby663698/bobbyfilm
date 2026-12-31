@@ -80,6 +80,7 @@ import { autoDuckingRoute } from './server/auto-ducking.mjs';
 import { autoColorRoute } from './server/auto-color-apply.mjs';
 import { clipEffectsRoute } from './server/clip-effects-apply.mjs';
 import { productResearchRoute } from './server/product-research.mjs';
+import { createBatchRefine } from './server/batch-refine.mjs';
 import { createRefineWrites } from './server/assist-refine-writes.mjs';
 import { openShare as openLanShare } from './server/lan-share.mjs';
 import { noteExported } from './server/exported.mjs';
@@ -384,12 +385,12 @@ export default (editor) => {
    * Routes a module of the film's answers itself (`rest`: the path under the project, as Editor's server gave it):
    * each method's, the path's first part and any after it.
    * @param {string} first @param {string[]} methods
-   * @param {(req: import('bobbyfilm/plugin-server').Req, res: import('bobbyfilm/plugin-server').Res, at: string, rest: string, url: URL) => Promise<boolean>} answer
+   * @param {(req: import('bobbyfilm/plugin-server').Req, res: import('bobbyfilm/plugin-server').Res, at: string, rest: string, url: URL, projectId: string) => Promise<boolean>} answer
    */
   const answered = (first, methods, answer) => Object.fromEntries(methods.map((method) => [`${method} /projects/:project/${first}/*`,
     /** @type {import('bobbyfilm/plugin-server').PluginHandler} */ (async ({ req, res, params, url }) => {
       const at = await root(params.project);
-      if (!(await answer(req, res, at, params['*'] ? `${first}/${params['*']}` : first, url))) throw new editor.HttpError(404, 'no such API');
+      if (!(await answer(req, res, at, params['*'] ? `${first}/${params['*']}` : first, url, params.project))) throw new editor.HttpError(404, 'no such API');
     })]));
   const translate = (/** @type {string} */ at) => editor.translator(at);
   /** Previous renders held aside while a new one is made, so a failed render restores what was there before. */
@@ -547,7 +548,31 @@ export default (editor) => {
       return { export: job };
     });
   };
+  // Only the server-built, revision-bound color candidate can enter the temporary preview queue.
+  const batchRefine = createBatchRefine(editor, snapshots, async ({ project, rev, candidate, range, signal }) => {
+    /** @param {string} [timeline] */
+    const frame = async (timeline) => {
+      let b64 = '';
+      await exports.selectionPreview(project, { kind: 'video', range, shortEdge: 360 }, rev, signal, async file => {
+        const jpeg = await reviewFrameJpeg(file, Math.min(400, (range[1] - range[0]) * 400), 360);
+        if (jpeg) b64 = jpeg.toString('base64');
+      }, timeline);
+      if (!b64) throw new editor.HttpError(422, 'No comparison frame');
+      return b64;
+    };
+    return { before: await frame(), after: await frame(candidate) };
+  });
   return {
+    'POST /batch-refine/state': async ({ req }) => batchRefine.state(await editor.readJson(req)),
+    'POST /batch-refine/preview': async ({ req, res }) => {
+      const controller = new AbortController();
+      const disconnect = () => { if (!res.writableFinished) controller.abort(); };
+      res.once('close', disconnect);
+      try { return await batchRefine.preview(await editor.readJson(req), controller.signal); }
+      finally { res.off('close', disconnect); }
+    },
+    'POST /batch-refine/confirm': async ({ req }) => batchRefine.confirm(await editor.readJson(req)),
+    'POST /batch-refine/undo': async ({ req }) => batchRefine.undo(await editor.readJson(req)),
     /* exports (what one asks: see exports.mjs). GET also says where they go by default, what this machine encodes and
        how many subtitle cues the film has (the subtitle choices need some), and how big the project and its parts are */
     /* batches (batches.mjs): a whole list of exports saved first, then run one at a time by the queue above */
@@ -831,7 +856,11 @@ export default (editor) => {
     /* the page under a dip to white, kept once (transition-pages.mjs) */
     ...answered('transition-pages', ['POST'], (req, res, at, rest) => transitionPageRoutes(req, res, at, rest)),
     /* screening records, notes and revision sheet (screening.mjs), shared with the independent screening window */
-    ...answered('screening', ['GET', 'POST'], (req, res, at, rest) => screeningRoute(req, res, at, rest, editor.readJson)),
+    ...answered('screening', ['GET', 'POST'], (req, res, at, rest, _url, projectId) =>
+      batchRefine.serial(at, () => screeningRoute(req, res, at, rest, editor.readJson, {
+        project: projectId, jobs: exports.list(projectId),
+        captions: async () => (await (await import('./server/captions.mjs')).subtitlesForExport(at)).cues,
+      }))),
     /* renders of the stretches the preview played late, asked for when not made yet: each one's name and state, at
        the proxies' size */
     ...Object.fromEntries(['GET', 'POST'].map((method) => [`${method} /projects/:project/preview-cache`,
@@ -905,14 +934,16 @@ export default (editor) => {
       }
     },
     'POST /projects/:project/assist/refine/confirm': async ({ req, params }) => {
-      const at = await root(params.project);
-      const before = await readProjectFilm(at);
       const body = await editor.readJson(req);
-      const result = confirmRefine({ projectId: params.project, before, body });
-      if (result.code !== 'OK' || !result.receipt) throw new editor.HttpError(409, `assist/refine: ${result.code}`, { reason: result.code, rev: before.rev });
-      const { batchId } = result.receipt;
-      const done = await snapshots.apply(params.project, at, before.rev, result.ops, batchId);
-      return { ...done, refine: appliedRefineReceipt(result.receipt, done.rev), undo: { batchId, rev: before.rev, text: before.text } };
+      const at = await root(params.project);
+      return batchRefine.editable(at, async () => {
+        const before = await readProjectFilm(at);
+        const result = confirmRefine({ projectId: params.project, before, body });
+        if (result.code !== 'OK' || !result.receipt) throw new editor.HttpError(409, `assist/refine: ${result.code}`, { reason: result.code, rev: before.rev });
+        const { batchId } = result.receipt;
+        const done = await snapshots.apply(params.project, at, before.rev, result.ops, batchId);
+        return { ...done, refine: appliedRefineReceipt(result.receipt, done.rev), undo: { batchId, rev: before.rev, text: before.text } };
+      });
     },
     'POST /projects/:project/assist/refine/retry': async ({ req, params }) => {
       const at = await root(params.project);
@@ -925,8 +956,9 @@ export default (editor) => {
       }
     },
     'POST /projects/:project/assist/refine/undo': async ({ req, params }) => {
+      const body = await editor.readJson(req);
       const at = await root(params.project);
-      return snapshots.undo(params.project, at, await editor.readJson(req), true);
+      return batchRefine.editable(at, () => snapshots.undo(params.project, at, body, true));
     },
     'GET /projects/:project/assist/state': async ({ params }) => ({ state: await readAssistState(await root(params.project)) }),
     'PUT /projects/:project/assist/state': async ({ req, params }) => {

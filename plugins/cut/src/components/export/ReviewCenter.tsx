@@ -14,7 +14,7 @@ import { AlertTriangle, Check, ClipboardList, Clock3, Loader2, RefreshCw, X } fr
 
 import { useT } from 'bobbyfilm/editor/react';
 import { LARGE_DIALOG_BACKDROP, LARGE_DIALOG_SURFACE } from 'bobbyfilm/editor/ui';
-import { filmApi, listExports, startExports, type FilmReview } from '@bobbyfilm/film/page';
+import { filmApi, listExports, type FilmReview } from '@bobbyfilm/film/page';
 import { aggregateReviews, summarize, type ReviewRow } from '../../lib/review-center';
 import { ReviewPanel } from './ReviewPanel';
 import { ScreeningWindow } from './ScreeningWindow';
@@ -186,13 +186,7 @@ export function ReviewCenter({ projectId, onClose, onLocate }: { projectId: stri
       </div>
       {open ? <ReviewPanel projectId={open.project ?? projectId} jobId={open.id} file={open.file} name={open.name} onClose={() => setOpen(null)}
         onLocate={(ms) => onLocate?.(open.project ?? projectId, ms)} /> : null}
-      {screeningOpen ? <ScreeningWindow projectId={projectId} onClose={() => setScreeningOpen(false)}
-        onIncremental={(ids) => {
-          void startExports(projectId, ids.length ? [{
-            kind: 'video', codec: 'h264', fps: 30, audio: true, shortEdge: 1080, hardware: true,
-            label: `审片增量导出（${ids.join('、')}）`,
-          }] : []).then(() => load()).catch((e) => setError(e instanceof Error ? e.message : String(e)));
-        }} /> : null}
+      {screeningOpen ? <ScreeningWindow projectId={projectId} onClose={() => setScreeningOpen(false)} /> : null}
     </>,
     document.body,
   );

@@ -38,7 +38,11 @@ async function setup(t) {
   const confirm = (plan, project = 'p') => call(prefix + 'confirm', { plan, confirmCount: plan.affected }, project);
   const apply = async () => confirm(await preview());
   const get = (id = 'p') => readFile(file(id), 'utf8');
-  return { call, preview, confirm, apply, get, file };
+  const review = async content => {
+    await mkdir(join(dir, 'p', '.bobbyfilm'), { recursive: true });
+    await writeFile(join(dir, 'p', '.bobbyfilm', 'screening.json'), content);
+  };
+  return { call, preview, confirm, apply, get, file, review, api };
 }
 
 test('refine requires a numeric count and the issued preview for this project', async t => {
@@ -130,4 +134,38 @@ test('capability undo requires its own applied revision and cannot erase a later
   const second = await call('capability/apply', { ...args, input: { brightness: 0.3, clipId: 'a' } });
   await call('capability/undo', { ...second.undo, base: second.rev });
   assert.equal(await get(), later.text);
+});
+
+test('single-project refinement cannot write past a new approval or a damaged screening file', async t => {
+  const { preview, confirm, get, review } = await setup(t);
+  const plan = await preview();
+  for (const store of [{ items: [{ state: 'approved' }] }, { confirmed: true }]) {
+    await review(JSON.stringify(store));
+    await assert.rejects(confirm(plan), { ...conflict, reason: 'CONFIRMED_VERSION' });
+    assert.equal(await get(), original);
+  }
+  await review('{');
+  await assert.rejects(confirm(plan), { ...conflict, reason: 'REVIEW_UNAVAILABLE' });
+  assert.equal(await get(), original);
+});
+
+test('single-project undo queues behind an in-flight approval, retaining the receipt on rejection', async t => {
+  const { apply, get, review, api, call } = await setup(t);
+  const applied = await apply();
+  const kept = await get();
+  await review(JSON.stringify({ items: [{ id: 'output', state: 'pending' }] }));
+  const approve = api['POST /projects/:project/screening/*']({
+    req: { method: 'POST', action: 'state', id: 'output', state: 'approved' },
+    res: { writeHead: status => assert.equal(status, 200), end: () => {} },
+    params: { project: 'p', '*': '' },
+  });
+  const undo = () => call(prefix + 'undo', { ...applied.undo, base: applied.rev });
+  await Promise.all([approve, assert.rejects(undo(), { ...conflict, reason: 'CONFIRMED_VERSION' })]);
+  assert.equal(await get(), kept);
+  await review('{');
+  await assert.rejects(undo(), { ...conflict, reason: 'REVIEW_UNAVAILABLE' });
+  assert.equal(await get(), kept);
+  await review(JSON.stringify({ items: [{ id: 'output', state: 'needsFix' }] }));
+  await undo();
+  assert.equal(await get(), original);
 });

@@ -83,3 +83,65 @@ test('annotation-driven batch preview, per-item failure and retry only failed it
   assert.equal(retry.failed.length, 0);
   assert.equal(retry.verdict.verdict, 'allow');
 });
+
+test('an annotation may narrow a declared scope, never replace or expand it', () => {
+  const state = before();
+  const original = structuredClone(state);
+  for (const chosen of [
+    { scope: 'single', clipId: 'a' },
+    { scope: 'selected', clipIds: ['a', 'c'] },
+    { scope: 'current-clip', atMs: 250, clipId: 'a' },
+  ]) {
+    const body = { ...chosen, capability: 'color.adjust', input, annotations: [{ clipId: 'b' }] };
+    assert.throws(() => previewRefine({ projectId: 'p', before: state, body }), { code: 'OUT_OF_SCOPE' });
+  }
+  const subset = previewRefine({ projectId: 'p', before: state, body: {
+    scope: 'selected', clipIds: ['a','b','locked'], capability: 'color.adjust', input,
+    annotations: [{ clipId: 'b' }, { clipId: 'locked' }],
+  } });
+  assert.deepEqual(subset.affectedClipIds, ['b']);
+  assert.deepEqual(subset.skipped, [{ clipId: 'locked', reason: 'LOCKED_TRACK' }]);
+  assert.deepEqual(state, original);
+});
+
+test('malformed or duplicate annotations cannot turn into a whole-film operation or inflate confirmation', () => {
+  const state = before();
+  const base = { scope: 'batch', capability: 'color.adjust', input };
+  for (const annotations of [null, {}, 'a', [null], [{ clipId: '' }], [{ clipId: ['a'] }]]) {
+    assert.throws(() => previewRefine({projectId:'p',before:state,body:{...base,annotations}}), {code:'INVALID_INPUT'});
+  }
+  assert.throws(() => previewRefine({ projectId: 'p', before: state, body: {
+    ...base, annotations: [{ clipId: 'a' }, { clipId: 'a' }],
+  } }), { code: 'DUPLICATE_TARGET' });
+  assert.throws(() => previewRefine({ projectId: 'p', before: state, body: {
+    ...base, scope: 'unknown', annotations: [{ clipId: 'a' }],
+  } }), { code: 'UNKNOWN_SCOPE' });
+});
+
+test('current clip respects explicit identity, half-open time ranges and overlapping tracks', () => {
+  const doc = sample();
+  const choose = (/** @type {Record<string, unknown>} */ fields) => resolveRefineTargets(doc, { scope: 'current-clip', ...fields });
+  assert.throws(() => choose({ clipId: 'b', atMs: 0 }), { code:'CLIP_TIME_MISMATCH' });
+  assert.throws(() => choose({ clipId: 'a', atMs: 5000 }), { code:'CLIP_TIME_MISMATCH' });
+  assert.throws(() => choose({ clipId: 'a', atMs: 20000 }), { code:'CLIP_TIME_MISMATCH' });
+  assert.throws(() => choose({ atMs: null }), { code:'INVALID_INPUT' });
+  assert.deepEqual(choose({ clipId: 'b' }).targets.map(c=>c.id), ['b']);
+  assert.deepEqual(choose({ clipId: 'b', atMs: 5000 }).targets.map(c=>c.id), ['b']);
+  assert.equal(choose({ clipId: 'locked', atMs: 250 }).skipped[0].reason, 'LOCKED_TRACK');
+  doc.tracks[1].locked = false;
+  assert.deepEqual(choose({ clipId: 'locked', atMs: 250 }).targets.map(c=>c.id), ['locked']);
+  assert.throws(() => choose({ atMs: 250 }), { code:'AMBIGUOUS_CLIP' });
+});
+
+test('a valid preview can only be confirmed once, even after exact undo restores the revision', () => {
+  const state = before();
+  const plan = previewRefine({projectId:'p', before:state, body:{
+    scope:'single',clipId:'a',capability:'color.adjust',input,
+  }});
+  const submit = () => confirmRefine({projectId:'p',before:state,body:{plan:structuredClone(plan),confirmCount:1}});
+  assert.equal(submit().code,'OK');
+  const repeated = submit();
+  assert.equal(repeated.code, 'STALE_REV');
+  assert.deepEqual(repeated.ops,[]);
+  assert.equal(repeated.receipt,null);
+});
