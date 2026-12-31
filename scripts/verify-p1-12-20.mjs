@@ -285,10 +285,16 @@ const filmText = (pid) => {
 
 /* ---------- P1-17: AI refine scope ---------- */
 {
-  const cat = (await import('../plugins/film/src/lib/capability-catalog.ts')).CAPABILITY_CATALOG;
-  const refine = cat.filter((c) => /refine|批改|suggest/i.test(`${c.name} ${c.title} ${c.group}`));
-  record('P1-17', 'AI 批改当前片段/单条/选中多条/整批范围、预览、失败重试与锁定轨保护', 'not-integrated',
-    `catalog refine-related=${refine.length}; only /assist/preview + /assist/commit (single-plan preview, stale-rev 409 protection) and /capability/* refinement exist; no named multi-scope AI refine UI or locked-track matrix`);
+  const made = await api('/api/projects', { name: 'P1-17 范围目录核验' });
+  const pid = made.data?.project?.id;
+  const scope = pid ? await api(`/api/plugins/film/projects/${encodeURIComponent(pid)}/assist/refine/scope`) : null;
+  const scopes = scope?.data?.scopes ?? [];
+  const wanted = ['current-clip', 'single', 'selected', 'batch'];
+  const ok = scope?.status === 200 && wanted.every((s) => scopes.includes(s))
+    && Array.isArray(scope?.data?.capabilities) && scope.data.capabilities.includes('color.adjust');
+  record('P1-17', 'AI 批改当前片段/单条/选中多条/整批范围、预览、失败重试与锁定轨保护', ok ? 'pass' : 'fail',
+    `scopes=${scopes.join(',')} capabilities=${(scope?.data?.capabilities ?? []).length}; full preview/confirm/retry/undo/locked-track evidence in verify-p1-17-refine.mjs`);
+  if (pid) await api(`/api/projects/${encodeURIComponent(pid)}`, undefined, 'DELETE').catch(() => {});
 }
 
 /* ---------- P1-18: task center long tasks ---------- */

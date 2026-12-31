@@ -73,17 +73,23 @@ try {
     ...(scope === 'single' ? { clipId: 'c2' } : {}),
     ...(scope === 'selected' ? { clipIds: ['c1', 'c2'] } : {}),
     capability: 'color.adjust',
-    input: { brightness: 10 },
+    input: { brightness: 0.1 },
     protectedClipIds: ['c3'],
   });
   const expected = { 'current-clip': 1, single: 1, selected: 2, batch: 2 };
+  const protectedClips = ['c3', 'locked1'];
   for (const scope of ['current-clip', 'single', 'selected', 'batch']) {
     const preview = await api(`${prefix}/preview`, bodyFor(scope));
     const p = preview.data;
+    const noProtectedOps = (p?.affectedClipIds ?? []).every((id) => !protectedClips.includes(id))
+      && (p?.ops ?? []).every((op) => (op?.edits ?? []).every((e) => !protectedClips.includes(String(e?.clip ?? ''))));
+    const skippedOk = scope === 'batch'
+      ? p?.skipped?.some((s) => s.clipId === 'locked1' && s.reason === 'LOCKED_TRACK')
+        && p?.skipped?.some((s) => s.clipId === 'c3' && s.reason === 'CONFIRMED_VERSION')
+      : (p?.skipped ?? []).every((s) => !protectedClips.includes(s.clipId));
     const ok = preview.status === 200 && p?.ok === true && p?.verdict?.verdict === 'allow'
       && p?.affected === expected[scope] && p?.ops?.length === expected[scope]
-      && p?.skipped?.some((s) => s.clipId === 'locked1' && s.reason === 'LOCKED_TRACK')
-      && (scope !== 'selected' ? p?.skipped?.some((s) => s.clipId === 'c3' && s.reason === 'CONFIRMED_VERSION') : true);
+      && noProtectedOps && skippedOk;
     record(`P1-17b-${scope}`, `范围 ${scope} 预览、数量与锁定轨/已确认保护`,
       ok, `affected=${p?.affected} total=${p?.total} ops=${p?.ops?.length} skipped=${JSON.stringify(p?.skipped ?? [])} failed=${(p?.failed ?? []).length}`);
     if (!ok) continue;
@@ -111,11 +117,18 @@ try {
       `status=${stale.status} reason=${stale.data?.reason}`);
   }
 
-  /* Failed-item retry: an unavailable capability fails planning, then retry with a real one replans only that item. */
-  const failed = await api(`${prefix}/preview`, { scope: 'selected', clipIds: ['c1'], capability: 'color.previewOnly', input: {} });
-  const retried = await api(`${prefix}/retry`, { previous: failed.data, body: { capability: 'color.adjust', input: { brightness: 12 } } });
+  /* Failed-item retry: an annotation names a preview-only capability, then retry with a real one replans only that item. */
+  const failed = await api(`${prefix}/preview`, {
+    scope: 'batch',
+    annotations: [
+      { clipId: 'c1', capability: 'color.previewOnly', input: {} },
+      { clipId: 'locked1', capability: 'color.adjust', input: { brightness: 0.1 } },
+    ],
+  });
+  const retried = await api(`${prefix}/retry`, { previous: failed.data, capability: 'color.adjust', input: { brightness: 0.1 } });
   record('P1-17g', '失败项按批注定向重试',
-    failed.status === 200 && (failed.data?.failed ?? []).length === 1 && failed.data?.affected === 0
+    failed.status === 200 && (failed.data?.failed ?? []).length === 1 && failed.data?.failed?.[0]?.clipId === 'c1'
+      && failed.data?.affected === 0
       && retried.status === 200 && retried.data?.ok === true && retried.data?.affected === 1
       && retried.data?.affectedClipIds?.[0] === 'c1',
     `failed=${(failed.data?.failed ?? []).length} retriedAffected=${retried.data?.affected}`);
