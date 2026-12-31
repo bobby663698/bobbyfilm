@@ -5,9 +5,9 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileOf } from 'bobbyfilm/kernel/media-links';
 import { kindOf, filmHtml, srcHref } from '../lib/film-doc.mjs';
+import { parseColorCommand } from './refine-command.mjs';
 import { readProjectFilm } from './film.mjs';
-import { clipsOf } from './capability-apply.mjs';
-import { previewRefine, confirmRefine } from './assist-refine.mjs';
+import { previewRefine, confirmRefine, refineClipEnd } from './assist-refine.mjs';
 
 /** @param {unknown} value @param {string[]} keys */
 const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value)
@@ -108,8 +108,8 @@ export function createBatchRefine(editor, snapshots, sample) {
     return {items:body.ids.map(row)};
   }
 
-  /** @param {string} id @param {Record<string,number>} values @param {any} [expected] */
-  async function planFor(id,values,expected) {
+  /** @param {string} id @param {Record<string,number>} values @param {any} [expected] @param {number|null} [atMs] */
+  async function planFor(id,values,expected,atMs=expected?.atMs??null) {
     const project=await editor.project(id);
     const at=project.path;
     if(project.id!==id || (expected && expected.at!==at))throw refused('conflict');
@@ -119,11 +119,19 @@ export function createBatchRefine(editor, snapshots, sample) {
     const prior=records.get(id);
     if(prior?.undo?.base===before.rev && prior.at===at) throw refused('applied');
     if(!before.value || !before.doc)throw refused('empty');
-    // An explicit <audio> can use an MP4, including the video's own source.
-    const videoIds=new Set(before.value.tracks.flatMap(track=>track.clips.filter(c=>kindOf(c)==='video').map(c=>c.id)));
-    const clips=clipsOf(before.value).filter(c=>videoIds.has(c.id));
+    // Use the source rows: a flattened clip loses visibility, disablement, sound-only and frame-cut flags.
+    // Track muting affects sound only. A locked picture still occupies its time on the stage.
+    const playhead=atMs===null?null:atMs/1000;
+    const clips=before.value.tracks.flatMap(track=>track.hidden ? [] : track.clips.flatMap(clip=>{
+      if(clip.disabled || kindOf(clip)!=='video')return [];
+      const start=clip.at??0, end=refineClipEnd(clip);
+      if(playhead!==null && (playhead<start || playhead>=end))return [];
+      const locked=track.locked===true || ('locked' in clip && clip.locked===true);
+      return [{id:clip.id,src:clip.src,start,end,locked}];
+    }));
     const targets=clips.filter(c=>!c.locked);
     if(!targets.length)throw refused(clips.length?'locked':'empty');
+    if(playhead!==null && (clips.length!==1 || !Number.isFinite(targets[0].end)))throw refused('ambiguous');
     const input=Object.fromEntries(fields.filter(key=>values[key]!==0).map(key=>[key,values[key]/100]));
     const plan=previewRefine({projectId:id,before,body:{
       scope:'selected',clipIds:targets.map(c=>c.id),capability:'color.adjust',input,
@@ -131,30 +139,43 @@ export function createBatchRefine(editor, snapshots, sample) {
     if(!plan.ok || !plan.affected || plan.unknown.length || plan.failed.length)throw refused('failed');
     const first=targets.find(c=>plan.affectedClipIds.includes(c.id));
     if(!first)throw refused('empty');
-    const duration=(first.time[1]-first.time[0])/first.speed;
-    const length=Number.isFinite(duration)&&duration>0?Math.min(duration,1):1;
-    const range=/** @type {[number,number]} */([first.at,first.at+length]);
+    const start=playhead??first.start;
+    const range=/** @type {[number,number]} */([start,Math.min(first.end,start+1)]);
     const sources=[...new Set(targets.filter(c=>plan.affectedClipIds.includes(c.id)).map(c=>c.src))];
     const media=await videoIdentity(at,sources);
     if(expected && expected.media!==media) throw refused('conflict');
-    const target={id,at,rev:before.rev,count:plan.affected,locked:clips.length-targets.length,sources,media};
+    const target={id,at,atMs,rev:before.rev,count:plan.affected,locked:clips.length-targets.length,sources,media};
     if(expected && expected.count!==target.count) throw refused('conflict');
     return {project,before,plan,target,range};
   }
 
   /** @param {any} body @param {AbortSignal} signal */
   async function preview(body,signal) {
-    if(!exact(body,['ids','values']) || !selection(body.ids) || !exact(body.values,fields)
-      || fields.some(k=>!Number.isSafeInteger(body.values[k])||Math.abs(body.values[k])>50)
-      || !fields.some(k=>body.values[k]!==0))throw invalid();
-    const values={...body.values};
+    if(!selection(body?.ids))throw invalid();
+    const legacy=exact(body,['ids','values']);
+    const scope=legacy?'selected':body.scope;
+    const spoken=!legacy && Object.hasOwn(body,'command');
+    if(!legacy){
+      if(!exact(body,['ids','batchIds','scope','atMs',spoken?'command':'values'])
+        || !['current-clip','single','selected','batch'].includes(scope)
+        || !selection(body.batchIds) || !Number.isSafeInteger(body.atMs) || body.atMs<0
+        || (scope!=='current-clip' && body.atMs!==0)
+        || !body.ids.every((/** @type {string} */ id)=>body.batchIds.includes(id))
+        || ((scope==='current-clip'||scope==='single') && body.ids.length!==1)
+        || (scope==='batch' && body.ids.length!==body.batchIds.length))throw invalid();
+    }
+    const atMs=scope==='current-clip'?body.atMs:null;
+    const input=spoken?parseColorCommand(body.command,scope):body.values;
+    if(!exact(input,fields) || fields.some(k=>!Number.isSafeInteger(input[k])||Math.abs(input[k])>50)
+      || !fields.some(k=>input[k]!==0))throw invalid();
+    const values={...input};
     const targets=[],items=[];
     let pair=null;
     const seen = new Set();
     for(const id of body.ids) {
       signal.throwIfAborted();
       try {
-        const {project,before,plan,target,range}=await planFor(id,values);
+        const {project,before,plan,target,range}=await planFor(id,values,undefined,atMs);
         if(seen.has(target.at))throw refused('conflict');
         seen.add(target.at);
         if(!pair) {
@@ -176,7 +197,7 @@ export function createBatchRefine(editor, snapshots, sample) {
       if(previews.size>=32)previews.delete(/** @type {string} */(previews.keys().next().value));
       previews.set(token,{targets,ready,values,until:now+15*60_000});
     }
-    return {token,ready,items,first:ready[0]??null,pair};
+    return {token,ready,items,first:ready[0]??null,pair,scope,atMs,values};
   }
 
   /** @param {any} body */

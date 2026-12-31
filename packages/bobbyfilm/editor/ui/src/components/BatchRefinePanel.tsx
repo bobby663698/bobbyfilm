@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown, ChevronRight, Film, Undo2 } from 'lucide-react';
-import { useT } from '@/i18n';
+import { commandWords, type RefineScope } from './refine-command-words';
+import { useLanguage, useT } from '@/i18n';
 import { pluginApi } from '@/lib/plugin-api';
 import type { BatchTarget } from './BatchExportDialog';
 
@@ -12,6 +13,8 @@ const button = 'rounded-md border border-[var(--border)] px-2 py-1 text-[12px] h
 const outstanding = new Set<string>();
 type Row = { locked?: number; id: string; status: string; count: number; receipt?: string | null };
 interface Preview {
+  values: typeof zero;
+  scope: RefineScope;
   token: string | null;
   ready: string[];
   items: Row[];
@@ -20,13 +23,21 @@ interface Preview {
 }
 
 /** Export membership stays frozen. This subset controls only the optional color operation. */
-export function BatchRefinePanel({ targets, onBusy, onPending }: {
+export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, initialCommand }: {
   targets: readonly BatchTarget[];
+  initialAtMs?: number;
+  initialCommand?: string;
   onBusy: (busy: boolean) => void;
   onPending: (pending: boolean) => void;
 }) {
   const t = useT();
-  const x = (key: string) => t('batchRefine.' + key);
+  const words = commandWords[useLanguage()];
+  const x = (key: string) => key === 'ambiguous' ? words.ambiguous : t('batchRefine.' + key);
+  const handoff = targets.length === 1 && typeof initialAtMs === 'number' && typeof initialCommand === 'string';
+  const [command,setCommand] = React.useState(handoff ? initialCommand : '');
+  const [scope,setScope] = React.useState<RefineScope>(handoff ? 'current-clip' : 'selected');
+  const [seconds,setSeconds] = React.useState(handoff ? String(initialAtMs/1000) : '0');
+  const spoken = command.trim().length > 0;
   const [expanded, setExpanded] = React.useState(false);
   const [selected, setSelected] = React.useState<string[]>([]);
   const [values, setValues] = React.useState(zero);
@@ -61,13 +72,14 @@ export function BatchRefinePanel({ targets, onBusy, onPending }: {
     onBusy(name === 'applying' || name === 'undo');
     setError('');
     try { await action(control.signal); }
-    catch {
+    catch (cause) {
       if (!control.signal.aborted) {
         invalidate();
         if (name === 'applying' && pending) {
           merge(pending.ready.map(id=>({id,status:'conflict',count:0})));
         }
-        setError(x(name === 'undo' ? 'undoConflict' : 'requestError'));
+        const invalid = name === 'generating' && (cause as {status?:number})?.status === 400;
+        setError(invalid ? words.invalid : x(name === 'undo' ? 'undoConflict' : 'requestError'));
       }
     } finally {
       gate.current = false;
@@ -91,16 +103,29 @@ export function BatchRefinePanel({ targets, onBusy, onPending }: {
     if (!expanded) void run('loading', async signal=>{
       const {items} = await film.request<{items:Row[]}>('batch-refine/state', {method:'POST',json:{ids},signal});
       merge(items);
-      setSelected([]);
+      setSelected(handoff && !items[0]?.receipt ? ids : []);
     });
   };
-  const preview = (subset: string[]) => void run('generating', async signal=>{
+  // A screening note is only a draft. Mounting may read receipts but never renders or writes a change.
+  React.useEffect(()=>{
+    if(!handoff)return;
+    const timer=window.setTimeout(()=>toggle(),0);
+    return ()=>window.clearTimeout(timer);
+  },[handoff]);
+  const explicit = () => {invalidate();setAttempted([]);};
+  const preview = (subset: string[], retry=false) => void run('generating', async signal=>{
     invalidate();
+    const atMs = scope==='current-clip' ? Math.round(Number(seconds)*1000) : 0;
+    if((scope==='single'||scope==='current-clip') && subset.length!==1 ||
+      scope==='current-clip' && (!/^\d+(?:\.\d{1,3})?$/.test(seconds)||!Number.isSafeInteger(atMs))){
+      setError(words.timing);return;
+    }
     subset.forEach(id=>outstanding.add(id));
     setUnresolved(ids.filter(id=>outstanding.has(id)));
     setAttempted(subset);
     setSelected(subset);
-    const plan = await film.request<Preview>('batch-refine/preview', {method:'POST',json:{ids:subset,values},signal});
+    const payload = {ids:subset, batchIds:retry ? subset : ids, scope, atMs, ...(spoken ? {command} : {values})};
+    const plan = await film.request<Preview>('batch-refine/preview', {method:'POST',json:payload,signal});
     if (signal.aborted) return;
     merge(plan.items);
     setPending(plan);
@@ -124,23 +149,26 @@ export function BatchRefinePanel({ targets, onBusy, onPending }: {
     merge([item]);
   });
   const team = pending?.ready.length ?? 0;
-  const dirty = keys.some(k=>values[k]!==0);
+  const dirty = spoken || keys.some(k=>values[k]!==0);
+  const chosen = scope==='batch' ? ids : selected;
+  const adjustments = pending?.values ?? (spoken ? zero : values);
   const first = targets.find(target=>target.id===pending?.first)?.name;
   return <div className="mb-3 text-[12px]" data-batch-refine="">
     <button ref={toggler} type="button" aria-expanded={expanded} disabled={!!busy} onClick={toggle}
       className="mb-2 flex items-center gap-1 font-medium text-[var(--text)]">
-      {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>} {x('title')}
+      {expanded ? <ChevronDown size={14}/> : <ChevronRight size={14}/>} {handoff?words.reviewTitle:x('title')}
     </button>
     <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
       {targets.map(target=>{
         const row=rows[target.id];
-        const checked=selected.includes(target.id);
+        const checked=chosen.includes(target.id);
         return <div key={target.id} className="flex items-center gap-2 rounded-md bg-[var(--bg-field)] px-2 py-1.5">
           <label className="flex min-w-0 flex-1 items-center gap-2">
-            {expanded ? <input type="checkbox" checked={checked} disabled={!!busy||!!row?.receipt||!row}
+            {expanded ? <input type="checkbox" checked={checked} disabled={!!busy||!!row?.receipt||!row||scope==='batch'}
               onChange={()=>{
-                invalidate();
-                setSelected(ids.filter(id=>id===target.id?!checked:selected.includes(id)));
+                explicit();
+                setSelected(scope==='single'||scope==='current-clip' ? (checked?[]:[target.id]) :
+                  ids.filter(id=>id===target.id?!checked:selected.includes(id)));
               }}/> : <Film size={14} className="shrink-0 text-[var(--text-faint)]"/>}
             <span className="truncate" title={target.name}>{target.name}</span>
           </label>
@@ -162,22 +190,49 @@ export function BatchRefinePanel({ targets, onBusy, onPending }: {
       }}>{x('discard')}</button>
     </div>}
     {expanded && <div className="mt-3 space-y-2 border-b border-[var(--border)] pb-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label={words.scope} className={button+' max-w-full bg-[var(--bg-field)]'} value={scope} disabled={!!busy}
+          onChange={e=>{
+            explicit(); const next=e.target.value as RefineScope; setScope(next);
+            if(next==='single'||next==='current-clip'){
+              if(targets.length===1 && !rows[targets[0].id]?.receipt)setSelected(ids);
+              else if(selected.length!==1)setSelected([]);
+            }
+          }}>
+          {(['current-clip','single','selected','batch'] as const).map(k=><option key={k} value={k}>{words[k]}</option>)}
+        </select>
+        {scope==='current-clip' && <label className="flex items-center gap-2">
+          {words.seconds}
+          <input className={button+' w-20 bg-[var(--bg-field)]'} type="text" inputMode="decimal" disabled={!!busy}
+            value={seconds} onChange={e=>{explicit();setSeconds(e.target.value);}}/>
+        </label>}
+      </div>
+      <input aria-label={words.label} title={words.invalid} data-refine-command="" type="text" autoComplete="off"
+        value={command} maxLength={240} disabled={!!busy} placeholder={words.example}
+        className={button+' w-full bg-[var(--bg-field)]'}
+        onChange={e=>{explicit();setCommand(e.target.value);}}
+        onKeyDown={e=>{
+          if(e.key==='Enter' && !e.nativeEvent.isComposing){
+            e.preventDefault();
+            if(spoken && chosen.length && !busy)preview(chosen);
+          }
+        }}/>
       {keys.map(key=><label key={key} className="flex items-center gap-2">
         <span className="w-24">{x(key)}</span>
-        <input type="range" aria-label={x(key)} min={-50} max={50} step={1} value={values[key]} disabled={!!busy}
+        <input type="range" aria-label={x(key)} min={-50} max={50} step={1} value={adjustments[key]} disabled={!!busy||spoken}
           className="min-w-0 flex-1 accent-[var(--accent)]"
-          onChange={e=>{invalidate();setValues({...values,[key]:Number(e.target.value)});}}/>
-        <output className="w-12 text-right tabular-nums">{values[key]}%</output>
+          onChange={e=>{explicit();setValues({...values,[key]:Number(e.target.value)});}}/>
+        <output className="w-12 text-right tabular-nums">{spoken&&!pending?'—':String(adjustments[key])+'%'}</output>
       </label>)}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={button} disabled={!!busy||!selected.length||!dirty}
-          onClick={()=>preview(selected)}>{x('preview').replace('{n}',String(selected.length))}</button>
-        <button type="button" className={button} disabled={!!busy||!dirty} onClick={()=>{invalidate();setValues(zero);}}>{x('reset')}</button>
+        <button type="button" className={button} disabled={!!busy||!chosen.length||!dirty}
+          onClick={()=>preview(chosen)}>{x('preview').replace('{n}',String(chosen.length))}</button>
+        <button type="button" className={button} disabled={!!busy||!dirty} onClick={()=>{explicit();setValues(zero);setCommand('');}}>{x('reset')}</button>
         {!!failed.length && <button type="button" className={button} disabled={!!busy||!dirty}
-          onClick={()=>preview(failed)}>{x('retry').replace('{n}', String(failed.length))}</button>}
+          onClick={()=>preview(failed,true)}>{x('retry').replace('{n}', String(failed.length))}</button>}
       </div>
       {pending?.pair && <div>
-        <div className="mb-1 truncate font-medium">{first}</div>
+        <div className="mb-1 break-words font-medium">{first} · {words[pending.scope]} · {words.summary}</div>
         <div className="grid grid-cols-2 gap-2">
           {(['before','after'] as const).map(side=><figure key={side} className="text-center">
             <img alt={x(side)} src={'data:image/jpeg;base64,'+pending.pair![side]}
@@ -187,7 +242,7 @@ export function BatchRefinePanel({ targets, onBusy, onPending }: {
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2">
-          {x('count').replace('{n}',String(team)).replace('{all}',String(targets.length))}
+          {(handoff ? words.count : x('count')).replace('{n}',String(team)).replace('{all}',String(targets.length))}
           <input ref={confirmation} type="number" min={1} max={team} step={1} inputMode="numeric" value={count} disabled={!!busy}
             className="w-16 rounded-md border border-[var(--border)] bg-[var(--bg-field)] px-2 py-1"
             onChange={e=>setCount(e.target.value)}/>

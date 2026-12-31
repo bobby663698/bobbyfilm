@@ -162,6 +162,7 @@ export declare function parseFilm(value: unknown): FilmDoc;
 
 export declare function frameCutRate(clip: Pick<FilmClip, "attrs">): number;
 export declare function clipSpeed(clip: { src: string; speed?: unknown }): number;
+export declare function clipEnd(clip: FilmClip, length: number): number;
 export declare function clipOutsideRanges(clip: FilmClip, ranges?: readonly [number, number][]): boolean;
 export declare const MEDIA_END_TOLERANCE: number;
 export declare class MediaTrimError extends RangeError {}

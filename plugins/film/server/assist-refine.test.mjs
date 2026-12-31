@@ -145,3 +145,35 @@ test('a valid preview can only be confirmed once, even after exact undo restores
   assert.deepEqual(repeated.ops,[]);
   assert.equal(repeated.receipt,null);
 });
+
+test('legacy color targeting never falls through a locked picture to hidden, disabled or sound-only clips',()=>{
+  const clip=(/** @type {string} */ id)=>({id,src:'same.mp4',at:0,time:[0,2]});
+  const doc={tracks:[
+    {locked:true,clips:[clip('locked')]},
+    {hidden:true,clips:[clip('hidden')]},
+    {clips:[{...clip('disabled'),disabled:true}]},
+    {clips:[{...clip('audio'),sound:true}]},
+  ]};
+  const body={capability:'color.adjust',input};
+  const hit=resolveRefineTargets(doc,{...body,scope:'current-clip',atMs:500});
+  assert.deepEqual(hit.targets,[]);
+  assert.deepEqual(hit.skipped,[{clipId:'locked',reason:'LOCKED_TRACK'}]);
+  for(const extra of [{scope:'batch'}, {scope:'selected',clipIds:['hidden','disabled','audio']}, {scope:'single',clipId:'hidden'}]){
+    const plan=previewRefine({projectId:'p',before:{...before(),value:doc},body:{...body,...extra}});
+    assert.equal(plan.affected,0);
+    assert.deepEqual(plan.ops,[]);
+  }
+  assert.throws(()=>resolveRefineTargets(doc,{...body,scope:'current-clip',atMs:500,clipId:'disabled'}),{code:'CLIP_TIME_MISMATCH'});
+});
+
+test('legacy current clip rejects a locked foreground with an editable background and respects exact trim boundaries',()=>{
+  const scope={scope:'current-clip',capability:'color.adjust',atMs:300};
+  const a={id:'a',src:'a.mp4',at:0.1,time:[0,0.2]};
+  const b={id:'b',src:'b.mp4',at:0.3,time:[0,1]};
+  const doc={tracks:[{clips:[a,b]}]};
+  assert.deepEqual(resolveRefineTargets(doc,scope).targets.map(c=>c.id),['b']);
+  assert.throws(()=>resolveRefineTargets(doc,{...scope,clipId:'a'}),{code:'CLIP_TIME_MISMATCH'});
+  const layered={tracks:[{locked:true,clips:[{...a,time:[0,1]}]},{clips:[b]}]};
+  assert.throws(()=>resolveRefineTargets(layered,scope),{code:'AMBIGUOUS_CLIP'});
+  assert.deepEqual(resolveRefineTargets(layered,{...scope,clipId:'b'}).targets.map(c=>c.id),['b']);
+});

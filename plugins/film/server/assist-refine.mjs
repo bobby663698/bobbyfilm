@@ -7,6 +7,7 @@
  * Locked tracks, unselected clips and confirmed versions are protected byte-for-byte.
  */
 import { createHmac, randomBytes } from 'node:crypto';
+import { clipEnd, clipSpeed, kindOf } from '../lib/film-doc.mjs';
 import { applyOps } from './ops.mjs';
 import { APPLYABLE, clipsOf, planApply } from './capability-apply.mjs';
 
@@ -43,6 +44,16 @@ function issued(record) {
 export const appliedRefineReceipt = (receipt, appliedRev) => issue({ ...receipt, appliedRev });
 
 /**
+ * Use Film's authored end, including its frame grid and exact millisecond trims.
+ * Without a known out point, the clip might cover the playhead but cannot be inferred as a target.
+ * @param {import('../lib/film-doc.mjs').FilmClip} clip
+ */
+export function refineClipEnd(clip) {
+  const span = clip.time;
+  return span?.length === 2 ? clipEnd(clip, (span[1] - span[0]) / clipSpeed(clip)) : Infinity;
+}
+
+/**
  * Resolve which clips a refinement scope covers, with locked tracks and confirmed/protected clips excluded.
  * @param {any} doc @param {any} body
  */
@@ -63,6 +74,14 @@ export function resolveRefineTargets(doc, body) {
   if (byId.size !== all.length) throw refineError('AMBIGUOUS_CLIP', 'duplicate clip ID');
   /** @param {typeof all[number]} c */
   const locked = c => c.locked || raw.get(c.id)?.locked === true;
+  /** @param {typeof all[number]} c */
+  const inactive = c => {
+    const clip = raw.get(c.id);
+    if (clip?.disabled) return 'DISABLED_CLIP';
+    if (doc.tracks[c.track]?.hidden) return 'HIDDEN_TRACK';
+    if (body.capability === 'color.adjust' && kindOf(clip) === 'sound') return 'AUDIO_ONLY';
+    return null;
+  };
   /** @type {string[]} */
   let ids = [];
   if (scope === 'current-clip') {
@@ -70,15 +89,18 @@ export function resolveRefineTargets(doc, body) {
     if (clipId !== undefined && !validId(clipId)) throw refineError('INVALID_INPUT', 'invalid clipId');
     if (atMs !== undefined) {
       if (!Number.isFinite(atMs) || atMs < 0) throw refineError('INVALID_INPUT', 'invalid atMs');
-      const hits = all.filter(c => {
-        const dur = (c.time[1] - c.time[0]) / (c.speed || 1);
-        return atMs / 1000 >= c.at && atMs / 1000 < c.at + dur;
-      });
+      const at = atMs / 1000;
+      const hits = all.filter(c => !inactive(c) && c.at <= at && at < refineClipEnd(raw.get(c.id)));
+      if (hits.some(c => (!clipId || clipId === c.id) && c.time.length !== 2))
+        throw refineError('AMBIGUOUS_CLIP', 'unknown duration at this time');
       if (clipId) {
         if (!hits.some(c => c.id === clipId)) throw refineError('CLIP_TIME_MISMATCH', 'the clip does not cover this time');
         ids = [clipId];
       } else {
         const editable = hits.filter(c => !locked(c));
+        // The first picture is on top. Never redirect a locked foreground to a lower layer.
+        if (editable.length && hits.length && locked(hits[0]))
+          throw refineError('AMBIGUOUS_CLIP', 'name the clip at this time');
         const choices = editable.length ? editable : hits;
         if (choices.length > 1) throw refineError('AMBIGUOUS_CLIP', 'name the clip at this time');
         if (choices.length) ids = [choices[0].id];
@@ -101,6 +123,8 @@ export function resolveRefineTargets(doc, body) {
     const c = byId.get(clipId);
     if (!c) { unknown.push({ clipId, reason: 'CLIP_NOT_FOUND' }); continue; }
     if (locked(c)) { skipped.push({ clipId, reason: 'LOCKED_TRACK' }); continue; }
+    const reason = inactive(c);
+    if (reason) { skipped.push({ clipId, reason }); continue; }
     if (protectedIds.has(clipId)) { skipped.push({ clipId, reason: 'CONFIRMED_VERSION' }); continue; }
     targets.push(c);
   }
