@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clipEffectsRoute, effectSpec, findClip, probeClip } from 'bobbyfilm/kernel/server/clip-effects-apply';
+import { clipEffectsRoute, effectSpec, findClip, planClipEffectEdit, probeClip } from 'bobbyfilm/kernel/server/clip-effects-apply';
 import { FILM_FILE, filmHtml, readFilmFile } from '../lib/film-doc.mjs';
 import { editProjectFilm, revOf } from './film.mjs';
 import { ffmpegBin } from 'bobbyfilm/kernel/server/ffmpeg-bin';
@@ -92,11 +92,14 @@ test('clip-effects asks for real optical flow only when minterpolate exists and 
     assert.equal(r.data.minterpolateAvailable, true);
     assert.equal(r.data.opticalFlowClaimed, true);
     assert.match(r.data.filter, /minterpolate=fps=20/);
+    assert.equal(r.data.filter.split('minterpolate=').length - 1, 1, 'perform motion estimation once');
+    assert.deepEqual(r.data.applied, ['opticalFlow']);
+    assert.equal(r.data.chain.filter((/** @type {string} */ f) => f.startsWith('minterpolate=')).length, 1);
     assert.equal(r.data.consumed, 0.75, 'slow motion consumes half the source span');
     assert.equal(r.data.filmDuration, 1.5, 'film duration unchanged');
     const probed = probeClip(join(dir, r.data.derivedRel));
     assert.equal(probed.ok, true);
-    assert.ok(Math.abs(probed.duration - 1.5) < 0.3, `baked slow-motion duration ${probed.duration}`);
+    assert.ok(Math.abs(probed.duration - 1.5) <= 1/30, `baked slow-motion duration ${probed.duration}`);
     const v = readFilmFile(readFileSync(join(dir, FILM_FILE), 'utf8')).value;
     assert.ok(!num(findClip(v, 'a').clip.speed), 'speed normalised to default 1');
     assert.ok(!num(findClip(v, 'a').clip.at), 'start stays at 0');
@@ -121,4 +124,21 @@ test('clip-effects refuses locked tracks, non-video clips and stale edits withou
     assert.equal(stale.data.reason, 'CONFLICT');
     assert.equal(stale.status, 409);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an unavailable flow filter produces a usable frame-blend plan without promising motion estimation', () => {
+  const plan = planClipEffectEdit(sample(), {
+    clipId: 'a', effects: { opticalFlow: true, slowFactor: 0.5, fps: 30, denoise: true },
+  }, {
+    ffmpeg: join(tmpdir(), 'bobbyfilm-no-such-filter-probe', 'ffmpeg'),
+    probe: () => ({ ok: true, duration: 2, fps: 30 }),
+  });
+  assert.equal(plan.ok, true);
+  assert.equal(plan.opticalFlowClaimed, false);
+  assert.deepEqual(plan.applied, ['denoise', 'frameBlend']);
+  assert.deepEqual(plan.downgraded, ['opticalFlow-unavailable']);
+  assert.match(plan.filter, /tblend=all_mode=average/);
+  assert.doesNotMatch(plan.filter, /minterpolate/);
+  assert.equal(plan.consumed, 0.75);
+  assert.equal(plan.filmDuration, 1.5);
 });

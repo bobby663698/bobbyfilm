@@ -135,22 +135,26 @@ export function planClipEffectEdit(value, input = {}, env = {}) {
   if (factor < 0.5 || factor > 2) {
     return json(422, { ok: false, reason: 'ATEMPO_RANGE', message: `该片段的有效变速 ${factor} 超出音频保真范围 0.5–2×，请调整速度或慢动作倍率。` });
   }
+  // planClipEffects owns interpolation and its fallback. Supply lookahead at the
+  // boundary without reading past the cut, then stop exactly on the output grid.
   const vf = [
+    ...(slowActive ? ['tpad=stop_mode=clone:stop=2'] : []),
     ...plan.chain,
-    ...(slowActive ? [`minterpolate=fps=${r3((num(options.fps) || 30) / slow)}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1`] : []),
     `setpts=(PTS-STARTPTS)/${factor}`,
     'fps=30',
+    ...(slowActive ? [`trim=end_frame=${Math.max(1, Math.round(filmDuration * 30))}`] : []),
   ].join(',');
-  const af = `atempo=${factor},asetpts=PTS-STARTPTS`;
+  const af = factor === 1 ? 'asetpts=PTS-STARTPTS'
+    : `atempo=${factor},asetpts=PTS-STARTPTS,apad=whole_dur=${filmDuration},atrim=duration=${filmDuration}`;
   const signature = createHash('sha256').update(JSON.stringify({ baseSrc, s0, s1, speed: origSpeed, options, vf, af, bin })).digest('hex').slice(0, 20);
   const derivedRel = `assets/bobbyfilm-clip-effects/${clipId.replace(/[^A-Za-z0-9_-]/g, '_')}-${signature}.mp4`;
   const spec = {
     enabled: true, options, originalSrc: baseSrc,
     ...(origTime ? { originalTime: origTime } : {}),
     ...(origSpeed !== 1 ? { originalSpeed: origSpeed } : {}),
-    filter: vf, audioFilter: af, chain: [...plan.chain, ...(slowActive ? ['opticalFlow'] : [])],
-    applied: slowActive ? [...plan.applied, 'opticalFlow'] : plan.applied,
-    downgraded: plan.downgraded, opticalFlowClaimed: slowActive && minterpolateAvailable,
+    filter: vf, audioFilter: af, chain: plan.chain,
+    applied: plan.applied,
+    downgraded: plan.downgraded, opticalFlowClaimed: plan.opticalFlowClaimed,
     output: derivedRel, consumed: r3(consumed), filmDuration, bakedAt: new Date().toISOString(),
   };
   const ops = [
