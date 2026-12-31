@@ -19,7 +19,7 @@
  * Translations: `name.<language>.vtt` beside the transcript, the same lines at the same times; each line carries them
  * (`alt`), cut to follow the original's pieces, and the person's style picks one.
  */
-import { mkdir, readFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { clipKind, clipSpan, declarations, kindOf, readFilmFile, soundRole } from '../lib/film-doc.mjs';
 import { probe } from 'bobbyfilm/kernel/server/derived';
@@ -30,8 +30,8 @@ import { filmSubtitleLanguageOf, filmSubtitleLanguagesIn, isFilmSubtitleLanguage
 import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 import { inProject } from 'bobbyfilm/kernel/server/files';
 import { alignTranslation, segmentLine, subtitleEnd, umIsWord } from 'bobbyfilm/kernel/server/subtitle-segments';
-import { readTranscript, setLine, transcriptIsCurrent, translationsOf, writeTranscript } from 'bobbyfilm/kernel/server/transcripts';
-import { cssRules, cuePlain, cueSettings, readVtt, regionBox } from '../lib/captions.mjs';
+import { readTranscript, setLine, transcriptIsCurrent, transcriptPath, translationsOf, writeTranscript } from 'bobbyfilm/kernel/server/transcripts';
+import { cssRules, cuePlain, cueSettings, readVtt, regionBox, untouchedSpeech } from '../lib/captions.mjs';
 
 export { spokenLines, stripAudioTags } from 'bobbyfilm/kernel/server/transcripts';
 export { SUBTITLE_SEGMENT_RULES } from 'bobbyfilm/kernel/server/subtitle-segments';
@@ -317,7 +317,7 @@ export function transcriptOutlasts(lines, seconds) {
  *   untranscribed  the speech heard in the film that has no transcript yet
  * A bobbyfilm.html that cannot be read has no subtitles (its problems are shown elsewhere).
  * @param {string} root
- * @param {{ duration?: (src: string) => Promise<number | undefined>, timeline?: string, forExport?: boolean }} [options] the length of a source in seconds
+ * @param {{ duration?: (src: string) => Promise<number | undefined>, timeline?: string, forExport?: boolean, screeningUntilMs?: number }} [options] the length of a source in seconds
  *   when the clip's trim does not say it (ffprobe by default)
  */
 export async function filmCaptions(root, options = {}) {
@@ -328,14 +328,38 @@ export async function filmCaptions(root, options = {}) {
   const duration = options.duration ?? ((/** @type {string} */ src) => probe(root, src).then((p) => p.duration, () => undefined));
   /** @type {Map<string, { lines: SpokenLine[], speaker?: string, alt: AltLines, cut?: boolean, umWord: boolean } | null>} */
   const known = new Map();
+  const heard = heardClips(root, doc);
+  const cutoff = options.screeningUntilMs;
+  const ambiguous = new Set();
+  if (cutoff !== undefined) {
+    const seen = new Map();
+    for (const { src } of heard) {
+      const name = transcriptPath(src);
+      if (seen.has(name) && seen.get(name) !== src) ambiguous.add(name);
+      seen.set(name, src);
+    }
+  }
   const transcriptOf = async (/** @type {string} */ src) => {
     if (known.has(src)) return known.get(src) ?? null;
     const read = await readTranscript(root, src);
     /** @type {AltLines} */
     const alt = new Map();
-    if (read) {
+    if (read && !ambiguous.has(transcriptPath(src))) {
       for (const language of await translationsOf(root, src)) {
-        for (const line of (await readTranscript(root, src, language))?.lines ?? []) alt.set(line.startMs, { ...alt.get(line.startMs), [language]: line.text });
+        const translated = (await readTranscript(root, src, language))?.lines ?? [];
+        if (cutoff !== undefined) {
+          // A matching start alone cannot identify a revision. Only borrow the same source intervals.
+          const same = translated.length === read.lines.length && translated.every((line, i) =>
+            line.startMs === read.lines[i].startMs && line.endMs === read.lines[i].endMs);
+          if (!same || new Set(translated.map(line => line.startMs)).size !== translated.length) continue;
+          const [media, original, version] = await Promise.all([src, transcriptPath(src), transcriptPath(src, language)].map(async rel => {
+            const file = inProject(root, rel);
+            const info = file ? await lstat(file).catch(() => null) : null;
+            return info?.isFile() ? info.mtimeMs : NaN;
+          }));
+          if (!(media <= original && original <= version && version <= cutoff)) continue;
+        }
+        for (const line of translated) alt.set(line.startMs, { ...alt.get(line.startMs), [language]: line.text });
       }
     }
     /* a short line tells its language poorly; the whole transcript does */
@@ -354,7 +378,7 @@ export async function filmCaptions(root, options = {}) {
   /** @type {FilmSubtitleCue[]} */
   const cues = [];
   const untranscribed = new Set();
-  for (const clip of heardClips(root, doc)) {
+  for (const clip of heard) {
     const said = await transcriptOf(clip.src);
     if (!said) { if (!options.forExport && await wantsTranscript(root, clip.src)) untranscribed.add(clip.src); continue; }
     /* a transcript that runs on past the end of its file is not this file's any more (it was made again faster, or
@@ -577,6 +601,37 @@ export async function subtitlesForExport(root, { timelineOnly = false, timeline 
 }
 
 /**
+ * The active caption file remains authoritative. Only an untouched, generated speech track can borrow
+ * alternate lines from this exact cut. Never add those lines to what gets burned into a video.
+ * @param {string} root
+ * @returns {Promise<readonly FilmSubtitleCue[]>}
+ */
+export async function subtitlesForScreening(root) {
+  const { text: timeline, doc } = await readProjectFilm(root);
+  if (!doc) return [];
+  const active = doc.tracks.find(track => track.captions && !track.hidden)?.captions;
+  if (!active && doc.tracks.some(track => track.captions)) return [];
+  if (!active) return (await filmCaptions(root, { timeline, forExport: true, screeningUntilMs: Infinity })).cues;
+  const file = inProject(root, active.src);
+  if (!file) return [];
+  const info = await lstat(file);
+  if (!info.isFile()) return [];
+  const vtt = readVtt(await readFile(file, 'utf8'));
+  const original = captionLines(vtt);
+  if (!original.length || !untouchedSpeech(vtt)) return original;
+  // Existing screening version checks bind a declared caption file to each export. Sidecars modified
+  // after that file are not part of this snapshot, even when the original sentences have not changed.
+  const speech = await filmCaptions(root, { timeline, forExport: true, screeningUntilMs: info.mtimeMs }).catch(() => null);
+  if (!speech || speech.cues.length !== original.length) return original;
+  const matches = original.every((cue, i) => {
+    const source = speech.cues[i];
+    return source.startMs === cue.startMs && source.durMs === cue.durMs && source.text === cue.text;
+  });
+  if (!matches) return original;
+  return original.map((cue, i) => speech.cues[i].alt ? { ...cue, alt: speech.cues[i].alt } : cue);
+}
+
+/**
  * Subtitle files read the first visible caption track. Editing project exports gather the visible timeline cues,
  * and a project with only hidden caption tracks has no visible cues to export.
  * @param {string} root @param {boolean} timelineOnly @param {string} [timeline]
@@ -609,8 +664,12 @@ async function captionFileCues(root, src, track) {
     const code = /** @type {NodeJS.ErrnoException} */ (error).code;
     throw new CaptionSourceError(src, track, code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable');
   }
+  return captionLines(readVtt(text), track);
+}
+
+/** @param {ReturnType<typeof readVtt>} vtt @param {number} [track] */
+function captionLines(vtt, track) {
   const withLook = track !== undefined;
-  const vtt = readVtt(text);
   const base = new Map();
   const regions = new Map(vtt.regions.map(regionBox).map(box => [box.id, box]));
   /** @type {Map<string, Map<string, string>>} */

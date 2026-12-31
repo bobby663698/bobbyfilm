@@ -862,7 +862,7 @@ export default (editor) => {
     ...answered('screening', ['GET', 'POST'], (req, res, at, rest, _url, projectId) =>
       batchRefine.serial(at, async () => screeningRoute(req, res, at, rest, editor.readJson, {
         project: projectId, jobs: await exportsForReview(projectId,at,exports.list(projectId)),
-        captions: async () => (await (await import('./server/captions.mjs')).subtitlesForExport(at)).cues,
+        captions: async () => (await import('./server/captions.mjs')).subtitlesForScreening(at),
       }))),
     /* renders of the stretches the preview played late, asked for when not made yet: each one's name and state, at
        the proxies' size */
