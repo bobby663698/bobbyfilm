@@ -766,6 +766,28 @@ test("a script the app's own Node starts runs as the main module, without ELECTR
   assert.deepEqual(await checkAgentProgram('deepseek', bin), { ok: true, path: bin, version: '0.2.1 clean --version' });
 });
 
+test('Windows taskkill nonzero exit falls back to the live child handle only', async () => {
+  const { EventEmitter } = await import('node:events');
+  for (const scenario of ['denied', 'error', 'signalled', 'success', 'already-exited', 'already-killed', 'already-signalled']) {
+    const killer = new EventEmitter();
+    const calls = [];
+    const child = { pid: 4294967296, exitCode: null, signalCode: null, killed: false, kill: signal => calls.push(signal) };
+    let invocation;
+    stopTree(child, { win: true, spawnTaskkill: (_exe, args, options) => {
+      invocation = { args, options };
+      return killer;
+    } });
+    assert.deepEqual(invocation.args, ['/pid', String(child.pid), '/T', '/F']);
+    assert.equal(invocation.options.windowsHide, true);
+    if (scenario === 'already-exited') child.exitCode = 0;
+    if (scenario === 'already-killed') child.killed = true;
+    if (scenario === 'already-signalled') child.signalCode = 'SIGTERM';
+    if (scenario === 'error') killer.emit('error', new Error('ENOENT'));
+    else killer.emit('exit', scenario === 'success' ? 0 : scenario === 'signalled' ? null : 1);
+    assert.deepEqual(calls, ['denied', 'error', 'signalled'].includes(scenario) ? ['SIGTERM'] : [], scenario);
+  }
+});
+
 test("closing an agent stops what it started too: its own program under the adapter, its MCP servers", async () => {
   /* an adapter (the child) that starts the agent's program (the grandchild) and says its pid */
   const adapter = `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });

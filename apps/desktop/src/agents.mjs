@@ -1678,14 +1678,22 @@ export const OWN_GROUP = windows ? {} : { detached: true };
  * Stop a process started with OWN_GROUP and everything it started. Stopping it alone (the adapter, or cmd.exe in front
  * of a .cmd) left the agent's own program and its MCP servers running, on Windows always.
  */
-export function stopTree(child, { win = windows } = {}) {
+export function stopTree(child, { win = windows, spawnTaskkill = spawn } = {}) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (win) {
+    const fallback = () => {
+      // Windows may start taskkill but deny tree enumeration. Only stop the still-live
+      // child we actually launched, using its existing handle rather than a PID lookup.
+      if (child.exitCode !== null || child.signalCode !== null || child.killed) return;
+      try { child.kill('SIGTERM'); } catch { /* already gone */ }
+    };
     try {
       const taskkill = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
-      spawn(taskkill, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).once('error', () => child.kill());
-      return;
-    } catch { /* taskkill could not start: the process alone, below */ }
+      const killer = spawnTaskkill(taskkill, ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+      killer.once('error', fallback);
+      killer.once('exit', (code) => { if (code !== 0) fallback(); });
+    } catch { fallback(); }
+    return;
   } else {
     try { process.kill(-child.pid, 'SIGTERM'); return; } catch { /* not a group of its own: the process alone, below */ }
   }

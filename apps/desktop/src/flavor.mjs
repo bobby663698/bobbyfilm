@@ -18,7 +18,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packaged = Boolean(process.versions.electron) && !process.defaultApp;
@@ -72,6 +72,25 @@ export function flavorName(env = process.env, isPackaged = packaged, built = isP
   if (env.BOBBYFILM_DESKTOP_FLAVOR === 'dev') return 'dev';
   if (env.BOBBYFILM_DESKTOP_FLAVOR === 'bench' && env.BOBBYFILM_BENCH_DIR) return 'bench';
   return 'release';
+}
+
+/**
+ * Opt-in profile for exercising the packaged binary. Keep release behavior, but separate the data,
+ * single-instance lock, project library, exports and all three Editor ports from the daily installation.
+ * A malformed profile must fail closed rather than opening the normal application.
+ */
+export function verificationProfile(env = process.env) {
+  if (env.BOBBYFILM_QA_ROOT === undefined && env.BOBBYFILM_QA_PORT === undefined) return null;
+  const path = env.BOBBYFILM_QA_ROOT || '';
+  const port = Number(env.BOBBYFILM_QA_PORT);
+  if (!isAbsolute(path) || !/^bf-qa-[a-z0-9_-]+$/i.test(basename(resolve(path))) ||
+      !Number.isInteger(port) || port < 10000 || port > 65532) throw new Error('Invalid BobbyFilm QA profile or port range');
+  const root = resolve(path);
+  return Object.freeze({
+    userData: join(root, 'data'), editorHome: join(root, 'home'), library: join(root, 'projects'),
+    sharedHome: join(root, 'shared'), exports: join(root, 'exports'), communityData: join(root, 'community'),
+    editorPort: port, communityPort: port + 3,
+  });
 }
 
 export const FLAVOR = flavorName();

@@ -219,6 +219,17 @@ if (win && !skipGit) {
 const builder = require('electron-builder');
 const appId = preview ? 'com.bobbyfilm.desktop.preview' : 'com.bobbyfilm.desktop';
 const electronVersion = require('electron/package.json').version;
+// Optional offline Windows builds use the pinned Electron package from this checkout.
+let electronDist;
+if (win && process.env.BOBBYFILM_LOCAL_ELECTRON === '1') {
+  const local = join(dirname(require.resolve('electron/package.json')), 'dist');
+  if (readFileSync(join(local, 'version'), 'utf8').trim() !== electronVersion || !existsSync(join(local, 'electron.exe'))) {
+    throw new Error('The local Electron runtime does not match the pinned version');
+  }
+  electronDist = join(work, 'electron-' + electronVersion + '-' + Date.now());
+  // electron-builder leaves the default app and version marker in custom distributions.
+  cpSync(local, electronDist, { recursive: true, filter: p => p !== join(local, 'version') && p !== join(local, 'resources', 'default_app.asar') });
+}
 const env = unsigned || win ? { CSC_IDENTITY_AUTO_DISCOVERY: 'false' } : { APPLE_KEYCHAIN_PROFILE: NOTARY_PROFILE, APPLE_TEAM_ID: TEAM_ID };
 Object.assign(process.env, env);
 await builder.build({
@@ -264,6 +275,7 @@ await builder.build({
     productName: NAME,
     copyright: `Copyright © 2026 ${NAME}`,
     electronVersion,
+    ...(electronDist ? { electronDist } : {}),
     asar: true,
     /* what the app's own Node runs (2b): the CLI the agents run, the agents' adapters, BobbyFilm's own agent, what Editor
        starts, and every package they need. The rest (the main process's own code, the updater) stays in the archive */

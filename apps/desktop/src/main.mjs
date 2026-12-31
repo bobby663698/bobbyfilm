@@ -16,7 +16,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { problemLine, problemsFile, recentProblems, recordProblem } from 'bobbyfilm/problems';
 import { engineFeatures, engineSwitches } from 'bobbyfilm/engine';
-import { FLAVOR, IDENTITY, PRODUCT_NAME } from './flavor.mjs';
+import { FLAVOR, IDENTITY as defaultIdentity, PRODUCT_NAME, verificationProfile } from './flavor.mjs';
 import { filesDialogOptions, folderDialogOptions, programDialogOptions } from './folder-dialog.mjs';
 import { childEnvironment, lastPathSource, loginShellEnvironment, pathOf, regQuery } from './environment.mjs';
 import { gatherAppReport } from './app-report.mjs';
@@ -87,6 +87,13 @@ import { driverOf } from './browser-drive.mjs';
 import { MIN_ZOOM_LEVEL, macButtonsAt, windowsButtonsHeight } from './titlebar.mjs';
 import { windowRect } from './page-zoom.mjs';
 
+const verification = verificationProfile();
+const IDENTITY = verification ? { ...defaultIdentity, ...verification } : defaultIdentity;
+if (verification) {
+  mkdirSync(verification.userData, { recursive: true });
+  process.env.BOBBYFILM_API_URL = 'http://127.0.0.1:' + verification.communityPort;
+  process.env.BOBBYFILM_COMMUNITY_MODE = 'local';
+}
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const mac = process.platform === 'darwin';
 const windows = process.platform === 'win32';
@@ -193,8 +200,8 @@ const links = createLinks({
   },
 }, SCHEME);
 const devArgs = process.defaultApp && process.argv[1] ? [process.execPath, [resolve(process.argv[1])]] : [];
-if (SCHEME) app.setAsDefaultProtocolClient(SCHEME, ...devArgs);
-if (SCHEME !== PROTOCOL && app.isDefaultProtocolClient(PROTOCOL, ...devArgs)) app.removeAsDefaultProtocolClient(PROTOCOL, ...devArgs);
+if (!verification && SCHEME) app.setAsDefaultProtocolClient(SCHEME, ...devArgs);
+if (!verification && SCHEME !== PROTOCOL && app.isDefaultProtocolClient(PROTOCOL, ...devArgs)) app.removeAsDefaultProtocolClient(PROTOCOL, ...devArgs);
 app.on('open-url', (event, url) => { event.preventDefault(); links.came(url); });
 links.came(linkFromArgv(process.argv, SCHEME));
 
@@ -1370,7 +1377,7 @@ async function editorBusy() {
 async function start() {
   launched('cold start');
   launched('app ready');
-  if (process.platform === 'win32') {
+  if (!verification && process.platform === 'win32') {
     /* the launch after an update: the new version running counts until its window is up (desktop:hello below); one
        that does not get there twice in a row is put back to the version kept before it (update-recovery.mjs) */
     const recovery = noteLaunch(DATA, { version: app.getVersion() });
@@ -1387,6 +1394,7 @@ async function start() {
   /* updates (updates.mjs): Restart waits while an agent's turn runs or Editor exports, either would be lost */
   ({ startUpdates } = await import('./updates.mjs'));
   updates = startUpdates({
+    isolated: Boolean(verification),
     dataDir: DATA,
     productName: PRODUCT_NAME,
     getWindow: () => win,
@@ -1411,6 +1419,46 @@ async function start() {
   const launch = await updates.installAtLaunch({ language: state.language });
   if (launch.installing) { launched('installing an update first'); return; }
   launched('update to install looked for');
+  launched('before window creation');
+
+  const display = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1480, display.width);
+  const height = Math.min(920, display.height);
+  const fallback = { x: display.x + Math.round((display.width - width) / 2), y: display.y + Math.round((display.height - height) / 2), width, height };
+  const bounds = placeOnDisplays(state.bounds, screen.getAllDisplays(), fallback);
+
+  win = new BaseWindow({
+    ...bounds,
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
+    show: false,
+    title: PRODUCT_NAME,
+    backgroundColor: BACKGROUND[theme],
+    /* the 14 px buttons 10 px below the window's 1 px outline and 10 px above the bar's line (Editor's
+       DESKTOP_TITLEBAR_HEIGHT, 36), 11 px in from the outline at the left; moved as the page is zoomed (desktop:zoom) */
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: macButtonsAt(titlebarZoom) } : {}),
+    /* Windows: no title bar either; its own buttons drawn over Editor's top bar, at its right, in its colors */
+    ...(windows ? { titleBarStyle: 'hidden', titleBarOverlay: overlayColours(theme), autoHideMenuBar: true, icon: here('../build/icon.png') } : {}),
+    ...(!mac && !windows ? { autoHideMenuBar: true, icon: here('../build/icon.png') } : {}),
+  });
+  if (state.maximized) win.maximize();
+  launch.dismiss();
+  /* Show the window and paint the splash before the rest of the shell (Browser, IPC, menu, tray) is wired up:
+     those registrations do not paint the first frame and only compete with it for CPU. */
+  launched('before window show');
+  win.show();
+  launched('window visible');
+  launched('window shown');
+  if (!bootView && win && !quitting) {
+    bootView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    bootView.setBackgroundColor(BACKGROUND[theme]);
+    win.contentView.addChildView(bootView);
+    const fitBoot = () => { if (!win || win.isDestroyed() || !bootView) return; const b = contentDimensions(); bootView.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
+    fitBoot();
+    win.on('resize', fitBoot);
+    void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
+  }
+
   /* Windows' registered apps are read after the first frame: the initial query spawns three cmd.exe / reg.exe
      processes and competes with window creation and Editor startup. Callers that need the list await it on demand. */
 
@@ -1430,12 +1478,14 @@ async function start() {
   const communityAddress = applyCommunityUrl();
   /* The window does not wait for the Community service to answer: it comes up beside the window, and the watcher
      below starts it again if it dies. Waiting for it here held the first visible frame back by up to 2 s. */
-  void ensureCommunityService({ address: communityAddress, node: appNode, log }).then((service) => {
-    communityChild = service.child ?? null;
+  const community = { address: communityAddress, node: appNode, log, dataDir: verification?.communityData };
+  void ensureCommunityService(community).then((service) => {
+    if (quitting) stopCommunityService(service.child);
+    else communityChild = service.child ?? null;
   }).catch((error) => { log(`community: could not start: ${error?.message ?? error}\n`); });
   /* the service is watched while the app runs: one that died is started again, so the community panels do not stay
      empty until the app is restarted */
-  communityWatch = watchCommunityService({ address: communityAddress, node: appNode, log }, { isAlive: () => !quitting });
+  communityWatch = watchCommunityService(community, { isAlive: () => !quitting });
 
   /* Portable git shipped inside the installer (release.mjs): version history works on a computer with no git
      installed, and the `bobbyfilm` command uses the same program. */
@@ -1446,6 +1496,7 @@ async function start() {
       BOBBYFILM_HOME: EDITOR_HOME,
       /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
       BOBBYFILM_USER_DATA: DATA,
+      ...(verification ? { BOBBYFILM_EXPORTS: verification.exports } : {}),
       /* an update replaces the Mac app whole and the Windows installer replaces the shipped templates, so nothing of
          the person's is kept inside the installation (locations.mjs; projects.mjs copies a template out of it before
          opening it) */
@@ -1497,49 +1548,11 @@ async function start() {
     target.PATH = merged.join(PATH_SEP);
     Object.assign(target, browsers);
     if (ownGit) target.BOBBYFILM_GIT = ownGit;
+    if (ownFfmpeg) target.BOBBYFILM_FFMPEG_DIR = ownFfmpeg;
   };
   withRuntime(env);
   launched('runtime environment ready');
 
-  launched('before window creation');
-
-  const display = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(1480, display.width);
-  const height = Math.min(920, display.height);
-  const fallback = { x: display.x + Math.round((display.width - width) / 2), y: display.y + Math.round((display.height - height) / 2), width, height };
-  const bounds = placeOnDisplays(state.bounds, screen.getAllDisplays(), fallback);
-
-  win = new BaseWindow({
-    ...bounds,
-    minWidth: WINDOW_MIN.width,
-    minHeight: WINDOW_MIN.height,
-    show: false,
-    title: PRODUCT_NAME,
-    backgroundColor: BACKGROUND[theme],
-    /* the 14 px buttons 10 px below the window's 1 px outline and 10 px above the bar's line (Editor's
-       DESKTOP_TITLEBAR_HEIGHT, 36), 11 px in from the outline at the left; moved as the page is zoomed (desktop:zoom) */
-    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: macButtonsAt(titlebarZoom) } : {}),
-    /* Windows: no title bar either; its own buttons drawn over Editor's top bar, at its right, in its colors */
-    ...(windows ? { titleBarStyle: 'hidden', titleBarOverlay: overlayColours(theme), autoHideMenuBar: true, icon: here('../build/icon.png') } : {}),
-    ...(!mac && !windows ? { autoHideMenuBar: true, icon: here('../build/icon.png') } : {}),
-  });
-  if (state.maximized) win.maximize();
-  launch.dismiss();
-  /* Show the window and paint the splash before the rest of the shell (Browser, IPC, menu, tray) is wired up:
-     those registrations do not paint the first frame and only compete with it for CPU. */
-  launched('before window show');
-  win.show();
-  launched('window visible');
-  launched('window shown');
-  if (!bootView && win && !quitting) {
-    bootView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
-    bootView.setBackgroundColor(BACKGROUND[theme]);
-    win.contentView.addChildView(bootView);
-    const fitBoot = () => { if (!win || win.isDestroyed() || !bootView) return; const b = contentDimensions(); bootView.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
-    fitBoot();
-    win.on('resize', fitBoot);
-    void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
-  }
   /* Late modules: the splash frame is already on screen, so compile the heavy chat/agent/connector/update
      dependency graphs now instead of holding the first visible frame back for them. */
   const [chatIpcMod, connectorsMod, agentsMod] = await Promise.all([
@@ -2173,7 +2186,7 @@ async function start() {
     openCommand: openAgentUpdate, openLink: (url) => openWeb(url),
     openDesktop: () => updates?.manualCheck?.(menuLanguage),
   });
-  agentUpdates.start();
+  if (!verification) agentUpdates.start();
   const agentHandle = (channel, fn) => ipcMain.handle(channel, (event, opts) => {
     if (!fromPage(event)) throw new Error('not the window\'s page');
     return fn(opts ?? {});

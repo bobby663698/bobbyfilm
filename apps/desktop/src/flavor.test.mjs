@@ -48,3 +48,21 @@ test('a lane of the dev app shares nothing but the library with the dev app or a
   assert.equal(sound.library, null);
   assert.equal(sound.sharedHome, join(homedir(), '.bobbyfilm'));
 });
+
+test('a separate verification run cannot share the release profile or its ports', async () => {
+  const { verificationProfile } = await import('./flavor.mjs');
+  assert.equal(verificationProfile({}), null);
+  const root = join(homedir(), 'bf-qa-local');
+  const profile = verificationProfile({ BOBBYFILM_QA_ROOT: root, BOBBYFILM_QA_PORT: '20560' });
+  assert.equal(profile.editorPort, 20560);
+  assert.equal(profile.communityPort, 20563);
+  for (const dir of ['userData', 'editorHome', 'library', 'sharedHome', 'exports', 'communityData']) {
+    assert.ok(profile[dir].startsWith(join(root, '/')));
+  }
+  for (const bad of ['', '4747', '4510', '9222', 'NaN', '65533']) {
+    assert.throws(() => verificationProfile({ BOBBYFILM_QA_ROOT: root, BOBBYFILM_QA_PORT: bad }));
+  }
+  for (const path of ['relative', homedir(), join(root, '..', 'home')]) {
+    assert.throws(() => verificationProfile({ BOBBYFILM_QA_ROOT: path, BOBBYFILM_QA_PORT: '20560' }));
+  }
+});

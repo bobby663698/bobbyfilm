@@ -9,7 +9,7 @@
  * logs/updates.log has what happened, state and versions only: no URLs, no messages from the feed's host.
  */
 import { BrowserWindow, app, autoUpdater as nativeUpdater, dialog, nativeTheme, powerMonitor, session } from 'electron';
-import electronUpdater from 'electron-updater';
+import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { appendFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -21,19 +21,17 @@ import { UPDATE_CHANNELS, readUpdateChannel, useUpdateChannel, writeUpdateChanne
 import { createManualUpdateCheck } from './update-menu.mjs';
 import { scheduleUpdateChecks } from './update-schedule.mjs';
 
-const { autoUpdater } = electronUpdater;
-
 /**
- * @param {{ dataDir: string, productName: string, getWindow: () => Electron.BaseWindow | null,
+ * @param {{ isolated?: boolean, dataDir: string, productName: string, getWindow: () => Electron.BaseWindow | null,
  *           onState: (state: object) => void,
  *           prepareRestart: () => Promise<{ ok: true } | { ok: false, error: string }>,
  *           beforeInstall: () => Promise<void> }} options
  * `prepareRestart` refuses a restart that would lose work; `beforeInstall` stops what quitting would otherwise stop,
  * so the quit Squirrel starts goes straight through.
  */
-export function startUpdates({ dataDir, productName, getWindow, onState, prepareRestart, beforeInstall }) {
+export function startUpdates({ isolated = false, dataDir, productName, getWindow, onState, prepareRestart, beforeInstall }) {
   /* run from source, or built with no update feed (electron-builder writes app-update.yml only with one) */
-  if (!app.isPackaged || !existsSync(join(process.resourcesPath, 'app-update.yml'))) {
+  if (isolated || !app.isPackaged || !existsSync(join(process.resourcesPath, 'app-update.yml'))) {
     /* `off`: this build never updates (Settings → About says so) */
     const off = { status: 'off', version: app.getVersion(), channel: 'stable', availableVersion: null, progress: 0, checkedAt: null, error: null };
     return {
@@ -42,6 +40,8 @@ export function startUpdates({ dataDir, productName, getWindow, onState, prepare
       channel: () => 'stable', setChannel: () => {}, close: () => {},
     };
   }
+  // Offline releases never need to load the updater graph on the first frame.
+  const { autoUpdater } = createRequire(import.meta.url)('electron-updater');
   autoUpdater.logger = null;
   /* electron-updater asks through its own session, which follows the system proxy; a check the proxy times out on
      is tried once more without it (checkWithDirectFallback), and the download then goes the same way */
