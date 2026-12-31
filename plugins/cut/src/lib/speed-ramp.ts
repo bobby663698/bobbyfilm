@@ -26,7 +26,6 @@ export interface SpeedRampInput {
 }
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
-const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 
 export interface SpeedRampPlan {
   ok: true;
@@ -71,29 +70,47 @@ export function planSpeedRampOps(model: EditModel, clipId: string, ramp: SpeedRa
   const oldLen = c.endMs - c.startMs;
   const delta = curve.duration * 1000 - oldLen;
   const ops: Op[] = [];
+  const start = c.startMs / 1000;
+  const following = found.track.clips.filter(other => other.id !== clipId && other.startMs >= c.endMs - 1e-6);
+  const ripple = ramp.ripple !== false && Math.abs(delta) > 0.5;
+  const nextAt = (ms: number) => ripple ? r3((ms + delta) / 1000) : ms / 1000;
+  const touching = following.find(other => Math.abs(other.startMs - c.endMs) < 1e-6);
+  if (ramp.ripple === false && following.some(other => other.startMs < c.startMs + curve.duration * 1000 - 1e-6)) {
+    return { ok: false, reason: 'OVERLAP' };
+  }
+  // A split can carry exact times. A separate move rounds its destination to milliseconds,
+  // leaving samples such as 2/30 between two pieces. Give both sides the same boundary.
+  const boundary = (t: number) => {
+    const abs = start + t;
+    const frame = Math.round(abs * fps) / fps;
+    return Math.abs(frame - abs) <= 4 * Number.EPSILON * Math.max(1, abs) ? frame : abs;
+  };
+  const end = touching && ramp.ripple !== false ? nextAt(touching.startMs) : boundary(curve.duration);
+  const speedOf = (i: number) => {
+    const seg = segments[i]!;
+    // The following clip still moves on the millisecond clock. Fit just the final piece to that cut.
+    const until = i === segments.length - 1 ? end : boundary(seg.end);
+    const speed = (seg.to - seg.from) / (until - boundary(seg.t));
+    return speed === 1 ? null : Math.min(SPEED_CURVE_MAX, Math.max(SPEED_CURVE_MIN, speed));
+  };
+  const used = new Set(model.flatMap(track => track.clips.map(clip => clip.id)));
   let current = clipId;
-  const speedOf = (v: number) => Math.abs(v - 1) > 1e-4 ? r4(v) : null;
+  let suffix = 0;
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i]!;
-    const rightId = `${clipId}-r${i + 1}`;
-    const restEnd = segments.at(-1)!.to;
+    let rightId: string;
+    do rightId = `${clipId}-r${++suffix}`; while (used.has(rightId));
     ops.push({
-      op: 'split', clip: current,
-      left: { time: [r3(seg.from), r3(seg.to)], speed: speedOf(seg.speed) },
-      right: { time: [r3(seg.to), r3(restEnd)], speed: speedOf(segments[i + 1]!.speed) },
+      op: 'split', clip: current, frameCut: fps,
+      left: { time: [seg.from, seg.to], speed: speedOf(i) },
+      right: { at: boundary(seg.end), time: [seg.to, srcOut], speed: speedOf(i + 1) },
       rightId,
     });
-    /* the right half inherits `at` from the clip it was split off; place it at the next frame boundary */
-    ops.push({ op: 'move', clip: rightId, at: r3((c.startMs + seg.end * 1000) / 1000) });
     current = rightId;
   }
-  const last = segments.at(-1)!;
-  ops.push({ op: 'props', edits: [{ clip: current, prop: 'speed', value: speedOf(last.speed) }] });
-  if (ramp.ripple !== false && Math.abs(delta) > 0.5) {
-    for (const other of found.track.clips) {
-      if (other.id === clipId || other.startMs < c.endMs - 1) continue;
-      ops.push({ op: 'move', clip: other.id, at: r3((other.startMs + delta) / 1000) });
-    }
+  ops.push({ op: 'props', edits: [{ clip: current, prop: 'speed', value: speedOf(segments.length - 1) }] });
+  if (ripple) {
+    for (const other of following) ops.push({ op: 'move', clip: other.id, at: nextAt(other.startMs) });
   }
   const map = (oldFilmSec: number): number => curve.timeAt(srcIn + oldFilmSec * before);
   return {
