@@ -37,4 +37,3 @@ test('reject repeated, retimed or hidden source use and honour the open end of a
   for(const changed of [{speed:2},{reverse:true as const},{disabled:true as const},{attrs:{'data-speed-ramp':'linear'}}])
     assert.equal(sourceLocation('one','r1',{tracks:[{clips:[{...clip,...changed}]}]},src,11),null);
 });
-

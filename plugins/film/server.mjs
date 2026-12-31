@@ -551,12 +551,12 @@ export default (editor) => {
     });
   };
   // Only the server-built, revision-bound color candidate can enter the temporary preview queue.
-  const batchRefine = createBatchRefine(editor, snapshots, async ({ project, rev, candidate, range, signal }) => {
+  const batchRefine = createBatchRefine(editor, snapshots, async ({ project, rev, candidate, range, frameMs, signal }) => {
     /** @param {string} [timeline] */
     const frame = async (timeline) => {
       let b64 = '';
       await exports.selectionPreview(project, { kind: 'video', range, shortEdge: 360 }, rev, signal, async file => {
-        const jpeg = await reviewFrameJpeg(file, Math.min(400, (range[1] - range[0]) * 400), 360);
+        const jpeg = await reviewFrameJpeg(file, frameMs, 360);
         if (jpeg) b64 = jpeg.toString('base64');
       }, timeline);
       if (!b64) throw new editor.HttpError(422, 'No comparison frame');

@@ -178,7 +178,11 @@ test('current clip uses the same half-open millisecond and frame boundaries as F
     for(const [atMs,id,end] of [[300,'two',1.3],[299,'one',0.3]]){
       const p=await preview('current-clip',['p'],'提亮10%',atMs);
       assert.deepEqual(p.ready,['p']);
-      assert.deepEqual(samples.at(-1).range,[atMs/1000,end]);
+      assert.equal(p.atMs,atMs);
+      assert.deepEqual(samples.at(-1).range,[atMs===299?0.2:0.3,end]);
+      assert.equal(samples.at(-1).frameMs,atMs===299?40:400);
+      const [from,to]=samples.at(-1).range;
+      assert.ok(Math.round(to*30)>Math.round(from*30));
       const row=(await confirm(p)).items[0];
       assert.equal(row.status,'applied');assert.equal(row.count,1);
       const changed=await text('p');
@@ -188,4 +192,32 @@ test('current clip uses the same half-open millisecond and frame boundaries as F
       assert.equal(await text('p'),source);
     }
   }
+});
+
+test('at the last millisecond the comparison window cannot borrow a neighbouring or overlapping frame',async t=>{
+  const {preview,file,text,samples,confirm,service}=await setup(t);
+  const source='<section><video id="one" at="0.1" src="take.mp4#t=0,0.2"></video>'+
+    '<video id="two" at="0.3" src="take.mp4#t=0,1"></video></section>\n'+
+    '<section locked><video id="under" src="take.mp4#t=0,0.24"></video></section>\n';
+  await writeFile(file('p'),source);
+  const p=await preview('current-clip',['p'],'提亮10%',299);
+  assert.equal(p.atMs,299);
+  assert.deepEqual(p.ready,['p']);
+  const [from,to]=samples.at(-1).range;
+  assert.deepEqual([Math.round(from*30),Math.round(to*30)],[8,9]);
+  assert.equal(samples.at(-1).frameMs,0);
+  assert.ok(from>=0.24 && to<=0.3);
+  const row=(await confirm(p)).items[0];
+  assert.equal(row.status,'applied');assert.equal(row.count,1);
+  const edited=await text('p');
+  assert.match(edited,/id="one"[^>]*--fx-brightness/);
+  assert.equal((edited.match(/--fx-brightness/g)??[]).length,1);
+  await service.undo({id:'p',receipt:row.receipt});
+  assert.equal(await text('p'),source);
+  const subframe=source.replace('0,0.24','0,0.29');
+  await writeFile(file('p'),subframe);
+  const blocked=await preview('current-clip',['p'],'提亮10%',299);
+  assert.equal(blocked.token,null);
+  assert.equal(samples.length,1);
+  assert.equal(await text('p'),subframe);
 });

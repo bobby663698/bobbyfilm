@@ -57,7 +57,7 @@ async function checkApproval(at) {
 }
 
 /** @param {any} editor @param {ReturnType<typeof import('./assist-refine-writes.mjs').createRefineWrites>} snapshots
- * @param {(data: {project:any, rev:string, candidate:string, range:[number,number], signal:AbortSignal})=>Promise<{before:string,after:string}>} sample */
+ * @param {(data: {project:any, rev:string, candidate:string, range:[number,number], frameMs:number, signal:AbortSignal})=>Promise<{before:string,after:string}>} sample */
 export function createBatchRefine(editor, snapshots, sample) {
   /** @type {Map<string, Promise<void>>} */
   const queue = new Map();
@@ -122,10 +122,14 @@ export function createBatchRefine(editor, snapshots, sample) {
     // Use the source rows: a flattened clip loses visibility, disablement, sound-only and frame-cut flags.
     // Track muting affects sound only. A locked picture still occupies its time on the stage.
     const playhead=atMs===null?null:atMs/1000;
+    let previousEnd=0, nextStart=Infinity;
     const clips=before.value.tracks.flatMap(track=>track.hidden ? [] : track.clips.flatMap(clip=>{
       if(clip.disabled || kindOf(clip)!=='video')return [];
       const start=clip.at??0, end=refineClipEnd(clip);
-      if(playhead!==null && (playhead<start || playhead>=end))return [];
+      if(playhead!==null) {
+        if(end<=playhead) { previousEnd=Math.max(previousEnd,end); return []; }
+        if(start>playhead) { nextStart=Math.min(nextStart,start); return []; }
+      }
       const locked=track.locked===true || ('locked' in clip && clip.locked===true);
       return [{id:clip.id,src:clip.src,start,end,locked}];
     }));
@@ -139,14 +143,23 @@ export function createBatchRefine(editor, snapshots, sample) {
     if(!plan.ok || !plan.affected || plan.unknown.length || plan.failed.length)throw refused('failed');
     const first=targets.find(c=>plan.affectedClipIds.includes(c.id));
     if(!first)throw refused('empty');
-    const start=playhead??first.start;
-    const range=/** @type {[number,number]} */([start,Math.min(first.end,start+1)]);
+    // Only shift the comparison, never the edit. Film rounds both render bounds at 30 fps.
+    // At 299 ms with a 300 ms cut both round to 9. Back up within this same clear interval
+    // for a few frames, never across another visible picture, even one on a locked track.
+    const fps=30, atTime=playhead??first.start;
+    const lower=Math.max(previousEnd,first.start), end=Math.min(nextStart,first.end,atTime+1);
+    const earliest=Math.ceil(lower*fps), stop=Math.round(end*fps);
+    if(earliest>=stop)throw refused('failed');
+    const from=Math.max(earliest,Math.min(Math.round(atTime*fps),stop-3));
+    const range=/** @type {[number,number]} */([from/fps,end]);
+    // Seek inside the actual rendered selection. A one-frame file only has a picture at 0.
+    const frameMs=stop-from===1?0:Math.min(400,(stop-from)*400/fps);
     const sources=[...new Set(targets.filter(c=>plan.affectedClipIds.includes(c.id)).map(c=>c.src))];
     const media=await videoIdentity(at,sources);
     if(expected && expected.media!==media) throw refused('conflict');
     const target={id,at,atMs,rev:before.rev,count:plan.affected,locked:clips.length-targets.length,sources,media};
     if(expected && expected.count!==target.count) throw refused('conflict');
-    return {project,before,plan,target,range};
+    return {project,before,plan,target,range,frameMs};
   }
 
   /** @param {any} body @param {AbortSignal} signal */
@@ -175,12 +188,12 @@ export function createBatchRefine(editor, snapshots, sample) {
     for(const id of body.ids) {
       signal.throwIfAborted();
       try {
-        const {project,before,plan,target,range}=await planFor(id,values,undefined,atMs);
+        const {project,before,plan,target,range,frameMs}=await planFor(id,values,undefined,atMs);
         if(seen.has(target.at))throw refused('conflict');
         seen.add(target.at);
         if(!pair) {
           const candidate=filmHtml(plan.candidate,before.text);
-          pair=await sample({project,rev:target.rev,candidate,range,signal});
+          pair=await sample({project,rev:target.rev,candidate,range,frameMs,signal});
         }
         targets.push(target);
         items.push({id,status:'ready',count:target.count,locked:target.locked});

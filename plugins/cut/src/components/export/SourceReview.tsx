@@ -160,4 +160,3 @@ function ReviewPlayer({projectId,path,url,onLocate}:Props & {path:string;url:str
     </section>
   </div>;
 }
-
