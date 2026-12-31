@@ -816,9 +816,11 @@ test("a word for cmd.exe keeps its % as it is: no variable's value is put in its
   const { join } = await import('node:path');
   /* a shim as npm writes one: it hands its words on to a program, which says what it was given */
   const shim = join(mkdtempSync(join(tmpdir(), 'of shim ')), 'echo.cmd');
-  writeFileSync(shim, `@"${process.execPath}" -e "console.log(JSON.stringify(process.argv.slice(1)))" %*\r\n`);
+  // Keep the script ASCII even when the packaged Node path contains Chinese characters.
+  writeFileSync(shim, `@"%OF_TEST_NODE%" -e "console.log(JSON.stringify(process.argv.slice(1)))" %*\r\n`);
   const words = ['50% of %PATH%', 'open "film"', '%USERNAME%'];
-  const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[shim, ...words].map(winArg).join(' ')}"`], { encoding: 'utf8', windowsVerbatimArguments: true, windowsHide: true });
+  const r = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[shim, ...words].map(winArg).join(' ')}"`], { env: { ...process.env, OF_TEST_NODE: process.execPath }, encoding: 'utf8', windowsVerbatimArguments: true, windowsHide: true });
+  assert.equal(r.status, 0, r.error?.message || r.stderr);
   assert.deepEqual(JSON.parse(r.stdout.trim()), words);
 });
 

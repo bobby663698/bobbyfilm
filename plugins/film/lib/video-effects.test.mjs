@@ -1,7 +1,8 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,26 @@ const cached = existsSync(fileURLToPath(new URL('models/vision/person.tflite', i
 const optionalHome = join(editorHomeDir(), 'cache/vision/1');
 const testHome = mkdtempSync(join(tmpdir(), 'bf-effects-home-'));
 process.env.BOBBYFILM_HOME = testHome;
-process.on('exit', () => rmSync(testHome, { recursive: true, force: true }));
+// A CLI render can launch a persistent Editor. Close only the service started for this test.
+after(async () => {
+  const marker = join(testHome, 'run.json');
+  if (existsSync(marker)) {
+    const { origin, key } = JSON.parse(readFileSync(marker, 'utf8'));
+    assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    const health = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(5000) }).then((r) => r.json());
+    assert.equal(health.product, 'bobbyfilm-editor');
+    assert.equal(health.home, createHash('sha256').update(testHome).digest('hex'));
+    assert.ok(!health.app);
+    const closed = await fetch(origin + '/api/quit', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-editor-key': key },
+      body: JSON.stringify({ whenIdle: true }), signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(closed.status, 200);
+    for (let i = 0; i < 100 && existsSync(marker); ++i) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!existsSync(marker), 'test Editor must remove its run file before cleanup');
+  }
+  rmSync(testHome, { recursive: true, force: true, maxRetries: 3 });
+});
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
 test('real person segmentation is shared by exact frames, backward seeks, preview, compare and reset', {
