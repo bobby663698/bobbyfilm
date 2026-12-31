@@ -95,7 +95,10 @@ test('a connector on and signed in is the app\'s own agent\'s: Pi calls its tool
     await svc.close();
     /* Windows will not remove a folder a process still works in */
     await session.ended();
-    rmSync(cwd, { recursive: true, force: true });
-    rmSync(prefsHome, { recursive: true, force: true });
+    // Windows may hold the last session file briefly after child exit. Retry only removal
+    // of our two private temporary fixtures, retaining failure if the lock persists.
+    for (const dir of [cwd, prefsHome]) {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+    }
   }
 });
