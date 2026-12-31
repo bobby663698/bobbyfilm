@@ -394,6 +394,7 @@ export const FilmInspector = React.memo(function FilmInspector({
           <ClipPanel
             key={clip.id}
             block={clip}
+            ramp={locked || clip.reverse ? null : (speedRampOf?.([clip]) ?? null)}
             onMain={mainTrack != null && parseFilmDocLoc(clip.loc ?? '')?.track === mainTrack}
             {...(speedFloorOf ? { speedFloor: speedFloorOf(clip) } : {})}
             geometry={geometry && geometry.kind === 'clip' && geometry.loc === clip.loc ? geometry : null}
@@ -427,7 +428,6 @@ export const FilmInspector = React.memo(function FilmInspector({
           <MultiClipPanel
             blocks={many}
             {...(manySpeedOf ? { manySpeedOf } : {})}
-            {...(speedRampOf ? { speedRampOf } : {})}
             onEdit={onEditClips}
             stage={stageSize}
             {...(fades ? { fades } : {})}
@@ -1471,7 +1471,7 @@ function clipsLook(
  * can only be looked at.
  */
 function ClipPanel({
-  block, onMain, speedFloor, geometry, stage, onEdit, onPreviewClip, onAnimate, pageChangesOf, replaceEntries, onChangeVoice, onReselect, templateSection, motionSection, clipLookOf, onPreviewLook, onStartCrop, onEditMask, maskAsk,
+  block, onMain, speedFloor, ramp, geometry, stage, onEdit, onPreviewClip, onAnimate, pageChangesOf, replaceEntries, onChangeVoice, onReselect, templateSection, motionSection, clipLookOf, onPreviewLook, onStartCrop, onEditMask, maskAsk,
   onMaskAsked, fades, volumeKeys, playhead, propsHostOf, motion, fps = 30, visionStatus, visionPortrait, visionPreview, steadyStatus, colorHost,
 }: {
   colorHost?: ColorHost;
@@ -1497,6 +1497,7 @@ function ClipPanel({
   onMain: boolean;
   /** How slow its speed can go without the magnet (FilmInspector speedFloorOf). */
   speedFloor?: number;
+  ramp: SpeedRampTarget | null;
   geometry?: StageGeometry | null;
   /** The film's stage: with the clip's own size, where it lands when it is not on screen to measure. */
   stage: { w: number; h: number };
@@ -1668,7 +1669,7 @@ function ClipPanel({
               )}
             </>
           ) : null}
-          {block.anchor?.move || block.anchor?.resize === 'end' ? <TimingSection t={t} block={block} onMain={onMain} {...(speedFloor != null ? { speedFloor } : {})} {...(onReselect ? { onReselect } : {})} commit={commit} /> : null}
+          {block.anchor?.move || block.anchor?.resize === 'end' ? <TimingSection t={t} block={block} onMain={onMain} ramp={ramp} {...(speedFloor != null ? { speedFloor } : {})} {...(onReselect ? { onReselect } : {})} commit={commit} /> : null}
           {blockHasVolume(block) ? (() => {
             const voice = onChangeVoice && canChangeVoice(block) ? (
               <button type="button" data-change-voice-open="" onClick={() => onChangeVoice(block)}
@@ -1778,12 +1779,13 @@ function ReplaceButton({ block, entries, t }: { block: TimelineBlock; entries: (
  * `at` is written the way dragging writes it, from the parent window; `end` is `in point + length` in source time
  * when there is an in point, else (a still) the right edge in the parent window.
  */
-function TimingSection({ t, block, onMain, speedFloor, onReselect, commit }: {
+function TimingSection({ t, block, onMain, speedFloor, ramp, onReselect, commit }: {
   t: T;
   block: TimelineBlock;
   onMain: boolean;
   /** How slow its speed can go without the magnet, the clips linked to it counted (FilmInspector speedFloorOf). */
   speedFloor?: number;
+  ramp: SpeedRampTarget | null;
   /** Another part of its file, picked on the whole file (ReselectDialog): the button under the source bar. */
   onReselect?: (block: TimelineBlock) => void;
   commit: (edits: ClipEdit[]) => Promise<string | null> | void;
@@ -1923,6 +1925,7 @@ function TimingSection({ t, block, onMain, speedFloor, onReselect, commit }: {
           onCommit={(next) => commit([{ loc, prop: 'speed', value: next, from: k }])}
         />
       ) : null}
+      {canSpeed && ramp ? <SpeedRampSection t={t} sourceMs={ramp.sourceMs} onApply={ramp.onApply} /> : null}
       {canReverse ? <InspectorToggle label={t('plugin.cut.inspector.reverse')} on={reverse} disabled={writingReverse}
         onChange={(next) => { void changeReverse(next); }} /> : null}
       {wholeFile ? (
@@ -2354,12 +2357,10 @@ function placedOf(block: TimelineBlock, stage: { w: number; h: number }): Placed
  * "Mixed" where they differ.
  */
 function MultiClipPanel({
-  blocks, manySpeedOf, speedRampOf, onEdit, stage, clipLookOf, onPreviewLook, fades, templateSection, colorHost,
+  blocks, manySpeedOf, onEdit, stage, clipLookOf, onPreviewLook, fades, templateSection, colorHost,
 }: {
   /** Their speed, set on all of them at once (FilmInspector manySpeedOf). */
   manySpeedOf?: (blocks: readonly TimelineBlock[]) => ManySpeed | null;
-  /** One clip's speed curve (FilmInspector speedRampOf). */
-  speedRampOf?: (blocks: readonly TimelineBlock[]) => SpeedRampTarget | null;
   colorHost?: ColorHost;
   fades?: ReadonlyMap<string, FadeMs>;
   templateSection?: (blocks: readonly TimelineBlock[]) => React.ReactNode;
@@ -2394,7 +2395,6 @@ function MultiClipPanel({
   const volume = volumeAll && blocks.every((b) => linearVolumeOf(b) === linearVolumeOf(blocks[0]!)) ? linearVolumeOf(blocks[0]!) : MIXED;
   /* the magnet and linkage decide what follows the clips: worked out again when they are switched */
   const { magnet, linkage } = useTimelinePrefs();
-  const ramp = React.useMemo(() => speedRampOf?.(blocks) ?? null, [speedRampOf, blocks]);
   const speeds = React.useMemo(
     () => (onEdit && manySpeedOf ? manySpeedOf(blocks) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read through readTimelinePrefs by manySpeedOf
@@ -2514,7 +2514,6 @@ function MultiClipPanel({
           ) : null}
         </Section>
       ) : null}
-      {ramp && blocks.length === 1 ? <SpeedRampSection t={t} sourceMs={ramp.sourceMs} onApply={ramp.onApply} /> : null}
       {onEdit && blocks.every((b) => b.clipId && b.loc && parseFilmDocLoc(b.loc) != null) ? <FadeSection t={t} blocks={blocks} fades={fades} commit={commit} /> : null}
       {look ? (
         <>
