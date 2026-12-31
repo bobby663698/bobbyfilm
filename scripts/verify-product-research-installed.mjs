@@ -74,6 +74,7 @@ const call = async (path, body) => {
 };
 
 const scan = await call('/product-research', {
+  relations:{'assets/Lady_Dior_本件.png':'this_item','assets/Lady_Dior_同款.png':'same_model_other'},
   action: 'scan',
   transcript: '这是一款 Lady Dior 中号包，先看本件实拍，再看同款对比',
   cues: [{ start: 1.5, end: 3, text: '这是一款 Lady Dior 中号包' }],
