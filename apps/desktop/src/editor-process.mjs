@@ -25,13 +25,14 @@
  * With them, Editor's key lives in memory only (run.json names the agents' key: `keepKey`) and the person's service
  * keys are sealed in providers.json with the vault (the `bobbyfilm` package's keys.mjs).
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { startEditor, vaultSealer } from 'bobbyfilm/server';
 import { desktopAccount } from 'bobbyfilm/desktop-account';
-import { launch } from 'bobbyfilm/browser';
+import { beginHeadlessInstallation, launch } from 'bobbyfilm/browser';
+import { watchEditorTools } from './editor-tools.mjs';
 import { recordProblem } from 'bobbyfilm/problems';
 import { nodeProgram } from 'bobbyfilm/node-program';
 
@@ -50,11 +51,12 @@ const secrets = new Promise((resolve) => {
 });
 
 let editor = null;
+let tools = null;
 let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  await editor?.close().catch(() => {});
+  await Promise.allSettled([tools?.stop(), editor?.close()]);
   process.exit(0);
 }
 /** the folders the chat's agents are working in, as the main process last told */
@@ -142,21 +144,11 @@ try {
   process.exit(1);
 }
 
-send({ type: 'ffmpeg', found: ['ffmpeg', 'ffprobe'].every((bin) => !spawnSync(bin, ['-version'], { stdio: 'ignore', windowsHide: true }).error) });
-
-/* Editor draws pages' pictures in Playwright's headless browser: download it once, the first time (about 100 MB) */
-try {
-  await (await launch()).close();
-  send({ type: 'browser', state: 'ready' });
-} catch (e) {
-  if (!/Executable doesn't exist/.test(e?.message ?? '')) send({ type: 'browser', state: 'failed', message: e?.message ?? String(e) });
-  else {
-    send({ type: 'browser', state: 'downloading' });
-    const bobbyfilm = dirname(createRequire(import.meta.url).resolve('bobbyfilm/package.json'));
-    const cli = join(dirname(createRequire(join(bobbyfilm, 'package.json')).resolve('playwright-core/package.json')), 'cli.js');
-    const node = nodeProgram();
-    const child = spawn(node.command, [node.file(cli), 'install', 'chromium-headless-shell'], { env: node.env, stdio: 'ignore', windowsHide: true });
-    child.once('exit', (code) => send(code === 0 ? { type: 'browser', state: 'ready' } : { type: 'browser', state: 'failed', message: `the download stopped (${code})` }));
-    child.once('error', (error) => send({ type: 'browser', state: 'failed', message: error.message }));
-  }
+/* Resolve Playwright's installer only if a real launch found the executable missing. */
+function install() {
+  const bobbyfilm = dirname(createRequire(import.meta.url).resolve('bobbyfilm/package.json'));
+  const cli = join(dirname(createRequire(join(bobbyfilm, 'package.json')).resolve('playwright-core/package.json')), 'cli.js');
+  const node = nodeProgram();
+  return spawn(node.command, [node.file(cli), 'install', 'chromium-headless-shell'], { env: node.env, stdio: 'ignore', windowsHide: true });
 }
+if (!stopping) tools = watchEditorTools({ port: editor.port, send, begin: beginHeadlessInstallation, launch, install });
