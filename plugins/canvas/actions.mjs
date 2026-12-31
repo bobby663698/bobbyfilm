@@ -17,6 +17,9 @@
  */
 import { agentWho, ensureEditor, post } from 'bobbyfilm/plugin-command';
 import { addSteps } from './add.mjs';
+import { independentAdds } from './boards.mjs';
+
+export { independentAdds };
 
 /** @typedef {{ project: string | null, cwd: string, say: (line: string) => void }} Context */
 /** @typedef {{ ok: boolean, lines: string[], data?: unknown, usage?: boolean }} Answer */
@@ -34,34 +37,6 @@ const ask = (run, project, ops, base, by, board) =>
 /** @param {any} answer */
 const said = (answer) => [answer?.text ?? answer?.error ?? 'Editor did not say how it went'];
 
-const NOTE_KEYS = ['op', 'kind', 'id', 'text'];
-const FILE_KEYS = ['op', 'kind', 'id', 'path'];
-
-/**
- * Whether `ops` only add new, plain notes or files, which depend on nothing already on the board: the one kind of step
- * that can be laid on a board that moved on without reading it again. Anything else (a change to a node as it was, a
- * removal, a group, a wire, a version, a placement) may collide with what the person did meanwhile.
- * @param {unknown} ops @param {unknown} canvas @returns {boolean}
- */
-export function independentAdds(ops, canvas) {
-  if (!Array.isArray(ops) || !ops.length) return false;
-  const nodes = /** @type {{ nodes?: unknown }} */ (canvas ?? {})?.nodes;
-  if (!Array.isArray(nodes)) return false;
-  const taken = new Set(nodes.map((n) => /** @type {{ id?: unknown }} */ (n)?.id));
-  for (const step of ops) {
-    const op = /** @type {Record<string, unknown>} */ (step);
-    if (!op || typeof op !== 'object' || op.op !== 'add' || (op.kind !== 'note' && op.kind !== 'file')) return false;
-    const allowed = op.kind === 'note' ? NOTE_KEYS : FILE_KEYS;
-    if (Object.keys(op).some((key) => !allowed.includes(key))) return false;
-    if (op.kind === 'note' ? typeof op.text !== 'string' : typeof op.path !== 'string') return false;
-    if (op.id !== undefined) {
-      if (typeof op.id !== 'string' || !op.id || taken.has(op.id)) return false;
-      taken.add(op.id);
-    }
-  }
-  return true;
-}
-
 /**
  * Steps laid on the board through `ask(ops, base, board)`. When the board moved on from `base` (code 3), only steps
  * that are plainly independent of it (independentAdds) are laid on it as it is now, once, on the same board; any other
@@ -72,6 +47,13 @@ export function independentAdds(ops, canvas) {
  * @returns {Promise<{ answer: any, again?: boolean, review?: boolean, reason?: string }>}
  */
 export async function laySteps(ask, ops, base, board) {
+  /* Keep a newer CLI safe even when it talks to an older Editor that allowed blind changes. */
+  if (ops !== undefined && !base && !independentAdds(ops, { nodes: [] })) {
+    return {
+      answer: { ok: false, code: 3, conflict: true, board, text: 'Read the board with `bobbyfilm canvas read`, review your steps and pass its rev as --base.' },
+      review: true, reason: 'missing_base',
+    };
+  }
   let answer = await ask(ops, base, board);
   if (answer?.ok !== false || answer.code !== 3) return { answer };
   /* the same board the steps were for, even if the person has switched to another meanwhile */
@@ -90,16 +72,16 @@ export async function laySteps(ask, ops, base, board) {
  * The board, or steps taken on it, all or none (boards.mjs applyCanvasOps): Editor shows them on the board at once.
  * @param {unknown[] | undefined} ops @param {Context} context @param {string} [base] @param {string} [board] @returns {Promise<Answer>}
  */
-async function board(ops, { project, say }, base, board) {
+async function runBoard(ops, { project, say }, base, board) {
   if (!project) return { ok: false, usage: true, lines: ['the canvas is a project\'s: run it in a film\'s folder; `bobbyfilm open` makes one'] };
   const by = agentWho();
   const run = await ensureEditor(say);
-  const { answer, again, review } = await laySteps((steps, at, on) => ask(run, project, steps, at, by, on), ops, base, board);
+  const { answer, again, review, reason } = await laySteps((steps, at, on) => ask(run, project, steps, at, by, on), ops, base, board);
   if (again) return { ok: false, lines: [...said(answer), 'Nothing was applied: the board changed again meanwhile. Read it again and lay the steps on it as it is.'] };
   if (review) {
     return {
       ok: false,
-      lines: [...said(answer), 'Nothing was applied: these steps depend on the board as it was read, and it changed meanwhile. Read the board again (`bobbyfilm canvas read`) and lay the steps on the board as it is now.'],
+      lines: reason === 'missing_base' ? said(answer) : [...said(answer), 'Nothing was applied. Read the board again (`bobbyfilm canvas read`) and review the steps before applying them with --base.'],
       data: { conflict: true, ...(typeof answer?.rev === 'string' ? { rev: answer.rev } : {}), ...(typeof answer?.board === 'string' ? { board: answer.board } : {}) },
     };
   }
@@ -114,17 +96,17 @@ async function board(ops, { project, say }, base, board) {
 }
 
 /** The board as JSON, with its `rev` and `board`. @param {Record<string, never>} _input @param {Context} context */
-export const read = (_input, context) => board(undefined, context);
+export const read = (_input, context) => runBoard(undefined, context);
 
 /** Steps taken on the board, all or none. @param {{ steps: unknown[], base?: string, board?: string }} input @param {Context} context */
-export const apply = ({ steps, base, board }, context) => board(steps, context, base, board);
+export const apply = ({ steps, base, board }, context) => runBoard(steps, context, base, board);
 
 /** Files of the project put on the board the person has open, in a row below what is there. @param {{ files: string[] }} input @param {Context} context */
 export async function add({ files }, context) {
-  const read = await board(undefined, context);
+  const read = await runBoard(undefined, context);
   if (!read.ok) return read;
   let steps;
   try { steps = await addSteps(/** @type {any} */ (read.data), /** @type {string} */ (context.project), files, { cwd: context.cwd }); }
   catch (e) { return { ok: false, lines: [`add: ${/** @type {Error} */ (e).message}`] }; }
-  return board(steps, context, /** @type {any} */ (read.data).rev, /** @type {any} */ (read.data).board);
+  return runBoard(steps, context, /** @type {any} */ (read.data).rev, /** @type {any} */ (read.data).board);
 }

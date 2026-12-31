@@ -5,6 +5,19 @@ import { independentAdds, laySteps } from '../actions.mjs';
 const note = (id, text = '06') => ({ op: 'add', kind: 'note', id, text });
 const board = (...ids) => ({ nodes: ids.map((id) => ({ id, x: 0, y: 0, text: id })), edges: [] });
 
+test('a client never sends an unversioned change to an older Editor, but can add independent notes', async () => {
+  const sent = [];
+  const ask = async (ops) => { sent.push(ops); return { ok: true }; };
+  for (const ops of [[{ op: 'set', id: 'a', x: 5 }], [note('b'), { op: 'remove', id: 'a' }]]) {
+    const attempt = await laySteps(ask, ops, undefined, 'main');
+    assert.equal(attempt.review, true);
+    assert.equal(attempt.reason, 'missing_base');
+  }
+  assert.deepEqual(sent, []);
+  assert.equal((await laySteps(ask, [note('b')])).answer.ok, true);
+  assert.deepEqual(sent, [[note('b')]]);
+});
+
 test('independent adds thought out on a stale rev are read again and laid on the board as it is now (once)', async () => {
   const calls = [];
   const ask = async (ops, base, boardId) => {

@@ -18,7 +18,7 @@
  *   PUT projects/<p>/boards/main { nodes, edges, base? } → { nodes, edges, name?, rev }: the whole board, as kept (the
  *                                                   board in Editor writes it); `base`: the rev it was read as, and if the
  *                                                   board is no longer at it, nothing is written and `{ stale: true, canvas, rev }`
- *                                                   comes back to merge with (a write without `base` writes as it is)
+ *                                                   comes back to merge with. Only the first write can omit `base`.
  *
  * A project can have more boards than one: the first is `.bobbyfilm/canvas.json` (`main`), the others
  * `.bobbyfilm/canvases/<id>.json`, each with its `name` (none: "Canvas 1"…, as Editor numbers them).
@@ -189,11 +189,27 @@ const boardFile = (root, board) => (board === MAIN_BOARD ? join(root, CANVAS_FIL
 /** @param {string} root @param {string} board */
 const isBoard = async (root, board) => board === MAIN_BOARD || (BOARD_ID.test(board) && Boolean((await stat(boardFile(root, board)).catch(() => null))?.isFile()));
 
+/** Only a never-written main board can be initialized without a revision. A read error is not an empty board.
+ * @param {string} root @param {string} board @returns {Promise<Canvas | null>} */
+async function storedBoard(root, board) {
+  let text;
+  try {
+    text = await readFile(boardFile(root, board), 'utf8');
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code !== 'ENOENT') throw err;
+    if (board !== MAIN_BOARD) throw new HttpError(404, 'no such canvas');
+    return null;
+  }
+  let raw;
+  try { raw = JSON.parse(text); }
+  catch { throw new HttpError(409, 'cannot write over an unreadable canvas'); }
+  if (!isRecord(raw) || !Array.isArray(raw.nodes)) throw new HttpError(409, 'cannot write over an unreadable canvas');
+  return parseCanvas(raw);
+}
+
 /** @param {string} root @param {string} [board] @returns {Promise<Canvas>} */
 export async function readCanvas(root, board = MAIN_BOARD) {
-  try {
-    return parseCanvas(JSON.parse(await readFile(boardFile(root, board), 'utf8')));
-  } catch { return { nodes: [], edges: [] }; }
+  return (await storedBoard(root, board).catch(() => null)) ?? { nodes: [], edges: [] };
 }
 
 /**
@@ -217,12 +233,13 @@ export function boardOfRev(rev) {
 }
 
 /**
- * One board's check-and-write at a time: a write reads the board, compares its revision and saves it without another
- * write to the same board slipping in between (two windows, a window and an agent).
+ * One project's board operations at a time: deleting main promotes another board, so a per-file lock would
+ * allow a write to race the promotion. Request bodies are read before the lock is taken.
  */
 const boardLocks = new Map();
 /** @template T @param {string} key @param {() => Promise<T>} run @returns {Promise<T>} */
 function locked(key, run) {
+  if (process.platform === 'win32') key = key.toLowerCase();
   const before = boardLocks.get(key) ?? Promise.resolve();
   const next = before.then(run);
   const tail = next.then(() => {}, () => {});
@@ -251,8 +268,9 @@ export async function listBoards(root) {
   const others = (await readdir(join(root, BOARDS_DIR)).catch(() => /** @type {string[]} */ ([])))
     .flatMap((f) => (f.endsWith('.json') && BOARD_ID.test(f.slice(0, -5)) ? [f.slice(0, -5)] : [])).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
   return Promise.all([MAIN_BOARD, ...others].map(async (id) => {
-    const { name, nodes } = await readCanvas(root, id);
-    return { id, ...(name ? { name } : {}), nodes: nodes.length };
+    const canvas = await readCanvas(root, id);
+    const { name, nodes } = canvas;
+    return { id, ...(name ? { name } : {}), nodes: nodes.length, rev: revOf(canvas, id) };
   }));
 }
 
@@ -270,6 +288,14 @@ const shown = new Map();
 export async function canvasRoute(req, res, root, rest, url) {
   const [head, id, more] = rest.split('/');
   if ((head !== 'canvas' && head !== 'canvases') || more !== undefined) return false;
+  const body = req.method === 'GET' ? {} : await readJson(req);
+  if (!isRecord(body)) throw new HttpError(400, 'expected a canvas request');
+  return locked(resolve(root), () => runCanvasRoute(req, res, root, head, id, body, url));
+}
+
+/** @param {import('bobbyfilm/plugin-server').Req} req @param {import('bobbyfilm/plugin-server').Res} res @param {string} root
+ * @param {string} head @param {string | undefined} id @param {Record<string, unknown>} body @param {URL} [url] */
+async function runCanvasRoute(req, res, root, head, id, body, url) {
   if (head === 'canvas') {
     const board = id === undefined ? MAIN_BOARD : decodeURIComponent(id);
     if (!(await isBoard(root, board))) throw new HttpError(404, 'no such canvas');
@@ -284,18 +310,18 @@ export async function canvasRoute(req, res, root, rest, url) {
     if (req.method === 'PUT') {
       /* `base`: the revision this write was made over. Changed since (an agent's steps, another window): nothing is
          written, and the board as it is now comes back (`stale`) for the caller to merge its changes into. */
-      const body = await readJson(req);
-      const written = await locked(boardFile(root, board), async () => {
-        const now = await readCanvas(root, board);
-        const rev = revOf(now, board);
-        if (isRecord(body) && body.base !== undefined) {
-          if (typeof body.base !== 'string') throw new HttpError(400, 'base is the board rev as read (a string)');
-          if (body.base !== rev) return { stale: /** @type {const} */ (true), canvas: now, rev };
-        }
-        const kept = await writeCanvas(root, body, board);
-        return { ...kept, rev: revOf(kept, board) };
-      });
-      json(res, 200, written);
+      const stored = await storedBoard(root, board);
+      const now = stored ?? { nodes: [], edges: [] };
+      const rev = revOf(now, board);
+      if (body.base !== undefined) {
+        if (typeof body.base !== 'string') throw new HttpError(400, 'base is the board rev as read (a string)');
+        if (body.base !== rev) { json(res, 200, { stale: true, canvas: now, rev }); return true; }
+      } else if (stored) {
+        /* No ancestor for a three-way merge. Do not let legacy clients replay the draft over the current rev. */
+        throw new HttpError(409, 'base required: read the canvas and review your changes before saving');
+      }
+      const kept = await writeCanvas(root, body, board);
+      json(res, 200, { ...kept, rev: revOf(kept, board) });
       return true;
     }
     return false;
@@ -303,26 +329,26 @@ export async function canvasRoute(req, res, root, rest, url) {
   if (id === undefined) {
     if (req.method === 'GET') { json(res, 200, { boards: await listBoards(root) }); return true; }
     if (req.method !== 'POST') return false;
-    const body = /** @type {{ name?: unknown, from?: unknown }} */ (await readJson(req));
     if ((await listBoards(root)).length >= BOARDS_MAX) throw new HttpError(409, `a project has at most ${BOARDS_MAX} canvases`);
     const from = typeof body.from === 'string' && (await isBoard(root, body.from)) ? await readCanvas(root, body.from) : { nodes: [], edges: [] };
     /* its id goes up with each made, so the list is in the order they were made */
     lastMade = Math.max(Date.now(), lastMade + 1);
     const made = `${lastMade.toString(36)}${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, NAME_MAX) : '';
-    await writeCanvas(root, { nodes: from.nodes, edges: from.edges, ...(name ? { name } : {}) }, made);
-    json(res, 200, { id: made, ...(name ? { name } : {}) });
+    const kept = await writeCanvas(root, { nodes: from.nodes, edges: from.edges, ...(name ? { name } : {}) }, made);
+    json(res, 200, { id: made, rev: revOf(kept, made), ...(name ? { name } : {}) });
     return true;
   }
   const board = decodeURIComponent(id);
   if (!(await isBoard(root, board))) throw new HttpError(404, 'no such canvas');
+  if (req.method !== 'PATCH' && req.method !== 'DELETE') return false;
+  const now = (await storedBoard(root, board)) ?? { nodes: [], edges: [] };
+  const base = req.method === 'DELETE' ? url?.searchParams.get('base') ?? body.base : body.base;
+  if (base !== revOf(now, board)) throw new HttpError(409, 'canvas changed: review it before renaming or deleting');
   if (req.method === 'PATCH') {
-    const body = /** @type {{ name?: unknown }} */ (await readJson(req));
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, NAME_MAX) : '';
-    const now = await readCanvas(root, board);
-    const { name: _old, ...rest } = now;
-    await writeCanvas(root, name ? { ...rest, name } : rest, board);
-    json(res, 200, { id: board, ...(name ? { name } : {}) });
+    const kept = await writeCanvas(root, { ...now, name }, board);
+    json(res, 200, { id: board, rev: revOf(kept, board), ...(name ? { name } : {}) });
     return true;
   }
   if (req.method === 'DELETE') {
@@ -394,6 +420,7 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
   let edges = canvas.edges.map((e) => ({ ...e }));
   const byId = () => new Map(nodes.map((n) => [n.id, n]));
   const added = /** @type {string[]} */ ([]);
+  const touchedGroups = /** @type {Set<string>} */ (new Set());
   const who = readBy(by);
   let fresh = 0;
   const newId = (/** @type {string} */ prefix) => {
@@ -467,6 +494,8 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
       const [kept] = parseCanvas({ nodes: [...(group ? [group] : []), made], edges: [] }).nodes.slice(group ? 1 : 0);
       if (!kept) throw new CanvasOpError(`${step}: this node could not be kept`);
       nodes.push(/** @type {CanvasNode} */ (kept));
+      if (group) touchedGroups.add(group.id);
+      if (kind === 'group') touchedGroups.add(id);
       for (const n of around) {
         if ('group' in n) throw new CanvasOpError(`${step}: a group is not put in another group`);
         const at = boxOf(n, ids);
@@ -476,6 +505,8 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
       added.push(id);
     } else if (op.op === 'set') {
       const n = node(op.id);
+      if (n.parent) touchedGroups.add(n.parent);
+      if ('group' in n) touchedGroups.add(n.id);
       const { op: _op, id: _id, kind: _kind, ...change } = op;
       if ('path' in n && !('make' in n) && change.path !== undefined) change.path = await file(change.path, 'path');
       if ('make' in n && change.path !== undefined) {
@@ -514,7 +545,7 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
       delete m.made;
     } else throw new CanvasOpError(`${step}: op is one of add, set, remove, wire, unwire, version`);
   }
-  settle(nodes, added);
+  settle(nodes, added, touchedGroups);
   const kept = parseCanvas({ nodes, edges });
   if (kept.nodes.length < nodes.length) throw new CanvasOpError(`the board would have more than ${MAX_NODES} nodes`);
   return { canvas: kept, added };
@@ -522,10 +553,10 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
 
 /**
  * After an agent's steps: what it added kept clear of what is there (moved right of what it would lie on, as a row
- * goes on), and every group round what is in it (grown, never shrunk; what is in it stays where it is on the board).
- * @param {CanvasNode[]} nodes @param {string[]} added
+ * goes on). Only resize groups these steps touched. An independent addition must leave all prior geometry intact.
+ * @param {CanvasNode[]} nodes @param {string[]} added @param {Set<string>} touchedGroups
  */
-function settle(nodes, added) {
+function settle(nodes, added, touchedGroups) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   /* a card's title is drawn over it: it takes its room too */
   const overlap = (/** @type {{ x: number, y: number, w: number, h: number }} */ a, /** @type {typeof a} */ b) =>
@@ -545,7 +576,7 @@ function settle(nodes, added) {
     }
   }
   for (const g of nodes) {
-    if (!('group' in g)) continue;
+    if (!('group' in g) || !touchedGroups.has(g.id)) continue;
     const kids = nodes.filter((n) => n.parent === g.id);
     if (!kids.length) continue;
     const sizes = kids.map((k) => boxOf(k, byId));
@@ -558,6 +589,34 @@ function settle(nodes, added) {
     g.w = Math.max(g.w ?? KIND_SIZE.group.w, ...kids.map((k, i) => k.x + sizes[i].w + GROUP_PAD));
     g.h = Math.max(g.h ?? KIND_SIZE.group.h, ...kids.map((k, i) => k.y + sizes[i].h + GROUP_PAD));
   }
+}
+
+const NOTE_KEYS = ['op', 'kind', 'id', 'text'];
+const FILE_KEYS = ['op', 'kind', 'id', 'path'];
+
+/**
+ * Whether `ops` only add new, plain notes or files, which depend on nothing already on the board: the one kind of step
+ * that can be laid on a board that moved on without reading it again. Anything else (a change to a node as it was, a
+ * removal, a group, a wire, a version, a placement) may collide with what the person did meanwhile.
+ * @param {unknown} ops @param {unknown} canvas @returns {boolean}
+ */
+export function independentAdds(ops, canvas) {
+  if (!Array.isArray(ops) || !ops.length) return false;
+  const nodes = /** @type {{ nodes?: unknown }} */ (canvas ?? {})?.nodes;
+  if (!Array.isArray(nodes)) return false;
+  const taken = new Set(nodes.map((n) => /** @type {{ id?: unknown }} */ (n)?.id));
+  for (const step of ops) {
+    const op = /** @type {Record<string, unknown>} */ (step);
+    if (!op || typeof op !== 'object' || op.op !== 'add' || (op.kind !== 'note' && op.kind !== 'file')) return false;
+    const allowed = op.kind === 'note' ? NOTE_KEYS : FILE_KEYS;
+    if (Object.keys(op).some((key) => !allowed.includes(key))) return false;
+    if (op.kind === 'note' ? typeof op.text !== 'string' : typeof op.path !== 'string') return false;
+    if (op.id !== undefined) {
+      if (typeof op.id !== 'string' || !op.id || taken.has(op.id)) return false;
+      taken.add(op.id);
+    }
+  }
+  return true;
 }
 
 /**
@@ -585,15 +644,16 @@ export async function agentCanvasRoute(req, res, changed) {
   if (asked !== undefined && named && named !== asked) {
     return json(res, 200, { ok: false, code: 2, text: `base is from board ${named}, not ${asked}; read the board the steps are for and lay them on that` });
   }
-  const showing = shown.get(root);
-  const wanted = /** @type {string} */ (asked ?? named ?? (showing && (await isBoard(root, showing)) ? showing : MAIN_BOARD));
-  if (!(await isBoard(root, wanted))) return json(res, 200, { ok: false, code: 2, text: `no such canvas: ${wanted}` });
-  const board = wanted;
-  /* the read, and the steps with the board's check-and-write, one at a time on it */
-  const outcome = await locked(boardFile(root, board), async () => {
-    const canvas = await readCanvas(root, board);
+  const outcome = await locked(root, async () => {
+    const showing = shown.get(root);
+    const board = /** @type {string} */ (asked ?? named ?? (showing && (await isBoard(root, showing)) ? showing : MAIN_BOARD));
+    if (!(await isBoard(root, board))) return { ok: false, code: 2, text: `no such canvas: ${board}` };
+    const canvas = (await storedBoard(root, board)) ?? { nodes: [], edges: [] };
     const rev = revOf(canvas, board);
     if (body.ops === undefined) return { ok: true, canvas, rev, board, added: [] };
+    if (body.base === undefined && !independentAdds(body.ops, canvas)) {
+      return { ok: false, code: 3, conflict: true, rev, board, canvas, text: 'base required: read the canvas and review these steps before applying them' };
+    }
     if (body.base !== undefined && body.base !== rev) {
       return { ok: false, code: 3, conflict: true, rev, board, canvas, text: `the board changed since rev ${String(body.base)} (it is at ${rev} now); read it again and lay the steps on the board as it is` };
     }

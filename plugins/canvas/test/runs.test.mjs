@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { registerHooks, stripTypeScriptTypes } from 'node:module';
-import { pathToFileURL } from 'node:url';
 
 /* board.ts and canvas-api.ts in Node: React and Editor's browser pieces are stubbed, the rest is the real source */
-const here = pathToFileURL(join(process.cwd(), 'plugins/canvas/')).href;
+const boardUrl = new URL('../src/components/board.ts', import.meta.url).href;
+const apiUrl = new URL('../src/lib/canvas-api.ts', import.meta.url).href;
 const fixtures = {
   react: 'export default { createContext: () => ({}) }',
   'bobbyfilm/editor': 'export const keyOf = null, makerName = null, madeWithOf = null, modelsOf = null, resolvePick = null, wayOf = null;'
@@ -18,17 +18,17 @@ const fixtures = {
 };
 const hooks = registerHooks({
   resolve(s, c, next) {
-    if (c.parentURL === here + 'src/components/board.ts' || c.parentURL === here + 'src/lib/canvas-api.ts') {
+    if (c.parentURL === boardUrl || c.parentURL === apiUrl) {
       if (s in fixtures) return { url: 'data:text/javascript,' + encodeURIComponent(fixtures[s]), shortCircuit: true };
       if (s.startsWith('../lib/')) return { url: new URL(s + '.ts', c.parentURL).href, shortCircuit: true };
     }
     return next(s);
   },
 });
-const { startRun, leaveRun, cancelRun, runs, runErrors, runKey, shownBoards } = await import(here + 'src/components/board.ts');
-const { canvasApi } = await import(here + 'src/lib/canvas-api.ts');
-const { canvasRoute, readCanvas, writeCanvas } = await import(here + 'boards.mjs');
-const { withVersion } = await import(here + 'src/lib/canvas.ts');
+const { startRun, leaveRun, cancelRun, runs, runErrors, runKey, shownBoards } = await import(boardUrl);
+const { canvasApi } = await import(apiUrl);
+const { canvasRoute, readCanvas, writeCanvas } = await import('../boards.mjs');
+const { withVersion } = await import('../src/lib/canvas.ts');
 hooks.deregister();
 
 const tick = () => new Promise((r) => setImmediate(r));

@@ -27,15 +27,16 @@ const PILL = 'flex h-8 items-center rounded-[8px] border-[0.5px] !border-[var(--
 /* a line of the popup menu (globals.css .of-menu-item) */
 const ROW = 'group/row of-menu-item';
 
-export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy, onRemove, onOpenApart }: {
+export function BoardSwitcher({ boards, current, getRev, onPick, onAdd, onRename, onCopy, onRemove, onOpenApart }: {
   boards: readonly CanvasBoard[];
   current: string;
   onPick: (id: string) => void;
   /** a new board, named; it is shown */
-  onAdd: () => Promise<string | null>;
-  onRename: (id: string, name: string) => void;
+  onAdd: () => Promise<{ id: string; rev: string } | null>;
+  getRev: (id: string) => string | undefined;
+  onRename: (id: string, name: string, base?: string) => void;
   onCopy: (id: string) => void;
-  onRemove: (id: string) => void;
+  onRemove: (id: string, base?: string) => void;
   /** in a browser: the board in a tab of its own */
   onOpenApart?: (id: string) => void;
 }) {
@@ -51,9 +52,12 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
   const [removing, setRemoving] = React.useState<string | null>(null);
   /* newest first, as made */
   const listed = [...boards].reverse();
-  const rename = (id: string) => { setRenaming(id); setDraft(null); setMore(null); };
+  /* An open editor or confirmation refers to the version the person saw, even if a refresh arrives. */
+  const renameBase = React.useRef<string | undefined>(undefined);
+  const deleteBase = React.useRef<string | undefined>(undefined);
+  const rename = (id: string, token = getRev(id)) => { renameBase.current = token; setRenaming(id); setDraft(null); setMore(null); };
   const done = () => {
-    if (renaming && draft?.trim() && draft.trim() !== boardName(boards, renaming, t)) onRename(renaming, draft.trim());
+    if (renaming && draft?.trim() && draft.trim() !== boardName(boards, renaming, t)) onRename(renaming, draft.trim(), renameBase.current);
     setRenaming(null);
   };
   return (
@@ -72,7 +76,7 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
           <div className="of-menu-header justify-between pr-0.5">
             <span>{t('plugin.canvas.canvas.boards.title')}</span>
             <Tooltip label={t('plugin.canvas.canvas.boards.add')}>
-              <button type="button" aria-label={t('plugin.canvas.canvas.boards.add')} onClick={() => { void onAdd().then((id) => { if (id) rename(id); }); }}
+              <button type="button" aria-label={t('plugin.canvas.canvas.boards.add')} onClick={() => { void onAdd().then((made) => { if (made) rename(made.id, made.rev); }); }}
                 className="flex h-6 w-6 items-center justify-center rounded-[var(--menu-row-radius)] text-[var(--menu-text)] hover:bg-[var(--menu-hover)]"><Plus size={15} /></button>
             </Tooltip>
           </div>
@@ -106,7 +110,7 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
               <button type="button" className={ROW} onClick={() => rename(more)}>{t('plugin.canvas.canvas.boards.rename')}</button>
               <button type="button" className={ROW} onClick={() => { setMore(null); setOpen(false); onCopy(more); }}>{t('plugin.canvas.canvas.boards.copy')}</button>
               <button type="button" disabled={boards.length < 2} title={boards.length < 2 ? t('plugin.canvas.canvas.boards.onlyOne') : undefined}
-                data-danger="" className={ROW} onClick={() => { setRemoving(more); setMore(null); setOpen(false); }}>{t('plugin.canvas.canvas.boards.remove')}</button>
+                data-danger="" className={ROW} onClick={() => { deleteBase.current = getRev(more); setRemoving(more); setMore(null); setOpen(false); }}>{t('plugin.canvas.canvas.boards.remove')}</button>
             </div>
           ) : null}
         </div>
@@ -114,7 +118,7 @@ export function BoardSwitcher({ boards, current, onPick, onAdd, onRename, onCopy
       <ConfirmDialog open={removing !== null} danger title={t('plugin.canvas.canvas.boards.removeTitle')}
         description={removing ? t('canvas.boards.removeAsk').replace('{name}', boardName(boards, removing, t)) : ''}
         confirmLabel={t('plugin.canvas.canvas.boards.removeYes')}
-        onConfirm={() => { if (removing) onRemove(removing); setRemoving(null); }} onCancel={() => setRemoving(null)} />
+        onConfirm={() => { if (removing) onRemove(removing, deleteBase.current); setRemoving(null); }} onCancel={() => setRemoving(null)} />
     </div>
   );
 }

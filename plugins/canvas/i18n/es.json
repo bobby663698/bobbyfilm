@@ -100,6 +100,7 @@
       "takeOff": "Mover a Más"
     },
     "boards": {
+      "changed": "El lienzo ha cambiado. Revisa la última versión e inténtalo de nuevo.",
       "add": "Nuevo lienzo",
       "added": "Lienzo creado",
       "copied": "Lienzo duplicado",

@@ -8,11 +8,13 @@ description: The project's canvas in BobbyFilm, the board beside the edit. Read 
 The canvas is a board beside the edit: notes, the project's files, and nodes that make a picture, a clip or a sound,
 wired into each other. Nothing on it is in the film until it is put on the timeline. A node is pointed at, by the
 person and by you, with a link to its board's file and its id: `.bobbyfilm/canvas.json#n7`. A project can have several
-canvases; your steps go to the one the person has open.
+canvases. Read the one the person has open before preparing changes.
 
-`bobbyfilm canvas` prints the board. `bobbyfilm canvas apply '<steps>'` adds, changes, wires and removes nodes, all at
-once, and the person sees it at once; `bobbyfilm canvas --help` lists the steps. `bobbyfilm canvas add <file…>` puts
-files of the project on it in a row.
+`bobbyfilm canvas read` prints the board, its id and its revision. Use
+`bobbyfilm canvas apply --base <rev> --board <board> '<steps>'` with the values you read. If the board has changed,
+read it again and reconsider the steps against the person's edits. Never attach a newer revision to an old draft.
+Only independent new notes and files can omit the revision. `bobbyfilm canvas --help` lists the steps.
+`bobbyfilm canvas add <file…>` puts files of the project on it in a row.
 
 ## Laying out what the person asks for
 

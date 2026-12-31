@@ -384,17 +384,34 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       await loadBoards();
       await showBoard(made.id);
       onNotice(t(from ? 'plugin.canvas.canvas.boards.copied' : 'plugin.canvas.canvas.boards.added'));
-      return made.id;
+      return made;
     } catch (e) { onError(e instanceof Error ? e.message : String(e)); return null; }
   };
-  const renameBoard = (id: string, name: string) => {
-    void canvasApi.renameCanvasBoard(projectId, id, name).then(() => loadBoards(), (e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+  const boardError = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) {
+      onError(t('plugin.canvas.canvas.boards.changed'));
+      void loadBoards();
+      readAgain.current('quiet');
+    } else onError(e instanceof Error ? e.message : String(e));
   };
-  const removeBoard = async (id: string) => {
+  const renameBoard = (id: string, name: string, rev?: string) => {
+    if (!rev) { onError(t('plugin.canvas.canvas.boards.changed')); return; }
+    void canvasApi.renameCanvasBoard(projectId, id, name, rev).then((updated) => {
+      if (base.current?.board === id && base.current.rev === rev) base.current.rev = updated.rev;
+      return loadBoards();
+    }, boardError);
+  };
+  const removeBoard = async (id: string, rev?: string) => {
     try {
-      /* the one shown: written first, so what goes into the trash is all of it */
-      if (id === boardRef.current) await writeNow(id, docNow()).catch(() => {});
-      const list = await canvasApi.removeCanvasBoard(projectId, id);
+      /* A deletion may also promote the next board. Never discard a dirty draft or bypass a collision. */
+      const shown = boardRef.current;
+      const affected = id === shown || (id === MAIN_BOARD && boards[1]?.id === shown);
+      if (!rev || (affected && (!ready || conflictRef.current?.board === shown || canvasKey(docNow()) !== saved.current))
+        || (id === shown && base.current?.rev !== rev)) {
+        onError(t('plugin.canvas.canvas.boards.changed'));
+        return;
+      }
+      const list = await canvasApi.removeCanvasBoard(projectId, id, rev);
       setBoards(list);
       /* the first one deleted: the next one is the first now, under its id */
       const shownNow = boardRef.current;
@@ -404,7 +421,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         if (shownNow === MAIN_BOARD) reloadBoard.current(); else setBoardId(MAIN_BOARD);
       }
       onNotice(t('canvas.boards.removed'));
-    } catch (e) { onError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { boardError(e); }
   };
   const reloadBoard = React.useRef(() => {});
 
@@ -2467,8 +2484,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
             })} />
         ) : null}
         <BoardSwitcher boards={boards} current={boardId}
+          getRev={(id) => base.current?.board === id ? base.current.rev : boards.find((b) => b.id === id)?.rev}
           onPick={(id) => { void showBoard(id); }} onAdd={() => addBoard()} onRename={renameBoard} onCopy={(id) => { void addBoard(id); }}
-          onRemove={(id) => { void removeBoard(id); }}
+          onRemove={(id, rev) => { void removeBoard(id, rev); }}
           {...(inApp ? {} : { onOpenApart: (id: string) => { const url = new URL(window.location.href); url.searchParams.set('canvas', id); window.open(url.toString(), '_blank'); } })} />
         <ToolCorner tool={tool} onTool={setTool} />
         <CornerBar outline={outline} onOutline={() => setOutline((v) => !v)} map={map} onMap={() => setMap((v) => !v)}

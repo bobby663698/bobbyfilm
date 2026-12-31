@@ -11,7 +11,7 @@ const p = (id: string) => `projects/${encodeURIComponent(id)}`;
 const one = (id: string) => encodeURIComponent(id);
 
 /** one of a project's canvases: the first is `main`; `nodes`, how many it has */
-export interface CanvasBoard { id: string; name?: string; nodes: number }
+export interface CanvasBoard { id: string; name?: string; nodes: number; rev?: string }
 /** a subject kept to reuse: a character, an object or a place */
 export type SubjectKind = 'person' | 'object' | 'place';
 /** one of the person's characters: its pictures by what they show */
@@ -34,9 +34,9 @@ export const canvasApi = {
   /** a project's boards: listed (and `home`, the id of the project they are kept in: the same from each of its
       timelines, which are projects of their own to Editor), made (empty or a copy), renamed, deleted into the trash */
   canvasBoards: (id: string) => canvas.get<{ boards: CanvasBoard[]; home?: string }>(`${p(id)}/boards`),
-  newCanvasBoard: (id: string, body: { name?: string; from?: string }) => canvas.post<{ id: string; name?: string }>(`${p(id)}/boards`, body),
-  renameCanvasBoard: (id: string, board: string, name: string) => canvas.patch<{ id: string; name?: string }>(`${p(id)}/boards/${one(board)}`, { name }),
-  removeCanvasBoard: (id: string, board: string) => canvas.delete<{ boards: CanvasBoard[] }>(`${p(id)}/boards/${one(board)}`).then((r) => r.boards),
+  newCanvasBoard: (id: string, body: { name?: string; from?: string }) => canvas.post<{ id: string; name?: string; rev: string }>(`${p(id)}/boards`, body),
+  renameCanvasBoard: (id: string, board: string, name: string, base: string) => canvas.patch<{ id: string; name?: string; rev: string }>(`${p(id)}/boards/${one(board)}`, { name, base }),
+  removeCanvasBoard: (id: string, board: string, base: string) => canvas.delete<{ boards: CanvasBoard[] }>(`${p(id)}/boards/${one(board)}?base=${one(base)}`).then((r) => r.boards),
   /** what the project's canvases made, or every project's; one's file; one brought over from another */
   canvasMade: (id: string, all = false) => canvas.get<{ made: CanvasMade[] }>(`${p(id)}/made${all ? '?all=1' : ''}`).then((r) => r.made),
   canvasMadeFile: (id: string, made: CanvasMade) => `/api/plugins/canvas/${p(id)}/made/file?path=${encodeURIComponent(made.path)}${made.project ? `&project=${encodeURIComponent(made.project)}` : ''}`,

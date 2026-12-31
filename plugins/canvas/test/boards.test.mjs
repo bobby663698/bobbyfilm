@@ -156,17 +156,29 @@ test('a project has as many canvases as are made: named, copied, renamed, the fi
   try {
     writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
     await writeCanvas(root, { nodes: [{ id: 'n', x: 0, y: 0, text: 'first' }], edges: [] });
-    assert.deepEqual(await call('GET', 'canvases'), { boards: [{ id: 'main', nodes: 1 }] });
+    const main = await call('GET', 'canvas/main');
+    assert.deepEqual(await call('GET', 'canvases'), { boards: [{ id: 'main', nodes: 1, rev: main.rev }] });
     const copy = await call('POST', 'canvases', { name: 'Shots', from: 'main' });
     assert.equal(copy.name, 'Shots');
     const empty = await call('POST', 'canvases', {});
-    assert.deepEqual((await call('GET', 'canvases')).boards, [{ id: 'main', nodes: 1 }, { id: copy.id, name: 'Shots', nodes: 1 }, { id: empty.id, nodes: 0 }]);
+    assert.deepEqual((await call('GET', 'canvases')).boards, [{ id: 'main', nodes: 1, rev: main.rev }, { id: copy.id, name: 'Shots', nodes: 1, rev: copy.rev }, { id: empty.id, nodes: 0, rev: empty.rev }]);
     /* written without a name, a board keeps its name; every read carries the board's rev */
-    await call('PUT', `canvas/${copy.id}`, { nodes: [], edges: [] });
+    const snapshot = await call('GET', `canvas/${copy.id}`);
+    await call('PUT', `canvas/${copy.id}`, { nodes: [], edges: [], base: snapshot.rev });
     const readBack = await call('GET', `canvas/${copy.id}`, undefined, true);
     assert.equal(typeof readBack.rev, 'string');
     assert.deepEqual({ ...readBack, rev: undefined }, { nodes: [], edges: [], name: 'Shots', rev: undefined });
-    assert.deepEqual(await call('PATCH', `canvases/${copy.id}`, { name: 'Storyboard' }), { id: copy.id, name: 'Storyboard' });
+    const rename = (name, base) => call('PATCH', `canvases/${copy.id}`, { name, base });
+    const stale = (e) => e.status === 409;
+    await assert.rejects(rename('blind'), stale);
+    const renamed = await rename('Storyboard', readBack.rev);
+    assert.equal(renamed.id, copy.id);
+    assert.equal(renamed.name, 'Storyboard');
+    assert.notEqual(renamed.rev, readBack.rev);
+    await assert.rejects(rename('old', readBack.rev), stale);
+    await assert.rejects(call('DELETE', `canvases/${copy.id}`, { base: readBack.rev }), stale);
+    await assert.rejects(call('DELETE', 'canvases/main'), stale);
+    assert.equal((await call('GET', `canvas/${copy.id}`)).rev, renamed.rev);
     await assert.rejects(call('GET', 'canvas/nope'), (e) => e.status === 404);
     /* an agent's steps go to the board shown */
     let changed = '';
@@ -177,11 +189,13 @@ test('a project has as many canvases as are made: named, copied, renamed, the fi
     assert.deepEqual((await readCanvas(root, copy.id)).nodes.map((n) => n.text), ['from the agent']);
     assert.equal((await readCanvas(root)).nodes.length, 1);
     /* the first deleted: the next is made the first; the last one stays */
-    const after = await call('DELETE', 'canvases/main');
-    assert.deepEqual(after.boards, [{ id: 'main', name: 'Storyboard', nodes: 1 }, { id: empty.id, nodes: 0 }]);
+    const after = await call('DELETE', 'canvases/main', { base: main.rev });
+    const promoted = await call('GET', 'canvas/main');
+    assert.deepEqual(after.boards, [{ id: 'main', name: 'Storyboard', nodes: 1, rev: promoted.rev }, { id: empty.id, nodes: 0, rev: empty.rev }]);
     assert.equal(readFileSync(join(trash, 'canvas.json'), 'utf8').includes('first'), true);
-    await call('DELETE', `canvases/${empty.id}`);
-    await assert.rejects(call('DELETE', 'canvases/main'), (e) => e.status === 409);
+    await assert.rejects(call('DELETE', 'canvases/main', { base: main.rev }), stale);
+    await call('DELETE', `canvases/${empty.id}`, { base: empty.rev });
+    await assert.rejects(call('DELETE', 'canvases/main', { base: promoted.rev }), stale);
   } finally {
     if (before === undefined) delete process.env.BOBBYFILM_TRASH_DIR; else process.env.BOBBYFILM_TRASH_DIR = before;
     rmSync(root, { recursive: true, force: true });
@@ -247,7 +261,7 @@ test("a board has a rev: the same while it holds the same, new after a change; a
     assert.notEqual(done.rev, moved);
     assert.equal((await readCanvas(root)).nodes[0].x, 400);
     assert.equal((await readCanvas(root)).nodes.length, 2);
-    /* without base the steps go on the board as it is (as before) */
+    /* an independent addition does not touch existing nodes */
     const plain = await askAgent({ ops: [{ op: 'add', kind: 'note', id: 'p', text: 'plain' }] });
     assert.equal(plain.ok, true);
     assert.equal((await readCanvas(root)).nodes.length, 3);
@@ -270,8 +284,23 @@ function caller(root) {
     ui: (method, board, body) => call(method, `canvas/${board}`, body),
     agent: (extra = {}) => call('POST', 'agent', { folder: root, ...extra }),
     copy: (body) => call('POST', 'canvases', body),
+    manage: (method, id, body) => call(method, `canvases/${id}`, body),
   };
 }
+
+test('a rename, an edit and deletion competing over the same revision cannot both land', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-race-manage-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const c = caller(root);
+  const main = await c.ui('PUT', 'main', { nodes: [{ id: 'n', x: 1, y: 2, text: 'first' }], edges: [] });
+  const both = await Promise.allSettled([
+    c.manage('PATCH', 'main', { base: main.rev, name: 'manual' }),
+    c.ui('PUT', 'main', { nodes: [], edges: [], base: main.rev }),
+  ]);
+  const accepted = both.filter((r) => r.status === 'fulfilled' && !r.value.stale);
+  assert.equal(accepted.length, 1);
+  assert.equal((await c.ui('GET', 'main')).rev, accepted[0].value.rev);
+});
 
 test("a window's write over an older rev is refused, the board as it is now comes back with what an agent added, and merging keeps both changes", async () => {
   const root = mkdtempSync(join(tmpdir(), 'bf-stale-'));
@@ -306,11 +335,86 @@ test("a window's write over an older rev is refused, the board as it is now come
     assert.equal(saved.nodes[0].x, 150);
     /* a base that is not text is a wrong request */
     await assert.rejects(c.ui('PUT', 'main', { nodes: [], edges: [], base: 5 }), (e) => e.status === 400);
-    /* a write with no base writes as it is (as before) */
-    const plain = await c.ui('PUT', 'main', { nodes: [{ id: 'p', x: 0, y: 0, text: 'plain' }], edges: [] });
-    assert.equal(plain.stale, undefined);
-    assert.deepEqual((await readCanvas(root)).nodes.map((n) => n.id), ['p']);
+    /* A snapshot with no ancestor cannot be merged safely. */
+    await assert.rejects(c.ui('PUT', 'main', { nodes: [{ id: 'p', x: 0, y: 0, text: 'plain' }], edges: [] }), (e) => e.status === 409);
+    assert.deepEqual(await c.ui('GET', 'main'), saved);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an unversioned PUT can initialize a board once, never replace an existing board or revive an emptied one', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-board-init-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const c = caller(root);
+  const put = (nodes, base) => c.ui('PUT', 'main', { nodes, edges: [], base });
+  const first = [{ id: 'a', x: 443, y: 0, text: 'human' }];
+  const stored = await put(first);
+  assert.deepEqual(stored.nodes, first);
+  await assert.rejects(put([]), (e) => e.status === 409);
+  assert.deepEqual(await c.ui('GET', 'main'), stored);
+  const empty = await put([], stored.rev);
+  await assert.rejects(put(first), (e) => e.status === 409);
+  assert.deepEqual(await c.ui('GET', 'main'), empty);
+});
+
+test('without base no agent step may change existing nodes, their grouping or their wires', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-board-agent-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
+  const c = caller(root);
+  const initial = await c.ui('PUT', 'main', {
+    nodes: [{ id: 'a', x: 443, y: 0, text: 'human' }, { id: 'b', x: 0, y: 0, make: 'image', prompt: 'photo' }],
+    edges: [{ id: 'e', from: 'a', to: 'b' }],
+  });
+  const before = readFileSync(join(root, CANVAS_FILE));
+  for (const ops of [
+    [{ op: 'set', id: 'a', text: 'old', x: 21 }],
+    [{ op: 'remove', id: 'a' }],
+    [{ op: 'add', kind: 'note', text: 'new' }, { op: 'remove', id: 'b' }],
+    [{ op: 'unwire', from: 'a', to: 'b' }],
+    [{ op: 'wire', from: 'b', to: 'a' }],
+    [{ op: 'add', kind: 'group', around: ['a'] }],
+    [{ op: 'version', id: 'b', path: 'assets/a.png' }],
+    [{ op: 'add', kind: 'note', id: 'a', text: 'other' }],
+  ]) {
+    const result = await c.agent({ ops });
+    assert.equal(result.code, 3, JSON.stringify(ops));
+    assert.equal(result.conflict, true);
+    assert.equal(result.rev, initial.rev);
+    assert.deepEqual(readFileSync(join(root, CANVAS_FILE)), before);
+  }
+  const saved = await c.agent({ base: initial.rev, ops: [{ op: 'set', id: 'a', text: 'new' }] });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.canvas.nodes[0].text, 'new');
+});
+
+test('an independent addition keeps the exact geometry of existing groups', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-board-add-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
+  const c = caller(root);
+  const initial = await c.ui('PUT', 'main', {
+    nodes: [{ id: 'group', group: 'manual', x: 100, y: 99, w: 100, h: 100 },
+      { id: 'child', parent: 'group', x: 2, y: 3, text: 'human' }],
+    edges: [],
+  });
+  const { ok, canvas } = await c.agent({ ops: [{ op: 'add', kind: 'note', text: 'new' }] });
+  assert.equal(ok, true);
+  assert.deepEqual(canvas.nodes.slice(0, 2), initial.nodes);
+  assert.equal(canvas.nodes.length, 3);
+});
+
+test('a damaged file is not an empty board and cannot be replaced by an initial PUT or an agent append', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'bf-damaged-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'bobbyfilm.html'), '<!doctype html>');
+  mkdirSync(join(root, '.bobbyfilm'));
+  const c = caller(root);
+  for (const broken of ['{', '{}']) {
+    writeFileSync(join(root, CANVAS_FILE), broken);
+    await assert.rejects(c.ui('PUT', 'main', { nodes: [], edges: [] }), (e) => e.status === 409);
+    await assert.rejects(c.agent({ ops: [{ op: 'add', kind: 'note', text: 'next' }] }), (e) => e.status === 409);
+    assert.equal(readFileSync(join(root, CANVAS_FILE), 'utf8'), broken);
+  }
 });
 
 test('two writes over the same rev at once: one lands, the other is told it is stale and nothing of either is lost', async () => {
