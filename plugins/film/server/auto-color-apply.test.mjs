@@ -108,3 +108,24 @@ test('planAutoColorApply protects locked tracks and requires a real selection', 
   const locked = { ...v, tracks: v.tracks.map((t, i) => i === 0 ? { ...t, locked: true } : t) };
   assert.equal(planAutoColorApply(locked, { clipIds: ['v'] }).reason, 'TRACK_LOCKED');
 });
+
+test('automatic color enables the four rendered filters without losing an animated effect or adding duplicates', () => {
+  const film = sample();
+  const chain = 'blur(var(--fx-blur, 0px)) sepia(20%)';
+  film.tracks[0].clips[0].style = 'animation: v--blur 1s linear both; --fx-blur: 3px; filter: ' + chain;
+  const grade = value => planAutoColorApply(value, { all: true, preset: { '--fx-brightness': '112%' } });
+  const first = grade(film);
+  assert.ok(first.ok);
+  const [v,w] = first.ops[0].edits;
+  for (const edit of [v,w]) {
+    assert.match(edit.value, /--fx-brightness: 112%/);
+    for (const key of ['brightness', 'contrast', 'saturate', 'hue']) {
+      assert.equal(edit.value.split('var(--fx-' + key + ',').length, 2, key);
+    }
+  }
+  assert.ok(v.value.includes('filter: ' + chain + ' brightness('));
+  assert.ok(v.value.includes('animation: v--blur 1s linear both; --fx-blur: 3px'));
+  film.tracks[0].clips[0].style = v.value;
+  film.tracks[0].clips[1].style = w.value;
+  assert.deepEqual(grade(film).ops, first.ops);
+});

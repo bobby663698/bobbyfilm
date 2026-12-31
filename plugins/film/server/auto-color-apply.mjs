@@ -6,6 +6,7 @@
  * Nothing here invents statistics: an undecodable file returns the real reason and the film stays untouched.
  */
 import { hasPicture } from '../lib/film-doc.mjs';
+import { setFxStyle } from './capability-apply.mjs';
 import { autoColor } from 'bobbyfilm/kernel/server/auto-color';
 import { sampleReference, shotsFromSamples } from 'bobbyfilm/kernel/server/remake-route';
 import { readable } from 'bobbyfilm/kernel/server/files';
@@ -15,7 +16,7 @@ const num = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFini
 const r3 = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
 const STILL = /\.(?:png|jpe?g|webp|bmp|gif)$/i;
 const DEFAULT_TARGET = { luma: 0.52, sat: 0.36, contrast: 0.14, warmth: 0 };
-const FX_KEYS = new Set(['--fx-brightness', '--fx-contrast', '--fx-saturate', '--fx-hue']);
+export { setFxStyle };
 
 /**
  * Measure real RGB frames of a local video or still image through FFmpeg.
@@ -33,22 +34,15 @@ export function measureColor(file, opts = {}) {
   return { ok: true, stats: derived.stats ?? DEFAULT_TARGET, sampled: derived.sampled, duration: decoded.duration };
 }
 
-/** Merge `--fx-*` declarations into a clip's style, replacing same-named properties in place. */
-export function setFxStyle(/** @type {any} */ existing, /** @type {any} */ changes) {
-  const kept = String(existing ?? '').split(';').map((s) => s.trim()).filter(Boolean)
-    .filter((s) => ![...FX_KEYS].some((k) => s.toLowerCase().startsWith(`${k}:`)));
-  return [...kept, ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`)].join('; ');
-}
-
 /** All picture clips of the film, with their instance id, source and track lock flag. */
 export function pictureClips(/** @type {any} */ value) {
-  /** @type {Array<{ id: string, src: string, name: string, track: number, locked: boolean, style: unknown }>} */
+  /** @type {Array<{ id: string, src: string, name: string, track: number, locked: boolean, style?: string }>} */
   const out = [];
   value.tracks.forEach((/** @type {any} */ track, /** @type {any} */ t) => {
     for (const c of track.clips) {
       if (!hasPicture(c.src)) continue;
       const src = String(c.src ?? '');
-      out.push({ id: String(c.id ?? ''), src, name: src.split(/[\\/]/).filter(Boolean).pop() || src, track: t, locked: Boolean(track.locked), style: c.style });
+      out.push({ id: String(c.id ?? ''), src, name: src.split(/[\\/]/).filter(Boolean).pop() || src, track: t, locked: Boolean(track.locked), style: typeof c.style === 'string' ? c.style : undefined });
     }
   });
   return out;

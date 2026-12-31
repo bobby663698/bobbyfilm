@@ -186,7 +186,8 @@ test('current clip uses the same half-open millisecond and frame boundaries as F
       const row=(await confirm(p)).items[0];
       assert.equal(row.status,'applied');assert.equal(row.count,1);
       const changed=await text('p');
-      assert.equal((changed.match(/--fx-brightness/g)??[]).length,1);
+      assert.equal((changed.match(/--fx-brightness:\s*110%/g)??[]).length,1);
+      assert.equal((changed.match(/brightness\(var\(--fx-brightness, 100%\)\)/g)??[]).length,1);
       assert.match(changed,new RegExp('id="'+id+'"[^>]*--fx-brightness'));
       await service.undo({id:'p',receipt:row.receipt});
       assert.equal(await text('p'),source);
@@ -211,7 +212,8 @@ test('at the last millisecond the comparison window cannot borrow a neighbouring
   assert.equal(row.status,'applied');assert.equal(row.count,1);
   const edited=await text('p');
   assert.match(edited,/id="one"[^>]*--fx-brightness/);
-  assert.equal((edited.match(/--fx-brightness/g)??[]).length,1);
+  assert.equal((edited.match(/--fx-brightness:\s*110%/g)??[]).length,1);
+  assert.equal((edited.match(/brightness\(var\(--fx-brightness, 100%\)\)/g)??[]).length,1);
   await service.undo({id:'p',receipt:row.receipt});
   assert.equal(await text('p'),source);
   const subframe=source.replace('0,0.24','0,0.29');

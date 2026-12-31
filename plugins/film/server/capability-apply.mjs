@@ -7,7 +7,7 @@
  * Only capabilities with a real film field are listed: --fx-* effects, clip-path, motion keyframes, volumeKeys,
  * fade, speed, time and at. Pure decisions (EQ, chroma key, scopes, nested, word highlight) stay preview-only.
  */
-import { clipKind, EFFECTS } from '../lib/film-doc.mjs';
+import { clipKind, declarations, EFFECTS } from '../lib/film-doc.mjs';
 import { speedCurveAt, shapeAt, SPEED_CURVE_MIN, SPEED_CURVE_MAX, SPEED_CURVE_SHAPES } from '../lib/speed-curve.mjs';
 
 export const APPLYABLE = Object.freeze([
@@ -84,6 +84,31 @@ function setStyle(/** @type {string | undefined} */ existing, /** @type {Record<
   const kept = String(existing ?? '').split(';').map((s) => s.trim()).filter(Boolean)
     .filter((s) => !(Object.keys(changes)).some((k) => s.toLowerCase().startsWith(`${k.toLowerCase()}:`)));
   return [...kept, ...Object.entries(changes).map(([k, v]) => `${k}: ${v}`)].join('; ');
+}
+
+/**
+ * An --fx-* value alone does not paint the clip. Add only the missing consumers from Film's
+ * effect table, retaining the order of authored filters, animated effects and other declarations.
+ * @param {string | undefined} existing @param {Record<string, string>} changes
+ */
+export function setFxStyle(existing, changes) {
+  const parts = declarations(existing ?? '');
+  const filters = parts.filter(([k]) => k === 'filter');
+  const important = /\s*!important\s*$/i;
+  const active = filters.findLast(([, v]) => important.test(v)) ?? filters.at(-1);
+  const priority = active && important.test(active[1]) ? ' !important' : '';
+  const prior = active?.[1].replace(important, '').trim() ?? '';
+  const chain = /^(?:none|initial|unset|revert|revert-layer)$/i.test(prior) ? [] : [prior].filter(Boolean);
+  const used = new Set(Array.from(prior.matchAll(/var\(\s*(--fx-[\w-]+)\s*(?:,|\))/g), m => m[1]));
+  for (const [key, effect] of Object.entries(EFFECTS)) {
+    const variable = '--fx-' + key;
+    if (effect.filter && Object.hasOwn(changes, variable) && !used.has(variable)) chain.push(effect.filter);
+  }
+  const kept = parts.filter(([k]) => k !== 'filter' && !Object.hasOwn(changes, k));
+  const result = [...kept, ...Object.entries(changes)].map(([k, v]) => k + ': ' + v);
+  if (chain.length) result.push('filter: ' + chain.join(' ') + priority);
+  else if (active) result.push('filter: ' + active[1]);
+  return result.join('; ');
 }
 
 /**
@@ -240,7 +265,7 @@ export function planApply(value, name, input) {
       changes[`--fx-${effect}`] = `${round(n, 2)}${unit}`;
     }
     if (!Object.keys(changes).length) throw new ApplyError('请给出至少一项有效的画面调整，例如亮度或对比度。');
-    return edits([prop(clip.id, 'style', setStyle(clip.raw?.style, changes))]);
+    return edits([prop(clip.id, 'style', setFxStyle(clip.raw?.style, changes))]);
   }
 
   if (name === 'mask.path') {

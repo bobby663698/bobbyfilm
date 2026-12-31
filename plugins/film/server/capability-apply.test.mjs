@@ -143,3 +143,36 @@ test('edit.speedCurve accepts 0.1–10 and all six named shapes', () => {
   assert.throws(() => planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 0.05 }), /0\.1 倍到 10 倍/);
   assert.throws(() => planApply(v, 'edit.speedCurve', { clipId: 'a1', speed: 11 }), /0\.1 倍到 10 倍/);
 });
+
+test('color.adjust binds its values to real filters on plain clips and keeps the edit idempotent', () => {
+  for (const existing of [undefined, 'filter: none', 'filter: none !important']) {
+    const film = sample();
+    if (existing) film.tracks[0].clips[0].style = existing;
+    const grade = value => applyOps(value, planApply(value, 'color.adjust', {
+      clipId: 'a', adjust: { brightness: 0.1, contrast: -0.05, saturate: 0.15, hueRotate: 10 },
+    }));
+    const once = grade(film);
+    const style = once.tracks[0].clips[0].style;
+    assert.match(style, /filter: brightness\(var\(--fx-brightness, 100%\)\)/);
+    assert.match(style, /contrast\(var\(--fx-contrast, 100%\)\)/);
+    assert.match(style, /saturate\(var\(--fx-saturate, 100%\)\)/);
+    assert.match(style, /hue-rotate\(var\(--fx-hue, 0deg\)\)/);
+    assert.doesNotMatch(style, /filter: none/i);
+    assert.equal(grade(once).tracks[0].clips[0].style, style);
+    assert.deepEqual(once.tracks[0].clips[1], film.tracks[0].clips[1]);
+  }
+});
+
+test('color.adjust preserves authored filter order, animation, mask and inactive variables', () => {
+  const film = sample();
+  const chain = 'drop-shadow(1px 2px 3px #000) blur(var(--fx-blur, 0px)) sepia(20%) brightness(var(--fx-brightness, 100%))';
+  film.tracks[0].clips[0].style = 'animation: a--blur 5s linear both; --fx-blur: 4px; --fx-brightness: 94%; ' +
+    '--fx-saturate: 93%; clip-path: inset(10%); --of-lut: url(looks/custom.ctf); filter: ' + chain;
+  const next = applyOps(film, planApply(film, 'color.adjust', { clipId: 'a', brightness: 0.1, contrast: 0.2 }));
+  const style = next.tracks[0].clips[0].style;
+  assert.ok(style.includes('filter: ' + chain + ' contrast(var(--fx-contrast, 100%))'));
+  assert.equal(style.match(/brightness\(/g).length, 1);
+  for (const part of ['animation: a--blur 5s linear both', '--fx-blur: 4px', '--fx-brightness: 110%',
+    '--fx-saturate: 93%', 'clip-path: inset(10%)', '--of-lut: url(looks/custom.ctf)']) assert.ok(style.includes(part), part);
+  assert.doesNotMatch(style, /saturate\(/);
+});
