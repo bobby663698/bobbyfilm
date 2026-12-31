@@ -12,6 +12,7 @@ import { useCurrentAccount } from '@/lib/community-profiles';
 import { useCommunitySearch } from '@/lib/community-search';
 import { watchCommunity } from '@/lib/community-live';
 import React from 'react';
+import { CommunitySyncButton } from './CommunitySyncButton';
 import { createPortal } from 'react-dom';
 import { Blocks, Bookmark, Clapperboard, Import, LibraryBig, MessagesSquare, Plus, Rss, Sparkles, Trophy, Upload, Users } from 'lucide-react';
 import { KindIcon } from './feature-kinds';
@@ -66,9 +67,9 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
   const service = useCommunityService();
   /* automatic checks of the Community's index while its page is open, including on focus and on coming back online */
   React.useEffect(() => {
-    if (!open || !host || !editorHost) return undefined;
+    if (!open || !editorHost) return undefined;
     return watchCommunity();
-  }, [open, host, editorHost]);
+  }, [open, editorHost]);
   const publishItems = usePublishItems();
   /* Editor in a browser has no Community (lib/plugins-window: its ways in say what the desktop app adds) */
   if (!open || !editorHost) return null;
@@ -212,6 +213,7 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
       side={(
         <>
           <LargeDialogSearch ref={search} value={query} placeholder={t('assetDrawer.featuresSearch')} onChange={onSearch} />
+          <CommunitySyncButton />
           {/* what the person bookmarked here (what they have is the Library's) */}
           <LargeDialogGroup>
             {place('mine', <Bookmark {...ICON} />, t('communityHome.saved'))}

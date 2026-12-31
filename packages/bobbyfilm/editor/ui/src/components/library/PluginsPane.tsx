@@ -84,7 +84,6 @@ import { packPublishPaths } from '@/lib/community-share';
 import { useBobbyFilmAccount, useProviders } from '@/lib/providers';
 import { profilesSeen, useMyName, useOwnProfileSeen, usePublicMaker } from '@/lib/community-profiles';
 import { recheckCommunityService, useCommunityService } from '@/lib/community-service';
-import { refreshCommunity } from '@/lib/community-live';
 import { useCommunitySync } from '@/lib/community-sync';
 import { exampleEntry, packEntry, skillEntry, useSocial } from '@/lib/community-social';
 import { compactCount, MakerPicture, MediaGallery, MediaStage, PluginPoster, QuietLink, ShareRow, SideBlock, SideRows, WorkButton, WorkCount, WorkMaker, WorkMore, WorkPage, WorkSocial } from './WorkPage';
@@ -556,8 +555,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
 
   /* Discover: the catalog, as cards. bobbyfilm's workbenches are here too, to turn on; what is installed or on stays,
      said so */
-  const read = seenCatalog();
-  const lastSync = sync.lastSuccessAt ?? read;
+  const lastSync = sync.lastSuccessAt;
   const offline = discover === 'failed' || Boolean(sync.error);
   const note = discover === 'partial' ? t('assetDrawer.discoverPartial')
     : offline ? (lastSync ? t('assetDrawer.syncOffline').replace('{when}', new Date(lastSync).toLocaleString()) : t('assetDrawer.syncOfflineNever'))
@@ -658,7 +656,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
       {note ? (
         <div role="status" data-community-sync={sync.error ? 'offline' : 'ok'} className="mb-6 flex items-start gap-3 rounded-[14px] bg-[var(--bg-field)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--text-muted)]">
           <p className="min-w-0 flex-1">{note}</p>
-          <SettingsButton onClick={() => { void refreshCommunity(); setRetry((n) => n + 1); }}><RefreshCw size={14} />{t('assetDrawer.discoverRetry')}</SettingsButton>
+          {!sync.error && <SettingsButton onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} />{t('assetDrawer.discoverRetry')}</SettingsButton>}
         </div>
       ) : null}
       {error ? <p role="alert" className="mb-4 text-[13.5px] text-[var(--warn)]">{error}</p> : null}

@@ -10,6 +10,7 @@
  * window; what is pressed in it does not.
  */
 import * as React from 'react';
+import { CommunitySyncButton } from './CommunitySyncButton';
 import { Blocks, BookOpen, Boxes, ChevronDown, ChevronRight, Clapperboard, LayoutDashboard, Newspaper, Sparkles, Upload } from 'lucide-react';
 import { useT } from '@/i18n';
 import { askPublishKind } from '@/lib/community-share';
@@ -78,6 +79,7 @@ export function CommunityFrame({ home, onHome, crumbs, search, publishMenu, publ
         {bare ? null : <>
           <SidePageSearch value={search.value} onChange={search.onChange} placeholder={search.placeholder} maxLength={120} {...(search.inputRef ? { inputRef: search.inputRef } : {})}
             {...(search.onKeyDown ? { onKeyDown: search.onKeyDown } : {})} {...(search.onFocus ? { onFocus: search.onFocus } : {})} />
+          <CommunitySyncButton />
           {canPublish ? <PublishMenu label={publishLabel} items={publishMenu} /> : null}
         </>}
       </SidePageBar>

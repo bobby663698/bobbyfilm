@@ -87,8 +87,9 @@ let checking: Promise<number> | undefined;
 export function refreshCommunity(): Promise<number> {
   checking ??= fetch('/api/community/refresh', { cache: 'no-store' }).then(async (response) => {
     if (!response.ok) throw new Error(String(response.status));
-    const result = await response.json() as { revision?: string; retryAfterMs?: number };
-    if (!result.revision) {
+    const result = await response.json() as { revision?: string; retryAfterMs?: number; stale?: boolean };
+    if (result.stale || response.headers.get('x-bobbyfilm-edge') === 'stale' ||
+        typeof result.revision !== 'string' || !result.revision.trim()) {
       noteSyncFailure(result.retryAfterMs ? 'rate-limited' : 'no-catalog');
       return result.retryAfterMs || 5000;
     }
