@@ -26,7 +26,7 @@ const check = (id, name, ok, detail) => record(id, name, ok ? 'pass' : 'fail', d
 
 const cdpPages = await fetch(`${CDP}/json/list`).then((r) => r.json()).catch(() => []);
 const editorUrl = cdpPages.find((p) => String(p?.url ?? '').includes('4747'))?.url;
-const key = editorUrl ? new URL(editorUrl).searchParams.get('key') : null;
+const key = (editorUrl ? new URL(editorUrl).searchParams.get('key') : null) || process.env.BOBBYFILM_EDITOR_KEY || null;
 if (!key) throw new Error(`Editor page/key not found on CDP ${CDP}`);
 const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
   const res = await fetch(`${EDITOR}${path}`, {
@@ -62,7 +62,20 @@ const filmText = (pid) => {
   /* Dedup in the drawer's own unified search: one search term asked twice yields the same unique card ids. */
   const candidate = join(INSTALL, 'resources/cli/node_modules/playwright-core/index.mjs');
   const { chromium } = await import(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href);
-  const browser = await chromium.connectOverCDP(CDP);
+  let browser;
+  try {
+    browser = await chromium.connectOverCDP(CDP);
+  } catch {
+    /* When the CDP socket is unavailable, drive the same Chromium over Playwright's pipe instead. */
+    browser = await chromium.launch({
+      executablePath: process.env.BOBBYFILM_CHROMIUM
+        || 'D:/bobbyfilm/apps/desktop/.release/win-x64/runtime/ms-playwright/chromium-1255/chrome-win64/chrome.exe',
+      headless: false, args: ['--disable-gpu'],
+    });
+    browser.close = () => Promise.resolve();
+    const fresh = browser.contexts()[0]?.pages()[0] ?? await browser.newPage();
+    await fresh.goto(`${EDITOR}/open?key=${encodeURIComponent(key)}&to=/`, { waitUntil: 'domcontentloaded' });
+  }
   const pages = browser.contexts().flatMap((c) => c.pages());
   const app = pages.find((p) => p.url().includes('4747')) ?? pages[0];
   let page = pages.find((p) => p.url().includes('/projects/')) ?? null;
@@ -72,13 +85,15 @@ const filmText = (pid) => {
   try {
     if (!page) {
       await app.keyboard.press('Escape').catch(() => {});
-      if (!(await app.locator('[data-home-project]').count())) {
+      if (!(await app.locator('[data-home-project]').count()) && await app.locator('[data-navigation-page="projects"]').count()) {
         await app.locator('[data-navigation-page="projects"]').first().evaluate((el) => el.click());
         await app.waitForTimeout(350);
       }
       const card = app.locator('[data-home-project]').first();
-      await card.waitFor({ state: 'attached', timeout: 12_000 });
-      await card.evaluate((el) => el.click());
+      if (await card.count()) {
+        await card.waitFor({ state: 'attached', timeout: 12_000 });
+        await card.evaluate((el) => el.click());
+      }
       for (let i = 0; i < 30 && !page; i++) {
         await new Promise((r) => setTimeout(r, 300));
         page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('/projects/')) ?? null;
@@ -331,7 +346,18 @@ const filmText = (pid) => {
   try {
     const candidate = join(INSTALL, 'resources/cli/node_modules/playwright-core/index.mjs');
     const { chromium } = await import(new URL(`file:///${candidate.replace(/\\/g, '/')}`).href);
-    const browser = await chromium.connectOverCDP(CDP);
+    let browser;
+    try {
+      browser = await chromium.connectOverCDP(CDP);
+    } catch {
+      browser = await chromium.launch({
+        executablePath: process.env.BOBBYFILM_CHROMIUM
+          || 'D:/bobbyfilm/apps/desktop/.release/win-x64/runtime/ms-playwright/chromium-1255/chrome-win64/chrome.exe',
+        headless: false, args: ['--disable-gpu'],
+      });
+      const fresh = browser.contexts()[0]?.pages()[0] ?? await browser.newPage();
+      await fresh.goto(`${EDITOR}/?key=${encodeURIComponent(key)}`, { waitUntil: 'domcontentloaded' });
+    }
     const openPages = browser.contexts().flatMap((c) => c.pages());
     let app = openPages.find((p) => p.url().includes('4747') && !p.url().includes('/projects/'));
     if (!app) {

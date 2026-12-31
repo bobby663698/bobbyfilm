@@ -17,7 +17,7 @@ mkdirSync(OUT, { recursive: true });
 
 const cdpPages = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`).then((r) => r.json()).catch(() => []);
 const editorUrl = cdpPages.find((p) => String(p?.url ?? '').includes('4747'))?.url;
-const key = editorUrl ? new URL(editorUrl).searchParams.get('key') : null;
+const key = (editorUrl ? new URL(editorUrl).searchParams.get('key') : null) || process.env.BOBBYFILM_EDITOR_KEY || null;
 if (!key) throw new Error(`Editor page/key not found on CDP ${CDP_PORT}`);
 
 const api = async (path, body, method = body === undefined ? 'GET' : 'POST') => {
