@@ -524,6 +524,9 @@ export const zhCN: Words = {
     toggleSelect: '选中此项',
   },
   batchRefine: {
+    stop: "停止后续调色",
+    stopping: "正在停止…",
+    cancelled: "已取消",
     lockedCount: "跳过 {n} 个锁定片段",
     resolve: "还有 {n} 部未调色，请重新预览或放弃。",
     discard: "放弃未完成的调色",

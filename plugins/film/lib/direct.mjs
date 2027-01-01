@@ -18,7 +18,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { readVtt, subtitleLayout } from './captions.mjs';
-import { clipFade, clipOutsideRanges, clipSpan, kindOf, lutsOf, readFilmFile, srcHref } from './film-doc.mjs';
+import { clipFade, clipOutsideRanges, clipSpan, frameCutRate, kindOf, lutsOf, readFilmFile, srcHref } from './film-doc.mjs';
 import { acquireNvencSlot, hardwareDecoding } from 'bobbyfilm/kernel/encoders';
 import { guessedColors } from 'bobbyfilm/kernel/seekable';
 import { ffmpegRate, footageClock, pictureLead, SEEK_NUDGE_SECONDS } from './rate.mjs';
@@ -29,14 +29,14 @@ import { fileOf, kill } from './shared.mjs';
  * @typedef {'none' | 'screen' | 'video'} Tone how a browser shows a file's tones (TONES)
  * @typedef {{ codec: string, pix: string, w: number, h: number, range: 'tv' | 'pc', matrix: 'bt709' | 'bt601', srgb: boolean, tone: Tone, packetClock?: import('./rate.mjs').PacketClock }} Footage a file ffmpeg carries over as the browser shows it
  *   (`srgb`: its transfer is sRGB's; `tone`: how this browser shows its tones, once a frame of it has told)
- * @typedef {{ id: string, kind: 'video' | 'page' | 'still', track: number, at: number, end: number, from: number, speed: number,
+ * @typedef {{ id: string, kind: 'video' | 'page' | 'still', track: number, at: number, end: number, from: number, speed: number, retimedCut?: boolean,
  *   file: string | null, fit: 'contain' | 'cover', own: { w: number, h: number }, footage: Footage | null }} Layer
  *   a picture clip that is drawn: where it is on the film, a video's file, and for one that is plain what the file is (`footage`)
  * @typedef {{ tracks: { track: number, cues: { start: number, end: number }[] }[], still: boolean }} Captions
  *   the film's caption tracks that are drawn, each with when its cues are on; `still`: a cue's picture is the same for
  *   as long as it is on (nothing in it moves), so it is drawn once and laid over the footage
  * @typedef {{ stage: { w: number, h: number }, ground: string | null, layers: Layer[], captions: Captions }} Layers
- * @typedef {{ file: string, range: 'tv' | 'pc', matrix: 'bt709' | 'bt601', tone: Tone, fit: 'contain' | 'cover', bars: boolean, want: number, speed: number, frames: number, packetClock?: import('./rate.mjs').PacketClock }
+ * @typedef {{ file: string, range: 'tv' | 'pc', matrix: 'bt709' | 'bt601', tone: Tone, fit: 'contain' | 'cover', bars: boolean, want: number, speed: number, frames: number, packetClock?: import('./rate.mjs').PacketClock, retimedCut?: boolean }
  *   | { gap: true, frames: number }} Segment frames of one video in a row (`want`: the file's second its first frame shows), or of the bare stage
  * @typedef {{ key: string, runs: [number, number][], at: number }} Overlay a picture laid over the plan's frames (the caption cues on: `key`
  *   says which), over its frames [a, b) counted from the plan's first, and the film's frame to draw it at
@@ -233,6 +233,7 @@ export async function layersOf(film, root, entry, graded, timeline, renderRanges
       const footage = await /** @type {Promise<Footage | null>} */ (files.get(file));
       if (!footage) continue;
       const cut = clipSpan(clip, span.native ?? NaN);
+      if (cut.speed !== 1 && frameCutRate(clip)) layer.retimedCut = true;
       Object.assign(layer, { footage: { ...footage }, fit: el.fit, from: cut.from - (copy?.from ?? 0), speed: cut.speed });
     }
   }
@@ -295,6 +296,7 @@ export function straightPlan(film, a, b, fps, duration) {
       const t = Math.min(Math.max(0, run.first / fps), duration - 1e-4);
       const footage = /** @type {Footage} */ (layer.footage);
       segments.push({ file: /** @type {string} */ (layer.file), range: footage.range, matrix: footage.matrix, tone: footage.tone, fit: layer.fit,
+        ...(layer.retimedCut ? { retimedCut: true } : {}),
         ...(footage.packetClock ? { packetClock: footage.packetClock } : {}), bars: layer.fit === 'contain' && !fills(layer.own, film.stage), want: layer.from + (t - layer.at) * layer.speed, speed: layer.speed, frames });
     }
   };
@@ -403,7 +405,7 @@ export const footageTick = (want, nudge = SEEK_NUDGE_SECONDS) => Math.floor((wan
  * A file's frames on the film's clock, as a browser shows them: ffmpeg's options that open `file` a little before the
  * moment `want` (its own second the first frame shows), and the start of a chain that takes input `n` to `frames` of
  * the film's frames from there at `speed`, each the file's frame on screen at that moment, numbered from 0.
- * @param {string} file @param {{ want: number, speed: number, frames: number, packetClock?: import('./rate.mjs').PacketClock }} s @param {Rate} rate @param {string[]} [decoding]
+ * @param {string} file @param {{ want: number, speed: number, frames: number, packetClock?: import('./rate.mjs').PacketClock, retimedCut?: boolean }} s @param {Rate} rate @param {string[]} [decoding]
  * @returns {{ input: string[], chain: (n: number, beforeRepeat?: string) => string }}
  */
 export function footageFrames(file, s, rate, decoding = []) {
@@ -413,9 +415,10 @@ export function footageFrames(file, s, rate, decoding = []) {
      of microseconds that reads `lead` of the film's frames at that moment, so every frame decoded lands at or after
      its 0 (its start filled with the first picture); a frame of the film is the last of the file's begun by its
      tick. The ones wanted are told by their number from the clock's start: a time would be rounded to the clock */
-  // At 30 fps, a 1 ms offset would show the next 30000/1001 picture early on frames 1–30.
+  // A 1 ms offset can cross the next packet on both NTSC footage and retimed editor cuts.
+  // A speed curve can ask for 0.199860 s on a 30 fps source: the picture at 0.2 s is still ahead.
   const clock = s.packetClock;
-  const nudge = clock && 'windowsNtsc' in clock ? 1e-6 : SEEK_NUDGE_SECONDS;
+  const nudge = s.retimedCut || (clock && 'windowsNtsc' in clock) ? 1e-6 : SEEK_NUDGE_SECONDS;
   const moment = s.want + nudge;
   /* times are kept to the microsecond, as a browser keeps them: a frame's, to the nearest; the moment asked,
      rounded down. So a frame that begins a fraction of a microsecond after the moment is not on screen yet (at

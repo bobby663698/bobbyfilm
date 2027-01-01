@@ -127,7 +127,7 @@ const soonOf = (/** @type {any} */ raw) => raw?.soon === true;
 /**
  * @typedef {{
  *   id: string, title: Record<string, string>, summary: Record<string, string>, details?: Record<string, string>, examples?: Record<string, Example[]>, showcase?: Showcase, profile?: Profile, icon?: string, about: string,
- *   workbench?: string, blocks?: string | (import('./plugin-blocks.mjs').BlockDecl | string)[], tab?: PluginTab, opens?: readonly string[], skills: readonly string[], requires: readonly string[], on: boolean, beta?: true, soon?: true,
+ *   workbench?: string, blocks?: string | (import('./plugin-blocks.mjs').BlockDecl | string)[], tab?: PluginTab, opens?: readonly string[], handles?: readonly string[], skills: readonly string[], requires: readonly string[], on: boolean, beta?: true, soon?: true,
  *   mcpServers?: Record<string, McpServer>, version?: string, license?: string, repository?: string, library?: true, extends?: string[], actions?: import('./actions.mjs').Action[],
  *   shortcuts?: Shortcuts, formerly?: string[], service?: import('./service-manifest.mjs').ServiceDecl, home?: PluginHome,
  * } & Placing} Plugin
@@ -368,6 +368,10 @@ function readPlugin(dir, id) {
   if (tab) plugin.tab = tab;
   const opens = plugin.workbench && !soon ? opensOf(raw.opens) : [];
   if (opens.length) plugin.opens = opens;
+  if (plugin.workbench && !soon && !raw.library && Array.isArray(raw.handles)) {
+    const handles = ['take-workflow', 'open-cut-tool'].filter((name) => raw.handles.includes(name));
+    if (handles.length) plugin.handles = handles;
+  }
   if (plugin.workbench && !soon) Object.assign(plugin, placingOf(raw));
   const extend = soon ? [] : extendsOf(raw);
   if (extend.length) plugin.extends = extend;

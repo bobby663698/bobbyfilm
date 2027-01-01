@@ -1,12 +1,14 @@
 // @ts-check
-/** Cross-project color changes. Preview and undo records never leave this Editor process. */
-import { randomUUID } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
+/** Cross-project color changes. Previews expire with Editor, only confirmed operations persist. */
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileOf } from 'bobbyfilm/kernel/media-links';
+import { editorHomeDir } from 'bobbyfilm/kernel/locations';
+import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
 import { kindOf, filmHtml, srcHref } from '../lib/film-doc.mjs';
 import { parseColorCommand } from './refine-command.mjs';
-import { readProjectFilm } from './film.mjs';
+import { readProjectFilm, revOf } from './film.mjs';
 import { previewRefine, confirmRefine, refineClipEnd } from './assist-refine.mjs';
 
 /** @param {unknown} value @param {string[]} keys */
@@ -22,6 +24,57 @@ const selection = value => Array.isArray(value) && value.length > 0 && value.len
 const refused = status => Object.assign(new Error(status), { refineStatus: status });
 /** @param {any} error */
 const failure = error => error?.refineStatus || (error?.status === 409 ? 'conflict' : 'failed');
+
+/** Service instances in this process serialize the same projects, including receipt replacement. */
+const queue = /** @type {Map<string, Promise<void>>} */ (new Map());
+
+/** Keep snapshots in private app data, never alongside content imported from other users.
+ * The location is resolved by Editor, never taken from a receipt or the client.
+ * @param {string} id @param {string} at */
+function receiptFile(id,at) {
+  const folder=join(process.env.BOBBYFILM_USER_DATA || editorHomeDir(),'batch-refine');
+  const key=createHash('sha256').update(JSON.stringify([id,resolve(at)])).digest('hex');
+  return {folder,file:join(folder,key+'.json')};
+}
+
+/** One latest batch decision per project. Save the original text before replacing the film;
+ * a record left by an interruption is usable only if the new revision actually reached disk.
+ * @param {string} id @param {any} record */
+async function save(id,record) {
+  const {folder,file}=receiptFile(id,record.at);
+  await mkdir(folder,{recursive:true,mode:0o700});
+  const data={version:1,id,...record};
+  await writeAtomic(file,JSON.stringify(data)+'\n',{encoding:'utf8',mode:0o600});
+  return data;
+}
+
+/** @param {string} id @param {string} at @returns {Promise<any>} */
+async function load(id,at) {
+  let record;
+  try { record=JSON.parse(await readFile(receiptFile(id,at).file,'utf8')); }
+  catch(error) {
+    if (/** @type {NodeJS.ErrnoException} */(error)?.code==='ENOENT') return null;
+    throw refused('conflict');
+  }
+  if(record?.version!==1 || record.id!==id || record.at!==at || typeof record.batch!=='string'
+    || typeof record.status!=='string')throw refused('conflict');
+  if(record.retry){
+    const r=record.retry;
+    if(!['failed','conflict','review'].includes(record.status) || !exact(r,['batch','scope','atMs','values','started'])
+      || r.batch!==record.batch || !Number.isSafeInteger(r.started) || !['current-clip','single','selected','batch'].includes(r.scope)
+      || (r.scope==='current-clip' ? !Number.isSafeInteger(r.atMs) || r.atMs<0 : r.atMs!==null)
+      || !exact(r.values,fields) || fields.some(k=>!Number.isSafeInteger(r.values[k])||Math.abs(r.values[k])>50))
+      throw refused('conflict');
+  }
+  const u=record.undo;
+  if(record.status==='applied'){
+    if(!u || !/^ref-[a-f0-9]{12}$/.test(u.batchId) || !/^[a-f0-9]{16}$/.test(u.base)
+      || typeof u.text!=='string' || revOf(u.text)!==u.rev || !Number.isSafeInteger(record.count) || record.count<1
+      || !Array.isArray(record.sources) || !record.sources.length || record.sources.some((/** @type {unknown} */ s)=>typeof s!=='string')
+      || typeof record.media!=='string')throw refused('conflict');
+  }else if(u)throw refused('conflict');
+  return record;
+}
 
 
 /** Resolve media exactly as render does. Unreadable files and unstable IDs are never treated as matches.
@@ -59,8 +112,6 @@ async function checkApproval(at) {
 /** @param {any} editor @param {ReturnType<typeof import('./assist-refine-writes.mjs').createRefineWrites>} snapshots
  * @param {(data: {project:any, rev:string, candidate:string, range:[number,number], frameMs:number, signal:AbortSignal})=>Promise<{before:string,after:string}>} sample */
 export function createBatchRefine(editor, snapshots, sample) {
-  /** @type {Map<string, Promise<void>>} */
-  const queue = new Map();
   /** Serialize all screening-state updates with confirm and undo, then use the ordinary film revision guard.
    * @template T @param {string} at @param {()=>Promise<T>} fn */
   async function serial(at, fn) {
@@ -73,39 +124,39 @@ export function createBatchRefine(editor, snapshots, sample) {
   }
   /** @type {Map<string,any>} */
   const previews = new Map();
-  /** @type {Map<string,any>} */
-  const records = new Map();
+  /** @type {Map<string,AbortController>} */
+  const running = new Map();
   const invalid = () => new editor.HttpError(400,'Invalid refinement request');
   const stale = () => new editor.HttpError(409,'Refinement changed, refresh and preview again');
-  /** @param {string} id @param {any} record */
-  function save(id,record) {
-    records.delete(id);
-    records.set(id,record);
-    if(records.size>512)records.delete(/** @type {string} */(records.keys().next().value));
+  /** @param {string} id @param {any} r */
+  function row(id,r) {
+    return {id,status:r?.status??'idle',receipt:r?.undo?.batchId??null,count:r?.count??0,locked:r?.locked??0,
+      ...(r?.retry ? {retry:r.retry} : {})};
   }
-  /** @param {string} id */
-  function row(id) {
-    const r=records.get(id);
-    return {id,status:r?.status??'idle',receipt:r?.undo?.batchId??null,count:r?.count??0,locked:r?.locked??0};
+  /** @param {string} id @param {string} at */
+  async function current(id,at) {
+    const record=await load(id,at);
+    if(!record?.undo)return record;
+    if((await readProjectFilm(at)).rev!==record.undo.base ||
+        await videoIdentity(at,record.sources)!==record.media) {
+      // Never revive an invalidated receipt by putting the applied bytes back later.
+      return save(id,{at,batch:record.batch,status:'conflict'});
+    }
+    await checkApproval(at);
+    return record;
   }
   /** @param {any} body */
   async function state(body) {
     if(!exact(body,['ids']) || !selection(body.ids))throw invalid();
+    const items=[];
     for(const id of body.ids){
-      const record=records.get(id);
-      if(!record?.undo)continue;
-      await serial(record.at,async()=>{
-        if(records.get(id)!==record)return;
-        try {
-          const project=await editor.project(id);
-          if(project.id===id && project.path===record.at &&
-            (await readProjectFilm(record.at)).rev===record.undo.base &&
-            await videoIdentity(record.at,record.sources)===record.media)return;
-        }catch{ /* An unreadable replacement cannot safely use this receipt. */ }
-        if(records.get(id)===record)save(id,{at:record.at,status:'conflict'});
-      });
+      try {
+        const project=await editor.project(id);
+        if(project.id!==id)throw refused('conflict');
+        items.push(await serial(project.path,async()=>row(id,await current(id,project.path))));
+      } catch(error) { items.push(row(id,{status:failure(error)})); }
     }
-    return {items:body.ids.map(row)};
+    return {items};
   }
 
   /** @param {string} id @param {Record<string,number>} values @param {any} [expected] @param {number|null} [atMs] */
@@ -116,7 +167,7 @@ export function createBatchRefine(editor, snapshots, sample) {
     await checkApproval(at);
     const before=await readProjectFilm(at);
     if(expected && before.rev!==expected.rev) throw refused('conflict');
-    const prior=records.get(id);
+    const prior=await load(id,at);
     if(prior?.undo?.base===before.rev && prior.at===at) throw refused('applied');
     if(!before.value || !before.doc)throw refused('empty');
     // Use the source rows: a flattened clip loses visibility, disablement, sound-only and frame-cut flags.
@@ -199,45 +250,87 @@ export function createBatchRefine(editor, snapshots, sample) {
         items.push({id,status:'ready',count:target.count,locked:target.locked});
       } catch(error) {
         signal.throwIfAborted();
-        items.push({id,status:failure(error),count:0});
+        const status=failure(error);
+        // A whole-batch preview still displays existing undo buttons. Revalidate the
+        // saved receipt, including source identity, before returning the complete row.
+        if(status==='applied') {
+          const latest=await state({ids:[id]});
+          items.push(latest.items[0]);
+        } else items.push({id,status,count:0});
       }
     }
+    signal.throwIfAborted();
     const ready=targets.map(x=>x.id);
     const token=ready.length?randomUUID():null;
     const now=Date.now();
     for(const [key,p] of previews) if(p.until<=now)previews.delete(key);
     if(token){
       if(previews.size>=32)previews.delete(/** @type {string} */(previews.keys().next().value));
-      previews.set(token,{targets,ready,values,until:now+15*60_000});
+      previews.set(token,{targets,ready,values,scope,atMs,until:now+15*60_000});
     }
     return {token,ready,items,first:ready[0]??null,pair,scope,atMs,values};
   }
 
-  /** @param {any} body */
-  async function confirm(body) {
+  /** Cancel the unstarted part, never roll back a completed write or schedule a retry.
+   * @param {any} body */
+  function cancel(body) {
+    if(!exact(body,['token']) || typeof body.token!=='string')throw invalid();
+    const active=running.get(body.token);
+    if(active)active.abort();
+    else if(!previews.delete(body.token))throw stale();
+    return {cancelled:true};
+  }
+
+  /** @param {any} body @param {AbortSignal} [signal] */
+  async function confirm(body,signal) {
     const p=previews.get(body?.token);
     if(!exact(body,['token','ids','count']) || !p || p.until<=Date.now() || body.count!==p.ready.length
       || !selection(body.ids) || body.ids.some((/** @type {string} */ id, /** @type {number} */ i)=>id!==p.ready[i]) || body.ids.length!==p.ready.length)throw stale();
     previews.delete(body.token);
+    const control=new AbortController();
+    running.set(body.token,control);
+    try {
+      return await applyBatch(p, signal ? AbortSignal.any([control.signal,signal]) : control.signal);
+    } finally { running.delete(body.token); }
+  }
+
+  /** @param {any} p @param {AbortSignal} signal */
+  async function applyBatch(p,signal) {
     const items=[];
+    const batch=randomUUID();
+    const retry={batch,scope:p.scope,atMs:p.atMs,values:p.values,started:Date.now()};
     for(const target of p.targets) {
       const {id,at}=target;
-      try {
-        await serial(at,async()=>{
+      const outcome=await serial(at,async()=>{
+        try {
+          if(signal.aborted)throw refused('cancelled');
           // Rebuild from the same on-disk revision. Do not accept a client-supplied plan, file, HTML or snapshot.
           const {before,plan}=await planFor(id,p.values,target);
           const result=confirmRefine({projectId:id,before,body:{plan,confirmCount:target.count}});
           if(!result.receipt || result.code!=='OK')throw refused('conflict');
           const {batchId}=result.receipt;
-          const done=await snapshots.apply(id,at,before.rev,result.ops,batchId);
-          save(id,{at,status:'applied',count:target.count,locked:target.locked,sources:target.sources,media:target.media,undo:{batchId,base:done.rev,rev:before.rev,text:before.text}});
-        });
-        items.push(row(id));
-      }catch(error){
-        const status=failure(error);
-        if(!records.get(id)?.undo)save(id,{at,status});
-        items.push({...row(id),status});
-      }
+          const base=revOf(filmHtml(plan.candidate,before.text));
+          if(signal.aborted)throw refused('cancelled');
+          const record=await save(id,{batch,at,status:'applied',count:target.count,locked:target.locked,
+            sources:target.sources,media:target.media,undo:{batchId,base,rev:before.rev,text:before.text}});
+          if(signal.aborted)throw refused('cancelled');
+          const done=await snapshots.apply(id,at,before.rev,result.ops,batchId,true);
+          if(done.rev!==base)throw refused('conflict');
+          return row(id,record);
+        }catch(error){
+          const status=failure(error);
+          try {
+            const prior=await load(id,at);
+            // A stale confirmation cannot replace a previously successful edit's undo.
+            if(prior?.undo && prior.batch!==batch) return {...row(id,await current(id,at)),status};
+            if(prior?.undo && (await readProjectFilm(at)).rev===prior.undo.base) return row(id,prior);
+            const failed=['failed','conflict','review'].includes(status);
+            return row(id,await save(id,{at,batch,status,...(failed?{retry}:{}),rev:target.rev}));
+          }catch{ /* Absent/unwritable record storage: no edit may start without a saved undo. */ }
+          return row(id,{status});
+        }
+      });
+      items.push(outcome);
     }
     return {items};
   }
@@ -245,18 +338,22 @@ export function createBatchRefine(editor, snapshots, sample) {
   /** @param {any} body */
   async function undo(body) {
     if(!exact(body,['id','receipt'])||!validId(body.id))throw invalid();
-    const id=body.id,record=records.get(id);
-    if(!record?.undo || record.undo.batchId!==body.receipt)throw stale();
-    await serial(record.at,async()=>{
-      if(records.get(id)!==record || (await editor.project(id)).path!==record.at)throw stale();
+    const id=body.id;
+    let project;
+    try { project=await editor.project(id); } catch { throw stale(); }
+    if(!project || project.id!==id)throw stale();
+    const at=project.path;
+    return serial(at,async()=>{
+      let record;
       try{
-        await checkApproval(record.at);
-        if(await videoIdentity(record.at,record.sources)!==record.media)throw stale();
+        const owner=await editor.project(id);
+        if(owner.id!==id || owner.path!==at)throw stale();
+        record=await current(id,at);
+        if(!record?.undo || record.undo.batchId!==body.receipt)throw stale();
       }catch{throw stale();}
-      await snapshots.undo(id,record.at,record.undo,true);
-      save(id,{at:record.at,status:'restored'});
+      await snapshots.undoBatch(id,at,record.undo);
+      return row(id,await save(id,{at,batch:record.batch,status:'restored'}));
     });
-    return row(id);
   }
   /** Legacy single-project writes must share the screening queue and never trust client protection flags.
    * @template T @param {string} at @param {()=>Promise<T>} write */
@@ -270,5 +367,5 @@ export function createBatchRefine(editor, snapshots, sample) {
       return write();
     });
   }
-  return {preview,confirm,undo,state,serial,editable};
+  return {preview,confirm,cancel,undo,state,serial,editable};
 }

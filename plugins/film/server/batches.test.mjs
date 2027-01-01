@@ -275,6 +275,51 @@ test('cancel is saved before the engine stops, never comes back, and a retry onl
   } finally { await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); }
 });
 
+test('after restarting a mixed batch, retry submits exactly two failures and never the cancellation or delivery', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'bf-mixed-retry-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
+  const projects = await Promise.all(['keep','stop','fail1','fail2'].map(id => project(root,id)));
+  const out = join(root,'out');
+  await mkdir(out);
+  const queuePath = join(root,'userdata','exports-queue.json');
+  function open() {
+    const ref = /** @type {{ current: any }} */ ({current:null});
+    const eng = engine(ref);
+    const service = createBatches({ exports:eng.api, projectOf:async id=>projects.find(p=>p.id===id) ?? null, queuePath, space:spaceOk });
+    ref.current=service;
+    return {eng,service};
+  }
+  const first=open();
+  const batch=await first.service.createBatch({batchId:'two-failures',folder:out,preset:'hd',targets:projects.map(({id})=>({id}))});
+  await waitFor(()=>first.eng.jobs.size===1);
+  await first.service.cancelTask('two-failures',batch.tasks[1].taskId);
+  await first.eng.end('j1');
+  await waitFor(()=>first.eng.jobs.size===2);
+  await first.eng.end('j2','failed');
+  await waitFor(()=>first.eng.jobs.size===3);
+  await first.eng.end('j3','failed');
+  await waitFor(()=>batch.tasks[3].status==='failed');
+  const kept=batch.tasks[0].target.path;
+  const stamp=(await stat(kept,{bigint:true})).mtimeNs;
+  await first.service.settleShutdown();
+  const next=open();
+  await next.service.ready();
+  const states=()=>next.service.getBatch('two-failures').tasks.map(t=>t.status);
+  assert.deepEqual(states(),['done','cancelled','failed','failed']);
+  assert.equal(next.eng.submitted.length,0);
+  assert.equal((await next.service.retryFailed('two-failures')).retried,2);
+  await waitFor(()=>next.eng.jobs.size===1);
+  await next.eng.end('j1');
+  await waitFor(()=>next.eng.jobs.size===2);
+  await next.eng.end('j2');
+  await waitFor(()=>states()[3]==='done');
+  assert.deepEqual(next.eng.submitted.map(j=>j.project),['fail1','fail2']);
+  assert.deepEqual(states(),['done','cancelled','done','done']);
+  assert.equal((await stat(kept,{bigint:true})).mtimeNs,stamp);
+  assert.equal((await next.service.retryFailed('two-failures')).retried,0);
+  await next.service.settleShutdown();
+});
+
 test('the same content again is skipped when its delivery is whole, and made again when it changed or vanished', async () => {
   const root = await mkdtemp(join(tmpdir(), 'bf-batches-'));
   try {

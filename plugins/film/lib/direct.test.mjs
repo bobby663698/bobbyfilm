@@ -140,6 +140,55 @@ function numbers(file) {
 }
 const LOSSLESS = { video: ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0'], pix: 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p' };
 
+// Source seconds requested by easeOut frame 5 and easeInOut frames 10 and 16 at 30 fps,
+// followed by half speed exactly on a boundary. At 20/30 s, truncating to 666666 us
+// without a nudge would land before the source packet at 666667 us.
+const curveSeeks = [[0.19986014660493825, 1.5], [0.3662064431295201, 1.5], [0.66620644312952, 1.5], [20 / 30, 0.5]];
+
+test('retimed editor cuts stay inside the requested speed-curve picture, even just before the next packet', ffmpeg, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-curve-frame-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const size = { w: 160, h: 90 };
+  for (const rate of [exactRate(30), exactRate(29.97)]) {
+    const src = `source-${rate.num}.mp4`;
+    numbered(join(dir, src), `${rate.num}/${rate.den}`, 39, '160x90');
+    const attrs = { 'data-bobbyfilm-frame-cut': String(rate.fps) };
+    const clips = curveSeeks.map(([t, speed], i) => {
+      const from = t * 30 / rate.fps;
+      return { id: 'v' + i, src, at: i / rate.fps, time: [from, from + speed / rate.fps], speed, attrs };
+    });
+    const spans = clips.map(({ id, at }, i) => ({ id, at, end: (i + 1) / rate.fps, ...size }));
+    const tracks = [clips.map(() => ({ tag: 'VIDEO', fit: 'contain', plain: true, rect: [0, 0, size.w, size.h] }))];
+    const page = { evaluate: async () => ({ depth: 'none', picture: 'none', ground: 'rgb(0, 0, 0)', spans, tracks }) };
+    const planOf = async (clips) => {
+      const timeline = filmHtml({ stage: size, tracks: [{ clips }] });
+      const layers = await layersOf({ page }, dir, 'bobbyfilm.html', undefined, timeline);
+      return straightPlan(layers, 0, clips.length, rate.fps, clips.length / rate.fps);
+    };
+    const plan = await planOf(clips);
+    assert.ok(plan.segments.every((s) => s.retimedCut));
+    const out = join(dir, 'out.mp4');
+    await straight(plan, out, { size, rate, ground: '0x000000', format: LOSSLESS });
+    assert.deepEqual(numbers(out), [5, 10, 19, 20], `${rate.fps} fps`);
+    const controls = await planOf(clips.map((clip, i) => i % 2 ? { ...clip, speed: 1 } : { ...clip, attrs: {} }));
+    assert.ok(controls.segments.every((s) => !s.retimedCut), 'normal cuts and unmarked speed changes retain their seek policy');
+  }
+});
+
+test('the browser fallback shows the same speed-curve pictures on both sides of a packet boundary', ffmpeg, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'bf-curve-browser-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Odd pictures are dark and even pictures are light, independent of the browser's tone conversion.
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i',
+    "color=gray:s=160x90:r=30,format=yuv420p,geq=lum='if(mod(N,2),32,210)':cb=128:cr=128",
+    '-frames:v', '39', '-c:v', 'libx264', '-preset', 'ultrafast', join(dir, 'odd-even.mp4')]);
+  const clips = curveSeeks.map(([from, speed], i) => ({ id: 'v' + i, src: 'odd-even.mp4', at: i / 30, time: [from, from + speed / 30],
+    speed, attrs: { 'data-bobbyfilm-frame-cut': '30' } }));
+  writeFileSync(join(dir, 'bobbyfilm.html'), filmHtml({ stage: { w: 160, h: 90 }, tracks: [{ clips }] }));
+  const drawn = await render([dir], { fps: 30, out: join(dir, 'out.mp4'), silent: true, workers: 1, hardware: false, straight: false, onProgress() {} });
+  assert.deepEqual(numbers(drawn.out).map((n) => n > 50), [false, true, false, true]);
+});
+
 test('read straight, each of the film\'s frames is the footage\'s frame on screen at that moment: across rates, speeds and cuts', ffmpeg, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'bf-straight-'));
   try {

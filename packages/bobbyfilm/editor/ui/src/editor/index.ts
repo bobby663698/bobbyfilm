@@ -19,6 +19,8 @@ import { connectPartTabs } from '@/lib/part-tabs';
  * to bring as panes of its own), and may change with any version; the rest changes only with `version`.
  */
 import { askToConnect } from '@/lib/service-connect';
+import { readPlugins } from '@/lib/plugins';
+import { targetFor } from '@/lib/workbench-target';
 import { openPlugins } from '@/lib/plugins-window';
 import { api, type MediaMade } from '@/api';
 import { editorHost, type EditorCommand, type EditorRef } from '@/lib/host';
@@ -310,8 +312,10 @@ export const blocks = {
 export { addTo, onCommand, open, pluginApi, provide };
 
 /** Open the project's existing Cut panel. No transcription, export or review is automatically submitted. */
-export const openCutTool = (projectId: string, tool: 'captions' | 'review' | 'export'): void =>
-  commandTo('cut', { type: 'open-cut-tool', projectId, tool });
+export const openCutTool = (projectId: string, tool: 'captions' | 'review' | 'export'): void => {
+  const target = targetFor(readPlugins(), 'open-cut-tool');
+  if (target) commandTo(target, { type: 'open-cut-tool', projectId, tool });
+};
 
 /**
  * The plugins' actions (src/actions.mjs): `actions.list(projectId)`, what there are for a project now; and

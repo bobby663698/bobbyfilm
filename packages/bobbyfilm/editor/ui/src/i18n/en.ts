@@ -525,6 +525,9 @@ export const en = {
     toggleSelect: 'Select item',
   },
   batchRefine: {
+    stop: "Stop remaining adjustments",
+    stopping: "Stopping…",
+    cancelled: "Cancelled",
     lockedCount: "Skipped {n} locked clips",
     resolve: "{n} films pending. Preview again or discard.",
     discard: "Discard pending adjustments",

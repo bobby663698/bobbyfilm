@@ -1,11 +1,13 @@
 // @ts-check
 /**
  * Local services as a provider: transcripts (asr) by Whisper (Base built in, Small or Large v3 Turbo when installed) and
- * backgrounds taken out of pictures (cutout) by BiRefNet,
+ * backgrounds taken out of pictures (cutout) by BiRefNet. An optional, explicitly configured local Python runtime
+ * adds Kokoro English speech and Faster Whisper English recognition. All of these models are
  * run on this computer, free and offline. It takes no key: it is connected while one of its models is installed and on
  * (Settings → Services → Local services; src/local-models.mjs), and makes only the kinds it has such a model of, with
  * those models. Each run is a process of its own (src/local-run.mjs).
  */
+import { audioPaths, audioVoices, offlineAudio } from '../offline-audio.mjs';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,10 +29,15 @@ const ALL = /** @type {Partial<Record<Verb, { id: string, name: string }[]>>} */
 
 /** The models installed and on, by kind. */
 function usable() {
-  return Object.fromEntries(Object.entries(ALL).map(([verb, models]) => [verb, (models ?? []).filter((m) => {
+  const modelsHere = Object.fromEntries(Object.entries(ALL).map(([verb, models]) => [verb, (models ?? []).filter((m) => {
     const entry = modelEntry(m.id);
     return entry && modelReady(entry) && modelOn(entry);
   })]));
+  if (audioPaths()) {
+    modelsHere.tts = [{ id: 'kokoro-82m', name: 'Kokoro 82M · English' }];
+    modelsHere.asr = [...modelsHere.asr, { id: 'faster-whisper-tiny.en', name: 'Faster Whisper Tiny · English' }];
+  }
+  return modelsHere;
 }
 
 /** The kinds with a model. @param {Partial<Record<Verb, unknown[]>>} models */
@@ -64,6 +71,7 @@ function runLocal(/** @type {string[]} */ args, /** @type {AbortSignal} */ signa
 export default {
   id: 'local',
   name: NAME,
+  libraryVoices: audioVoices,
   env: '',
   keysUrl: '',
   billingUrl: '',
@@ -73,18 +81,40 @@ export default {
   ready: () => kinds(usable()).length > 0,
   refresh: async function () { have = usable(); },
   async run(verb, args, ctx) {
+    if (verb === 'voice') {
+      const voices = audioVoices().map(({ id, name, language, gender, description }) => ({ voiceId: id, name, language, gender, description }));
+      return { files: [], index: [], receipt: { provider: 'local', voices } };
+    }
     const models = usable()[verb] ?? [];
+    if (['kokoro-82m', 'faster-whisper-tiny.en'].includes(ctx.model ?? '') && !models.some(m => m.id === ctx.model))
+      throw new Error('The selected local audio model is unavailable.');
     const model = models.find((m) => m.id === ctx.model) ?? models[0];
     if (!model) throw new Error(`No local model for ${verb} is installed and on: install one in Editor (Settings → Services → Local services).`);
     const tmp = await mkdtemp(join(tmpdir(), 'bobbyfilm-local-'));
     try {
+      if (verb === 'tts') {
+        const voice = needed(args, 'voice');
+        const text = needed(args, 'text');
+        const path = landing('audio/vo', args.out, 'wav');
+        ctx.say('Generating speech on this computer with Kokoro…');
+        const reply = await offlineAudio(tmp, ctx.signal, { op: 'tts', voice, text });
+        const dur = round(reply.duration);
+        const bytes = new Uint8Array(await readFile(join(tmp, 'speech.wav')));
+        return {
+          files: [{ path, bytes }],
+          index: [{ src: path, kind: 'audio', dur, text, voice, from: { mode: 'synth', text, voice, provider: 'local', model: model.id } }],
+          receipt: { provider: 'local', model: model.id, src: path, dur, voice },
+        };
+      }
       if (verb === 'asr') {
         const src = needed(args, 'src');
         const samples = join(tmp, 'speech.f32');
         ctx.say(`Transcribing on this computer with ${model.name}…`);
         await ffmpeg(['-i', join(ctx.root, src), '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', samples], { what: 'reading the speech' }).done;
         const seconds = (await readFile(samples)).length / 4 / 16000;
-        const { text, words } = /** @type {{ text: string, words: { token: string, start: number, end: number }[] }} */ (await runLocal(['asr', model.id, samples], ctx.signal));
+        const { text, words } = /** @type {{ text: string, words: { token: string, start: number, end: number }[] }} */ (model.id === 'faster-whisper-tiny.en'
+          ? await offlineAudio(tmp, ctx.signal, { op: 'asr' })
+          : await runLocal(['asr', model.id, samples], ctx.signal));
         return {
           files: [],
           index: [{ src, dur: round(seconds), text, words, transcribed: true }],

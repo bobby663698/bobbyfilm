@@ -2,7 +2,8 @@ import * as React from 'react';
 import { Bell, Bookmark, Check, ChevronDown, Clapperboard, Heart, Layers, Plus, Search, Workflow as Flow, X } from 'lucide-react';
 import { useLanguage } from '@/i18n';
 import { commandTo } from '@/editor/hub';
-import { usePluginsOf } from '@/lib/project-plugins';
+import { readPlugins, usePlugins } from '@/lib/plugins';
+import { targetFor } from '@/lib/workbench-target';
 import { closePlugins, openExample, showPluginsLine } from '@/lib/plugins-window';
 import { useFilms } from '@/lib/film-pages';
 import { byIds, filmsLeft, moreFilms } from '@/lib/community-feed';
@@ -114,7 +115,7 @@ function DirectoryView({
   const lang = useLanguage();
   const l = (zh: string, en: string) => (lang.startsWith('zh') ? zh : en);
   const films = useFilms();
-  const plugins = usePluginsOf(projectId);
+  const target = targetFor(usePlugins(), 'take-workflow');
   const [data, setData] = React.useState<Directory | null>(null);
   const [fresh, setFresh] = React.useState<string[]>([]);
   const [syncedAt, setSyncedAt] = React.useState<Date | null>(null);
@@ -325,14 +326,14 @@ function DirectoryView({
       const latest = await creatorRequest<Directory>(data?.local ? 'creator-hub?local=1' : hub);
       if (epoch.current !== request) return;
       const workflow = confirmedWorkflow(post, latest);
-      if (!workflow || latest.local !== data?.local || activeProject.current !== projectId) {
+      if (!target || targetFor(readPlugins(), 'take-workflow') !== target || !workflow || latest.local !== data?.local || activeProject.current !== projectId) {
         show(null);
         fail(l('作品或目标项目已变化，请重新确认后再导入。', 'The work or target project changed. Review it before importing.'));
         receiveDirectory(latest);
         return;
       }
       closePlugins();
-      commandTo('canvas', { type: 'take-workflow', projectId, workflow });
+      commandTo(target, { type: 'take-workflow', projectId, workflow });
     } catch {
       fail(l('无法确认当前复用权限，请重新连接后再试。', 'Could not confirm reuse. Reconnect and try again.'));
     } finally {
@@ -382,7 +383,7 @@ function DirectoryView({
         <>
           <Graph flow={post.workflow} />
           {(post.state === 'published' || me?.id === post.author) &&
-            (projectId && plugins.some((p) => p.on && p.workbench === 'canvas') ? (
+            (projectId && target ? (
               <button className={styles.primary} type="button" onClick={() => void importNow()}>
                 {l('导入画布并复用', 'Use on canvas')}
               </button>

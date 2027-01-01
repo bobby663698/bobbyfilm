@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkS
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { isWorkflowKind, isTerminal } from '../../src/workflow-protocol.mjs';
 import { sharedHome } from '../../src/locations.mjs';
 import { HttpError, json, readJson } from './http.mjs';
 import { attachment, discardAttachment, remoteAttachment, sendAttachment, storeAttachment } from './creator-media.mjs';
@@ -40,7 +41,7 @@ export function shareableWorkflow(value) {
   let size = 0;
   const nodes = value.nodes.map((n) => {
     requireThat(n && typeof n.id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(n.id) && !ids.has(n.id));
-    requireThat(['input', 'note', 'image', 'video', 'tts', 'sfx', 'music', 'cut'].includes(n.kind));
+    requireThat(isWorkflowKind(n.kind));
     requireThat([n.x, n.y].every((a) => Number.isFinite(a) && Math.abs(a) <= 1e6));
     const node = { id: n.id, kind: n.kind, x: n.x, y: n.y };
     ids.set(n.id, []);
@@ -63,7 +64,7 @@ export function shareableWorkflow(value) {
     }
     return node;
   });
-  const terminals = new Set(nodes.filter((n) => n.kind === 'cut').map((n) => n.id));
+  const terminals = new Set(nodes.filter((n) => isTerminal(n.kind)).map((n) => n.id));
   const edges = value.edges.map((e) => {
     requireThat(e && !terminals.has(e.from) && e.order < 4000);
     requireThat(

@@ -518,6 +518,9 @@ export const ko: Words = {
     toggleSelect: '항목 선택',
   },
   batchRefine: {
+    stop: "남은 조정 중지",
+    stopping: "중지 중…",
+    cancelled: "취소됨",
     lockedCount: "잠긴 클립 {n}개 제외",
     resolve: "동영상 {n}개가 대기 중입니다. 다시 미리 보거나 취소하세요.",
     discard: "미적용 조정 취소",

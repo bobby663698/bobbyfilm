@@ -13,11 +13,12 @@
 /** @typedef {{ id: string, clones?: string, dialogue?: boolean }} OfferedModel */
 
 const SHAPES = /** @type {const} */ ([
+  ['local', /^af_(?:heart|bella)$/i],
   ['cartesia', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i],
   ['elevenlabs', /^[A-Za-z0-9]{20}$/],
   ['doubao', /^(ICL_|S_)|_(bigtts|tob)$/],
 ]);
-const NAMES = /** @type {Record<string, string>} */ ({ elevenlabs: 'ElevenLabs', inworld: 'Inworld', cartesia: 'Cartesia', doubao: 'Doubao' });
+const NAMES = /** @type {Record<string, string>} */ ({ local: 'Local services', elevenlabs: 'ElevenLabs', inworld: 'Inworld', cartesia: 'Cartesia', doubao: 'Doubao' });
 /** the shortest start of an id taken for the whole of it */
 const PREFIX = 12;
 
@@ -37,6 +38,7 @@ export const serviceOfModel = (/** @type {string} */ provider, /** @type {string
  * @param {string} voice @param {{ uid: string, name: string }[]} assets
  */
 export function privateVoiceAlias(voice, assets) {
+  if (/^af_(?:heart|bella)$/i.test(voice.trim())) return voice;
   const bare = voice.replace(/^[a-z]+\/(?=my:)/, '');
   if (bare.startsWith('my:')) return bare;
   const found = assets.filter((a) => a.uid === voice || (squash(a.name) !== '' && squash(a.name) === squash(voice)));

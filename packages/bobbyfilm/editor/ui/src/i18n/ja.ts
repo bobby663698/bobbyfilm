@@ -523,6 +523,9 @@ export const ja: Words = {
     toggleSelect: '項目を選択',
   },
   batchRefine: {
+    stop: "残りの調整を停止",
+    stopping: "停止中…",
+    cancelled: "キャンセル済み",
     lockedCount: "ロック中の {n} クリップを除外",
     resolve: "未調整の動画が {n} 本あります。再プレビューまたは破棄してください。",
     discard: "未適用の調整を破棄",

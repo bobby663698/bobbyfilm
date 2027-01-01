@@ -44,6 +44,7 @@
  * release pipeline.
  */
 import { execFileSync } from 'node:child_process';
+import { copyRuntime, checkRuntime } from './runtime-files.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -182,7 +183,7 @@ const localFfmpeg = process.env.BOBBYFILM_FFMPEG_DIR;
 if (localFfmpeg && existsSync(localFfmpeg)) {
   /* BOBBYFILM_FFMPEG_DIR: ffmpeg.exe + ffprobe.exe already on this computer (no download) */
   const from = realpathSync(localFfmpeg);
-  cpSync(from, join(runtime, 'ffmpeg'), { recursive: true });
+  copyRuntime(from, join(runtime, 'ffmpeg'));
   console.log(`ffmpeg from ${from}`);
 } else if (!skipFfmpeg && ffmpegDownloadable(platform, arch)) await fetchFfmpeg(join(runtime, 'ffmpeg'), { platform, arch, license: true });
 else if (!skipFfmpeg) console.warn(`No ffmpeg build for ${platform}-${arch}: this app downloads none either; people install their own.`);
@@ -192,7 +193,7 @@ if (localBrowsers && existsSync(localBrowsers)) {
      cpSync on a symlink source tries to create a symlink at the destination and fails with EEXIST when a runtime
      folder from an earlier build is already there. */
   const from = realpathSync(localBrowsers);
-  cpSync(from, join(runtime, 'ms-playwright'), { recursive: true });
+  copyRuntime(from, join(runtime, 'ms-playwright'));
   console.log(`browsers from ${from}`);
 } else if (!skipBrowser) {
   run(process.execPath, [join(stage, 'node_modules/playwright-core/cli.js'), 'install', 'chromium-headless-shell'], {
@@ -214,6 +215,8 @@ if (win && !skipGit) {
 } else {
   unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
 }
+
+checkRuntime(runtime);
 
 /* 3. the app */
 const builder = require('electron-builder');

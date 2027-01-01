@@ -51,6 +51,7 @@ import { CALL_TIMEOUT_SEC, callService, servicesHelp } from './custom-services.m
 import { privateVoiceForSpeech, SAMPLE_INPUT } from './voices.mjs';
 import { voiceAssets, voiceFolder } from './voice-store.mjs';
 import { libraryVoices } from './library.mjs';
+import { audioVoices } from './offline-audio.mjs';
 import { privateVoiceAlias, routeVoice } from './voice-route.mjs';
 import { mediaInput } from './media-input.mjs';
 
@@ -369,7 +370,19 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
   }
   /* one voice given once is that voice; a private one may be named as Editor showed it, by its uid or by its name */
   if (verb === 'tts' && Array.isArray(args.voice) && args.voice.length === 1) args.voice = args.voice[0];
-  if ((verb === 'tts' || verb === 'sts') && typeof args.voice === 'string' && args['voice-sample'] === undefined) args.voice = privateVoiceAlias(args.voice, voiceAssets());
+  // Keep offline voice ids local even if a cloud service is the default or the local runtime goes away.
+  if (verb === 'tts' || verb === 'sts') {
+    const ids = [args.voice].flat().flatMap(v => String(v ?? '').split('+').map(s => s.trim()));
+    if (ids.some(v => /^af_(?:heart|bella)$/i.test(v))) {
+      if (verb !== 'tts' || ids.length !== 1 || args['voice-sample'] !== undefined || (via && via !== 'local') ||
+          (model && !['kokoro-82m', 'local/kokoro-82m'].includes(model))) throw usage('Kokoro voices require local speech synthesis.');
+      via = 'local';
+      model = 'kokoro-82m';
+      args.voice = ids[0].toLowerCase();
+    } else if (typeof args.voice === 'string' && args['voice-sample'] === undefined) {
+      args.voice = privateVoiceAlias(args.voice, voiceAssets());
+    }
+  }
   const privateVoice = verb === 'tts' && typeof args.voice === 'string' && args.voice.startsWith('my:');
   /* a voice of BobbyFilm's service is its recording, sent with the run under SAMPLE_INPUT; --voice keeps its name */
   let sampleOf = '';
@@ -445,7 +458,7 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
      cut short becomes the voice's id, and a voice no model here can speak stops the run before it is sent */
   let voiceNote = '';
   if (verb === 'tts' && !privateVoice && typeof args.voice === 'string' && !args.voice.includes('+') && args['voice-sample'] === undefined) {
-    const voices = /** @type {{ voices: import('./voice-route.mjs').LibraryVoice[] }} */ (libraryVoices()).voices;
+    const voices = [.../** @type {{ voices: import('./voice-route.mjs').LibraryVoice[] }} */ (libraryVoices()).voices, ...audioVoices()];
     let routed = routeVoice({ voice: args.voice, provider, model: runModel, named: model !== undefined, offered, chosen: settings.model.tts, voices });
     /* another service's voice, with neither --via nor --model named: that service, when the person has connected it */
     if ('refuse' in routed && routed.service && via === undefined && model === undefined) {

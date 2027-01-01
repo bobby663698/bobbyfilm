@@ -19,7 +19,6 @@ import { engineFeatures, engineSwitches } from 'bobbyfilm/engine';
 import { FLAVOR, IDENTITY as defaultIdentity, PRODUCT_NAME, verificationProfile } from './flavor.mjs';
 import { filesDialogOptions, folderDialogOptions, programDialogOptions } from './folder-dialog.mjs';
 import { childEnvironment, lastPathSource, loginShellEnvironment, pathOf, regQuery } from './environment.mjs';
-import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
 import { applyCommunityUrl } from './community-url.mjs';
 import { ensureCommunityService, stopCommunityService, watchCommunityService } from './community-auto.mjs';
@@ -32,27 +31,16 @@ import { PAGE_FAILURE_WORDS } from './i18n/page-failure.mjs';
 import { QUIT_BUSY_WORDS } from './i18n/quit-busy.mjs';
 import { START_FAILED_WORDS } from './i18n/start-failed.mjs';
 import { shouldRestartOnGpuCrash, softwareGpuEnv } from './gpu-fallback.mjs';
-import { applicationMenuTemplate } from './menu.mjs';
-import { registerLocalAgentIpc } from './local-agents-ipc.mjs';
-import { deleteConversation, loadChat, readSessions, saveSessions, saveTurn } from './chat-store.mjs';
-import { registerMemoryIpc } from './memory-ipc.mjs';
 import { logFile } from './log-file.mjs';
 import { installMainFaultHandlers } from './main-faults.mjs';
-import { forkConversation } from './conversation-fork.mjs';
-import { navigationSessions } from './session-navigation.mjs';
 /* Loaded right after the first splash frame (see `late modules` below): their npm dependency graphs
    (ACP, pi-mcp, electron-updater) are the heaviest part of starting the main process. */
 /** @type {typeof import('./chat-ipc.mjs').readPreferences} */ let readPreferences;
 /** @type {typeof import('./chat-ipc.mjs').registerChatIpc} */ let registerChatIpc;
 /** @type {typeof import('./chat-ipc.mjs').writePreferences} */ let writePreferences;
 import { closeAnswer, closeQuestion, closesToTray, trayMenuTemplate, trayWords } from './tray.mjs';
-import { registerSkillsIpc } from './skills-ipc.mjs';
 /** @type {typeof import('./connectors.mjs').createConnectors} */ let createConnectors;
 /** @type {typeof import('./connectors.mjs').registerConnectorsIpc} */ let registerConnectorsIpc;
-import { createRoster } from './agent-roster.mjs';
-import { createBobbyFilmAgent } from './bobbyfilm-agent.mjs';
-import { createAgentCatalogs } from './agent-catalogs.mjs';
-import { createAgentUpdates } from './agent-updates.mjs';
 /** @type {typeof import('./agents.mjs').AGENTS} */ let AGENTS;
 /** @type {typeof import('./agents.mjs').checkAgentProgram} */ let checkAgentProgram;
 /** @type {typeof import('./agents.mjs').closeEverySession} */ let closeEverySession;
@@ -65,8 +53,6 @@ import { createAgentUpdates } from './agent-updates.mjs';
 /** @type {typeof import('./agents.mjs').openAgentSignIn} */ let openAgentSignIn;
 /** @type {typeof import('./agents.mjs').setChosenPaths} */ let setChosenPaths;
 /** @type {typeof import('./agents.mjs').signOutAgent} */ let signOutAgent;
-import { agentUsage, forgetAgentUsage } from './agent-usage.mjs';
-import { installBobbyfilmCommand } from './bobbyfilm-command.mjs';
 import { nodeRuntime } from './node-runtime.mjs';
 /** @type {typeof import('./updates.mjs').startUpdates} */ let startUpdates;
 import { logUpdateEvent, markHealthy, noteLaunch, startRollback } from './update-recovery.mjs';
@@ -81,9 +67,6 @@ import { EXPORT_COMPLETED } from './i18n/turn-notices.mjs';
 import { exportDockProgress, keepAwake } from './keep-awake.mjs';
 import { editorRestarts } from './editor-restart.mjs';
 import { PROTOCOL, createLinks, linkFromArgv, schemeOf } from './deep-links.mjs';
-import { createBrowser } from './browser.mjs';
-import { createBrowserDoor } from './browser-door.mjs';
-import { driverOf } from './browser-drive.mjs';
 import { MIN_ZOOM_LEVEL, macButtonsAt, windowsButtonsHeight } from './titlebar.mjs';
 import { windowRect } from './page-zoom.mjs';
 
@@ -374,14 +357,14 @@ function markQuitting() {
   stopCommunityService(communityChild);
 }
 let cancelWindowClose = () => {};
-/** @type {ReturnType<typeof registerLocalAgentIpc> | null} */
+/** @type {ReturnType<typeof import('./local-agents-ipc.mjs').registerLocalAgentIpc> | null} */
 let localAgents = null;
-/** @type {ReturnType<typeof createRoster> | null} */
+/** @type {ReturnType<typeof import('./agent-roster.mjs').createRoster> | null} */
 let roster = null;
 let agentCatalogs = null;
 let agentUpdates = null;
 /** the web, in tabs of its own beside a project's chat (browser.mjs) */
-/** @type {ReturnType<typeof createBrowser> | null} */
+/** @type {ReturnType<typeof import('./browser.mjs').createBrowser> | null} */
 let browser = null;
 /** where each tab's page shows its project's browser, as the page last said, in its px (none: nowhere) */
 /** @type {Map<string, { x: number, y: number, width: number, height: number }>} */
@@ -389,7 +372,7 @@ const browserBounds = new Map();
 /** the doors on this computer the app opened for its agents (connectors.mjs, browser-door.mjs): never reached from the browser */
 const agentDoors = new Set();
 /** the agents' way to their project's tabs of the browser (browser-door.mjs) */
-/** @type {ReturnType<typeof createBrowserDoor> | null} */
+/** @type {ReturnType<typeof import('./browser-door.mjs').createBrowserDoor> | null} */
 let browserDoor = null;
 /** The browser of the page in front, where that page says; `raise`: above the page just brought to the front. */
 function placeBrowser(raise = false) {
@@ -1498,6 +1481,7 @@ async function start() {
 
   const childExtra = {
       BOBBYFILM_HOME: EDITOR_HOME,
+      ...(!verification && process.env.BOBBYFILM_OFFLINE_AUDIO ? { BOBBYFILM_OFFLINE_AUDIO: process.env.BOBBYFILM_OFFLINE_AUDIO } : {}),
       /* the app's own user data folder: the batch export queue is saved there (batches.mjs), apart from Editor's home */
       BOBBYFILM_USER_DATA: DATA,
       ...(verification ? { BOBBYFILM_EXPORTS: verification.exports } : {}),
@@ -1621,9 +1605,28 @@ async function start() {
 async function wireDesktop(env, browsers, ownGit, ffmpegHere) {
   /* Late modules: the splash frame is already on screen, so compile the heavy chat/agent/connector
      dependency graphs now instead of holding the first visible frame back for them. */
-  const [chatIpcMod, connectorsMod, agentsMod] = await Promise.all([
-    import('./chat-ipc.mjs'), import('./connectors.mjs'), import('./agents.mjs'),
+  const [chatIpcMod, connectorsMod, agentsMod, tools] = await Promise.all([
+    import('./chat-ipc.mjs'), import('./connectors.mjs'), import('./agents.mjs'), import('./desktop-tools.mjs'),
   ]);
+  const {
+    gatherAppReport,
+    applicationMenuTemplate,
+    registerLocalAgentIpc,
+    deleteConversation, loadChat, readSessions, saveSessions, saveTurn,
+    registerMemoryIpc,
+    forkConversation,
+    navigationSessions,
+    registerSkillsIpc,
+    createRoster,
+    createBobbyFilmAgent,
+    createAgentCatalogs,
+    createAgentUpdates,
+    agentUsage, forgetAgentUsage,
+    installBobbyfilmCommand,
+    createBrowser,
+    createBrowserDoor,
+    driverOf,
+  } = tools;
   if (quitting || !win || win.isDestroyed()) return;
   launched('desktop modules ready');
   ({ readPreferences, registerChatIpc, writePreferences } = chatIpcMod);
