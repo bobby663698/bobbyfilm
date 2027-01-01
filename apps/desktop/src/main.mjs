@@ -10,6 +10,7 @@
  * ffmpeg, updates (preload.cjs). The window opens straight into the last project.
  */
 import { BaseWindow, Menu, Notification, Tray, WebContentsView, app, clipboard, dialog, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, safeStorage, screen, shell } from 'electron';
+import { afterFirstPaint } from './first-paint.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -1435,6 +1436,7 @@ async function start() {
   win.show();
   launched('window visible');
   launched('window shown');
+  let firstPaint = Promise.resolve();
   if (!bootView && win && !quitting) {
     bootView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
     bootView.setBackgroundColor(BACKGROUND[theme]);
@@ -1443,7 +1445,11 @@ async function start() {
     fitBoot();
     win.on('resize', fitBoot);
     bootView.webContents.once('dom-ready', () => launched('splash DOM ready'));
-    void bootView.webContents.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } }).catch(() => {});
+    const splash = bootView.webContents;
+    const loaded = splash.loadFile(here('./boot.html'), { query: { lang: appLanguage(state.language, app.getPreferredSystemLanguages()), title: PRODUCT_NAME } });
+    firstPaint = afterFirstPaint(loaded, () => splash.executeJavaScript(
+      'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))'
+    ));
   }
 
   /* Windows' registered apps are read after the first frame: the initial query spawns three cmd.exe / reg.exe
@@ -1569,7 +1575,10 @@ async function start() {
   }
   /* Start Editor now that its runtime setup is known; its boot overlaps the splash frame already on screen. */
   if (quitting || !win || win.isDestroyed()) return;
-  const shellReady = wireDesktop(env, browsers, ownGit, ffmpegHere);
+  // Run Editor in parallel. Defer heavy IPC registrations only until the splash has painted.
+  const shellReady = firstPaint.then(() => {
+    if (!quitting && win && !win.isDestroyed()) return wireDesktop(env, browsers, ownGit, ffmpegHere);
+  });
   const startEditor = () => runEditor(env, ffmpegSetup, shellReady);
   editorRestartsOnExit = editorRestarts({
     start: startEditor,
