@@ -270,13 +270,15 @@ function changedSinceSeen(seen, now, ops) {
  * and the export of what is shown). Throws EditError: `conflict` when an operation names a clip that is gone, or
  * anything changed since that film was shown, or that film is not known any more; `invalid` when the result is not a
  * film. `undo`: the edit puts back an earlier one of the person's. `by: 'editor'`: Editor makes it by itself, not for
- * the person (person-edits.mjs filmWritten).
- * @param {string} root @param {string | null} base @param {Op[]} ops @param {{ undo?: boolean, by?: 'editor' }} [o]
+ * the person (person-edits.mjs filmWritten). `strictBase`: the placement depends on the entire timeline.
+ * @param {string} root @param {string | null} base @param {Op[]} ops @param {{ undo?: boolean, by?: 'editor', strictBase?: boolean }} [o]
  */
-export async function editProjectFilm(root, base, ops, { undo = false, by } = {}) {
+export async function editProjectFilm(root, base, ops, { undo = false, by, strictBase = false } = {}) {
   /** @type {{ text: string, value: FilmValue } | null} the film the edit was made on, when the file is another now */
   let shown = null;
   const done = await changeProjectFilm(root, (start, current) => {
+    // Check again on every write retry. The same clip ids can have different timings or track flags.
+    if (strictBase && base !== current.rev) throw new EditError('the film changed after this edit was planned: try again', 'conflict');
     /* a bobbyfilm.html that does not read is the agent's to fix: Editor never writes over it */
     if (!current.value && (current.text.trim() || (base != null && base !== current.rev))) {
       throw new EditError(current.problems.join('\n'), 'invalid');

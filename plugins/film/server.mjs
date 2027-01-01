@@ -893,9 +893,9 @@ export default (editor) => {
     },
     'POST /projects/:project/edit': async ({ req, params }) => {
       const at = await root(params.project);
-      const { base = null, ops, undo } = /** @type {{ base?: string | null, ops?: import('./lib/film-core.mjs').Op[], undo?: boolean }} */ (await editor.readJson(req));
+      const { base = null, ops, undo, strictBase } = /** @type {{ base?: string | null, ops?: import('./lib/film-core.mjs').Op[], undo?: boolean, strictBase?: boolean }} */ (await editor.readJson(req));
       try {
-        return await editProjectFilm(at, base, ops ?? [], { undo: undo === true });
+        return await editProjectFilm(at, base, ops ?? [], { undo: undo === true, strictBase: strictBase === true });
       } catch (e) {
         if (!(e instanceof EditError)) throw e;
         /* the person's view is out of date or the edit cannot be: the film as it is now goes with the reason */

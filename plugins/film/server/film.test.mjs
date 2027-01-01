@@ -34,6 +34,32 @@ test('a clip is found by its id wherever the agent moved it', async () => {
   assert.equal(doc.tracks[0].clips[0].volume, undefined, 'the other clip is untouched');
 });
 
+for (const change of ['locked', 'hidden', 'muted', 'extended']) {
+  test(`a canvas insert rejects a changed track (${change}) even with the same clip ids`, async () => {
+    const root = folder(film([{ src: 'a.mp4', id: 'a', time: [0, 2] }]));
+    const base = (await readProjectFilm(root)).rev;
+    const other = await editProjectFilm(root, base, [change === 'extended'
+      ? { op: 'set', clip: 'a', field: 'time', value: [0, 5] }
+      : { op: 'track', track: 0, field: change, value: true }]);
+    const inserts = [2, 4].map(at => ({ op: 'insert', track: 0, at, clip: { src: 'shot.mp4', time: [0, 2] } }));
+    for (const ops of [inserts.slice(0, 1), inserts]) {
+      await assert.rejects(editProjectFilm(root, base, ops, { strictBase: true }), { kind: 'conflict' });
+      assert.equal(readFileSync(join(root, 'bobbyfilm.html'), 'utf8'), other.text);
+    }
+  });
+}
+
+test('a strict insert needs its base and can be saved, reopened and undone', async () => {
+  const root = folder(film([{ src: 'a.mp4', id: 'a', time: [0, 2] }]));
+  const before = await readProjectFilm(root);
+  const add = [{ op: 'insert', track: 0, at: 2, clip: { src: 'shot.mp4', id: 'shot', time: [0, 2] } }];
+  await assert.rejects(editProjectFilm(root, null, add, { strictBase: true }), { kind: 'conflict' });
+  const saved = await editProjectFilm(root, before.rev, add, { strictBase: true });
+  assert.equal(onDisk(root).tracks[0].clips[1].at, 2);
+  await editProjectFilm(root, saved.rev, [{ op: 'remove', clip: 'shot' }], { undo: true });
+  assert.deepEqual(onDisk(root), before.value);
+});
+
 test('an edit naming a clip the agent removed fails whole, and the file is left as it was', async () => {
   const root = folder(film([{ src: 'a.html', id: 'a' }, { src: 'b.html', id: 'b', at: 3 }]));
   const base = (await readProjectFilm(root)).rev;

@@ -249,8 +249,10 @@ export function useFilm(projectId: string, initial: FilmState | null, onChange: 
    */
   /* `quiet`: the caller says why it was refused itself (the inspector, beside its field), so `error` is not set.
      `one`: the step an undo or redo takes, moved to the other list once applied here */
-  const run = useCallback((ops: Op[], record: 'do' | 'undo' | 'redo' = 'do', label = 'plugin.cut.history.stepEdit', quiet = false, one?: Step, outside?: OutsideStep): Promise<string | null> => {
+  const run = useCallback((ops: Op[], record: 'do' | 'undo' | 'redo' = 'do', label = 'plugin.cut.history.stepEdit', quiet = false, one?: Step, outside?: OutsideStep, strictBase?: string): Promise<string | null> => {
     const current = ref.current;
+    // A canvas placement is planned against the rendered, saved film. A pending edit has no revision yet.
+    if (strictBase !== undefined && (!current || !ops.length || pending.current || strictBase !== current.rev)) return Promise.resolve(changedMeanwhile);
     if (!current || !ops.length) return Promise.resolve(null);
     /* Keep the last good film and pause edits while its source is being updated or cannot be read. */
     if (brokenRev.current) {
@@ -277,7 +279,7 @@ export function useFilm(projectId: string, initial: FilmState | null, onChange: 
     const written = queue.current.then(async (): Promise<string | null> => {
       let done;
       try {
-        done = await filmApi.edit(projectId, ref.current?.rev ?? null, ops, record === 'undo');
+        done = await filmApi.edit(projectId, strictBase ?? ref.current?.rev ?? null, ops, record === 'undo', strictBase !== undefined);
         if (typeof done?.rev !== 'string' || !done.value) throw new Error('Editor did not return the saved film.');
       } catch (e) {
         pending.current -= 1;
@@ -385,7 +387,7 @@ export function useFilm(projectId: string, initial: FilmState | null, onChange: 
     });
   }, [step]);
   /** `outside`: another file this edit changed too, made already; one undo takes both back (see Step). */
-  const edit = useCallback((ops: Op[], label?: string, quiet?: boolean, outside?: OutsideStep) => run(ops, 'do', label, quiet, undefined, outside), [run]);
+  const edit = useCallback((ops: Op[], label?: string, quiet?: boolean, outside?: OutsideStep, strictBase?: string) => run(ops, 'do', label, quiet, undefined, outside, strictBase), [run]);
   /** An edit of another file, made already: kept as a step, so ⌘Z undoes it in turn with the film's. */
   const record = useCallback((label: string, outside: OutsideStep) => {
     setSteps((s) => pushStep(s, { undo: [], redo: [], label, at: Date.now(), outside }));
