@@ -166,6 +166,8 @@ test('whether the service has the Community: a route it does not know is no Comm
   assert.deepEqual(await communityService({ fetch: none, now: 1e9 }), { state: 'offline' });
   const live = async () => Response.json({ profile: { name: 'bobbyfilm' } });
   assert.deepEqual(await communityService({ fetch: live, now: 1e9 + 31_000 }), { state: 'available' }, 'offline is asked again soon');
+  const proxy = async () => Response.json({ profile: null }, { headers: { 'x-bobbyfilm-community-access': 'read-only' } });
+  assert.deepEqual(await communityService({ fetch: proxy, now: 2e9 }), { state: 'unavailable' }, 'a public catalog does not advertise account features');
   /* a call to a route the service lacks says so, with its own code */
   process.env.BOBBYFILM_LOCAL_KEY = 'ofk_test_key';
   await assert.rejects(communityProfile({ fetch: async () => Response.json({ message: 'Cannot GET /v1/community/profile', error: 'Not Found', statusCode: 404 }, { status: 404 }) }),

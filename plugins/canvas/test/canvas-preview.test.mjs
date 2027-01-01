@@ -30,7 +30,7 @@ test("the canvas's module draws a board only to be looked at, found by its plugi
     const canvas = listed.plugins.find((/** @type {{ opens?: string[] }} */ p) => p.opens?.includes('.bobbyfilm/canvas.json'));
     assert.ok(canvas?.on && canvas.element, 'a plugin on opens the board and brings an element');
 
-    browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader'] });
+    browser = await chromium.launch({ headless: true, executablePath: process.env.BOBBYFILM_TEST_CHROME || undefined, args: ['--use-angle=swiftshader'] });
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, locale: 'en-US', reducedMotion: 'reduce' });
     page.setDefaultTimeout(15_000);
     const errors = /** @type {string[]} */ ([]);
@@ -62,6 +62,19 @@ test("the canvas's module draws a board only to be looked at, found by its plugi
     assert.equal(drawn.preview, true, 'its module exports Preview');
     assert.equal(drawn.nodes, 2, 'each node of the board drawn');
     assert.match(drawn.text, /a lighthouse at dawn/);
+    const preview = page.locator('test-board-preview');
+    await preview.getByText('Read-only', { exact: true }).waitFor();
+    assert.equal(await preview.locator('[data-canvas-mode], .react-flow__node.draggable, .react-flow__node.selectable').count(), 0);
+    const viewport = preview.locator('.react-flow__viewport');
+    const scale = () => viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    await page.mouse.move(70, 90);
+    const before = await scale();
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(300);
+    assert.ok((await scale()) > before);
+    await preview.getByRole('button', { name: 'Fit to view' }).click();
+    await page.waitForTimeout(330);
+    assert.ok(Math.abs((await scale()) - before) < 0.01);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

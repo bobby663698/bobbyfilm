@@ -85,6 +85,7 @@ import { useBobbyFilmAccount, useProviders } from '@/lib/providers';
 import { profilesSeen, useMyName, useOwnProfileSeen, usePublicMaker } from '@/lib/community-profiles';
 import { recheckCommunityService, useCommunityService } from '@/lib/community-service';
 import { useCommunitySync } from '@/lib/community-sync';
+import { useCommunityIndexEra, useSkillsRevision } from '@/lib/community-live';
 import { exampleEntry, packEntry, skillEntry, useSocial } from '@/lib/community-social';
 import { compactCount, MakerPicture, MediaGallery, MediaStage, PluginPoster, QuietLink, ShareRow, SideBlock, SideRows, WorkButton, WorkCount, WorkMaker, WorkMore, WorkPage, WorkSocial } from './WorkPage';
 import { workUrl } from '@/lib/work-links';
@@ -165,6 +166,9 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   const t = useT();
   /* when the Community directory was last successfully synced, separate from when its last check failed */
   const sync = useCommunitySync();
+  const indexEra = useCommunityIndexEra();
+  const skillsRevision = useSkillsRevision();
+  const lastSkillsRead = React.useRef(skillsRevision);
   /* drawn as the desktop sidebar's page (components/CommunityFrame): its first page and its own places are laid out
      as a community of makers' work is (library/CommunityHome) */
   const inPage = useInSidePage();
@@ -184,7 +188,6 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   const [skills, setSkills] = React.useState<SkillEntry[]>(() => seenSkills(projectId) ?? []);
   React.useEffect(() => {
     let live = true;
-    void sourcesApi.skills(projectId).then((list) => { if (live) setSkills(list); }, () => {});
     const stop = watchSkills(projectId, (list) => { if (live) setSkills(list); });
     return () => { live = false; stop(); };
   }, [projectId]);
@@ -204,12 +207,14 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
     let live = true;
     const request = ++discoverRequest;
     setDiscover(seenCatalog() ? 'read' : 'reading');
-    void sourcesApi.readDiscover(retry ? 0 : FRESH_MS).then(
+    const skillsChanged = Boolean(lastSkillsRead.current && lastSkillsRead.current !== skillsRevision);
+    lastSkillsRead.current = skillsRevision;
+    void sourcesApi.readDiscover(retry || skillsChanged ? 0 : FRESH_MS).then(
       () => { if (request !== discoverRequest) return; discoverFailed = null; if (live) setDiscover('read'); },
       (e) => { if (request !== discoverRequest) return; discoverFailed = e instanceof SourceError && e.code === 'partial' ? 'partial' : 'failed'; if (live) setDiscover(discoverFailed); },
     );
     return () => { live = false; };
-  }, [line, retry]);
+  }, [line, retry, skillsRevision]);
 
   /* the Community's first page: the shelves a maintainer picked. The examples are read for it and for an author's
      page (their films); what was read last shows at once */
@@ -223,7 +228,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
     void sourcesApi.examples().then((list) => { if (live) setFilmCatalog(list); });
     if (line === 'featured') void sourcesApi.featured().then((read) => { if (live) setFeatured(read); });
     return () => { live = false; };
-  }, [line, searching]);
+  }, [line, searching, indexEra]);
 
   const agents = useAgentExtras(line === 'tools');
   /* one's own profile, for the account menu's way to it (`me`) */
@@ -364,7 +369,12 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   /* the Library's 插件和技能: what updated by itself since the person last looked, said once (知道了 lets it go) */
   const [selfUpdates, setSelfUpdates] = React.useState<SelfUpdate[]>([]);
   const [selfSeen, setSelfSeen] = React.useState(() => { try { return localStorage.getItem(SELF_SEEN_KEY) ?? ''; } catch { return ''; } });
-  React.useEffect(() => { if (line === 'tools') void sourcesApi.selfUpdates().then(setSelfUpdates, () => {}); }, [line]);
+  React.useEffect(() => {
+    if (line !== 'tools') return;
+    let live = true;
+    void sourcesApi.selfUpdates().then(list => { if (live) setSelfUpdates(list); }, () => {});
+    return () => { live = false; };
+  }, [line, skills]);
   /* installed: where it now is and what to do with it, said once (a skill: in the conversation, Try now; a plugin someone
      made: the top right, Open) */
   const installedNotice = (skill: SkillEntry) => {
@@ -1153,6 +1163,10 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
     const packs = packsOf(null).filter(p => !p.lone);
     const picked = shelvesShown(featured, { skills: offered, examples, packs, assets: library?.items ?? [] });
     const featuredKeys = new Set(picked.flatMap(shelf => shelf.things.map(thing => thing.key)));
+    // Maintainers can also pick a film directly for the homepage hero or film row.
+    for (const key of [...(featured?.homeItems?.hero ?? []), ...(featured?.homeItems?.films ?? [])]) {
+      if (key.startsWith('example:')) featuredKeys.add(key.replace('/', '.'));
+    }
     const films = featuredFirst(examples, film => `example:${film.id}`, picked);
     const packList = featuredFirst(packs, pack => `pack:${pack.id}`, picked);
     /* the banner: one turn per kind, as the Community has it. A cover fills the banner; a mark is the fallback for
@@ -1193,6 +1207,9 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
       <>
         {consent.dialog}
         <CommunityHome status={status} heroTiles={featuredFirst(tiles, tile => tile.key, picked).slice(0, 10)}
+          directory={{projectId,featured:featuredKeys,
+            likes:Object.fromEntries(examples.map(film => [film.id, social.counts[filmKey(film)]?.likes ?? 0])),
+            updates:listed.flatMap(k => k.update && !k.revoked ? [{uid:k.uid, title:words(k).title, version:k.update.version, plugin:isPlugin(k)}] : [])}}
           films={films.slice(0, 4).map(film => <ExampleTile key={film.id} example={film} kind={exampleKind(film.category)} />)}
           plugins={homePlugins}
           skills={sortedSkills.slice(0, 6).map(catalogCard)}

@@ -19,6 +19,26 @@ function isolated(t) {
 }
 
 const index = { version: 1, skills: [] };
+test('an OpenFilm catalog keeps the source, creator and explicit reuse permission without relaxing manifest validation', async () => {
+  const { readExamples } = await import('./examples.mjs');
+  const film = { via: 'openfilm', owner: 'mira', name: 'sea', title: 'Sea', hosted: { manifest: 'a'.repeat(64), remixable: true } };
+  const read = readExamples({ examples: [film, { ...film, name: 'lake', hosted: { manifest: 'b'.repeat(64) } },
+    { ...film, name: 'bad', hosted: { manifest: 'broken' } }, { ...film, via: 'unknown' }] });
+  assert.deepEqual(read.map(({ id, source, remixable }) => ({ id, source, remixable })), [
+    { id: 'mira.sea', source: 'openfilm', remixable: true }, { id: 'mira.lake', source: 'openfilm', remixable: false },
+  ]);
+});
+
+test('an OpenFilm edge serving a stale answer cannot satisfy a concurrent revalidation', async t => {
+  isolated(t);
+  process.env.BOBBYFILM_COMMUNITY_URL = 'http://127.0.0.1:7892';
+  const get = async () => Response.json(index, { headers: { etag: '"fresh"' } });
+  await fetchCommunityIndex(get);
+  const stale = async () => Response.json({ ...index, skills: ['old'] }, { headers: { 'x-openfilm-edge': 'stale' } });
+  const ordinary = fetchCommunityIndex(stale);
+  await assert.rejects(fetchCommunityIndex(stale, { refresh: true }), /503/);
+  assert.deepEqual((await ordinary).raw, index);
+});
 /** a fetch that answers by address, and keeps what was asked */
 function answering(/** @type {Record<string, () => Response>} */ by) {
   const asked = /** @type {string[]} */ ([]);
@@ -132,7 +152,7 @@ test('a visit catches a missed push, shares the request, and backs off when limi
     if (limited) return new Response(null, { status: 429, headers: { 'retry-after': '18' } });
     const name = tag.slice(1, -1);
     return Response.json({ ...index, examples: [{ owner: 'mira', name, title: name, via: 'bobbyfilm', hosted: { manifest: 'a'.repeat(64) } }],
-      featured: { homeItems: { films: ['example:mira/' + name] } } }, { headers: { etag: tag } });
+      featured: { homeItems: { films: ['example:mira/' + name] } } }, { headers: { etag: tag, 'x-openfilm-edge': 'hit' } });
   };
   const options = { fetchImpl, home, source: 'bobbyfilm' };
   const first = await refreshIndex(options);

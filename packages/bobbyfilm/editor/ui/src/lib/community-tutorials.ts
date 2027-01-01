@@ -7,6 +7,8 @@
  */
 import * as React from 'react';
 import { wordIn } from './community-words';
+import { onCommunityChange, useCommunityIndexEra } from './community-live.ts';
+import { heardTotals, withExtra } from './community-feed.ts';
 
 /** The boards a post goes in, in the order the Posts page offers them (the Community's COMMUNITY_ARTICLE_TYPES). */
 export const ARTICLE_TYPES = ['showcase', 'tutorial', 'question', 'discussion', 'collab', 'making-of', 'lessons', 'review'] as const;
@@ -76,7 +78,10 @@ function readKept(owner: string, name: string, lang?: string): Promise<Community
 }
 
 export const tutorialsApi = {
-  list: () => call<{ tutorials: CommunityTutorial[] }>('community/tutorials').then((r) => r.tutorials),
+  list: () => call<{ tutorials: CommunityTutorial[]; more?: { posts?: number; head?: number } }>('community/tutorials').then((r) => {
+    heardTotals('posts', r.more);
+    return r.tutorials;
+  }),
   /** an article, read once and kept two minutes, so one read ahead (the pointer resting on its card) opens at once */
   read: (owner: string, name: string, lang?: string) => readKept(owner, name, lang),
   /** its cover as Editor keeps it: by its version when known, so it is fetched once and kept for good (else read again now and then) */
@@ -215,22 +220,32 @@ export function refreshArticles() {
 /** The articles the Community lists (null while they are first read), and whether reading them failed. */
 export function useArticles(): { articles: CommunityTutorial[] | null; failed: boolean; retry: () => void } {
   const [, heard] = React.useReducer((n: number) => n + 1, 0);
+  const era = useCommunityIndexEra();
   React.useEffect(() => { hearers.add(heard); readArticles(); return () => { hearers.delete(heard); }; }, []);
-  return { articles: listed, failed: failed && !listed, retry: () => readArticles(true) };
+  const articles = React.useMemo(() => listed ? withExtra('posts', listed) : null, [listed, era]);
+  return { articles, failed: failed && !listed, retry: () => readArticles(true) };
 }
 
 /* the posts bobbyfilm pinned, as the Community's shelves say them (read with them, kept as they are) */
 let pinsRead: Promise<string[]> | null = null;
 let pinsNow: string[] = [];
+onCommunityChange(change => {
+  if (change.change !== 'index') return;
+  kept.clear();
+  pinsRead = null;
+  readAt = 0;
+  if (hearers.size) refreshArticles();
+});
 /** The posts pinned (`<owner>/<name>`, in bobbyfilm's order): none until they are read. */
 export function usePins(): string[] {
+  const era = useCommunityIndexEra();
   const [pins, setPins] = React.useState<string[]>(pinsNow);
   React.useEffect(() => {
     let live = true;
     pinsRead ??= import('./project-sources').then(({ sourcesApi }) => sourcesApi.featured()).then((f) => (pinsNow = f.pins ?? []), () => { pinsRead = null; return pinsNow; });
     void pinsRead.then((p) => { if (live) setPins(p); });
     return () => { live = false; };
-  }, []);
+  }, [era]);
   return pins;
 }
 

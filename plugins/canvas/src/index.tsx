@@ -5,7 +5,7 @@
  * editor/index), as a plugin someone made does: what it shows of the project, the files it brings in, the toast,
  * Settings, the app's chat; files put in the film are the edit's `add`, and what is asked of the canvas (files put
  * on it, a node to show, a board to lay down: an example's, which its page in the Community copied into the project)
- * comes to its own. It shows itself (`open`, a link to the board shown) when an agent changes its board or a board is
+ * comes to its own. It shows itself (`open`, a link to the board shown) when a board is
  * laid down.
  *
  * Its boards are the project's, whichever of its timelines is shown (each a project of its own to Editor, with a page
@@ -20,6 +20,7 @@ import { ConversationScope, usePageInFront, useProject, useProvide, useT } from 
 import { addPluginWords, addTo, chat, open, openSettings, parseLink, project, toast, type Workbench } from 'bobbyfilm/editor';
 import { readCanvasDoc, type CanvasDoc } from './lib/canvas';
 import { nodeReference } from './lib/node-reference';
+import { workflowDoc } from './lib/workflow';
 import { canvasApi } from './lib/canvas-api';
 import CanvasView, { CanvasPreview } from './components/CanvasView';
 import { CanvasLoading } from './components/CanvasLoading';
@@ -54,7 +55,7 @@ function Canvas({ projectId, conversation }: { projectId: string; conversation: 
      `.bobbyfilm/canvas.json#<node>`), a board to lay down */
   const [addFiles, setAddFiles] = React.useState<{ paths: string[]; n: number } | null>(null);
   const [focus, setFocus] = React.useState<{ id: string | null; board: string; n: number } | null>(null);
-  const [insert, setInsert] = React.useState<{ doc: CanvasDoc; n: number } | null>(null);
+  const [insert, setInsert] = React.useState<{ doc: CanvasDoc; n: number; workflow?: true } | null>(null);
   /* how many times its boards were put back (a version restored, an agent's turn undone): each, read again */
   const [restored, setRestored] = React.useState(0);
   /* the board shown: a link to it shows the canvas as it is (the board kept, nothing selected) */
@@ -63,6 +64,14 @@ function Canvas({ projectId, conversation }: { projectId: string; conversation: 
   const workbench: Workbench = {
     add: (paths) => setAddFiles({ paths: [...paths], n: performance.now() }),
     command: (command) => {
+      if (command.type === 'take-workflow') {
+        if (!front || command.projectId !== projectId) return;
+        const doc = workflowDoc(command.workflow);
+        if (!doc) return showError(t('plugin.canvas.canvas.loadFailed'));
+        showSelf();
+        setInsert({ doc, n: performance.now(), workflow: true });
+        return;
+      }
       if (command.type !== 'take-example') return;
       /* an example's board (from its page in the Community) laid below what the board shown has, shown: copied into
          the project first by the canvas's own route */
@@ -70,7 +79,6 @@ function Canvas({ projectId, conversation }: { projectId: string; conversation: 
       const example = command.example;
       void canvasApi.exampleCanvasInto(projectId, example).then((board) => {
         lay(board);
-        notice(t('plugin.canvas.canvas.exampleCopied').replace('{folder}', `assets/examples/${example}/`));
       }, (e: unknown) => showError(e instanceof Error ? e.message : String(e)));
     },
     opens: BOARD_FILES,
@@ -92,7 +100,7 @@ function Canvas({ projectId, conversation }: { projectId: string; conversation: 
           focus={focus} insert={insert} addFiles={addFiles} onRefer={refer ? (refs) => { for (const ref of refs) refer(nodeReference(ref, fileOfBoard(board.current))); } : undefined}
           onSendToFilm={(list) => { addTo('cut', list.map((file) => file.path), { show: true }); }} onReveal={(path) => project(projectId).showFile(path)}
           {...(state.chat ? { chat: state.chat } : {})}
-          onBoard={(id) => { board.current = id; }} onAgentChange={showSelf} restored={restored}
+          onBoard={(id) => { board.current = id; }} restored={restored}
           onError={showError} onNotice={notice} />
       </React.Suspense>
     </LoadBoundary>

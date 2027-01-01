@@ -12,6 +12,7 @@
  * What it does with the film (getting it, putting it in the chat) is its holder's (library/ExamplePage).
  */
 import * as React from 'react';
+import { canReuse, creatorRequest, filmBookmark, type Bookmarks } from '@/lib/creator-directory';
 import { ArrowLeft, Bookmark, ChevronDown, ChevronUp, Clapperboard, CopyPlus, Ellipsis, Flag, FolderOpen, Heart, Loader2, MessageCircleQuestion, MessageSquareText, Scissors, Workflow } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { bybobbyfilm, makerName } from '@/lib/library';
@@ -230,7 +231,9 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   const me = useMyName();
   const owner = film.owner ?? '';
   const profile = usePublicMaker(owner);
-  const entry = filmEntry(film);
+  const external = film.source === 'openfilm';
+  const reusable = canReuse(film);
+  const entry = external ? null : filmEntry(film);
   const own = Boolean(me && owner && me.toLowerCase() === owner.toLowerCase());
   const official = bybobbyfilm(owner);
   const shownName = profile?.displayName || (official ? 'bobbyfilm' : makerName(owner));
@@ -239,7 +242,7 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   const length = lengthOf(film.duration);
   /* its 说明 in the person's language when it was written in it too, else its own; the person may read either */
   const [readmeIn, setReadmeIn] = React.useState<string | null>(language);
-  const readme = useFilmReadme(film.id, film.title, pending ? pending.readme : undefined, readmeIn);
+  const readme = useFilmReadme(film.id, film.title, pending ? pending.readme : reusable ? undefined : null, readmeIn);
 
   /* what plugins kept of it beside its pages (a board it was made on), each drawn by the plugin whose workbench opens that file */
   const plugins = usePlugins();
@@ -247,9 +250,10 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   React.useEffect(() => {
     let live = true;
     setKept(undefined);
+    if (!reusable) { setKept([]); return; }
     sourcesApi.exampleKept(film.id).then((list) => { if (live) setKept(list); }, () => { if (live) setKept([]); });
     return () => { live = false; };
-  }, [film.id]);
+  }, [film.id,reusable]);
   const views = React.useMemo(() => (kept ?? []).flatMap((k) => {
     const element = previewerOf(plugins, k.path);
     const plugin = plugins.find((p) => p.id === k.plugin);
@@ -269,11 +273,11 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   const [rendered, setRendered] = React.useState<string | null | undefined>(streamed || film.video ? null : undefined);
   React.useEffect(() => {
     let live = true;
-    if (streamed || film.video) { setRendered(null); return undefined; }
+    if (streamed || film.video || !reusable) { setRendered(null); return undefined; }
     setRendered(undefined);
     sourcesApi.exampleVideo(film.id).then((url) => { if (live) setRendered(url); }, () => { if (live) setRendered(null); });
     return () => { live = false; };
-  }, [film.id, film.video, streamed]);
+  }, [film.id, film.video, streamed, reusable]);
   const playable = streamed ?? film.video ?? rendered ?? null;
   const player = React.useRef<FilmPlayerHandle>(null);
   const [chapter, setChapter] = React.useState<FilmChapter | null>(null);
@@ -310,9 +314,39 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   const [reporting, setReporting] = React.useState(false);
   const liked = entry ? social.liked.has(entry) : false;
   const saved = entry ? social.saved.includes(entry) : false;
+  const bookmark = external ? filmBookmark(film) : null;
+  const [local, setLocal] = React.useState<Bookmarks | null>(null);
+  const [savingHere, setSavingHere] = React.useState(false);
+  const savedHere = !!(bookmark && local?.[bookmark]);
+  const zh = language.startsWith('zh');
+  const bookmarkLabel = zh ? (savedHere ? '取消本机收藏' : '收藏到本机') : (savedHere ? 'Remove local bookmark' : 'Save on this device');
+  React.useEffect(() => {
+    if (!bookmark) return;
+    let live = true;
+    const changed = (event: Event) => {
+      live = false;
+      setLocal((event as CustomEvent<Bookmarks>).detail);
+    };
+    window.addEventListener('bobbyfilm:local-bookmarks', changed);
+    void creatorRequest<Bookmarks>('creator-bookmarks').then(items => { if (live) setLocal(items); }, () => {});
+    return () => {
+      live = false;
+      window.removeEventListener('bobbyfilm:local-bookmarks', changed);
+    };
+  }, [bookmark]);
+  const saveHere = async () => {
+    if (!bookmark || savingHere) return;
+    setSavingHere(true);
+    try {
+      const detail = await creatorRequest<Bookmarks>('creator-bookmarks', { key: bookmark, folder: savedHere ? null : zh ? '我的收藏' : 'Saved' });
+      window.dispatchEvent(new CustomEvent('bobbyfilm:local-bookmarks', { detail }));
+      toast.show(zh ? (savedHere ? '已取消收藏' : '已加入本机收藏') : (savedHere ? 'Bookmark removed' : 'Saved on this device'));
+    } catch { toast.showError(zh ? '无法更新本机收藏' : 'Could not update local bookmarks'); }
+    finally { setSavingHere(false); }
+  };
   const counts = entry ? social.counts[entry] : undefined;
   const act = (run: () => Promise<void>) => { void run().catch((e: unknown) => toast.showError(said(e))); };
-  const link = entry ? workUrl(entry) : film.url;
+  const link = external ? (film.video || 'https://openfilm.dev/zh/community/films/') : entry ? workUrl(entry) : film.url;
   const reportable = Boolean(entry && !own);
   const remix = () => onRemix(film);
   const openMenu = (kind: 'ask' | 'share' | 'more', e: React.MouseEvent<HTMLElement>) => {
@@ -352,7 +386,7 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
   ) : (
     <>
       <p>{t('film.noVideo')}</p>
-      <button type="button" onClick={remix}><CopyPlus size={14} aria-hidden />{t('film.remix')}</button>
+      {reusable && <button type="button" onClick={remix}><CopyPlus size={14} aria-hidden />{t('film.remix')}</button>}
     </>
   );
   const avatar = (size: number) => <MakerPicture name={owner} size={size} avatar={profile?.avatar ?? null} fallback={<MakerMark name={owner} size={size} />} />;
@@ -369,7 +403,8 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
     counts?.comments ? t('film.comments').replace('{n}', counts.comments.toLocaleString(language)) : null,
   ].filter(Boolean);
   const spoken = film.spoken === 'none' ? t('film.noDialogue') : spokenName(film.spoken, language);
-  const facts = [dayOf(film.at, language), kind, length, spoken ? (film.spoken === 'none' ? spoken : t('film.spoken').replace('{language}', spoken)) : null, 'CC BY 4.0'].filter(Boolean);
+  const facts = [dayOf(film.at, language), kind, length, spoken ? (film.spoken === 'none' ? spoken : t('film.spoken').replace('{language}', spoken)) : null,
+    film.license === 'CC-BY-4.0' ? 'CC BY 4.0' : film.license, ...(film.models ?? [])].filter(Boolean);
 
   return (
     <div ref={scroller} className={styles.page} data-community-scroll="" data-film-page={film.id} data-community-example-page={film.id}>
@@ -378,7 +413,7 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
           {film.poster ? <img className={styles.barPicture} src={film.poster} alt="" /> : null}
           <span className={styles.barWords}><b>{title}</b><span>{shownName}</span></span>
           <span className={styles.barActs}>
-            <button type="button" className={`${styles.pill} ${styles.primary}`} onClick={remix} tabIndex={barShown ? 0 : -1}><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>
+            {reusable && <button type="button" className={`${styles.pill} ${styles.primary}`} onClick={remix} tabIndex={barShown ? 0 : -1}><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>}
             {entry && !own ? likeButton(true) : null}
           </span>
         </div>
@@ -410,9 +445,10 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
                 </span>
               </button>
             ) : null}
-            {owner ? <FollowButton name={owner} say={toast.show} /> : null}
+            {external ? <a href={link} target="_blank" rel="noreferrer noopener">OpenFilm ↗</a> :
+              owner ? <FollowButton name={owner} say={toast.show} /> : null}
             <div ref={actions} className={styles.acts} data-film-actions="">
-              {own && entry ? <OwnWorkActions entry={entry} /> : (
+              {own && entry ? <OwnWorkActions entry={entry} /> : !reusable ? null : (
                 <button type="button" className={`${styles.pill} ${styles.primary}`} onClick={remix} title={t('film.remixHow')} data-film-start=""><CopyPlus size={16} aria-hidden />{t('film.remix')}</button>
               )}
               {canAsk ? (
@@ -429,6 +465,11 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
                   </button>
                 </>
               ) : null}
+              {bookmark && local && <button type="button" className={`${styles.pill} ${styles.square} ${savedHere ? styles.saved : ''}`}
+                aria-pressed={savedHere} title={bookmarkLabel} aria-label={bookmarkLabel} data-film-local-save={savedHere ? 'on' : 'off'}
+                disabled={savingHere} onClick={() => void saveHere()}>
+                <Bookmark size={17} strokeWidth={2} fill={savedHere ? 'currentColor' : 'none'} aria-hidden />
+              </button>}
               <ShareButton url={link} title={title} size="lg" data="film" />
               {hasMore ? (
                 <button type="button" className={`${styles.pill} ${styles.square}`} onClick={(e) => openMenu('more', e)} aria-label={t('communityHome.more')} title={t('communityHome.more')} aria-haspopup="menu" aria-expanded={menu?.kind === 'more'} data-film-more="">
@@ -482,7 +523,7 @@ export function FilmPage({ film, films, onRemix, onReference, onExplain, onUseKe
             ) : null}
           </section>
 
-          {!own && !pending ? <FilmGets film={film} onRemix={remix} /> : null}
+          {reusable && !own && !pending ? <FilmGets film={film} onRemix={remix} /> : null}
 
           {entry && !pending ? <div id={`comments-${entry}`} className={styles.comments}><CommentsSection entry={entry} /></div> : null}
         </main>

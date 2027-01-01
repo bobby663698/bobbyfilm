@@ -7,7 +7,7 @@
  *   notifications  the account's own, and how many are unread now
  *   submissions    one of the account's submissions changed state
  *
- * `live`: whether BobbyFilm hears it now. A visible Community checks its index less often while the stream is live.
+ * `live`: whether BobbyFilm hears it now. Periodic revalidation also catches a lost push.
  *
  * Every BobbyFilm is told a change at the same moment, so what is read again for it is not read at once by all: within
  * a moment or two on a page shown (spread), when it is next shown on one that is not. The counts come with the change
@@ -80,26 +80,39 @@ export function listsGrew(): void {
 }
 
 let revision: string | undefined;
+let skillsRevision: string | undefined;
 let checking: Promise<number> | undefined;
+const nextChecks = new Set<(delay: number) => void>();
+const pollMs = 5 * 60_000;
+let failures = 0;
+const retry = (error: string, minimum?: number) => {
+  noteSyncFailure(error);
+  const backoff = Math.min(pollMs, 5000 * 2 ** Math.min(failures++, 6));
+  return Math.max(backoff, typeof minimum === 'number' && Number.isFinite(minimum) ? Math.min(2_147_483_647, minimum) : 0);
+};
 
 /** The visit already shows the last lists. Notify all readers together once BobbyFilm has
  * finished checking the index, including when only the order of the picks changed. */
 export function refreshCommunity(): Promise<number> {
-  checking ??= fetch('/api/community/refresh', { cache: 'no-store' }).then(async (response) => {
+  checking ??= fetch('/api/community/refresh', { cache: 'no-store', signal: AbortSignal.timeout(30_000) }).then(async (response) => {
     if (!response.ok) throw new Error(String(response.status));
-    const result = await response.json() as { revision?: string; retryAfterMs?: number; stale?: boolean };
+    const result = await response.json() as { revision?: string; skillsRevision?: string; films?: string[]; retryAfterMs?: number; stale?: boolean; limited?: boolean };
     if (result.stale || response.headers.get('x-bobbyfilm-edge') === 'stale' ||
         typeof result.revision !== 'string' || !result.revision.trim()) {
-      noteSyncFailure(result.retryAfterMs ? 'rate-limited' : 'no-catalog');
-      return result.retryAfterMs || 5000;
+      return retry(result.limited ? 'rate-limited' : 'no-catalog', result.retryAfterMs);
     }
-    noteSyncSuccess();
+    failures = 0;
+    noteSyncSuccess(Date.now(), result.films);
     if (revision !== result.revision) {
       revision = result.revision;
+      skillsRevision = result.skillsRevision;
       tell({ change: 'index' });
     }
-    return live ? 120_000 : 30_000;
-  }).catch(() => { noteSyncFailure('offline'); return 10_000; }).finally(() => { checking = undefined; });
+    return pollMs;
+  }).catch(() => retry('offline')).then(delay => {
+    for (const schedule of nextChecks) schedule(delay);
+    return delay;
+  }).finally(() => { checking = undefined; });
   return checking;
 }
 
@@ -109,24 +122,21 @@ export function watchCommunity(): () => void {
   let timer: number | undefined;
   const check = () => {
     window.clearTimeout(timer);
-    if (document.hidden) return;
-    void refreshCommunity().then((delay) => {
-      if (stopped || document.hidden) return;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(check, delay);
-    });
+    if (stopped || document.hidden) return;
+    void refreshCommunity();
   };
-  // A push may have raced a failed read. Check again after it, even if the stream is live.
-  const stop = onCommunityChange((change) => {
-    if (change.change === 'index' && !checking && !document.hidden) check();
-  });
+  const schedule = (delay: number) => {
+    window.clearTimeout(timer);
+    if (!stopped && !document.hidden) timer = window.setTimeout(check, delay);
+  };
+  nextChecks.add(schedule);
   check();
   window.addEventListener('focus', check);
   window.addEventListener('online', check);
   document.addEventListener('visibilitychange', check);
   return () => {
     stopped = true;
-    stop();
+    nextChecks.delete(schedule);
     window.clearTimeout(timer);
     window.removeEventListener('focus', check);
     window.removeEventListener('online', check);
@@ -155,7 +165,13 @@ function tellWaiting(): void {
   if (!shown()) return;
   const all = [...waiting.values()];
   waiting.clear();
-  for (const change of all) tell(change);
+  for (const change of all) {
+    if (change.change !== 'index') { tell(change); continue; }
+    // A hint is not yet a new list. Wait for a competing read to settle,
+    // then revalidate once, without briefly dropping already loaded pages.
+    const recheck = () => { if (shown() && nextChecks.size) void refreshCommunity(); };
+    if (checking) void checking.then(recheck); else recheck();
+  }
 }
 
 /** Runs `fn` within SPREAD_MS on a page shown, or when the page is next shown (each BobbyFilm at its own moment). */
@@ -188,4 +204,9 @@ function changeOf(event: CommunityEvent): CommunityChange | null {
  */
 export function useCommunityIndexEra(): number {
   return React.useSyncExternalStore((fn) => { eraHearers.add(fn); return () => { eraHearers.delete(fn); }; }, () => indexEra, () => indexEra);
+}
+
+/** Changes to skills only, independent of loading another page of films. */
+export function useSkillsRevision(): string | undefined {
+  return React.useSyncExternalStore(fn => onCommunityChange(() => fn()), () => skillsRevision, () => undefined);
 }

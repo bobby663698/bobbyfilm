@@ -26,6 +26,7 @@
  */
 import { wordsOf } from './community-words.mjs';
 import { hostedAddress } from './fetch-hosted.mjs';
+import { FetchError } from './fetch-error.mjs';
 import { mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -56,6 +57,7 @@ let savedRaw = /** @type {unknown} */ (null);
  * @typedef {{ title: string, from: number, to: number }} ExampleSegment
  * @typedef {{ id: string, title: string, description: string, words?: import('./community-words.mjs').Words, poster: string | null, video: string | null,
  *   duration: number | null, url: string, category: string | null, segments: ExampleSegment[], owner: string, shared?: true,
+ *   source?: 'openfilm' | 'bobbyfilm', remixable?: boolean,
  *   contents?: { parts: string[], files: number | null, bytes: number | null },
  *   playback?: { master: string, preview?: string, frames?: { url: string, step: number, width: number, height: number, columns: number, count: number } },
  *   posterFile?: string, posterSha256?: string, look?: import('./community-pictures.mjs').PictureLook,
@@ -154,7 +156,7 @@ export function readExamples(raw) {
   // The feed cursor starts after the entire head (100 plus retained picks).
   // Truncating it to 50 loses films permanently, even when sorted by newest.
   for (const entry of index.examples) {
-    if (!entry || typeof entry !== 'object' || typeof entry.title !== 'string' || !entry.title.trim() || entry.via !== 'bobbyfilm') continue;
+    if (!entry || typeof entry !== 'object' || typeof entry.title !== 'string' || !entry.title.trim() || !['bobbyfilm', 'openfilm'].includes(entry.via)) continue;
     const { owner, name } = entry;
     const manifest = entry.hosted?.manifest;
     if (typeof owner !== 'string' || !/^(?=[a-z0-9_-]*[a-z])[a-z0-9](?:[a-z0-9_-]{0,37}[a-z0-9])?$/.test(owner) || typeof name !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || name.length > 40
@@ -173,6 +175,8 @@ export function readExamples(raw) {
     const readme = readmeOf(entry.readme);
     out.push({
       id: `${owner}.${name}`,
+      source: entry.via,
+      ...(entry.via === 'openfilm' || typeof hosted.remixable === 'boolean' ? { remixable: hosted.remixable === true } : {}),
       title: entry.title.trim().slice(0, 80),
       description: typeof entry.description === 'string' ? entry.description.trim().slice(0, 300) : '',
       ...(wordsOf(entry.words) ? { words: wordsOf(entry.words) } : {}),
@@ -454,7 +458,7 @@ function withAddedHere(list) {
   return out;
 }
 
-/** @type {Map<string, { at: number, ok: boolean, read: Read }>} */
+/** @type {Map<string, { at: number, ok: boolean, read: Read, skillsRevision?: string }>} */
 const cache = new Map();
 
 /** @type {Map<string, { read: Promise<Read>, refresh: boolean }>} */
@@ -575,14 +579,24 @@ function readIndex(/** @type {string} */ source, /** @type {typeof fetch} */ fet
  * page which revision to display. Never report a fallback or a superseded read as fresh.
  * @param {{ source?: string, fetchImpl?: typeof fetch, home?: string }} [options] */
 export async function refreshIndex({ source = process.env.BOBBYFILM_EXAMPLES_INDEX || EXAMPLES_INDEX, fetchImpl = serviceFetch, home = editorHomeDir() } = {}) {
+  const current = await revalidateIndex(source, fetchImpl, home);
+  if (!current) return { retryAfterMs: indexRetryMs() || RETRY_MS };
+  const { read, skillsRevision } = current;
+  const revision = createHash('sha256').update(JSON.stringify([read, skillsRevision])).digest('hex');
+  return { revision, films: [...new Set(read.examples.map(f => f.id))], skillsRevision };
+}
+
+/** A revalidated snapshot for this operation. The stale list from listed()
+ * stays useful for browsing, but cannot authorize a source copy.
+ * @param {string} source @param {typeof fetch} fetchImpl @param {string} home */
+async function revalidateIndex(source, fetchImpl, home) {
   // The initial list can be reading from an old tag without contacting the service.
   // A visit must share a revalidation, never mistake that list for one.
   const pending = reading.get(source);
   if (pending && !pending.refresh) await pending.read;
   const read = await readIndex(source, fetchImpl, home, true);
   const current = cache.get(source);
-  if (current?.read !== read || !current.ok) return { retryAfterMs: indexRetryMs() || RETRY_MS };
-  return { revision: createHash('sha256').update(JSON.stringify(read)).digest('hex') };
+  return current?.read === read && current.ok ? current : null;
 }
 
 async function fetchIndex(/** @type {string} */ source, /** @type {typeof fetch} */ fetchImpl, /** @type {string} */ home, refresh = false) {
@@ -590,18 +604,34 @@ async function fetchIndex(/** @type {string} */ source, /** @type {typeof fetch}
   /** @type {Read} */
   let read = { examples: [], news: null, featured: NO_SHELVES() };
   let ok = false;
+  let skillsRevision;
   try {
     /* the Community's index: from BobbyFilm's service */
-    const raw = source === EXAMPLES_INDEX ? (await fetchCommunityIndex(fetchImpl, {
+    const catalog = source === EXAMPLES_INDEX ? await fetchCommunityIndex(fetchImpl, {
       refresh,
       // A news-only index can update announcements over the saved list. A
       // film revalidation must still receive the film list before reporting success.
-      accept: (v) => Array.isArray(v?.examples) || (!refresh && v?.version === 1 && Array.isArray(v.news)),
-    })).raw
-      : /^https?:\/\//.test(source) ? await fetchImpl(source, { signal: AbortSignal.timeout(5000) }).then((res) => (res.ok ? res.json() : null))
+      accept: (v) => refresh
+        ? v?.version === 1 && Array.isArray(v.skills) && Array.isArray(v.examples)
+        : Array.isArray(v?.examples) || (v?.version === 1 && Array.isArray(v.news)),
+    }) : null;
+    const raw = catalog ? catalog.raw
+      : /^https?:\/\//.test(source) ? await fetchImpl(source, { signal: AbortSignal.timeout(5000), cache: 'no-store' }).then(async res => {
+        if (res.ok && (!refresh || (res.headers.get('x-bobbyfilm-edge') ?? res.headers.get('x-openfilm-edge')) !== 'stale')) return res.json();
+        await res.body?.cancel().catch(() => {});
+        return null;
+      })
         : JSON.parse(await readFile(source, 'utf8'));
-    read = { examples: readExamples(raw), news: raw?.news ?? null, featured: readFeatured(raw), tutorials: readTutorials(raw), more: readMore(raw), collections: readCollections(raw) };
-    ok = raw != null;
+    const examples = readExamples(raw);
+    if ((raw?.examples?.length && !examples.length) || (refresh && !Array.isArray(raw?.examples))) throw new Error('Invalid film catalog');
+    if (Array.isArray(raw?.skills)) {
+      // Withdrawals are separate from versions. Discover must reread them
+      // even if a maintainer leaves the package list unchanged.
+      const revoked = Array.isArray(raw.revoked) ? raw.revoked : [];
+      skillsRevision = createHash('sha256').update(JSON.stringify([raw.skills, revoked])).digest('hex');
+    }
+    read = { examples, news: raw?.news ?? null, featured: readFeatured(raw), tutorials: readTutorials(raw), more: readMore(raw), collections: readCollections(raw) };
+    ok = raw != null && !catalog?.stale;
     /* begun before the index was forgotten: what it read may be from before the share, so it is not kept */
     if (begun !== generation) return read;
     if (ok && source === EXAMPLES_INDEX && read.examples.length && raw !== savedRaw) {
@@ -610,20 +640,53 @@ async function fetchIndex(/** @type {string} */ source, /** @type {typeof fetch}
   } catch { /* offline, private, or not an index: none */ }
   /* the Community's index unread, or listing no examples yet: the examples shown so far stay (its news, when it has
      some; its shelves, when it was read) */
-  if (source === EXAMPLES_INDEX && !read.examples.length) {
+  if (source === EXAMPLES_INDEX && (!read.examples.length || !ok)) {
     const before = cache.get(source)?.read ?? keptIndex(home);
-    if (before) read = { examples: before.examples, news: read.news ?? before.news, featured: ok ? read.featured : before.featured, tutorials: ok ? read.tutorials : before.tutorials, more: ok ? read.more : before.more, collections: ok ? read.collections : before.collections };
+    // The old list remains visible when an upstream fails empty. It cannot
+    // justify a new successful sync timestamp or updating the other shelves.
+    if (before?.examples.length && (refresh || !ok)) { ok = false; read = before; }
+    else if (before) read = { ...read, examples: before.examples, news: read.news ?? before.news };
   }
   if (begun !== generation) return read;
   if (source === EXAMPLES_INDEX) askFirst = false;
   /* a failed read keeps the last good one */
   const kept = cache.get(source);
   if (!ok && kept?.ok) { cache.set(source, { at: Date.now(), ok: false, read: kept.read }); return kept.read; }
-  cache.set(source, { at: Date.now(), ok, read });
+  cache.set(source, { at: Date.now(), ok, read, skillsRevision });
   return read;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Resolve the server's own listing, including a requested film beyond the
+ * catalog head. Do this again before returning a cached project or creating
+ * a fetch job. A media preview does not imply permission to copy its sources.
+ * @param {string} id
+ * @param {{source?: string, home?: string, fetchImpl?: typeof fetch}} [options]
+ */
+export async function reusableExample(id, { source = process.env.BOBBYFILM_EXAMPLES_INDEX || EXAMPLES_INDEX, home = editorHomeDir(), fetchImpl = serviceFetch } = {}) {
+  if (!/^[\w-]{1,39}\.[\w-]{1,40}$/.test(id)) throw new FetchError('There is no such example.', 404, 'access');
+  const unavailable = () => new FetchError('Could not verify permission to copy this film. Check your connection and try again.', 503, 'network');
+  const current = await revalidateIndex(source, fetchImpl, home);
+  if (!current) throw unavailable();
+  const listing = current.read;
+  let example = listing.examples.find(e => e.id === id);
+  if (!example && source === EXAMPLES_INDEX && listing.more && listing.more.examples > listing.more.head) {
+    const { readFeed } = await import('./community-feed.mjs');
+    const query = new URLSearchParams({ kind: 'films', ids: 'example:' + id.replace('.', '/') });
+    const page = await readFeed(query, { fetch: fetchImpl, requireFresh: true }).catch(() => null);
+    // A second check could have superseded our catalog while awaiting the page.
+    if (!page || cache.get(source) !== current) throw unavailable();
+    example = /** @type {Example[]} */ (page.items).find(e => e.id === id);
+  }
+  if (!example) throw new FetchError('There is no such example.', 404, 'access');
+  if (example.remixable === false) throw new FetchError('The creator made this film available for viewing only.', 403, 'access');
+  // A local development index can show OpenFilm listings, but rereading
+  // that file does not confirm the author's current permission.
+  if (example.source === 'openfilm' && source !== EXAMPLES_INDEX && !/^https?:\/\//.test(source)) throw unavailable();
+  return example;
+}
 
 /**
  * The film an example renders to, to play on its page: a video at the top of its folder that none of the pages there
@@ -649,15 +712,13 @@ export function exampleVideo(folder) {
  * fetched from BobbyFilm's service into Editor's cache (`<home>/cache/examples/<id>`, fetched again after a day).
  * Throws when there is no such example or it cannot be fetched.
  * @param {string} id
- * @param {{ home: string, source?: string, fetchFolder: (url: string, into: string) => Promise<string>, now?: () => number }} options
+ * @param {{ home: string, source?: string, fetchImpl?: typeof fetch, fetchFolder: (url: string, into: string) => Promise<string>, now?: () => number }} options
  *   `fetchFolder`: a listed film's address (fetch-hosted.mjs) fetched into a folder, → where it landed
  */
-export async function exampleFolder(id, { home, source = process.env.BOBBYFILM_EXAMPLES_INDEX || EXAMPLES_INDEX, fetchFolder, now = Date.now }) {
-  if (!NAME.test(id) || id === '.' || id === '..') throw new Error('There is no such example.');
-  const example = (await listExamples({ source })).find((e) => e.id === id);
-  if (!example) throw new Error('There is no such example.');
+export async function exampleFolder(id, { home, source, fetchImpl, fetchFolder, now = Date.now }) {
+  const example = await reusableExample(id, { source, home, fetchImpl });
   const cache = join(home, 'cache', 'examples');
-  const dir = join(cache, id);
+  const dir = join(cache, id + '-' + createHash('sha256').update(example.url).digest('hex').slice(0, 16));
   try { if (now() - statSync(dir).mtimeMs < DAY && isProjectFolder(dir)) return dir; } catch { /* not kept yet */ }
   await mkdir(cache, { recursive: true });
   const work = await mkdtemp(join(cache, `.${id}-`));

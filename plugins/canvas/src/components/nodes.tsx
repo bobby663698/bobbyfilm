@@ -570,7 +570,7 @@ export function FrameNodeView({ id, data, selected }: NodeProps<FrameNode>) {
         handleClassName={RESIZE_HANDLE} onResizeStart={board.willChange} />
       {selected && !board.readOnly && board.single === id ? (
         <NodeToolbar nodeId={id} isVisible position={Position.Top} offset={36} style={{ zIndex: 4 }}>
-          <div className="cv-bar-top nodrag nopan flex items-center gap-0.5 rounded-[12px] bg-[var(--cv-float)] p-1 shadow-[var(--cv-float-shadow)]">
+          <div data-canvas-group-tools="" className="cv-bar-top nodrag nopan flex items-center gap-0.5 rounded-[12px] bg-[var(--cv-float)] p-1 shadow-[var(--cv-float-shadow)]">
             <span className="relative">
               <button type="button" aria-label={t('plugin.canvas.canvas.color')} onClick={() => setColors((v) => !v)} className={`${bar} !px-1.5`}>
                 <span className="h-4 w-4 rounded-full border border-white/20" style={{ background: paint.dot }} />

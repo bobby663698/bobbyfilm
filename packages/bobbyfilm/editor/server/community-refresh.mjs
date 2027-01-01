@@ -4,23 +4,18 @@
  * the service actually answered. Offline, rate-limited or a broken answer gives no revision and says how long to wait,
  * so the UI never moves "last successfully synced" forward on a failure and keeps the cached lists on screen.
  */
-import { fetchCommunityIndex, indexRetryMs, indexTag } from './community-index.mjs';
+import { indexRetryMs } from './community-index.mjs';
+import { refreshIndex } from './examples.mjs';
 
 /**
- * @param {{
- *   read?: typeof fetchCommunityIndex,
- *   tag?: typeof indexTag,
- *   retryMs?: typeof indexRetryMs,
- * }} [o]
- * @returns {Promise<{ revision?: string, retryAfterMs?: number }>}
+ * Revalidate through the same cache GET examples and featured read. A tag heard
+ * on the live stream by itself is not proof the corresponding body arrived.
+ * @param {{ source?: string, home?: string, fetchImpl?: typeof fetch }} [options]
+ * @returns {Promise<{ revision?: string, films?: string[], skillsRevision?: string, retryAfterMs?: number, limited?: boolean }>}
  */
-export async function checkCommunityRefresh({ read = fetchCommunityIndex, tag = indexTag, retryMs = indexRetryMs } = {}) {
-  const wait = () => retryMs() || 5000;
-  try {
-    await read(undefined, { refresh: true });
-    const revision = tag();
-    return revision ? { revision } : { retryAfterMs: wait() };
-  } catch {
-    return { retryAfterMs: wait() };
-  }
+export async function checkCommunityRefresh(options = {}) {
+  const result = await refreshIndex(options).catch(() => null);
+  if (result?.revision) return result;
+  const delay = indexRetryMs();
+  return delay ? { retryAfterMs: delay, limited: true } : { retryAfterMs: 5000 };
 }
