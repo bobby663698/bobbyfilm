@@ -208,9 +208,10 @@ async function stripsSoon(root) {
  * its memory only: run.json names the agents' key (projects.mjs agentKeyOf, `keyKind: 'agent'`), so no file holds a
  * key to the person's say. `release`: an app's own processes in a project folder (its agent between turns) let go of
  * it, before the folder is renamed. `openPath`: a project file opened in its app (`played`), or shown in the file manager. Resolves once both servers listen.
- * @param {{ port?: number, key?: string, openBrowser?: (url: string) => void, openPath?: (file: string, played: boolean) => void, advertise?: boolean, onQuit?: () => void, stays?: boolean, editorDir?: string, working?: () => string[], askAgent?: import('./get.mjs').AskAgent, indexMedia?: boolean, sealer?: import('./keys.mjs').Sealer, keepKey?: boolean, release?: (path: string) => Promise<void> }} [options]
+ * `creatorConfig`: the app's private creator service settings. Standalone Editor uses its own environment.
+ * @param {{ port?: number, key?: string, openBrowser?: (url: string) => void, openPath?: (file: string, played: boolean) => void, advertise?: boolean, onQuit?: () => void, stays?: boolean, editorDir?: string, working?: () => string[], askAgent?: import('./get.mjs').AskAgent, indexMedia?: boolean, sealer?: import('./keys.mjs').Sealer, keepKey?: boolean, release?: (path: string) => Promise<void>, creatorConfig?: NodeJS.ProcessEnv }} [options]
  */
-export async function startEditor({ port = 4747, key, openBrowser = systemBrowser, openPath = (/** @type {string} */ file, /** @type {boolean} */ played) => (played ? openFile : reveal)(file), advertise = false, onQuit, stays = false, editorDir = EDITOR_DIR, working = () => [], askAgent, indexMedia = false, sealer, keepKey = false, release } = {}) {
+export async function startEditor({ port = 4747, key, openBrowser = systemBrowser, openPath = (/** @type {string} */ file, /** @type {boolean} */ played) => (played ? openFile : reveal)(file), advertise = false, onQuit, stays = false, editorDir = EDITOR_DIR, working = () => [], askAgent, indexMedia = false, sealer, keepKey = false, release, creatorConfig = process.env } = {}) {
   void refreshCommunity();
   let COOKIE = cookieName(port);
   let FRAMED = framedCookieName(port);
@@ -1031,7 +1032,7 @@ export async function startEditor({ port = 4747, key, openBrowser = systemBrowse
     }
     // A user can choose the private shelf even when a shared service is set.
     // Local writes never receive the shared endpoint or its credentials.
-    const creatorEnv = url.searchParams.get('local') === '1' ? {} : process.env;
+    const creatorEnv = url.searchParams.get('local') === '1' ? {} : creatorConfig;
     if (parts[0] === 'creator-media' && parts.length <= 2) return creatorMedia(parts[1],req,res,creatorEnv);
     if (parts[0] === 'creator-bookmarks' && parts.length === 1 && (req.method === 'GET' || req.method === 'POST')) {
       return json(res, 200, creatorBookmarks(req.method === 'GET' ? null : await readJson(req, 4096)));

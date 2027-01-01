@@ -81,10 +81,12 @@ async function takeOver(home, log) {
   }
 }
 
+/** @typedef {{ key?: string, vault?: string, creatorConfig?: NodeJS.ProcessEnv }} EditorSecrets */
+
 /**
- * `secrets`: Editor's own key and its service keys' vault (editor-secrets.mjs), told to it when it asks, over this
- * private channel only; none: it keeps keys plain, as `npx bobbyfilm` does.
- * @param {{ home: string, port: number, env: Record<string, string>, secrets?: { key: string, vault: string } | null, onOpen: (url: string) => void,
+ * `secrets`: Editor's own key, its service keys' vault and the optional creator settings (editor-secrets.mjs),
+ * told to it when it asks, over this private channel only.
+ * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, onOpen: (url: string) => void,
  *           onBrowser: (state: { state: string, message?: string }) => void, onAsk?: AskHandler,
  *           onRelease?: (folder: string) => Promise<void> | void, log: (line: string) => void }} options
  * @returns {Promise<{ origin: string, pagesOrigin: string, key: string, child: Electron.UtilityProcess, readAccount: (options?: { fresh?: boolean }) => Promise<any> }>}
@@ -146,7 +148,7 @@ function fork({ port, env, secrets = null, onOpen, onBrowser, onAsk, onRelease, 
  * Start the window's Editor. `onExit` hears when it stops after it had started (a crash): `restart()` starts it again.
  * `onAsk` answers Editor's questions for the person's agent (editor-process.mjs askAgent). `onRelease` stops what the
  * app runs in a project folder about to be renamed (editor-process.mjs release).
- * @param {{ home: string, port: number, env: Record<string, string>, secrets?: { key: string, vault: string } | null, onOpen: (url: string) => void,
+ * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, onOpen: (url: string) => void,
  *           onBrowser: (state: { state: string, message?: string }) => void, onExit: (code: number) => void,
  *           onAsk?: AskHandler, onRelease?: (folder: string) => Promise<void> | void, log: (line: string) => void }} options
  */

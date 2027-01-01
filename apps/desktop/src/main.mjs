@@ -23,7 +23,7 @@ import { gatherAppReport } from './app-report.mjs';
 import { startWindowEditor } from './editor.mjs';
 import { applyCommunityUrl } from './community-url.mjs';
 import { ensureCommunityService, stopCommunityService, watchCommunityService } from './community-auto.mjs';
-import { editorSecrets } from './editor-secrets.mjs';
+import { editorSecrets, takeCreatorConfig } from './editor-secrets.mjs';
 import { CHAT_MIN, EDITOR_MIN, WINDOW_MIN, placeOnDisplays, readWindowState, writeWindowState } from './window-state.mjs';
 import { createPagePresentation, createPictureChecks, keepPaintedOnce, paintPage, preparePage, resurface, revealPage, syncPagePointer } from './page-presentation.mjs';
 import { closeTabOrWindow, keepWindowOnClose, quitAfterEditor } from './window-lifecycle.mjs';
@@ -88,6 +88,7 @@ import { MIN_ZOOM_LEVEL, macButtonsAt, windowsButtonsHeight } from './titlebar.m
 import { windowRect } from './page-zoom.mjs';
 
 const verification = verificationProfile();
+const creatorConfig = takeCreatorConfig(process.env, Boolean(verification) || FLAVOR === 'bench');
 const IDENTITY = verification ? { ...defaultIdentity, ...verification } : defaultIdentity;
 if (verification) {
   mkdirSync(verification.userData, { recursive: true });
@@ -1301,7 +1302,7 @@ async function runEditor(env, ffmpegSetup, shellReady) {
   let startedAt;
   let exited = false;
   const next = await startWindowEditor({
-    secrets, ffmpegSetup,
+    secrets: { ...secrets, creatorConfig }, ffmpegSetup,
     onAsk: answerEditor,
     /* a project renamed: the chat's agents between turns in its folder stop (their next turn resumes them) */
     onRelease: (folder) => localAgents?.release(folder),
