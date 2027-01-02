@@ -56,7 +56,7 @@ import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/cl
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
 import { placeMedia, type SourceChoice } from '../lib/media-place';
-import { bindTeamCut, checkTransfer, type TeamRequest } from 'bobbyfilm/editor';
+import { bindTeamCut, checkTransfer, prepareVideoCopy, type TeamRequest } from 'bobbyfilm/editor';
 import { draftVtt } from '../lib/canvas-captions';
 import { teamLayers, teamMedia } from '../lib/team-pack';
 import { canvasSequence } from '../lib/canvas-sequence';
@@ -5962,14 +5962,27 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (!inFront) return;
     const state = () => {
       if (!inFrontRef.current || !film.rev || !film.film || film.film !== filmRef.current || !listing) throw Error('工程或素材仍在读取，请稍后再试。');
-      return { rev:film.rev, ...teamMedia(listing.files) };
+      return { rev:film.rev, ...teamMedia(listing.files),stage:stageRef.current??undefined };
     };
     return bindTeamCut(projectId,{
       state,
       preview(path) {
         if (!inFrontRef.current) return '';
         const file = listingRef.current?.files.find(f => f.kind==='video' && f.path===path && !f.link?.missing);
-        return file ? mediaSourcesRef.current.file(file) : '';
+        if(!file)return '';
+        const sources=mediaSourcesRef.current;
+        const proxy=file.proxy;
+        return (proxy?.state==='ready'&&proxy.needed&&sources.videoCopy?.(file))||sources.file(file);
+      },
+      async preparePreview(path,signal){
+        const find=()=>listingRef.current?.files.find(f=>f.kind==='video'&&f.path===path&&!f.link?.missing);
+        const file=find();
+        const copy=file&&mediaSourcesRef.current.videoCopy?.(file);
+        if(!file||!copy||!inFrontRef.current)throw Error('无法读取试播素材。');
+        const address=await prepareVideoCopy(copy,signal);
+        const live=find();
+        if(!live||live.size!==file.size||live.mtimeMs!==file.mtimeMs||!inFrontRef.current)throw Error('素材已变化，请重新分析。');
+        return address;
       },
       seek(seconds) {
         if (!inFrontRef.current || !Number.isFinite(seconds)) return;

@@ -8,13 +8,14 @@ export type TeamRequest = {
   rev:string; sources:TeamSource[]; shots:TeamShot[]; captions:boolean; follow:boolean;
   /** Source times in seconds, at relative to the appended programme, never the current playhead. */
   overlays?:{path:string; start:number; end:number; at:number}[];
-  styling?:{captions:'classic'|'clean'|'bold'; zone:'top'|'middle'|'bottom'; motion:boolean; sound?:string};
+  styling?:{captions:'classic'|'clean'|'bold'; zone:'top'|'middle'|'bottom'; motion:boolean; sound?:string; repairCaptions?:boolean};
   soundSource?:TeamSource;
 };
 export type TeamResult = { rev:string; at:number; captions?:string };
 interface TeamCut {
-  state: () => {rev:string; sources:TeamSource[]; sounds?:TeamSource[]};
+  state: () => {rev:string; sources:TeamSource[]; sounds?:TeamSource[]; stage?:{w:number;h:number}};
   preview: (path:string) => string;
+  preparePreview?: (path:string,signal:AbortSignal) => Promise<string>;
   append: (request:TeamRequest) => Promise<TeamResult>;
   seek: (seconds:number) => void;
 }
@@ -64,7 +65,7 @@ export function checkTransfer(req:TeamRequest, rev:string, media:TeamSource[], s
   }
   const style=req.styling;
   if (style && (!['classic','clean','bold'].includes(style.captions) ||
-      !['top','middle','bottom'].includes(style.zone) || typeof style.motion!=='boolean')) throw Error('包装选项无效。');
+      !['top','middle','bottom'].includes(style.zone) || typeof style.motion!=='boolean' || style.repairCaptions!=null && typeof style.repairCaptions!=='boolean')) throw Error('包装选项无效。');
   if (style?.sound) {
     const now=sounds.find(f=>f.path===style.sound);
     if (!unchanged(req.soundSource,now) || !now.durationMs || !Number.isFinite(now.durationMs) || now.durationMs<1)

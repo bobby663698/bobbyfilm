@@ -1,5 +1,6 @@
 // Read-only diagnostics on the same grey samples used by the rough cut. Times are
 // source seconds. Frames and face boxes are transient and never enter the API response.
+import {motionEvidence} from './evidence-flow.mjs';
 const side = 192;
 const round = n => Math.round(n * 1000) / 1000;
 const zones = ['bottom','top','middle'];
@@ -114,6 +115,8 @@ export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound}, candid
     if(still*step>=2) issue('freeze',at-still*step,'连续抽帧近乎静止，请核对是否刻意停留。');
   }
   if(!row.length || step>1) issue('sparse',cut.start,'取样不足或间隔较长，无法排除短时异常。');
+  const {flow,shakeAt}=motionEvidence(row,frames,rect,step);
+  if(shakeAt!==undefined) issue('shake',shakeAt,'画面整体移动方向多次反转，请检查是否为镜头晃动。');
   const avg=(fn,items=row)=>items.reduce((sum,f)=>sum+fn(f),0)/Math.max(1,items.length);
   // Prefer any entirely clear band. If all three intersect a face at some
   // point, prefer the least frequent overlap instead of one arbitrary frame.
@@ -154,7 +157,7 @@ export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound}, candid
       if(peakDb>=-.3) issue('peak',peak.at,'采样峰值接近或达到满刻度，请核听是否失真。');
     }
   }
-  return {samples:row.length,faceRatio:round(avg(f=>Number(f.face))),motion:round(avg(f=>f.change,row.slice(1))),
+  return {samples:row.length,flow,faceRatio:round(avg(f=>Number(f.face))),motion:round(avg(f=>f.change,row.slice(1))),
     texture:round(avg(f=>f.texture)),brightness:round(avg(f=>f.light)),sharpness:round(avg(f=>f.sharpness)),
     captionZone,audio:!!sound,issues:issues.sort((a,b)=>a.at-b.at),
     ...(peakDb!==undefined && {peakDb}),...(sound?.offsetMs!==undefined && {offsetMs:sound.offsetMs})};

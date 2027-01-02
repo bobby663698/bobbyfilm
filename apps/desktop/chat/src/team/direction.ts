@@ -1,5 +1,6 @@
 import type { Mode, Input, Stage } from './dispatch.ts';
-import { stages } from './dispatch.ts';
+import {validateBrief,workshopRoute} from './studio-profile.ts';
+import { knownMode,stages } from './dispatch.ts';
 import type { TeamSource } from 'bobbyfilm/editor-ui/lib/team-cut.ts';
 
 export type Style = {
@@ -51,9 +52,9 @@ export function interpret(message:string,base:Style) {
   let mode:Mode|undefined;
   const deny='(?:别|不要|不用|不需要|不要再|不想|无需|不许|禁止|不能|不可|请勿|勿|无需再|不用再|不)';
   const veto=(what:string)=>new RegExp(deny+'(?:再|去|自动|进行|给我|帮我|直接|随便|擅自|做|添加|加上|加|生成|打开|开|启用|使用|用|做成|出|配|执行|任何|英文|多余的|新的|额外的|轻|这段|去掉|删去|切掉|我的|做任何|\\s){0,6}(?:'+what+')','u').test(text);
-  if(/只(?:做)?(?:检查|审[核片]|复核|质检|分析|看|读)|仅(?:分析|审核|检查|复核|看|审片)|检查时间线|检查字幕|review only|audit only|read.only|只读|(?:don't|do not|never|no)\s+(?:edit|write|modify|change|append)/.test(text)||veto('修改|改动|写入|(?:动|改)(?:我的|当前|原来(?:的)?)?(?:时间线|工程|项目|原片)|编辑|剪辑|追加')){
+  if(/(?:不|别|禁止|不要|不能|无需|不许|请勿)(?:再|自动|帮我|直接|做|做任何|进行|去|给我|任何|对工程|对项目|\s){0,6}(?:更改|改动|上轨|写入|修改|动原片|提交|落盘)|(?:仅|只)(?:做)?(?:查看|复查)|只(?:做)?(?:检查|审[核片]|复核|质检|分析|看|读)|仅(?:分析|审核|检查|复核|看|审片)|检查时间线|检查字幕|review only|audit only|read.only|只读|(?:don't|do not|never|no)\s+(?:edit|write|modify|change|append)/.test(text)||veto('修改|改动|写入|(?:动|改)(?:我的|当前|原来(?:的)?)?(?:时间线|工程|项目|原片)|编辑|剪辑|追加')){
     mode='check';hints.push('只检查现有时间线');
-  } else if(/方案|先看看|先预览|不要写入|不写入|先别剪|预审|preview|先分析/.test(text)){
+  } else if(/方案|先看看|先预览|试剪|试播|对照两版|比较两版|先比较|看两版|先选版|等我|先给我看|再决定|选两版|先给.{0,12}看|再确认|先发我|先让我|待确认|确认后|确认再|先确认|让我选|先看|确认前|preview only|after approval|不要写入|不写入|先别剪|预审|preview|先分析/.test(text)){
     mode='plan';hints.push('写入前确认');
   }
   const preserve=veto('删|剪掉|去掉|精简|精剪|去重|去口头|缩短|裁掉|跳过|移除|删除|剪口|剪短')||
@@ -91,7 +92,11 @@ export function interpret(message:string,base:Style) {
   return {style:next,mode,hints,preserve,noCaptions,noMotion,noSound,noDetails};
 }
 
-export function intentConflict(input:Pick<Input,'mode'|'role'|'text'|'english'|'direction'>){
+export function intentConflict(input:Pick<Input,'mode'|'role'|'text'|'english'|'direction'|'studio'>){
+  if(!knownMode(input.mode))return '工作方式无效，请重新选择。';
+  if(input.studio){
+    try{validateBrief(input.studio,input.mode,input.text);}catch(e){return e instanceof Error?e.message:'工作室设置有误';}
+  }
   const write=input.mode==='auto'||input.mode==='plan'||input.mode==='single'&&input.role==='production';
   if(!write)return '';
   const d=input.direction;
@@ -106,12 +111,16 @@ export function intentConflict(input:Pick<Input,'mode'|'role'|'text'|'english'|'
   return '';
 }
 
-export function directionStages(input:Pick<Input,'mode'|'role'|'direction'|'english'>):Stage[] {
+export function directionStages(input:Pick<Input,'mode'|'role'|'direction'|'english'|'studio'>):Stage[] {
   const flow:Stage[]=[];
   const single=input.mode==='single';
   for(const step of stages(input.mode,input.role)){
     flow.push(step);
     if(step.action!=='scan'||!input.direction)continue;
+    if(input.studio&&!single){
+      flow.push(...workshopRoute({english:input.english,details:!!input.direction.details.length}));
+      continue;
+    }
     if(input.english)flow.push({role:single?input.role:'editorial',action:'speech'});
     if(input.direction.details.length)flow.push({role:single?input.role:'research',action:'match'});
     flow.push({role:single?input.role:'control',action:'decide'});

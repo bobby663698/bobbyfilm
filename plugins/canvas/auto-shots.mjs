@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { audioEvidence, peakFilter, pictureRect, shotEvidence } from './evidence.mjs';
 import { matchReferences } from './evidence-match.mjs';
+import { detailSketch, markRepeatedDetails } from './evidence-flow.mjs';
 
 const side = 192, size = side * side, limit = 300;
 const still = /\.(jpe?g|png|bmp|webp|avif|tiff?)$/i;
@@ -213,7 +214,7 @@ async function analyze(file, image, budget, signal, warnings, english, editor, e
     for (const cut of cuts) {
       const candidates=collect && found ? [] : undefined;
       cut.evidence=shotEvidence(cut,context,candidates);
-      if (candidates) collect.set(cut.evidence,candidates);
+      if (collect) collect.set(cut.evidence,{frames:candidates,sketch:detailSketch(cut,context)});
     }
   }
   return cuts.map(c=>({...c,duration:seconds,...(words.length > 1 && {
@@ -254,7 +255,8 @@ export async function autoShots(editor, root, request, signal) {
     }
   }
   if (collect?.size) {
-    const frames=shots.flatMap(shot=>(collect.get(shot.evidence)??[]).map(frame=>({...frame,shot})));
+    markRepeatedDetails(shots,silentPaths,collect);
+    const frames=shots.flatMap(shot=>(collect.get(shot.evidence)?.frames??[]).map(frame=>({...frame,shot})));
     try {
       await matchReferences(frames,silentPaths,(script,args,data)=>vision(script,args,data,signal));
       if (shots.some(s=>s.evidence?.reference)) warnings.add('局部相似可能来自共同背景，请核对商品和具体细节。');

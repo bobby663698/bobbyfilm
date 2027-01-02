@@ -4,6 +4,7 @@ import { zones, short, type Direction } from './direction.ts';
 export type Issue={path:string;at:number;code:string;message:string;timeline?:number};
 export type Visual=NonNullable<StoryShot['evidence']> & {reference?:{path:string;at:number;inliers:number}};
 export type Review={
+  workshop?:import('./workshop.ts').Comparison;
   sources:{path:string;role:string;start:number;end:number;evidence?:Visual}[];
   cuts:ReturnType<typeof analyzeStory>['cuts'];
   topics:ReturnType<typeof analyzeStory>['topics'];

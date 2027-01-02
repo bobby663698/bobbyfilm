@@ -23,7 +23,7 @@ export function verifyLayers(state:Saved,at:number,matches:Review['matches'],sou
 }
 
 export type TimedTrack={src:string;text:string};
-export function inspectCaptions(file:TimedTrack,expected?:{shots:StoryShot[];at:number}){
+export function inspectCaptions(file:TimedTrack,expected?:{shots:StoryShot[];at:number},limit=40){
   const {cues}=readVtt(file.text);
   const issues:Issue[]=[];
   const add=(at:number,code:string,message:string)=>issues.push({code,message,path:file.src,at,timeline:at});
@@ -63,7 +63,7 @@ export function inspectCaptions(file:TimedTrack,expected?:{shots:StoryShot[];at:
     }
     if(cues[0]!.start<expected.at-.003||last>at+.003)throw Error('字幕时间超出新增镜头范围。');
   }
-  return {count:cues.length,issues:issues.slice(0,40)};
+  return {count:cues.length,issues:issues.slice(0,limit)};
 }
 
 // Convert source sample times to the edited timeline, also for reused clips.

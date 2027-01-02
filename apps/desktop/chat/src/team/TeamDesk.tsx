@@ -8,6 +8,8 @@ import { AgentManager } from './AgentManager';
 import { actions, modes, terminal, recovered, validRecords, type Mode, type RecordItem } from './dispatch';
 import { runTeam, type Control } from './run';
 import './team.css';
+import {Settings,EditionReceipt,TeamProgress,Compare,loadReferences} from './WorkshopView';
+import {studioIntent,storeReference,useReference,formats,type Brief,type Lesson} from './studio-profile';
 import { StyleControls, Feedback, Findings, PlanReview, readPreference } from './Studio';
 import { defaults, directionStages, interpret, intentConflict, styleOnly, type Direction, type Style } from './direction';
 
@@ -104,7 +106,20 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
     return ()=>controller.abort();
   },[view,project.id,scanId]);
   const [interpreted,setInterpreted]=React.useState('');
-  const adjust=(v:Style)=>{setInterpreted('');setStyle(v);};
+  const [workshop,setWorkshop]=React.useState<Brief>();
+  const [library,setLibrary]=React.useState(()=>loadReferences(project.path));
+  const studio=mode==='plan'||mode==='auto'?workshop:undefined;
+  const beforeReference=React.useRef<Style|null>(null);
+  const adjust=(v:Style)=>{beforeReference.current=null;setInterpreted('');setStyle(v);setWorkshop(w=>w?{...w,reference:undefined}:w);};
+  const useSaved=(r:Lesson)=>{
+    beforeReference.current??=style;
+    setStyle(useReference(beforeReference.current,r));setWorkshop(w=>({...w,format:r.format,arrange:w?.arrange??false,reference:r.version}));
+    setInterpreted('已采用本项目参考 · '+r.version.slice(0,8));
+  };
+  const clearSaved=()=>{
+    try{setLibrary(storeReference(localStorage,project.path,null));setWorkshop(w=>w?{...w,reference:undefined}:w);setInterpreted('已清除参考记录。当前选项保留。');}
+    catch{setError('本机存储不可用，未清除。');}
+  };
   const english=style.english;
   const [follow,setFollow]=React.useState(false);
   const [error,setError]=React.useState('');
@@ -128,9 +143,28 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
     tags:Object.fromEntries(Object.entries(tags).filter(([p,t])=>selected.includes(p)&&t.trim())),
     sound:writes?sounds.find(s=>s.path===sound):undefined};
   const recipe=interpret(text,style);
-  const conflict=intentConflict({mode,role,text,english:wants,direction});
+  const command=studioIntent(text);
+  const conflict=intentConflict({mode,role,text,english:wants,direction,studio});
+  const recognized=!!(recipe.hints.length||command.activate||command.noStudio||command.noReference||command.usePrevious||command.format||command.preserve);
+  const flow=directionStages({mode,role,direction,english:wants,studio});
   const applyIntent=(words:string,manager=false)=>{
-    const found=interpret(words,style);
+    const request=studioIntent(words);
+    const format=request.format??workshop?.format??'talk';
+    const reference=request.usePrevious?library.find(r=>r.format===format):undefined;
+    const remove=request.noReference||request.noStudio||request.format&&workshop?.format!==format;
+    const base=remove&&workshop?.reference?(beforeReference.current??defaults):style;
+    if(remove)beforeReference.current=null;
+    if(reference)beforeReference.current??=base;
+    const found=interpret(words,reference?useReference(beforeReference.current??base,reference):base);
+    if(request.noReference)found.hints.push('本次不采用历史参考');
+    if(request.usePrevious&&!reference)found.hints.push('本项目没有此类型的参考');
+    if(request.noStudio){setWorkshop(undefined);found.hints.push('关闭工作室');}
+    else if((request.activate||workshop||reference)&&(manager||mode==='auto'||mode==='plan')&&found.mode!=='check'){
+      setWorkshop({format,arrange:!request.preserve&&(request.arrange||!!workshop?.arrange),reference:reference?.version??(remove?undefined:workshop?.reference)});
+      if(manager&&!found.mode)setMode('plan');
+      found.hints.push('工作室 · '+formats[format]);
+      if(reference)found.hints.push('参考 '+reference.version.slice(0,8));
+    }
     setStyle(found.style);
     if(found.mode && (manager||writes||found.mode==='check') && (manager||mode!=='check'))setMode(found.mode);
 
@@ -159,7 +193,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
       setRole(id);setMode(id==='control'?'plan':id==='review'?'check':'single');
       if(message!==undefined){
         setText(message);setInterpreted('');
-        if((id==='control'||id==='production')&&interpret(message,style).hints.length)applyIntent(message,true);
+        if(id==='control'||id==='production')applyIntent(message,true);
       }
     }
     change('run');if(!active)refresh();
@@ -204,7 +238,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
     const slot:{job?:RecordItem;control?:Control}={};
     running.set(project.path,slot);
     setError('');
-    const job=runTeam({text:text.trim(),mode,role,english:wants,direction,sources:needsMedia?media.filter(f=>selected.includes(f.path)):[]},{
+    const job=runTeam({text:text.trim(),mode,role,english:wants,direction,studio,sources:needsMedia?media.filter(f=>selected.includes(f.path)):[]},{
       project:project.id,folder:project.path,agent,report:persist,follow:()=>flags.current.follow,
       busy:()=>flags.current.busy||!mounted.current,
     });
@@ -231,7 +265,9 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
       cut.seek(at);setError('');
     }catch(e){setError(errorText(e));}
   };
-  const record=(j:RecordItem)=><Evidence job={j} jump={at=>jump(j,at)} history={history} set={adjust}/>;
+  const record=(j:RecordItem)=><>
+    {terminal(j.status)&&j.edition&&<EditionReceipt key={j.id} job={j} folder={project.path} update={setLibrary}/>}
+    <Evidence job={j} jump={at=>jump(j,at)} history={history} set={adjust}/></>;
   return <>
     {!hide&&<div className="td-root" data-team-desk="" data-view={view}>
       <div className="td-head">
@@ -244,14 +280,16 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
         {view==='run'?<>
           <div className="td-line"><h3>剪辑团队</h3><button aria-pressed={follow} data-team-follow="" onClick={()=>setFollow(!follow)}
             title="勾选后，写入完成时跳到新增镜头"><Crosshair size={14}/>跟随{follow?'已开':''}</button></div>
-          {active&&current?<>{current.status==='approval'&&current.review&&
+          {active&&current?<>{current.input.studio&&current.status!=='approval'&&<TeamProgress job={current}/>}
+            {current.status==='approval'&&current.review?.workshop&&<Compare job={current} project={project.id} choose={v=>running.get(project.path)?.control?.choose('edition',v)}/>}
+            {current.status==='approval'&&current.review&&
               <PlanReview plan={current.review} project={project.id} choose={(type,id)=>running.get(project.path)?.control?.choose(type,id)}/>}
             {record(current)}
             <div className="td-actions td-sticky">
               {current.writing?<span>正在提交单次编辑…</span>:<>
                 {current.status==='working'?<button onClick={()=>running.get(project.path)?.control?.pause()}><Pause size={13}/>暂停派工</button>:
                 <button className="td-primary" data-team-resume="" onClick={()=>running.get(project.path)?.control?.resume()}><Play size={13}/>{current.status==='approval'?'确认追加到时间线':'继续'}</button>}
-                <button onClick={()=>running.get(project.path)?.control?.stop()}><Square size={12}/>停止</button>
+                <button onClick={()=>running.get(project.path)?.control?.stop()}><Square size={12}/>{current.input.studio?'停止并接管':'停止'}</button>
               </>}
             </div>
             {current.status==='paused'&&<p>当前分析可完成，不再派出下一步。停止会取消分析。</p>}
@@ -267,11 +305,15 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
             <textarea rows={2} value={text} maxLength={1500} onChange={e=>{setText(e.target.value);setInterpreted('');}} placeholder="例：先出方案，去重复口播，英文字幕加粗"  aria-label="工作要求"/>
             <div className="st-brief">
               <span>{interpreted||(recipe.hints.length?'可识别 · '+recipe.hints.join(' · '):'本机按下方选项执行，其他文字只作备注。')}</span>
-              {text.trim()&&<button data-direct-apply="" disabled={!recipe.hints.length} onClick={()=>applyIntent(text)}>识别并设置</button>}
+              {text.trim()&&<button data-direct-apply="" disabled={!recognized} onClick={()=>applyIntent(text)}>识别并设置</button>}
             </div>
+            {(mode==='plan'||mode==='auto')&&<Settings brief={studio} saved={library} set={b=>{
+              if(workshop?.reference&&!b?.reference){setStyle(beforeReference.current??defaults);beforeReference.current=null;}
+              setWorkshop(b);setInterpreted('');setError('');
+            }} apply={useSaved} clear={clearSaved}/>}
             {conflict&&<p className="td-warning" data-intent-conflict="">{conflict}</p>}
-            <details className="st-route"><summary>查看分工 · {directionStages({mode,role,direction,english:wants}).length} 步</summary>
-              <div className="td-flow">{directionStages({mode,role,direction,english:wants}).map(s=><span key={s.action}>{actions[s.action]}</span>)}</div>
+            <details className="st-route"><summary>查看分工 · {flow.length} 步</summary>
+              <div className="td-flow">{flow.map(s=><span key={s.action}>{actions[s.action]}</span>)}</div>
             </details>
             {needsMedia&&<>
               <div className="td-line"><strong>项目视频 · {selected.length}/{media.length}</strong>
@@ -299,7 +341,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
             {busy&&<p>请先等当前对话任务结束。</p>}
             <div className="td-actions">
               <button className="td-primary" data-team-start="" disabled={busy||!!conflict||wants&&ready===false||needSourceError()||mode==='single'&&!chosen?.enabled} onClick={start}><Play size={13}/>
-                {mode==='plan'?'生成方案':writes?'开始本机剪辑':mode==='check'?'核对工程':'运行本机步骤'}</button>
+                {mode==='plan'?(studio?'试剪并对照两版':'生成方案'):writes?'开始本机剪辑':mode==='check'?'核对工程':'运行本机步骤'}</button>
               {mode==='single'&&<button title="在原聊天中填入职责和技能，审阅后自行发送" disabled={!chosen?.enabled||busy||!text.trim()} onClick={()=>void handoff()}>带到对话<ArrowRight size={13}/></button>}
             </div>
             {mode==='single'&&<p className="td-muted">对话使用 {agent} {model} 的权限与计费设置。这里只准备草稿。</p>}
@@ -314,7 +356,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
           {log.map((job,i)=><details className="td-fold" key={job.id} open={i===0}>
             <summary>{new Date(job.created).toLocaleString('zh-CN')} · {states[job.status]}</summary>
             {record(job)}
-            {job.status==='interrupted'&&!job.written&&!job.writing&&!active&&<button onClick={()=>{if(!show(job.input.role,job.input.text))return;setMode(job.input.mode);setSelected(job.input.sources.map(s=>s.path));setStyle(styleOnly({...job.input.direction,english:job.input.english}));
+            {job.status==='interrupted'&&!job.written&&!job.writing&&!active&&<button onClick={()=>{if(!show(job.input.role,job.input.text))return;setMode(job.input.mode);setWorkshop(job.input.studio);setSelected(job.input.sources.map(s=>s.path));setStyle(styleOnly({...job.input.direction,english:job.input.english}));
               setDetails(Array.isArray(job.input.direction?.details)?job.input.direction.details.filter(s=>typeof s==='string'):[]);
               setTags(Object.fromEntries(Object.entries(job.input.direction?.tags??{}).filter(([,v])=>typeof v==='string')));setSound('');}}>恢复设置并重新核对</button>}
           </details>)}

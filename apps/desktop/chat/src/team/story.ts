@@ -1,6 +1,7 @@
 import type { TeamShot } from 'bobbyfilm/editor-ui/lib/team-cut.ts';
 
 export type StoryShot = TeamShot & {
+  selectionScore?:number;
   evidence?: {
     samples: number; faceRatio: number; motion: number; texture: number; brightness: number;
     sharpness: number; captionZone: 'top'|'middle'|'bottom'; audio: boolean;
@@ -297,7 +298,7 @@ export function matchDetails(main:StoryShot[], details:StoryShot[], tags:Tags):M
     const text=normalize([tagsFor(s.path,tags),fileLabel(s.path),...wordsOf(s).map(w=>w.token)].join(' '));
     const features=s.evidence;
     const quality=(s.role==='detail'?2:0)+(features?Math.min(2,features.texture*10)-features.motion/32-features.faceRatio:0);
-    return {s,text,quality};
+    return {s,text,quality:s.selectionScore??quality};
   }).sort((a,b)=>b.quality-a.quality);
   const used=new Set<string>();
   const covered=new Set<string>();
@@ -309,7 +310,8 @@ export function matchDetails(main:StoryShot[], details:StoryShot[], tags:Tags):M
     // after the same semantic and product tests as every other suggestion.
     const ref=(s.evidence as {reference?:{path:string;at:number;inliers:number}}|undefined)?.reference;
     const aligned=(d:StoryShot)=>!!ref && ref.inliers>=18 && ref.path===d.path && ref.at>=d.start && ref.at<d.end;
-    const ordered=ref?[...options].sort((a,b)=>Number(aligned(b.s))-Number(aligned(a.s))):options;
+    const ordered=ref?[...options].sort((a,b)=>a.s.selectionScore!=null&&b.s.selectionScore!=null ?
+      b.quality-a.quality+(Number(aligned(b.s))-Number(aligned(a.s)))*4 : Number(aligned(b.s))-Number(aligned(a.s))):options;
     for(const t of speechTopics(wordsOf(s),context)) {
       if(!t.detail || t.negative)continue;
       const topic=detailsLexicon.find(([name])=>name===t.label)![1];
@@ -327,7 +329,8 @@ export function matchDetails(main:StoryShot[], details:StoryShot[], tags:Tags):M
         const start=visual ? millisecond(Math.max(detail.start,Math.min(ref.at-.45,detail.end-duration))) : detail.start;
         const finish=millisecond(start+duration);
         if(start<detail.start || finish>detail.end || detail.evidence?.issues?.some(q=>!notVisual.has(q.code) && q.at>=start && q.at<finish))continue;
-        result.push({id:'detail-'+encodeURIComponent(JSON.stringify([s.path,t.at,t.label,detail.path])),path:detail.path,start,end:finish,at,
+        // A user's exclusion follows the spoken cue across revisions and candidate changes.
+        result.push({id:'detail-'+encodeURIComponent(JSON.stringify([s.path,t.at,t.label])),path:detail.path,start,end:finish,at,
           label:t.label,reason:shared+' · '+t.basis+(visual?' · 局部画面相似':'')+' · 请核对同件实物及动作'});
         used.add(detail.path);covered.add(subject);
         break;

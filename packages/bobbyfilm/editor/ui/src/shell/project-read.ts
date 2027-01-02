@@ -6,6 +6,7 @@
  */
 import * as React from 'react';
 import { api, ApiError, projectEvents, type Listing, type ProjectRead } from '@/api';
+import {readOnOpen} from './open-read';
 import { leaveProject } from '@/lib/navigate';
 
 export function useProjectRead(projectId: string) {
@@ -23,7 +24,7 @@ export function useProjectRead(projectId: string) {
   const listFiles = React.useCallback(() => api.files(projectId).then(setRawListing, () => {}), [projectId]);
   /** Read the project and its film again (a version put back), and take what is read. */
   const readFilm = React.useCallback(() => {
-    void api.read(projectId).then((f) => { setLoaded(f); setFailure(null); }, () => {});
+    void api.read(projectId).then((f) => { setLoaded(f); setFirstRead(old=>old??f); setFailure(null); }, () => {});
   }, [projectId]);
   /** A snapshot of the project read elsewhere (a page reconnecting): the film as first loaded stays, the project is read. */
   const adoptFilm = React.useCallback((latest: ProjectRead) => {
@@ -37,7 +38,7 @@ export function useProjectRead(projectId: string) {
     let live = true;
     const first = filmReads.current;
     /* a project the list no longer has (deleted meanwhile, a tab of it opened again): gone, so this page leaves it */
-    api.read(projectId, AbortSignal.timeout(8000)).then((l) => {
+    readOnOpen(signal=>api.read(projectId,signal),()=>live&&first===filmReads.current).then((l) => {
       if (!live || first !== filmReads.current) return;
       setLoaded(l); setFirstRead(l);
     }, (e: Error) => {

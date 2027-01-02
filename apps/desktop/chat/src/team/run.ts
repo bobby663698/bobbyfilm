@@ -7,7 +7,13 @@ import { analyzeStory, matchDetails, type StoryShot } from './story';
 import { propose, partition, explain, type Review, type Issue } from './proposal';
 import { enabledRole, inspect, validateInputs, type Input, type RecordItem, type Saved, type Entry } from './dispatch';
 
-export type Control = {pause:()=>void;resume:()=>void;stop:()=>void;choose:(type:'cut'|'match',id:string)=>void};
+import {readGuides,formats,type Guide} from './studio-profile';
+import {workshop,measureDraft,buildOutline} from './workshop';
+import {probePlan} from './frame-probe';
+import type {Sheet} from './workshop';
+import {rankDetails} from './vision-plan';
+
+export type Control = {pause:()=>void;resume:()=>void;stop:()=>void;choose:(type:'cut'|'match'|'edition',id:string)=>void};
 export type Context={project:string; folder:string; agent:string; follow:()=>boolean; busy:()=>boolean; report:(r:RecordItem)=>void};
 const now=()=>new Date().toISOString();
 
@@ -17,13 +23,45 @@ export function runTeam(input:Input,ctx:Context) {
   let shots:StoryShot[]=[];
   let overlays:Review['matches']=[];
   let scanWarnings:string[]=[];
-  const replan=(selected?:string[],blocked:string[]=[])=>{
+  const probes=new Map<string,Awaited<ReturnType<typeof probePlan>>>();
+  const signature=(sheet:Sheet)=>JSON.stringify([sheet.zone,sheet.shots.map(s=>[s.path,s.start,s.end]),sheet.overlays.map(s=>[s.path,s.start,s.end,s.at])]);
+  const probe=async(sheet:Sheet)=>{
+    const key=signature(sheet);
+    if(!probes.has(key)){
+      const cut=teamCut(ctx.project);
+      const result=await probePlan(sheet,path=>cut.preview(path),controller.signal,cut.state().stage,cut.preparePreview);
+      probes.set(key,result);
+    }
+    return probes.get(key)!;
+  };
+  const skills=new Map<string,Guide>();
+  const pagesByRole=new Map<string,string>();
+  let repairCaptions=false;
+  let initial:ReturnType<typeof propose>|undefined;
+  const replan=(selected?:string[],blocked:string[]=[],edition?:'A'|'B')=>{
     const direction=directionOf(input);
-    const next=propose(source,direction,selected,blocked);
+    const next=input.studio?workshop(source,direction,input.studio,[...skills.values()],selected,blocked,edition)
+      :propose(source,direction,selected,blocked);
     shots=next.shots;overlays=next.overlays;
     const plan=next.review;item.review=plan;
     item.shots=shots.map(({path,start,end,role})=>({path,start,end,role}));
     item.warnings=[...scanWarnings,...explain(plan,direction)];
+    if(plan.workshop){
+      const w=plan.workshop;
+      for(const sheet of [w.A,w.B])sheet.probe=probes.get(signature(sheet));
+      if(w.B.probe&&w.A.probe&&(w.B.probe.failed>w.A.probe.failed||w.B.probe.issues.length>w.A.probe.issues.length)){
+        w.recommended='A';
+        if(!edition&&w.selected==='B'){replan(selected,blocked,'A');return;}
+        item.warnings.push('修订稿的抽帧提示或未读取点增加，建议对照初稿。');
+      }
+      repairCaptions=w[w.selected].repair;
+      item.edition={selected:w.selected,before:w.A.flags,after:w.B.flags,changed:w.changes.length,samples:w.samples,bound:w.guides.length};
+      item.warnings.push(...w.warnings);
+      const revision=item.steps.find(s=>s.action==='revise');
+      if(revision)revision.detail='修订稿 · '+w.changes.length+' 项调整，保留主轨原词及源时间。';
+      const compare=item.steps.find(s=>s.action==='compare');
+      if(compare)compare.detail='初稿 '+w.A.flags+' 处提示，修订稿 '+w.B.flags+' 处提示。选择 '+w.selected+' 版。';
+    }
     item.summary={removed:plan.selected.length,seconds:Math.max(0,plan.before-plan.duration),
       overlays:overlays.length,zone:direction.english?zones[plan.zone]:'无字幕',audio:!!direction.sound,
       checked:0,issues:plan.issues.map(i=>({...i,timeline:undefined}))};
@@ -43,8 +81,9 @@ export function runTeam(input:Input,ctx:Context) {
       const v=item.review;
       if(stopped||!waiting||item.status!=='approval'||!v)return;
       const toggle=(ids:string[])=>ids.includes(id)?ids.filter(k=>k!==id):[...ids,id];
-      if(type==='cut'&&v.cuts.some(c=>c.id===id))replan(toggle(v.selected),v.blocked);
-      else if(type==='match'&&v.matches.some(m=>m.id===id))replan(v.selected,toggle(v.blocked));
+      if(type==='edition'&&v.workshop&&(id==='A'||id==='B'))replan(v.selected,v.blocked,id);
+      else if(type==='cut'&&v.cuts.some(c=>c.id===id))replan(toggle(v.selected),v.blocked,v.workshop?.selected);
+      else if(type==='match'&&v.matches.some(m=>m.id===id))replan(v.selected,toggle(v.blocked),v.workshop?.selected);
       save();
     },
     stop(){if(writeLock) return;stopped=true;controller.abort();wake?.();},
@@ -102,6 +141,7 @@ export function runTeam(input:Input,ctx:Context) {
       const conflict=intentConflict(input);
       if(conflict)throw Error(conflict);
       validateInputs(input);
+      if(input.studio&&!input.direction)throw Error('缺少工作室设置。');
       const direction=directionOf(input);
       const bindings=sequence.map(stage=>JSON.stringify(enabledRole(getRoles(),stage)));
       const validateRoles=()=>sequence.forEach((stage,i)=>{
@@ -119,11 +159,18 @@ export function runTeam(input:Input,ctx:Context) {
         item.steps.push(step);save();
         const pages=await loadRoleSkills(role,ctx.folder,ctx.agent);
         step.skills=pages.map(p=>p.name);
+        if(input.studio){
+          const text=JSON.stringify(pages);
+          if(pagesByRole.has(role.id)&&pagesByRole.get(role.id)!==text)throw Error('技能内容在分析期间发生变化，请重新分析。');
+          pagesByRole.set(role.id,text);
+          for(const guide of readGuides(pages))skills.set(guide.name,guide);
+        }
         await gate();
         validateRoles();
         if (stage.action==='brief') {
           step.detail=(input.sources.length-direction.details.length)+' 条主片 · '+direction.details.length+' 条特写 · '+
-            (input.english?'英文转写':'画面与停顿')+' · 已分配 '+new Set(sequence.map(s=>s.role)).size+' 个本机角色';
+            (input.english?'英文转写':'画面与停顿')+' · 已分配 '+new Set(sequence.map(s=>s.role)).size+' 个本机角色'+
+            (input.studio?' · '+formats[input.studio.format]+(input.studio.reference?' · 参考 '+input.studio.reference.slice(0,8):''):'');
         } else if (stage.action==='inventory') {
           checkSources(teamCut(ctx.project).state().sources);
           step.detail='已按项目路径、大小和修改时间核对 '+input.sources.length+' 条素材。未联网核验款号。';
@@ -140,6 +187,29 @@ export function runTeam(input:Input,ctx:Context) {
           step.detail=source.length+' 个源镜头 · '+source.reduce((n,s)=>n+(s.evidence?.samples??0),0)+' 次画面采样 · '+
             main.reduce((n,s)=>n+(s.words?.length??0),0)+' 个词时间';
           if(input.english && (!main.some(s=>s.words?.length) || main.some(s=>!s.words))) throw Error('未取得完整主片词时间。请检查转写配置，或将无声视频标为特写。');
+        } else if(stage.action==='outline'&&input.studio){
+          const plan=buildOutline(source,direction,input.studio,[...skills.values()]);
+          step.detail=plan.beats.length+' 个段落 · '+(plan.reordered?'建议重排独立无声镜头':'保留原顺序');
+        } else if(stage.action==='screen'){
+          const {ranked}=rankDetails(source,direction.details,direction.tags);
+          step.detail='按抽样检查 '+source.length+' 个源镜头，'+ranked.filter(r=>r.avoid).length+' 个候选建议避开。';
+        } else if(stage.action==='draft'){
+          initial=propose(source,direction);
+          step.detail='初稿 · '+initial.shots.length+' 段 · '+initial.review.duration.toFixed(2)+' 秒。未改动工程。';
+        } else if(stage.action==='critique'&&initial){
+          const checks=measureDraft(initial,direction);
+          const view=await probe(checks);
+          step.detail=checks.cues+' 条字幕 · '+checks.flags+' 处技术提示 · 试剪抽帧 '+view.sampled+' 处，已交回剪辑包装部。';
+        } else if(stage.action==='revise'){
+          replan();
+        } else if(stage.action==='compare'&&item.review?.workshop){
+          const w=item.review.workshop;
+          await probe(w.B);
+          const chosen=w[w.selected];
+          const result=measureDraft({shots,review:item.review,overlays},direction,chosen.repair);
+          if(chosen.flags!==result.flags||result.cues!==chosen.cues||chosen.duration!==result.duration)
+            throw Error('复查版本与预期不符，请重新分析。');
+          step.detail='初稿 '+w.A.flags+' 处提示，修订稿 '+w.B.flags+' 处提示。推荐 '+w.recommended+' 版。';
         } else if(stage.action==='speech'){
           const notes=analyzeStory(shots,direction.tags);
           step.detail=notes.cuts.length+' 处口播候选 · '+notes.topics.length+' 条内容线索。来源为转写或素材标注。';
@@ -150,6 +220,27 @@ export function runTeam(input:Input,ctx:Context) {
         } else if(stage.action==='decide'){
           replan();
         } else if (stage.action==='append') {
+          if(input.studio){
+            if(!item.edition||!item.review?.workshop)throw Error('请先生成并复核工作室方案。');
+            const w=item.review.workshop;
+            const sheet=w[w.selected];
+            const previous=sheet.probe;
+            const view=await probe(sheet);
+            sheet.probe=view;
+            if(view.failed)item.warnings.push(view.failed+' 个试剪抽样点未能解码，需人工回放。');
+            if(view.issues.length)item.warnings.push(...view.issues.map(i=>'新增片段内 '+i.at.toFixed(2)+' 秒 · '+i.reason));
+            if(!previous&&view.issues.length&&input.mode==='plan'){
+              item.warnings.push('手选后的画面有新提示，请再次核对。');
+              await gate(true);
+              if(item.review.workshop?.[item.review.workshop.selected]!==sheet)throw Error('二次确认期间发生修改，请重新生成方案。');
+            }
+            for(const [id,original] of pagesByRole){
+              const role=getRoles().find(r=>r.id===id);
+              if(!role||JSON.stringify(await loadRoleSkills(role,ctx.folder,ctx.agent))!==original)
+                throw Error('技能已变更，请重新分析。');
+              await gate();
+            }
+          }
           const check=()=>{
             if(ctx.busy()) throw Error('对话正在修改工程，请等待结束后再执行。');
             const live=teamCut(ctx.project).state();
@@ -169,7 +260,7 @@ export function runTeam(input:Input,ctx:Context) {
           writeLock=true;item.writing=true;save();
           const result=await teamCut(ctx.project).append({rev:start.rev,shots,sources:input.sources,captions:input.english,follow:ctx.follow(),
             ...(item.review&&{overlays:overlays.map(({path,start,end,at})=>({path,start,end,at})),
-              soundSource:direction.sound,styling:{captions:direction.captions,zone:item.review.zone,motion:direction.motion,sound:direction.sound?.path}})});
+              soundSource:direction.sound,styling:{captions:direction.captions,zone:item.review.zone,motion:direction.motion,sound:direction.sound?.path,...(input.studio&&{repairCaptions})}})});
           item.written=true; item.at=result.at;item.captions=result.captions;
           step.detail='已追加 '+shots.length+' 段'+(item.captions?'及独立英文字幕草稿':'');
           save();
@@ -202,6 +293,8 @@ export function runTeam(input:Input,ctx:Context) {
             verifyLayers(state,item.at!,overlays,direction.sound?.path,shots,direction.motion);
             if(item.captions&&item.summary&&item.review) {
               const checked=await checkVtt(item.captions,{shots,at:item.at!});
+              const comparison=item.review.workshop;
+              if(comparison&&comparison[comparison.selected].cues!==checked.count)throw Error('落盘字幕数量与工作室预览不符，请核对。');
               item.summary.checked=checked.count;
               item.summary.issues=[...item.review.issues.map(i=>({...i,timeline:i.timeline==null?undefined:i.timeline+item.at!})),...checked.issues];
             }

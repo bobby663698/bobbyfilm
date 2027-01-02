@@ -1,9 +1,10 @@
 import React from 'react';
 import {Bookmark, ChevronRight, Check, Play, RotateCcw, ScanLine, Volume2, X} from 'lucide-react';
-import {teamCut, type TeamSource} from 'bobbyfilm/editor-ui/lib/team-cut.ts';
+import {type TeamSource} from 'bobbyfilm/editor-ui/lib/team-cut.ts';
 import {defaults,interpret,labelStyle,looks,pace,preference,remember,short,stamp,styleOnly,zones,type Style} from './direction';
 import type {RecordItem} from './dispatch';
 import type {Review} from './proposal';
+import {useTrialMedia} from './use-trial-media';
 import './studio.css';
 
 type EditProps={style:Style;set:(style:Style)=>void};
@@ -81,16 +82,14 @@ export function Feedback({job,set}:Pick<EditProps,'set'>&{job:RecordItem}){
 
 type Clip={path:string;start:number;end:number};
 function Preview({part,project,close}:{part:Clip;project:string;close:()=>void}){
-  let src='';
-  try{src=teamCut(project).preview(part.path);}catch{ /* inactive project */ }
-  const [failed,setFailed]=React.useState(false);
+  const media=useTrialMedia(project,part.path);
   return <div className="st-preview">
     <div className="td-line"><small>原片 · {short(part.path)} · {stamp(part.start)}</small><button title="关闭回放" onClick={close}><X size={14}/></button></div>
-    {failed||!src?<Note>原片无法在这里播放，请检查编码和素材路径。</Note>:
-    <video controls playsInline preload="metadata" aria-label="原片核对" src={src}
-      onLoadedMetadata={e=>{const el=e.currentTarget;el.currentTime=Math.max(0,part.start-.8);void el.play().catch(()=>{});}}
+    {media.preparing?<Note>正在准备本机兼容画面…</Note>:media.failed?<Note>原片无法在这里播放，请检查编码和素材路径。</Note>:
+    <video controls playsInline preload="metadata" aria-label="原片核对" src={media.url}
+      onLoadedMetadata={e=>{const el=e.currentTarget;if(!media.ready(el))return;el.currentTime=Math.max(0,part.start-.8);void el.play().catch(()=>{});}}
       onTimeUpdate={e=>{if(e.currentTarget.currentTime>part.end+.8)e.currentTarget.pause();}}
-      onError={()=>setFailed(true)}/>}
+      onError={media.error}/>}
   </div>;
 }
 
