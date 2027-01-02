@@ -29,6 +29,8 @@ export function StyleControls({ready,style,set,sounds,sound,selectSound,writes}:
   return <section className="st-controls">
     <div className="td-line"><strong>编辑风格</strong>
       <button data-style-save="" onClick={()=>store(style)}><Bookmark size={13}/>记住风格</button></div>
+    {writes&&<label><input data-confirm-details="" type="checkbox" checked={!!style.confirmDetails}
+      onChange={e=>set({...style,confirmDetails:e.target.checked})}/>特写先不勾选，逐处确认后再用</label>}
     <label><input data-team-english="" type="checkbox" checked={style.english}
       onChange={e=>set({...style,english:e.target.checked})}/>本机英文转写{writes?'与字幕草稿':''} · 每条主片 ≤ 15 分钟</label>
     <small className="st-ready" data-local-ready={String(ready)}>{ready===true?'转写配置已连接 · 仅本机':ready===false?'当前未启用本机英文转写':'未能确认本机转写配置'}</small>

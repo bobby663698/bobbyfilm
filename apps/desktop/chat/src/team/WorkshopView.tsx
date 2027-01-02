@@ -8,6 +8,7 @@ import {type Comparison} from './workshop';
 import {trial} from './trial';
 import {useTrialMedia} from './use-trial-media';
 import './workshop.css';
+import {DirectorPanel,LearnEdits,type ConsultBridge} from './DirectorPanel';
 
 export function Settings({brief,set,saved,apply,clear}:{brief?:Brief;set:(b?:Brief)=>void;saved:Lesson[];apply:(v:Lesson)=>void;clear:()=>void}){
   const relevant=saved.filter(l=>l.format===brief?.format);
@@ -17,7 +18,7 @@ export function Settings({brief,set,saved,apply,clear}:{brief?:Brief;set:(b?:Bri
     </button>
     {brief&&<>
       <div className="ws-formats">{Object.entries(formats).map(([k,v])=>
-        <button key={k} data-format={k} aria-pressed={k===brief.format} onClick={()=>set({format:k as Brief['format'],arrange:brief.arrange})}>{v}</button>)}</div>
+        <button key={k} data-format={k} aria-pressed={k===brief.format} onClick={()=>set({format:k as Brief['format'],arrange:brief.arrange,advisors:brief.advisors})}>{v}</button>)}</div>
       <label><input type="checkbox" data-arrange="" checked={brief.arrange} onChange={e=>set({...brief,arrange:e.target.checked})}/>允许重排有用途标注的独立无声素材</label>
       <small>保留口播顺序。按编号核对商品，按原词检查字幕。初稿和修订稿只写入选中一版。</small>
       {saved.length>0&&<details className="ws-info"><summary>本项目参考 · 此类型 {relevant.length} 条</summary>
@@ -53,6 +54,7 @@ export function EditionReceipt({job,folder,update}:{job:RecordItem;folder:string
     <small>{summary.samples} 帧源画面抽样 · {summary.bound} 项技能要点{brief.reference?' · 参考 '+brief.reference.slice(0,8):''}</small>
     {job.written&&job.status==='done'&&version&&style&&<details className="ws-info">
       <summary>为这个项目记一条经验</summary>
+      <LearnEdits job={job} pick={intent=>{setKind(intent);setNote('已预填，请核对后点「记下」。');}}/>
       <p>关联版本 {version.slice(0,8)}。只保存风格和所选意见，之后可手动采用。不会改动工程。</p>
       <div className="td-line">
         <select aria-label="版本反馈" value={kind} onChange={e=>{setKind(e.target.value as Intent);setNote('');}}>
@@ -151,7 +153,7 @@ function Preview({project,plan,dir,jump,close}:{project:string;plan:Comparison;d
   </section>;
 }
 
-export function Compare({job,project,choose}:{job:RecordItem;project:string;choose:(v:'A'|'B')=>void}){
+export function Compare({job,project,choose,bridge}:{bridge:ConsultBridge;job:RecordItem;project:string;choose:(v:'A'|'B')=>void}){
   const [target,setTarget]=React.useState<{at:number;id:number}|null>(null);
   const [problem,report]=React.useState('');
   const plan=job.review?.workshop,dir=job.input.direction;
@@ -167,11 +169,13 @@ export function Compare({job,project,choose}:{job:RecordItem;project:string;choo
         try{choose(v);report('');}catch(e){report(e instanceof Error?e.message:'切换失败');}
       }}>
         <b>{plan.selected===v&&<Check size={13}/>}{v==='A'?'A 初稿':'B 修订稿'}{plan.recommended===v&&<em>建议</em>}</b>
-        <span>{plan[v].flags} 处提示</span>
+        <span>{plan[v].flags} 处技术提示</span>
         <small>{plan[v].cues} 组字幕 · {plan[v].overlays.length} 个特写</small>
       </button>)}</div>
+    <small>推荐 {plan.recommended} 版。{plan.A.visualRisk!==plan.B.visualRisk?'画面风险时长合计 '+plan.A.visualRisk+' → '+plan.B.visualRisk+' 秒，重叠分别计。':'抽样风险时长相同。'}口播疑点另列。</small>
     {problem&&<p role="alert" className="td-warning">{problem}</p>}
     {target&&<Preview key={target.id} project={project} plan={plan} dir={dir} jump={target.at} close={()=>setTarget(null)}/>}
+    <DirectorPanel key={plan.draft} plan={job.review!} open={open} bridge={bridge}/>
     {view?<details className="ws-info" data-probe={view.sampled}><summary>试剪抽帧 · 读取 {view.sampled} 处{view.failed?' · '+view.failed+' 处未读到':''} · {view.issues.length} 项提示</summary>
       <small>按剪后落点读取主片或特写。{view.failed?'未读到 '+view.failed+' 处，请回看。':''}未检查完整合成及音频听感。</small>
       <div className="ws-list">{view.issues.map((q,i)=><button key={i} onClick={()=>open(q.at)}><time>{stamp(q.at)}</time>{q.reason}</button>)}</div>
@@ -183,7 +187,7 @@ export function Compare({job,project,choose}:{job:RecordItem;project:string;choo
       <div className="ws-list">{plan.beats.map((b,i)=><button key={i} onClick={()=>open(b.at)}><time>{stamp(b.at)}</time><span>{b.title}<small>{b.reason} · {short(b.path)}</small></span></button>)}</div>
     </details>
     {!!plan.ranked.length&&<details className="ws-info"><summary>特写筛选 · {plan.ranked.length} 段</summary>
-      {plan.ranked.map((r,i)=><p key={i}>{short(r.path)} · {stamp(r.start)} · {r.avoid?'建议避开':r.score+' 分'}<small>{r.label} · {r.reason}</small></p>)}
+      {plan.ranked.map((r,i)=><p key={i}>{short(r.path)} · {stamp(r.start)} · {r.avoid?'建议避开':r.score+' 分'}<small>{r.label} · {r.reason}</small>{r.preferred&&<small>优选 {stamp(r.preferred.start)} – {stamp(r.preferred.end)} · {r.preferred.reason}</small>}</p>)}
     </details>}
     <details className="ws-info"><summary>技能依据 · {plan.guides.length} 项</summary>
       <small>从已绑定的本机技能中读取。只作为检查要点，未运行技能脚本。</small>

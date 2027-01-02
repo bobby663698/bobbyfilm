@@ -85,7 +85,7 @@ import { keptNote, ProjectFolderContext, readEditorProject } from '@/lib/editor-
 import { partsNote } from '@/lib/shown-part';
 import { partsLastChanged, usePartTabsOfChat } from '@/lib/part-tabs';
 import { editorRefsFromTransfer, transferHasEditorRefs } from '@/lib/editor-transfer';
-import { agentModelSummary, agentOptions, currentAgent, effectivePrefs, offeredOption, useLocalAgents } from '@/state/local-agent-store';
+import { agentModelSummary, agentOptions, currentAgent, effectivePrefs, offeredOption, optionValue, useLocalAgents } from '@/state/local-agent-store';
 import { useLiveActivityFromStore } from '@/lib/live-activity';
 import { loadLastSession, loadSessions, newSession, saveLastSession, updateSessions, useSessions } from '@/lib/local-sessions';
 import { renewForLocalSources, type ProjectSessionItem } from '@/lib/project-sessions';
@@ -383,7 +383,12 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   }, [t]);
   const agentPrefs = conversationPrefs(la.prefs, overrides?.agentPrefs);
   const teamOptions = agentOptions({ ...la, prefs: agentPrefs }, agent);
-  const teamModel = agentModelSummary(teamOptions, effectivePrefs(agentPrefs, agent, la.roster, teamOptions)).model;
+  const teamPrefs = effectivePrefs(agentPrefs, agent, la.roster, teamOptions);
+  const teamOption = teamOptions?.find(o => o.category === 'model' || o.id === 'model');
+  const teamModelId = teamOption && optionValue(teamOptions, teamPrefs, teamOption.id);
+  const teamModel = agentModelSummary(teamOptions, teamPrefs).model;
+  // Keep the option id used for the latest foreground turn in memory. Display labels can collide.
+  const sentForReview = React.useRef<{id:string;modelId:string}|null>(null);
   /** the agent or an option changed in the menu: kept on this conversation, once it has said something (a new one
       takes the pick); not a use of it, so it keeps its place in the list */
   const keepOnSession = React.useCallback((patch: (s: ProjectSessionItem) => Partial<ProjectSessionItem>) => {
@@ -971,6 +976,11 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     const options = agentOptions({ ...agentStore, prefs: picked }, agent);
     const prefs = effectivePrefs(picked, agent, agentStore.roster, options);
     const summary = agentModelSummary(options, prefs);
+    if(shown&&!origin){
+      const choice=options?.find(o=>o.category==='model'||o.id==='model');
+      const model=choice&&optionValue(options,prefs,choice.id);
+      sentForReview.current={id,modelId:typeof model==='string'?model:''};
+    }
     /* how hard it thinks, as the menu offers it */
     const effortOption = options?.find((o) => o.category === 'thought_level');
     const effort = effortOption && offeredOption(agent, agentStore.roster, effortOption) ? summary.effort : null;
@@ -1831,6 +1841,20 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
                 />, managerSlot.node)}
                 <TeamDesk ref={desk} session={sessionId} project={project} agent={agent} model={teamModel ?? ''} busy={!!runningHere.length}
                   turns={opLog} hide={assetsOverlay} onPanel={setTeamPanel}
+                  modelId={typeof teamModelId==='string'?teamModelId:''}
+                  reviewDraft={words=>{
+                    if (!composerRef.current || latestDraft.current.trim() || followUpRefs.length || pendingDrops.current.size || quoteDrafts.length)
+                      throw Error('请先处理当前对话草稿或附件。');
+                    composerRef.current.setText(words, []);
+                    requestAnimationFrame(() => composerRef.current?.focus());
+                  }}
+                  reviewReply={draft=>{
+                    const sent=sentForReview.current;
+                    if (!asset||asset.status!=='ready'||!asset.prompt?.includes(draft)||asset.sessionId!==sessionId||
+                      asset.localAgent?.id!==agent||sent?.id!==asset.id||sent.modelId!==(typeof teamModelId==='string'?teamModelId:''))return '';
+                    const answer=chatTurns(projectKey).find(t=>t.turn.id===asset.id&&t.turn.sessionId===sessionId);
+                    return (answer?.items??localTurn?.turn.items??[]).filter(i=>i.kind==='text').map(i=>i.text??'').join('\n').trim();
+                  }}
                   delegate={(role, words) => {
                     if (!composerRef.current || latestDraft.current.trim() || followUpRefs.length || pendingDrops.current.size || quoteDrafts.length)
                       throw Error('请先处理当前对话草稿或附件。');

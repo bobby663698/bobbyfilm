@@ -1,8 +1,10 @@
 import type {StoryShot} from './story.ts';
+import {detailWindow} from './visual-director.ts';
 
 type Flow={pairs:number;local:number;global:number;jitter:number};
 type Sample=NonNullable<StoryShot['evidence']>&{flow?:Flow;duplicate?:{path:string;start:number}};
-type Rank={path:string;start:number;end:number;score:number;label:string;reason:string;avoid:boolean};
+type Rank={path:string;start:number;end:number;score:number;label:string;reason:string;avoid:boolean;
+  preferred?:{start:number;end:number;reason:string}};
 type Candidate={shot:StoryShot;rank:Rank;codes:string[];sameAs?:string};
 const key=(s:{path:string;start:number})=>JSON.stringify([s.path,s.start]);
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
@@ -18,10 +20,12 @@ function scoreShot(s:StoryShot,e:Sample|undefined):Rank {
   if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.75)return stop('源片不足 0.75 秒或时间无效');
   if(!e||!Number.isInteger(e.samples)||e.samples<2)return stop('缺少可比较的抽帧');
   if(![e.sharpness,e.texture,e.faceRatio,e.motion,e.brightness].every(Number.isFinite))return stop('画面指标不完整');
-  const issue=e.issues.find(i=>i.at>=start && i.at<end && risk.has(i.code));
+  const preferred=detailWindow(s);
+  if(preferred===null)return stop('未找到足够连续、可用的画面区间');
+  const issue=e.issues.find(i=>i.at>=(preferred?.start??start) && i.at<(preferred?.end??end) && risk.has(i.code));
   if(issue)return stop(risk.get(issue.code)!+'，请回放原片');
-  if(e.brightness<26||e.brightness>242||s.role==='other')return stop('画面曝光异常');
-  if(e.sharpness<18 && e.texture<.05)return stop('细节不足，无法判断清晰度');
+  if(!preferred&&(e.brightness<26||e.brightness>242||s.role==='other'))return stop('画面曝光异常');
+  if(!preferred&&e.sharpness<18 && e.texture<.05)return stop('细节不足，无法判断清晰度');
   const flow=e.flow;
   const measured=flow&&Number.isInteger(flow.pairs)&&flow.pairs>=2&&
     [flow.local,flow.global,flow.jitter].every(n=>Number.isFinite(n)&&n>=0&&n<=1)?flow:undefined;
@@ -37,7 +41,7 @@ function scoreShot(s:StoryShot,e:Sample|undefined):Rank {
     22*clamp(change/.6)-12*camera-15*(measured?.jitter??0)-9*clamp(e.motion/42);
   const motion=measured?'局部变化 '+Math.round(change*100)+'%，整体移动 '+Math.round(camera*100)+'%':'运动样本有限';
   const reason=e.samples+' 帧抽样，'+motion+'，'+(crisp>.6?'边缘较清晰':'请核对细节');
-  return {path,start,end,score:Math.round(100*clamp(value/100)),label,reason,avoid:false};
+  return {path,start,end,score:Math.round(100*clamp(value/100)),label,reason,avoid:false,...(preferred&&{preferred})};
 }
 
 // Preserve every source range. Only rank cutaways. The product, spoken topic
@@ -69,6 +73,7 @@ export function rankDetails(shots:StoryShot[],details:string[],tags:Record<strin
     group.sort((a,b)=>bestFirst(a,b)||b.codes.length-a.codes.length);
     for(const c of group.slice(conflict?0:1)){
       c.rank.avoid=true;
+      delete c.rank.preferred;
       c.rank.label=conflict?'编号冲突':'近重复';
       c.rank.reason=conflict?'抽样画面相似但实物编号冲突，请核对标签':'开头、中段和结尾抽样相似，不重复使用';
     }

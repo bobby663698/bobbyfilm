@@ -1,4 +1,5 @@
 import {analyzeStory, type StoryShot} from './story.ts';
+import {endsSpeech,isConclusion,newThought} from './speech-intelligence.ts';
 import type {Format} from './studio-profile.ts';
 
 type Word=NonNullable<StoryShot['words']>[number];
@@ -88,7 +89,7 @@ function spoken(words:Word[],features:Topic[],format:Format):Cue{
   const finish=(kind:Kind,reason:string):Cue=>({kind,reason:reason+(guarded?' 含否定、报价或限定线索，需连同上下文核听。':'')});
   if(question)return finish('hook','转写含问句，请检查后文是否回答了这个问题。');
   if(turn||denial)return finish('turn','口播存在转折或否定，保留前后的完整说明。');
-  if(/\b(?:in conclusion|to sum up|overall|my (?:pick|choice|verdict)|i (?:chose|choose|recommend|picked)|i ended up|finally decided|that['’]s why|the answer is)\b|最后决定|我选|总之|结论|所以我/.test(line))
+  if(isConclusion(line)||/最后决定|我选|总之|结论|所以我/.test(line))
     return finish('close',format==='compare'?'转写出现选择或推荐，请核对适用条件。':'转写出现总结或决定，请核对是否回应开头。');
   if(/\b(?:compare[d]?|versus|vs|different from|both|(?:more|less|larger|bigger|smaller|lighter|heavier|better|worse|cheaper|shorter|longer) than)\b|对比|相比|两款/.test(line))
     return finish('compare','转写含比较线索，请核对两个对象和比较维度。');
@@ -139,9 +140,11 @@ function outline(shots:StoryShot[],labels:Map<string,Label>,topics:Topic[],forma
     // A silent shot during a sentence need not end the speaker's thought.
     if(!s.words?.length)add(s,at,s.start,s.end,picture(s,labels.get(s.path)!));
     for(const word of s.words??[]){
+      const group=sentence.at(-1);
+      if(group?.shot===s&&group.words.length&&newThought(group.words.at(-1)!,word,group.words.length))flush();
       if(sentence.at(-1)?.shot!==s)sentence.push({shot:s,at,words:[]});
       sentence.at(-1)!.words.push(word);
-      if(/[.!?。！？]["'”）)]?$/u.test(word.token.trim()))flush();
+      if(endsSpeech(word.token))flush();
     }
     at+=s.end-s.start;
   }

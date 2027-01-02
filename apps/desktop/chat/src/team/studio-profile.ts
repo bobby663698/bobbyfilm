@@ -1,18 +1,20 @@
+import {validAdvisors,type Advisor} from './consult.ts';
 import {styleOnly, type Style} from './direction.ts';
 import {coreSkills,skillTitle} from './registry.ts';
 
 export const formats={talk:'口播讲解',product:'商品展示',vlog:'行动记录',compare:'多款对比'};
 export type Format=keyof typeof formats;
-export type Brief={format:Format;arrange:boolean;reference?:string};
+export type Brief={format:Format;arrange:boolean;reference?:string;advisors?:Advisor[]};
 export const intentions={
-  keep:'保留原话与停顿',readable:'简洁字幕并自动避让',calm:'减少动效',style:'沿用这版风格'
+  manual:'逐处确认口播删减',details:'逐处确认特写',keep:'保留原话与停顿',readable:'简洁字幕并自动避让',calm:'减少动效',style:'沿用这版风格'
 };
 export type Intent=keyof typeof intentions;
 export type Lesson={version:string;format:Format;intent:Intent;style:Style;date:string};
 const key=(project:string)=>'bf.team.references.1:'+encodeURIComponent(project);
 const versionId=(key:unknown):key is string=>typeof key==='string'&&/^[0-9a-f]{7,64}$/i.test(key);
 export function validBrief(value:any):value is Brief{
-  return !!value&&typeof value.format==='string'&&Object.hasOwn(formats,value.format)&&
+  return !!value&&typeof value==='object'&&!Array.isArray(value)&&
+    (value.advisors===undefined||validAdvisors(value.advisors))&&typeof value.format==='string'&&Object.hasOwn(formats,value.format)&&
     typeof value.arrange==='boolean'&&(value.reference===undefined||versionId(value.reference));
 }
 export function studioIntent(message:string) {
@@ -30,6 +32,7 @@ export function studioIntent(message:string) {
 }
 export function validateBrief(brief:Brief,mode:string,text:string) {
   if (!validBrief(brief)||!['plan','auto'].includes(mode)) throw Error('工作室需要团队模式，请重新选择。');
+  if(brief.advisors?.length&&mode!=='plan')throw Error('自建顾问只参与试剪，请选「先出方案」。');
   const command=studioIntent(text);
   if(command.noReference&&brief.reference)throw Error('要求中已排除历史偏好，请先取消参考。');
   if(command.noStudio)throw Error('要求中已排除工作室，请关闭智能体工作室。');
@@ -59,6 +62,8 @@ export function storeReference(storage:Pick<Storage,'getItem'|'setItem'|'removeI
 export function useReference(style:Style,lesson:Lesson):Style {
   const current=styleOnly(style);
   if(lesson.intent==='style') return styleOnly(lesson.style);
+  if(lesson.intent==='manual')return {...current,cleanup:current.cleanup==='keep'?'keep':'review'};
+  if(lesson.intent==='details')return {...current,confirmDetails:true};
   if(lesson.intent==='keep')return {...current,cleanup:'keep'};
   if(lesson.intent==='calm')return {...current,motion:false};
   return {...current,english:true,captions:'clean',zone:'auto'};

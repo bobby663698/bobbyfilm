@@ -9,6 +9,8 @@ export type StoryShot = TeamShot & {
   };
 };
 
+import {endsSpeech,protectsSpeech,reviewSpeech} from './speech-intelligence.ts';
+
 type Word = NonNullable<StoryShot['words']>[number];
 type Cut = {
   id:string; path:string; start:number; end:number; kind:'filler'|'repeat'|'restart';
@@ -22,7 +24,10 @@ const minimum = .28;
 const validRange = (s:{start:number;end:number}) => Number.isFinite(s.start) &&
   Number.isFinite(s.end) && s.start>=0 && s.start<s.end;
 const token = (s:string) => s.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu,'');
-const wordsOf = (s:StoryShot) => s.words?.every((w,i,a)=>validRange(w) && w.start>=s.start &&
+// A zero-duration token can carry a negation. Keep it in the surrounding
+// sentence for risk detection, but never use its timing as a splice boundary.
+const wordsOf = (s:StoryShot,contextOnly=false) => s.words?.every((w,i,a)=>(validRange(w)||
+  contextOnly&&Number.isFinite(w.start)&&w.start===w.end&&w.start>=0) && w.start>=s.start &&
   w.end<=s.end && (i===0 || w.start>=a[i-1].start) && w.token.trim()) ? s.words : [];
 
 // The alignments indicate possible splice points, never verified speech or product attributes.
@@ -46,7 +51,7 @@ function speechContext(shots:StoryShot[]):SpeechContext {
     if(!line.length)return;
     const text=line.map(w=>w.token.trim()).join(' ');
     const denied=denial.test(text);
-    const guard=denied || uncertain.test(text) || protectedWord.test(text) || models(text).size>0;
+    const guard=denied || protectsSpeech(text) || uncertain.test(text) || protectedWord.test(text) || models(text).size>0;
     for(const word of line){
       if(denied)result.negative.add(word);
       if(guard)result.protected.add(word);
@@ -56,9 +61,9 @@ function speechContext(shots:StoryShot[]):SpeechContext {
   for(const s of shots){
     if(s.path!==path)flush();
     path=s.path;
-    for(const w of wordsOf(s)){
+    for(const w of wordsOf(s,true)){
       line.push(w);
-      if(sentenceEnd.test(w.token.trim()))flush();
+      if(endsSpeech(w.token))flush();
     }
   }
   flush();
@@ -208,6 +213,26 @@ export function analyzeStory(shots:StoryShot[], tags:Tags):{cuts:Cut[];topics:To
       if(lead)add(lead.start,'款式候选 · '+model,'口播转写，待核实物和原声');
     }
     for(const t of speechTopics(words,context))add(t.at,t.label,t.basis+(t.negative?'，附近含否定或对照':''));
+  }
+  // A nearby opposite claim may be in a different sentence. It can only
+  // demote a candidate; paragraph analysis never authorizes a new cut.
+  if(cuts.some(c=>c.safe)){
+    const review=reviewSpeech(shots,tags);
+    const held=new Map<string,typeof review.paragraphs>();
+    for(const p of review.paragraphs){
+      if(!p.protected&&p.relatedAt==null)continue;
+      const group=held.get(p.path)??[];
+      group.push(p);
+      held.set(p.path,group);
+    }
+    for(const cut of cuts){
+      if(!cut.safe)continue;
+      const p=held.get(cut.path)?.find(s=>cut.end>s.start&&cut.start<s.end);
+      if(p){
+        cut.safe=false;
+        cut.reason=p.title+'，请连同上下文核听。';
+      }
+    }
   }
   return {cuts,topics};
 }

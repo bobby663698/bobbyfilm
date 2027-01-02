@@ -1,3 +1,4 @@
+import {validTrace,type EditTrace} from './edit-learning.ts';
 import {validBrief,type Brief} from './studio-profile.ts';
 import type { Direction } from './direction.ts';
 import type { Review,Issue } from './proposal.ts';
@@ -6,10 +7,10 @@ import type { TeamSource, TeamShot } from 'bobbyfilm/editor-ui/lib/team-cut.ts';
 
 export const modes = {auto:'自动协作', single:'单独执行', plan:'先出方案', check:'仅分析审核'};
 export type Mode = keyof typeof modes;
-export type Action = 'brief'|'inventory'|'scan'|'append'|'verify'|'summary'|'speech'|'match'|'decide'|'outline'|'screen'|'draft'|'critique'|'revise'|'compare';
+export type Action = 'brief'|'inventory'|'scan'|'append'|'verify'|'summary'|'speech'|'match'|'decide'|'outline'|'screen'|'draft'|'critique'|'revise'|'compare'|'consult';
 export type Stage = {role:string; action:Action};
 export const actions:Record<Action,string> = {
-  brief:'核对任务与素材', inventory:'核对本机素材来源', scan:'拆镜与口播分析', append:'追加到可编辑时间线',
+  consult:'核对专项建议',brief:'核对任务与素材', inventory:'核对本机素材来源', scan:'拆镜与口播分析', append:'追加到可编辑时间线',
   speech:'筛选重复、填充与改口',match:'按同款与讲解匹配特写',decide:'检查方案与字幕位置',
   outline:'规划内容结构',screen:'筛选动作与画面',draft:'制作初稿',critique:'检查初稿',revise:'调整镜头与字幕',compare:'复查改动',
   verify:'复查剪口、声画与字幕', summary:'整理技能与任务说明',
@@ -67,7 +68,7 @@ export type Entry={name:string;action:Action;started:string;finished?:string;ski
 export type RecordItem={
   id:string;project:string;input:Input;status:Status;created:string;updated:string;steps:Entry[];total:number;
   // The working review contains ASR excerpts. Never serialize it into a receipt.
-  review?:Review;
+  review?:Review;learning?:EditTrace;
   edition?:{selected:'A'|'B';before:number;after:number;changed:number;samples:number;bound:number};
   summary?:{removed:number;seconds:number;overlays:number;zone:string;audio:boolean;checked:number;issues:Issue[]};
   reason?:string;before?:string;after?:string;checkpoint?:string;version?:string;writing?:boolean;written?:boolean;
@@ -79,6 +80,7 @@ export function validRecords(value:unknown):RecordItem[] {
   const string=(v:unknown)=>typeof v==='string';
   return value.filter(r=>r && string(r.id) && string(r.project) && string(r.created) && Number.isInteger(r.total) &&
     string(r.status) && (terminal(r.status)||['paused','working','approval'].includes(r.status)) &&
+    (r.learning==null||validTrace(r.learning)) &&
     (r.edition==null||(['A','B'].includes(r.edition.selected)&&[r.edition.before,r.edition.after,r.edition.changed,r.edition.samples,r.edition.bound].every(x=>Number.isSafeInteger(x)&&x>=0))) &&
     r.input && (r.input.studio==null||validBrief(r.input.studio)) && string(r.input.text) && string(r.input.role) && knownMode(r.input.mode) &&
     Array.isArray(r.input.sources) && r.input.sources.every((s:TeamSource)=>s&&string(s.path)) &&

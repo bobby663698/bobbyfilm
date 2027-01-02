@@ -7,7 +7,7 @@ export type Style = {
   cleanup:'keep'|'review'|'tight';
   captions:'classic'|'clean'|'bold';
   zone:'auto'|'top'|'middle'|'bottom';
-  motion:boolean;
+  motion:boolean;confirmDetails?:boolean;
   english:boolean;
 };
 export type Direction = Style & {
@@ -23,7 +23,7 @@ export const preferenceKey='bf.team.style.1';
 export function styleOnly(v:Partial<Style>):Style {
   const pick=<K extends string>(list:Record<K,string>,key:K|undefined,fallback:K)=>
     typeof key==='string'&&Object.hasOwn(list,key)?key:fallback;
-  return {cleanup:pick(pace,v.cleanup,defaults.cleanup),captions:pick(looks,v.captions,defaults.captions),
+  return {...(v.confirmDetails===true&&{confirmDetails:true}),cleanup:pick(pace,v.cleanup,defaults.cleanup),captions:pick(looks,v.captions,defaults.captions),
     zone:pick(zones,v.zone,defaults.zone),motion:v.motion===true,english:v.english===true};
 }
 // Store only explicitly chosen style preferences, never transcript, prompts, product names or paths.
@@ -118,7 +118,12 @@ export function directionStages(input:Pick<Input,'mode'|'role'|'direction'|'engl
     flow.push(step);
     if(step.action!=='scan'||!input.direction)continue;
     if(input.studio&&!single){
-      flow.push(...workshopRoute({english:input.english,details:!!input.direction.details.length}));
+      for(const stage of workshopRoute({english:input.english,details:!!input.direction.details.length})){
+        if(stage.action==='decide'&&Array.isArray(input.studio.advisors)){
+          for(const seat of input.studio.advisors.slice(0,6))if(seat?.role)flow.push({role:seat.role,action:'consult'});
+        }
+        flow.push(stage);
+      }
       continue;
     }
     if(input.english)flow.push({role:single?input.role:'editorial',action:'speech'});

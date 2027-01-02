@@ -89,7 +89,7 @@ function frameEvidence(frame, previous, boxes, rect) {
   return {light:sum/n,sharpness:Math.max(0,squares/n-(lap/n)**2),...occupancy(frame,previous,boxes,rect)};
 }
 
-export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound}, candidates) {
+export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound,director}, candidates) {
   const issues=[];
   const issue=(code,at,message)=>{
     if (!issues.some(i=>i.code===code)) issues.push({code,at:round(at),message});
@@ -115,7 +115,7 @@ export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound}, candid
     if(still*step>=2) issue('freeze',at-still*step,'连续抽帧近乎静止，请核对是否刻意停留。');
   }
   if(!row.length || step>1) issue('sparse',cut.start,'取样不足或间隔较长，无法排除短时异常。');
-  const {flow,shakeAt}=motionEvidence(row,frames,rect,step);
+  const {flow,movementAt,shakeAt}=motionEvidence(row,frames,rect,step);
   if(shakeAt!==undefined) issue('shake',shakeAt,'画面整体移动方向多次反转，请检查是否为镜头晃动。');
   const avg=(fn,items=row)=>items.reduce((sum,f)=>sum+fn(f),0)/Math.max(1,items.length);
   // Prefer any entirely clear band. If all three intersect a face at some
@@ -157,7 +157,28 @@ export function shotEvidence(cut, {samples,step,frames,boxes,rect,sound}, candid
       if(peakDb>=-.3) issue('peak',peak.at,'采样峰值接近或达到满刻度，请核听是否失真。');
     }
   }
-  return {samples:row.length,flow,faceRatio:round(avg(f=>Number(f.face))),motion:round(avg(f=>f.change,row.slice(1))),
+  // Sparse time-indexed evidence for plan revision. Never return face boxes,
+  // pixel coordinates, thumbnails or recognition data in the response.
+  const track=director?{step,faceChecked:Array.isArray(boxes),frames:row.map((f,i)=>{
+    const motion=movementAt.get(f.at)??'unknown';
+    const risk=f.light<8?'black':f.light<26?'dark':f.light>242?'bright':
+      f.sharpness<18&&f.texture<.05?'blur':i&&f.change>=42?'motion':
+      motion==='reverse'&&shakeAt!==undefined?'shake':'';
+    const clarity=Math.round(100*Math.min(1,Math.log2(1+f.sharpness/18)/5));
+    return {at:f.at,face:f.face,motion,clarity,risk,
+      blocked:zones.filter(z=>f.obstructed[z]),busy:zones.filter(z=>f.costs[z]>.38)};
+  })}:undefined;
+  if(track&&step<=1){
+    // The summary reports the first freeze once. The selector needs every
+    // affected sample so it cannot simply move one frame into the freeze.
+    let head=0;
+    for(let i=1;i<=row.length;i++){
+      if(i<row.length&&row[i].change<.45&&row[i].sharpness>=18)continue;
+      if((i-1-head)*step>=2)for(let j=head;j<i;j++)track.frames[j].risk||='freeze';
+      head=i;
+    }
+  }
+  return {samples:row.length,flow,...(track&&{track}),faceRatio:round(avg(f=>Number(f.face))),motion:round(avg(f=>f.change,row.slice(1))),
     texture:round(avg(f=>f.texture)),brightness:round(avg(f=>f.light)),sharpness:round(avg(f=>f.sharpness)),
     captionZone,audio:!!sound,issues:issues.sort((a,b)=>a.at-b.at),
     ...(peakDb!==undefined && {peakDb}),...(sound?.offsetMs!==undefined && {offsetMs:sound.offsetMs})};

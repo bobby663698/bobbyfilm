@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { audioEvidence, peakFilter, pictureRect, shotEvidence } from './evidence.mjs';
 import { matchReferences } from './evidence-match.mjs';
 import { detailSketch, markRepeatedDetails } from './evidence-flow.mjs';
+import { attachPortraits, collectPortraits } from './evidence-portrait.mjs';
 
 const side = 192, size = side * side, limit = 300;
 const still = /\.(jpe?g|png|bmp|webp|avif|tiff?)$/i;
@@ -14,13 +15,13 @@ const ms = n => Math.round(n * 1000) / 1000;
 const env = () => Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   /^(path|systemroot|windir|home|userprofile|localappdata|appdata|programdata|programfiles|lang|tmp|temp)$/i.test(key)));
 
-function run(tool, args, signal, input) {
+function run(tool, args, signal, input, channels=1) {
   signal.throwIfAborted();
   const dir = process.env.BOBBYFILM_FFMPEG_DIR;
   const exe = !input && dir && isAbsolute(dir) ? join(dir, tool + (process.platform === 'win32' ? '.exe' : '')) : tool;
   return new Promise((resolve, reject) => {
     const child = execFile(exe, args, { cwd: tmpdir(), env: env(), windowsHide: true, encoding: 'buffer',
-      signal, timeout: 240000, maxBuffer: size * (limit + 2) }, (error, stdout, stderr) => {
+      signal, timeout: 240000, maxBuffer: size * (limit + 2) * channels }, (error, stdout, stderr) => {
       if (error) reject(new Error('Local media analysis failed'));
       else resolve({ stdout, log: stderr.toString() });
     });
@@ -138,7 +139,7 @@ function checkSpeechClock(video, audio, format) {
   if (Math.abs(lead)>=100) throw new SpeechClockError('画面与文件起点相差 '+Math.abs(lead)+' 毫秒');
 }
 
-async function analyze(file, image, budget, signal, warnings, english, editor, evidence, collect, preserveGaps) {
+async function analyze(file, image, budget, signal, warnings, english, editor, evidence, collect, preserveGaps,portraits) {
   const safe = ['-protocol_whitelist','file,pipe','-format_whitelist',
     'mov,matroska,webm,avi,mpeg,mpegts,ogg,image2,jpeg_pipe,png_pipe,webp_pipe,bmp_pipe,tiff_pipe'];
   // Avoid playlists, image sequences, and network protocols, even for a renamed file.
@@ -155,14 +156,19 @@ async function analyze(file, image, budget, signal, warnings, english, editor, e
   const audio = !!audioStream;
   if (english && audio && seconds<=900) checkSpeechClock(video,audioStream,probe.format);
   const soundFilter = 'silencedetect=noise=-36dB:d=0.35'+(evidence ? peakFilter(audioStream,seconds) : '');
+  const color=!!(evidence&&portraits);
   const filters = [...(seconds > step ? ['fps=1/'+step+':round=up'] : []),
-    'scale=192:192:force_original_aspect_ratio=decrease:flags=fast_bilinear','pad=192:192:(ow-iw)/2:(oh-ih)/2','format=gray'];
-  const {stdout:data,log} = await run('ffmpeg',['-nostdin','-v','info','-nostats','-threads','3',...safe,'-i',file,
+    'scale=192:192:force_original_aspect_ratio=decrease:flags=fast_bilinear','pad=192:192:(ow-iw)/2:(oh-ih)/2',color?'format=rgb24':'format=gray'];
+  const {stdout:pixels,log} = await run('ffmpeg',['-nostdin','-v','info','-nostats','-threads','3',...safe,'-i',file,
     '-map','0:v:0','-an','-vf',filters.join(','),'-frames:v',image?'1':String(limit),'-threads','1','-f','rawvideo','pipe:1',
-    ...(audio ? ['-map','0:a:0','-vn','-af',soundFilter,'-f','null','-'] : [])],signal);
+    ...(audio ? ['-map','0:a:0','-vn','-af',soundFilter,'-f','null','-'] : [])],signal,undefined,color?3:1);
+  if(color&&pixels.length%(3*size))throw new Error('Incomplete RGB frames');
+  const data=color?Buffer.alloc(pixels.length/3):pixels;
+  if(color)for(let j=0,i=0;j<data.length;j++,i+=3)
+    data[j]=(77*pixels[i]+150*pixels[i+1]+29*pixels[i+2]+128)>>8;
   if (!data.length || data.length%size) throw new Error('No frames');
   const found = await faces(data, signal);
-  if (!found) warnings.add('未启用本地人脸检测，仅按画面变化、纹理和停顿分析。');
+  if (!found) warnings.add(color?'本机正面人脸检测不可用，人像区域抽样不能确认人脸位置。':'未启用本地人脸检测，仅按画面变化、纹理和停顿分析。');
   const frames = Array.from({length:data.length/size},(_,i)=>data.subarray(i*size,(i+1)*size));
   const samples = frames.map((f,i)=>features(f,frames[i-1],!!found?.[i]?.length));
   const pauses = [...log.matchAll(/\[(?:Parsed_)?silencedetect[^\]]*\]\s+silence_end:\s*([\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/g)]
@@ -209,11 +215,12 @@ async function analyze(file, image, budget, signal, warnings, english, editor, e
     if (approximate) warnings.add('部分长视频切点只按抽帧估算，请在剪辑中精调。');
   }
   if (evidence) {
-    const context={samples,step,frames,boxes:found,rect:pictureRect(video),
+    const context={samples,step,frames,boxes:found,rect:pictureRect(video),director:color,
       sound:audioEvidence(log,video,audioStream,probe.format)};
     for (const cut of cuts) {
       const candidates=collect && found ? [] : undefined;
       cut.evidence=shotEvidence(cut,context,candidates);
+      if(color)collectPortraits(portraits,cut.evidence.track,context.rect,pixels);
       if (collect) collect.set(cut.evidence,{frames:candidates,sketch:detailSketch(cut,context)});
     }
   }
@@ -233,6 +240,7 @@ export async function autoShots(editor, root, request, signal) {
   if (!Array.isArray(silentPaths) || silentPaths.length>paths.length ||
       silentPaths.some(p=>!paths.includes(p))) throw new editor.HttpError(400,'细节素材必须来自所选文件。');
   const evidence = request.evidence === true;
+  const portraits=evidence&&request.visualDirector===true?[]:null;
   const collect = evidence && silentPaths.length ? new Map() : null;
   const files = paths.map(p=>editor.readable(root,p));
   const shots = [], warnings = new Set();
@@ -244,7 +252,7 @@ export async function autoShots(editor, root, request, signal) {
       const budget = Math.ceil(remaining/(files.length-index));
       const image=still.test(paths[index]);
       const cut = await analyze(file,image,budget,signal,warnings,
-        request.english===true && !silentPaths.includes(paths[index]),editor,evidence && !image,collect,request.preserveGaps===true);
+        request.english===true && !silentPaths.includes(paths[index]),editor,evidence && !image,collect,request.preserveGaps===true,portraits);
       shots.push(...cut.map(c=>({...c,index,path:paths[index]})));
       remaining -= cut.length;
     } catch (error) {
@@ -252,6 +260,13 @@ export async function autoShots(editor, root, request, signal) {
       if (error instanceof SpeechClockError) throw new editor.HttpError(422,
         '第 '+(index+1)+' 个素材的'+error.message+'。为避免误剪或字幕错位，已停止英文口播处理。请先校正音画起点并重新导入，或关闭英文转写再试。');
       throw new editor.HttpError(422,'无法分析第 '+(index+1)+' 个素材，请检查文件、格式、时长和 FFmpeg。');
+    }
+  }
+  if(portraits?.length) {
+    try{await attachPortraits(portraits,signal);}
+    catch{
+      signal.throwIfAborted();
+      warnings.add('本机人像模型不可用或超时，已保留其他画面抽样。');
     }
   }
   if (collect?.size) {

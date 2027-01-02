@@ -5,6 +5,9 @@ import {hasGuide, type Brief, type Guide} from './studio-profile.ts';
 import {direct} from './director.ts';
 import {rankDetails} from './vision-plan.ts';
 import {reviewCues} from './cue-plan.ts';
+import {reviewSpeech} from './speech-intelligence.ts';
+import {visualDirector} from './visual-director.ts';
+import type {Opinion} from './consult.ts';
 
 type Plan=ReturnType<typeof propose>;
 type Change={at:number;reason:string};
@@ -12,9 +15,11 @@ type Version='A'|'B';
 export type Sheet={
   probe?:Awaited<ReturnType<typeof import('./frame-probe.ts').probePlan>>;
   shots:StoryShot[];overlays:Review['matches'];zone:Review['zone'];duration:number;
-  flags:number;cues:number;repair:boolean;
+  flags:number;cues:number;repair:boolean;visualRisk?:number;
 };
 export type Comparison={
+  speech:ReturnType<typeof reviewSpeech>;visual:ReturnType<typeof visualDirector>;numbered:string[];
+  opinions:Opinion[];draft?:string;
   selected:Version;recommended:Version;A:Sheet;B:Sheet;changes:Change[];warnings:string[];
   beats:ReturnType<typeof direct>['beats'];ranked:ReturnType<typeof rankDetails>['ranked'];
   guides:Guide[];samples:number;
@@ -44,11 +49,11 @@ function sameRetainedAudio(a:StoryShot[],b:StoryShot[]){
 }
 
 export function workshop(source:StoryShot[],dir:Direction,brief:Brief,guides:Guide[],
-    selected?:string[],blocked:string[]=[],version?:Version){
+    selected?:string[],blocked:string[]=[],version?:Version,approved?:ReadonlySet<string>){
   const can=(name:string)=>hasGuide(guides,name);
   const warnings:string[]=[];
   const changes:Change[]=[];
-  const initial=propose(source,dir,selected,blocked);
+  const initial=propose(source,dir,selected,blocked,approved);
   const original=review(initial,dir,false).sheet;
   const outline=buildOutline(source,dir,brief,guides);
   warnings.push(...outline.warnings);
@@ -59,20 +64,24 @@ export function workshop(source:StoryShot[],dir:Direction,brief:Brief,guides:Gui
     const q=ranked.find(v=>v.path===s.path&&v.start===s.start&&v.end===s.end);
     if(!q||!visual)return [s];
     if(q.avoid)return [];
-    return [{...s,selectionScore:q.score}];
+    return [{...s,selectionScore:q.score,...(q.preferred&&{start:q.preferred.start,end:q.preferred.end})}];
   });
   if(!visual&&details.length)warnings.push('缺少素材研究或审片技能，保留原特写排序。');
   if(brief.arrange&&!can('creative-director'))warnings.push('未绑定内容编导技能，保持原顺序。');
   if(dir.english&&!can('english-caption-master'))warnings.push('未绑定英文字幕技能，保留初稿分组。');
   if(outline.reordered)changes.push({at:0,reason:'按内容结构调整独立无声素材的出场顺序，保留全部源区间。'});
   const ordered=[...outline.shots,...candidates];
-  const make=(d:Direction)=>propose(ordered,d,initial.review.selected,blocked);
+  const make=(d:Direction)=>propose(ordered,d,initial.review.selected,blocked,approved);
   let revised=make(dir);
   if(dir.english&&dir.zone==='auto'&&can('smart-framing')&&can('video-quality-reviewer')){
-    const cost=(p:Plan)=>p.review.issues.reduce((n,i)=>n+(i.code==='face-caption'?1000:i.code==='layout'?1:0),0);
+    const cost=(p:Plan)=>{
+      const risk=visualDirector(p.shots,p.overlays,source,p.review.zone);
+      const occupied=risk.events.filter(e=>e.kind==='obstruction').reduce((t,e)=>t+(e.until-e.at),0);
+      return occupied*4+p.review.issues.reduce((n,i)=>n+(i.code==='face-caption'?1000:i.code==='layout'?1:0),0);
+    };
     const first=revised.review.zone;
     for(const zone of ['bottom','top','middle'] as const){
-      const candidate=propose(ordered,{...dir,zone},initial.review.selected,revised.review.blocked);
+      const candidate=propose(ordered,{...dir,zone},initial.review.selected,revised.review.blocked,approved);
       if(cost(candidate)<cost(revised))revised=candidate;
     }
     if(revised.review.zone!==first)changes.push({at:0,reason:'调整自动字幕位置，减少抽样画面的布局冲突。'});
@@ -95,12 +104,34 @@ export function workshop(source:StoryShot[],dir:Direction,brief:Brief,guides:Gui
   const update=review(revised,dir,can('english-caption-master')&&can('video-quality-reviewer'));
   changes.push(...update.changes);
   const B=update.sheet;
-  const recommended=changes.length&&B.flags<=original.flags?'B':'A';
+  const seen=(sheet:Sheet)=>visualDirector(sheet.shots,sheet.overlays,source,sheet.zone);
+  const firstView=seen(original),secondView=seen(B);
+  const risk=(v:typeof firstView)=>Math.round(100*v.events.reduce((sum,e)=>
+    sum+(['quality','gap','obstruction'].includes(e.kind)?e.until-e.at:0),0))/100;
+  original.visualRisk=risk(firstView);B.visualRisk=risk(secondView);
+  const moreRisk=B.visualRisk>original.visualRisk+.01;
+  const recommended=changes.length&&B.flags<=original.flags&&!moreRisk?'B':'A';
+  if(moreRisk)warnings.push('修订稿的画面风险区间增加，建议先看初稿。');
   if(B.flags>original.flags)warnings.push('修订后复查提示增加，已推荐初稿。请对照后决定。');
   const chosen=version??recommended;
   const result=chosen==='A'?initial:revised;
   const live=direct(result.shots,dir.tags,brief.format,false);
-  const comparison:Comparison={A:original,B,selected:chosen,recommended,changes:changes.sort((a,b)=>a.at-b.at),
+  const speech=reviewSpeech(result.shots,dir.tags);
+  const visualPlan=chosen==='A'?firstView:secondView;
+  const tag=(path:string)=>{
+    const ids=(dir.tags[path]??'').normalize('NFKC').toLowerCase().match(/#[\p{L}\d_-]+/gu);
+    return ids?.length===1?ids[0]:undefined;
+  };
+  const numbered=result.overlays.filter(m=>{
+    let at=0;
+    for(const s of result.shots){
+      const end=at+s.end-s.start;
+      if(m.at>=at-.001&&m.at+m.end-m.start<=end+.001)return !!tag(m.path)&&tag(m.path)===tag(s.path);
+      at=end;
+    }
+    return false;
+  }).map(m=>m.id);
+  const comparison:Comparison={speech,visual:visualPlan,numbered,opinions:[],A:original,B,selected:chosen,recommended,changes:changes.sort((a,b)=>a.at-b.at),
     guides:[...guides],beats:live.beats,ranked,warnings:[...new Set(warnings)],
     samples:source.reduce((n,s)=>n+(s.evidence?.samples??0),0)};
   result.review.workshop=comparison;

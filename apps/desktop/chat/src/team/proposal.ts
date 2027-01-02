@@ -79,7 +79,8 @@ function issuesOf(main:StoryShot[],matches:Review['matches'],details:StoryShot[]
 
 // Local agents operate on the same intervals. Changing a cut always rebuilds B-roll
 // timing and the return-to-source map. Never reuse an earlier plan's offsets.
-export function propose(source:StoryShot[],dir:Direction,selected?:string[],blocked:string[]=[]) {
+export const detailKey=(m:Review['matches'][number])=>JSON.stringify([m.id,m.path,m.start,m.end]);
+export function propose(source:StoryShot[],dir:Direction,selected?:string[],blocked:string[]=[],approved?:ReadonlySet<string>) {
   const {main,details}=partition(source,dir);
   const notes=analyzeStory(main,dir.tags);
   const cuts=dir.english&&dir.cleanup!=='keep'?notes.cuts:[];
@@ -101,6 +102,7 @@ export function propose(source:StoryShot[],dir:Direction,selected?:string[],bloc
   }
   if(!active.length||active.length>64)throw Error('请减少删减点或分批操作，每次最多写入 64 个片段。');
   const matches=details.length?matchDetails(active,details,dir.tags):[];
+  if(dir.confirmDetails)blocked=matches.filter(m=>!approved?.has(detailKey(m))).map(m=>m.id);
   const overlays=matches.filter(m=>!blocked.includes(m.id));
   const zone=layoutZone(active,dir,overlays,details);
   const review:Review={sources:source.map(({path,start,end,role,evidence})=>({path,start,end,role,evidence})),

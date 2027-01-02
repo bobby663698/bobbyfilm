@@ -59,6 +59,7 @@ function movement(current,previous,indices) {
 
 export function motionEvidence(row,frames,rect,step) {
   let pairs=0,local=0,global=0,turns=0,at;
+  const movementAt=new Map();
   if(step<=1 && row.length>=2 && Math.min(rect.width,rect.height)>=48){
     const indices=positions(rect);
     let last;
@@ -67,11 +68,15 @@ export function motionEvidence(row,frames,rect,step) {
       pairs++;
       if(move.local)local++;
       if(move.x||move.y)global++;
+      const camera=!!(move.x||move.y);
+      movementAt.set(row[j].at,camera?(move.local?'mixed':'camera'):
+        move.local?'local':row[j].change<2?'still':'change');
       if(last){
         const dot=last.x*move.x+last.y*move.y;
         const norms=Math.hypot(last.x,last.y)*Math.hypot(move.x,move.y);
         if(norms>=9 && dot<-.65*norms){
           turns++;
+          movementAt.set(row[j].at,'reverse');
           at??=row[j].at;
         }
       }
@@ -79,7 +84,7 @@ export function motionEvidence(row,frames,rect,step) {
     }
   }
   const flow={pairs,local:ratio(local,pairs),global:ratio(global,pairs),jitter:ratio(turns,Math.max(0,pairs-1))};
-  return {flow,shakeAt:turns>=2 && flow.jitter>=.4 ? at : undefined};
+  return {flow,movementAt,shakeAt:turns>=2 && flow.jitter>=.4 ? at : undefined};
 }
 
 // Keep three small luminance sketches per shot in the request only. Require

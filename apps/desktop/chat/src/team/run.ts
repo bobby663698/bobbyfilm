@@ -4,7 +4,7 @@ import { getRoles, loadRoleSkills } from './registry';
 import { directionStages, directionOf, intentConflict, zones, looks } from './direction';
 import { verifyLayers, projectIssues, inspectCaptions } from './quality';
 import { analyzeStory, matchDetails, type StoryShot } from './story';
-import { propose, partition, explain, type Review, type Issue } from './proposal';
+import { propose, detailKey, partition, explain, type Review, type Issue } from './proposal';
 import { enabledRole, inspect, validateInputs, type Input, type RecordItem, type Saved, type Entry } from './dispatch';
 
 import {readGuides,formats,type Guide} from './studio-profile';
@@ -12,6 +12,8 @@ import {workshop,measureDraft,buildOutline} from './workshop';
 import {probePlan} from './frame-probe';
 import type {Sheet} from './workshop';
 import {rankDetails} from './vision-plan';
+import {consult,specialties} from './consult';
+import {editTrace} from './edit-learning';
 
 export type Control = {pause:()=>void;resume:()=>void;stop:()=>void;choose:(type:'cut'|'match'|'edition',id:string)=>void};
 export type Context={project:string; folder:string; agent:string; follow:()=>boolean; busy:()=>boolean; report:(r:RecordItem)=>void};
@@ -37,13 +39,18 @@ export function runTeam(input:Input,ctx:Context) {
   const skills=new Map<string,Guide>();
   const pagesByRole=new Map<string,string>();
   let repairCaptions=false;
+  const checkedSeats=new Set<string>();
+  let approved=new Set<string>();
+  let guardRoles=()=>{};
+  let initialCuts:string[]|undefined;
   let initial:ReturnType<typeof propose>|undefined;
-  const replan=(selected?:string[],blocked:string[]=[],edition?:'A'|'B')=>{
+  const replan=(selected?:string[],blocked:string[]=[],edition?:'A'|'B',granted=approved)=>{
     const direction=directionOf(input);
-    const next=input.studio?workshop(source,direction,input.studio,[...skills.values()],selected,blocked,edition)
-      :propose(source,direction,selected,blocked);
+    const next=input.studio?workshop(source,direction,input.studio,[...skills.values()],selected,blocked,edition,granted)
+      :propose(source,direction,selected,blocked,granted);
     shots=next.shots;overlays=next.overlays;
-    const plan=next.review;item.review=plan;
+    const plan=next.review;
+    item.review=plan;
     item.shots=shots.map(({path,start,end,role})=>({path,start,end,role}));
     item.warnings=[...scanWarnings,...explain(plan,direction)];
     if(plan.workshop){
@@ -54,7 +61,18 @@ export function runTeam(input:Input,ctx:Context) {
         if(!edition&&w.selected==='B'){replan(selected,blocked,'A');return;}
         item.warnings.push('修订稿的抽帧提示或未读取点增加，建议对照初稿。');
       }
+      w.draft=crypto.randomUUID();
+      for(const seat of input.studio?.advisors??[]){
+        if(!checkedSeats.has(seat.role))continue;
+        const role=enabledRole(getRoles(),{role:seat.role,action:'consult'});
+        const note=consult(plan,seat,role);
+        w.opinions.push(note);
+        const step=item.steps.find(s=>s.action==='consult'&&s.name===role.name);
+        if(step)step.detail=specialties[seat.focus]+' · '+note.note+' 只读建议，未调用对话模型。';
+      }
       repairCaptions=w[w.selected].repair;
+      initialCuts??=[...plan.selected];
+      item.learning=editTrace(plan,initialCuts);
       item.edition={selected:w.selected,before:w.A.flags,after:w.B.flags,changed:w.changes.length,samples:w.samples,bound:w.guides.length};
       item.warnings.push(...w.warnings);
       const revision=item.steps.find(s=>s.action==='revise');
@@ -80,10 +98,21 @@ export function runTeam(input:Input,ctx:Context) {
     choose(type,id){
       const v=item.review;
       if(stopped||!waiting||item.status!=='approval'||!v)return;
+      try{guardRoles();}catch(e){
+        controller.abort(e);waiting=false;wake?.();return;
+      }
       const toggle=(ids:string[])=>ids.includes(id)?ids.filter(k=>k!==id):[...ids,id];
       if(type==='edition'&&v.workshop&&(id==='A'||id==='B'))replan(v.selected,v.blocked,id);
       else if(type==='cut'&&v.cuts.some(c=>c.id===id))replan(toggle(v.selected),v.blocked,v.workshop?.selected);
-      else if(type==='match'&&v.matches.some(m=>m.id===id))replan(v.selected,toggle(v.blocked),v.workshop?.selected);
+      else if(type==='match'){
+        const m=v.matches.find(m=>m.id===id);
+        if(!m)return;
+        const next=new Set(approved);
+        if(v.blocked.includes(id))next.add(detailKey(m));
+        else next.delete(detailKey(m));
+        replan(v.selected,toggle(v.blocked),v.workshop?.selected,next);
+        approved=next;
+      }
       save();
     },
     stop(){if(writeLock) return;stopped=true;controller.abort();wake?.();},
@@ -102,7 +131,7 @@ export function runTeam(input:Input,ctx:Context) {
   const scan=async(paths:string[],english=false,details:string[]=[])=>{
     const res=await fetch('/api/plugins/canvas/projects/'+project+'/auto-shots',{
       method:'POST',headers:{'content-type':'application/json'},signal:controller.signal,
-      body:JSON.stringify({paths,english,preserveGaps:true,evidence:true,silentPaths:details,maxShots:Math.max(16,paths.length)}),
+      body:JSON.stringify({paths,english,preserveGaps:true,evidence:true,visualDirector:!!input.studio,silentPaths:details,maxShots:Math.max(16,paths.length)}),
     });
     const data=await res.json();
     if(!res.ok || !Array.isArray(data.shots)||!data.shots.length)throw Error(data.error||'没有得到可用的分镜。');
@@ -147,6 +176,7 @@ export function runTeam(input:Input,ctx:Context) {
       const validateRoles=()=>sequence.forEach((stage,i)=>{
         if (JSON.stringify(enabledRole(getRoles(),stage))!==bindings[i]) throw Error('角色或技能配置已修改，请核对后重新执行。');
       });
+      guardRoles=validateRoles;
       const start=teamCut(ctx.project).state();
       checkSources(start.sources);
       item.before=start.rev;
@@ -163,7 +193,7 @@ export function runTeam(input:Input,ctx:Context) {
           const text=JSON.stringify(pages);
           if(pagesByRole.has(role.id)&&pagesByRole.get(role.id)!==text)throw Error('技能内容在分析期间发生变化，请重新分析。');
           pagesByRole.set(role.id,text);
-          for(const guide of readGuides(pages))skills.set(guide.name,guide);
+          if(stage.action!=='consult')for(const guide of readGuides(pages))skills.set(guide.name,guide);
         }
         await gate();
         validateRoles();
@@ -217,6 +247,12 @@ export function runTeam(input:Input,ctx:Context) {
           const {main,details}=partition(source,direction);
           const suggestions=matchDetails(main,details,direction.tags);
           step.detail='初选 '+suggestions.length+' 处同款特写。每次删改口播后重算落点。';
+        } else if(stage.action==='consult'){
+          const seat=input.studio?.advisors?.find(a=>a.role===role.id);
+          if(!seat||!item.review?.workshop)throw Error('请重新核对试剪方案和顾问。');
+          const result=consult(item.review,seat,role);
+          checkedSeats.add(role.id);
+          step.detail=specialties[seat.focus]+' · '+result.note+' 只读建议，未调用对话模型。';
         } else if(stage.action==='decide'){
           replan();
         } else if (stage.action==='append') {

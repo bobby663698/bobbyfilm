@@ -8,6 +8,8 @@ import { AgentManager } from './AgentManager';
 import { actions, modes, terminal, recovered, validRecords, type Mode, type RecordItem } from './dispatch';
 import { runTeam, type Control } from './run';
 import './team.css';
+import {TeamSeats,type ConsultBridge} from './DirectorPanel';
+import {ticket,ask,specialties,suggestedCheck} from './consult';
 import {Settings,EditionReceipt,TeamProgress,Compare,loadReferences} from './WorkshopView';
 import {studioIntent,storeReference,useReference,formats,type Brief,type Lesson} from './studio-profile';
 import { StyleControls, Feedback, Findings, PlanReview, readPreference } from './Studio';
@@ -19,6 +21,7 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'未能执行，请检
 type View='talk'|'run'|'result';
 export type DeskHandle={open:(role?:string,text?:string)=>boolean;manage:()=>void};
 type Props={project:Project;session:string;agent:string;model:string;busy:boolean;turns:ProjectVersion[];
+  modelId?:string;reviewReply?:(draft:string)=>string;reviewDraft?:(words:string)=>void;
   delegate:(r:TeamRole,text:string)=>void; hide:boolean; onPanel:(open:boolean)=>void};
 const keyOf=(folder:string)=>'bf.team.records.1:'+encodeURIComponent(folder);
 // An accepted write may finish after its project tab has unmounted. Keep its lock and
@@ -53,7 +56,7 @@ function Evidence({job,jump,history,set}:{job:RecordItem;jump:(at:number)=>void;
       </div>
     </details>)}
     {!terminal(job.status)&&directionStages(job.input).slice(job.steps.length).map(s=>
-      <div key={s.action} className="td-wait"><Circle size={14}/>{actions[s.action]}</div>)}
+      <div key={s.role+'-'+s.action} className="td-wait"><Circle size={14}/>{actions[s.action]}</div>)}
     {terminal(job.status)&&<Findings job={job} jump={jump}/>}
     {terminal(job.status)&&<Feedback job={job} set={set}/>}
     {job.reason&&<p className="td-warning">{job.reason}</p>}
@@ -81,7 +84,7 @@ function Evidence({job,jump,history,set}:{job:RecordItem;jump:(at:number)=>void;
 }
 
 export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props,ref){
-  const {project,agent,model,busy,turns,hide}=props;
+  const {project,agent,model,modelId='',busy,turns,hide}=props;
   const roles=React.useSyncExternalStore(subscribeRoles,getRoles);
   const [view,setView]=React.useState<View>('talk');
   const [manager,setManager]=React.useState(false);
@@ -128,7 +131,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
   const [log,setLog]=React.useState(()=>records(project.path));
   const logs=React.useRef(log);
   const mounted=React.useRef(true);
-  const handoffKey=JSON.stringify([props.session,role,agent,model,busy,text,mode,view,manager]);
+  const handoffKey=JSON.stringify([props.session,role,agent,model,modelId,busy,text,mode,view,manager]);
   const currentKey=React.useRef(handoffKey);currentKey.current=handoffKey;
   const flags=React.useRef({follow,busy});flags.current={follow,busy};
   const chosen=roles.find(r=>r.id===role);
@@ -160,7 +163,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
     if(request.usePrevious&&!reference)found.hints.push('本项目没有此类型的参考');
     if(request.noStudio){setWorkshop(undefined);found.hints.push('关闭工作室');}
     else if((request.activate||workshop||reference)&&(manager||mode==='auto'||mode==='plan')&&found.mode!=='check'){
-      setWorkshop({format,arrange:!request.preserve&&(request.arrange||!!workshop?.arrange),reference:reference?.version??(remove?undefined:workshop?.reference)});
+      setWorkshop({format,advisors:workshop?.advisors,arrange:!request.preserve&&(request.arrange||!!workshop?.arrange),reference:reference?.version??(remove?undefined:workshop?.reference)});
       if(manager&&!found.mode)setMode('plan');
       found.hints.push('工作室 · '+formats[format]);
       if(reference)found.hints.push('参考 '+reference.version.slice(0,8));
@@ -248,7 +251,7 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
   const handoff=async()=>{
     if(!chosen||!text.trim()||busy||active||running.has(project.path))return;
     try{
-      if(chosen.model&&chosen.model!==model) throw Error('请先在对话中切换到 '+chosen.model+'。');
+      if(chosen.model&&chosen.model!==modelId) throw Error('请先在对话中切换到 '+chosen.model+'。');
       await loadRoleSkills(chosen,project.path,agent);
       if(!mounted.current)return;
       if(currentKey.current!==handoffKey || running.has(project.path) ||
@@ -256,6 +259,52 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
         throw Error('对话、任务或角色已更改，请核对后再试。');
       props.delegate(chosen,text.trim());setText('');change('talk');
     } catch(e){setError(errorText(e));}
+  };
+  const asked=React.useRef<{draft:string;request:string;role:string;binding:string;session:string;agent:string;modelId:string}|null>(null);
+  const verifyDraft=(draft:string)=>{
+    const slot=running.get(project.path);
+    const job=slot?.job;
+    if(!mounted.current||flags.current.busy||!slot?.control||!job||job.status!=='approval'||!job.review||
+       job.review.workshop?.draft!==draft||job.before!==teamCut(project.id).state().rev)
+      throw Error('试剪已过期或对话忙，请回到当前版本。');
+    return {control:slot.control,review:job.review};
+  };
+  const latestRequest=(draft:string,role:string)=>{
+    verifyDraft(draft);
+    const q=asked.current;
+    if(!q||q.draft!==draft||q.role!==role||q.session!==props.session||q.agent!==agent||q.modelId!==modelId||
+       q.binding!==JSON.stringify(getRoles().find(r=>r.id===q.role)))
+      throw Error('本次没有匹配的对话草稿，或角色、模型、会话已经改变。');
+    return q.request;
+  };
+  const bridge:ConsultBridge={
+    roles,agent,model,modelId,busy,
+    previous:asked.current?.draft===current?.review?.workshop?.draft?asked.current?.role:undefined,
+    request:async(r,draft)=>{
+      verifyDraft(draft);
+      if(r.model&&r.model!==modelId)throw Error('请先切换到角色指定的模型。');
+      const binding=JSON.stringify(r);
+      await loadRoleSkills(r,project.path,agent);
+      verifyDraft(draft);
+      if(currentKey.current!==handoffKey||JSON.stringify(getRoles().find(x=>x.id===r.id))!==binding)
+        throw Error('对话、角色或试剪版本有变化，请重试。');
+      if(!props.reviewDraft)throw Error('当前窗口未连接对话，请在桌面版审稿。');
+      const request=crypto.randomUUID();
+      const actual=verifyDraft(draft).review;
+      const focus=specialties[actual.workshop?.opinions.find(o=>o.role===r.id)?.focus??suggestedCheck(r)];
+      props.reviewDraft('本次专项 · '+focus+'。'+ask(ticket(actual,request)));
+      asked.current={draft,request,role:r.id,binding,session:props.session,agent,modelId};
+      change('talk');
+    },
+    requestId:latestRequest,
+    response:request=>props.reviewReply?.(request)??'',
+    apply:(op,draft,reply)=>{
+      if(reply&&latestRequest(draft,reply.role)!==reply.request)throw Error('已重新征询，请核对最新回复。');
+      const {control,review}=verifyDraft(draft);
+      const choices=[...ticket(review,draft).options,...review.workshop!.opinions.flatMap(o=>o.proposals)];
+      if(!choices.some(p=>p.kind===op.kind&&p.id===op.id))throw Error('建议已失效，请重新核对。');
+      control.choose(op.kind,op.id);
+    }
   };
   const history=()=>window.dispatchEvent(new CustomEvent('bf-team-history',{detail:project.id}));
   const jump=(job:RecordItem,at:number)=>{
@@ -281,14 +330,14 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
           <div className="td-line"><h3>剪辑团队</h3><button aria-pressed={follow} data-team-follow="" onClick={()=>setFollow(!follow)}
             title="勾选后，写入完成时跳到新增镜头"><Crosshair size={14}/>跟随{follow?'已开':''}</button></div>
           {active&&current?<>{current.input.studio&&current.status!=='approval'&&<TeamProgress job={current}/>}
-            {current.status==='approval'&&current.review?.workshop&&<Compare job={current} project={project.id} choose={v=>running.get(project.path)?.control?.choose('edition',v)}/>}
+            {current.status==='approval'&&current.review?.workshop&&<Compare job={current} project={project.id} bridge={bridge} choose={v=>running.get(project.path)?.control?.choose('edition',v)}/>}
             {current.status==='approval'&&current.review&&
               <PlanReview plan={current.review} project={project.id} choose={(type,id)=>running.get(project.path)?.control?.choose(type,id)}/>}
             {record(current)}
             <div className="td-actions td-sticky">
               {current.writing?<span>正在提交单次编辑…</span>:<>
                 {current.status==='working'?<button onClick={()=>running.get(project.path)?.control?.pause()}><Pause size={13}/>暂停派工</button>:
-                <button className="td-primary" data-team-resume="" onClick={()=>running.get(project.path)?.control?.resume()}><Play size={13}/>{current.status==='approval'?'确认追加到时间线':'继续'}</button>}
+                <button className="td-primary" disabled={busy} data-team-resume="" onClick={()=>running.get(project.path)?.control?.resume()}><Play size={13}/>{current.status==='approval'?'确认追加到时间线':'继续'}</button>}
                 <button onClick={()=>running.get(project.path)?.control?.stop()}><Square size={12}/>{current.input.studio?'停止并接管':'停止'}</button>
               </>}
             </div>
@@ -311,9 +360,12 @@ export const TeamDesk=React.forwardRef<DeskHandle,Props>(function TeamDesk(props
               if(workshop?.reference&&!b?.reference){setStyle(beforeReference.current??defaults);beforeReference.current=null;}
               setWorkshop(b);setInterpreted('');setError('');
             }} apply={useSaved} clear={clearSaved}/>}
+            {studio&&mode==='plan'&&<TeamSeats roles={roles} agent={agent} seats={studio.advisors??[]} manage={()=>setManager(true)}
+              set={advisors=>{setWorkshop({...studio,advisors});setError('');}}/>}
+            {studio&&mode==='auto'&&!!studio.advisors?.length&&<button onClick={()=>setMode('plan')}>切回先出方案，核对自建顾问</button>}
             {conflict&&<p className="td-warning" data-intent-conflict="">{conflict}</p>}
             <details className="st-route"><summary>查看分工 · {flow.length} 步</summary>
-              <div className="td-flow">{flow.map(s=><span key={s.action}>{actions[s.action]}</span>)}</div>
+              <div className="td-flow">{flow.map(s=><span key={s.role+'-'+s.action}>{s.action==='consult'?roles.find(r=>r.id===s.role)?.name:actions[s.action]}</span>)}</div>
             </details>
             {needsMedia&&<>
               <div className="td-line"><strong>项目视频 · {selected.length}/{media.length}</strong>
