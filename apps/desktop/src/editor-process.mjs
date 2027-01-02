@@ -20,7 +20,7 @@
  *   ← { type: 'account:read', id }                   read the Services account for the built-in agent
  *   → { type: 'account', id, account | error }       credentials, only on this private process channel
  *   → { type: 'secrets:read' }                       as it starts: Editor's own key and its keys' vault
- *   ← { type: 'secrets', key?, vault?, creatorConfig? }  (editor-secrets.mjs), on this channel only
+ *   ← { type: 'secrets', key?, vault?, creatorConfig?, media? }  (editor-secrets.mjs), on this channel only
  *
  * With them, Editor's key lives in memory only (run.json names the agents' key: `keepKey`) and the person's service
  * keys are sealed in providers.json with the vault (the `bobbyfilm` package's keys.mjs).
@@ -122,7 +122,11 @@ const RELEASE_WAIT_MS = 5000;
 
 const port = Number(process.env.BOBBYFILM_EDITOR_PORT);
 try {
-  const { key, vault, creatorConfig = {} } = await secrets;
+  const { key, vault, creatorConfig = {}, media } = await secrets;
+  if (media) {
+    process.env.PATH = media.path;
+    if (media.dir) process.env.BOBBYFILM_FFMPEG_DIR = media.dir;
+  }
   tools = watchEditorTools({ onDemand: onHeadlessDemand, send, begin: beginHeadlessInstallation, launch, install });
   editor = await startEditor({
     creatorConfig,

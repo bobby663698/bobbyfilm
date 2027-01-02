@@ -1279,14 +1279,15 @@ const safeStorageReady = typeof safeStorage.isAsyncEncryptionAvailable === 'func
   ? safeStorage.isAsyncEncryptionAvailable().catch(() => false)
   : Promise.resolve(safeStorage.isEncryptionAvailable());
 
-async function runEditor(env, ffmpegSetup, shellReady) {
+async function runEditor(env, getMedia, shellReady, preparingFfmpeg) {
   if (quitting) return;
   if (secrets === undefined) secrets = editorSecrets({ dataDir: DATA, available: await safeStorageReady, seal, unseal, log });
   if (quitting) return;
   let startedAt;
   let exited = false;
+  launched('Editor requested');
   const next = await startWindowEditor({
-    secrets: { ...secrets, creatorConfig }, ffmpegSetup,
+    secrets: { ...secrets, creatorConfig }, getMedia, cancelled: () => quitting,
     onAsk: answerEditor,
     /* a project renamed: the chat's agents between turns in its folder stop (their next turn resumes them) */
     onRelease: (folder) => localAgents?.release(folder),
@@ -1302,7 +1303,7 @@ async function runEditor(env, ffmpegSetup, shellReady) {
       else if (/^https?:/i.test(url)) void shell.openExternal(url);
     },
     onBrowser: (message) => {
-      if (message.type === 'ffmpeg') { if (!ffmpegSetup || message.found) tellFfmpeg(message.found); }
+      if (message.type === 'ffmpeg') { if (!preparingFfmpeg() || message.found) tellFfmpeg(message.found); }
       else broadcast('desktop:editor-browser', message);
     },
     onExportActivity: exportActivity,
@@ -1528,9 +1529,7 @@ async function start() {
      (from source): no ffmpeg on this computer, the app's own goes first on the PATH and is downloaded once the window
      is up (they find it the moment it lands); the browser, Editor downloads the first time (editor-process.mjs) */
   const runtime = app.isPackaged ? join(process.resourcesPath, 'runtime') : null;
-  const ownFfmpeg = runtime && await ffmpegUsableAsync(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
-  const needFfmpeg = !ownFfmpeg && !(await ffmpegOnPathAsync(env.PATH)) && ffmpegDownloadable();
-  const ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
+  let ownFfmpeg = null, ffmpegHere = null;
   const browsers = runtime && existsSync(join(runtime, 'ms-playwright')) ? { PLAYWRIGHT_BROWSERS_PATH: join(runtime, 'ms-playwright') } : {};
   /* Put the app's own ffmpeg on the child PATH before Editor starts, not only when the login shell answers later:
      otherwise Editor inherits a PATH without it and routes that spawn bare `ffmpeg` fail with ENOENT. */
@@ -1549,42 +1548,53 @@ async function start() {
     if (ownGit) target.BOBBYFILM_GIT = ownGit;
     if (ownFfmpeg) target.BOBBYFILM_FFMPEG_DIR = ownFfmpeg;
   };
+  // Git and the browser location must be inherited at fork. The selected FFmpeg
+  // path follows over private IPC before any Editor request can run.
   withRuntime(env);
-  launched('runtime environment ready');
 
   // New agents inherit the full login environment once it arrives.
   const mergeShell = (shell) => {
     Object.assign(env, childEnvironment({ ...(shell ? { shell } : {}), extra: childExtra }));
     withRuntime(env);
   };
-  /** @type {Promise<string | null> | undefined} */
-  let ffmpegSetup;
-  if (needFfmpeg && !(await ffmpegUsableAsync(ffmpegHere))) {
-    let shownAt = 0;
-    tellFfmpeg({ state: 'downloading', progress: 0 });
-    ffmpegSetup = ensureFfmpeg(DATA, {
-      onProgress: (progress) => {
-        if (ffmpegFound?.state !== 'downloading' || Date.now() - shownAt <= 500) return;
-        shownAt = Date.now();
-        tellFfmpeg({ state: 'downloading', progress });
-      },
-    }).then(async () => {
-      if (!(await ffmpegOnPathAsync(env.PATH))) throw new Error('The downloaded ffmpeg or ffprobe could not run.');
-      tellFfmpeg(true);
-      return null;
-    }).catch((error) => {
-      log(`ffmpeg setup failed: ${error.message}\n`);
-      tellFfmpeg({ state: 'failed', message: error.message });
-      return error.message;
-    });
+  let preparingFfmpeg = false;
+  async function prepareMedia() {
+    launched('media probe started');
+    ownFfmpeg = runtime && await ffmpegUsableAsync(join(runtime, 'ffmpeg')) ? join(runtime, 'ffmpeg') : null;
+    const needFfmpeg = !ownFfmpeg && !(await ffmpegOnPathAsync(env.PATH)) && ffmpegDownloadable();
+    ffmpegHere = ownFfmpeg ?? (needFfmpeg ? ffmpegDir(DATA) : null);
+    withRuntime(env);
+    launched('runtime environment ready');
+    if (needFfmpeg && !(await ffmpegUsableAsync(ffmpegHere)) && !quitting) {
+      let shownAt = 0;
+      tellFfmpeg({ state: 'downloading', progress: 0 });
+      preparingFfmpeg = true;
+      void ensureFfmpeg(DATA, {
+        onProgress: (progress) => {
+          if (ffmpegFound?.state !== 'downloading' || Date.now() - shownAt <= 500) return;
+          shownAt = Date.now();
+          tellFfmpeg({ state: 'downloading', progress });
+        },
+      }).then(async () => {
+        if (!(await ffmpegOnPathAsync(env.PATH))) throw new Error('The downloaded ffmpeg or ffprobe could not run.');
+        preparingFfmpeg = false;
+        tellFfmpeg(true);
+      }).catch((error) => {
+        log(`ffmpeg setup failed: ${error.message}\n`);
+        tellFfmpeg({ state: 'failed', message: error.message });
+      });
+    }
   }
-  /* Start Editor now that its runtime setup is known; its boot overlaps the splash frame already on screen. */
   if (quitting || !win || win.isDestroyed()) return;
-  // Run Editor in parallel. Defer heavy IPC registrations only until the splash has painted.
-  const shellReady = firstPaint.then(() => {
+  const mediaReady = prepareMedia();
+  // Let the utility process import the server while the external version check runs.
+  // Do not wire the shell until both the first paint and the runtime path are ready.
+  const shellReady = Promise.all([firstPaint, mediaReady]).then(() => {
     if (!quitting && win && !win.isDestroyed()) return wireDesktop(env, browsers, ownGit, ffmpegHere);
   });
-  const startEditor = () => runEditor(env, ffmpegSetup, shellReady);
+  // Read PATH afresh on restart: the login shell can have supplied extra entries by then.
+  const getMedia = () => mediaReady.then(() => ({ path: env.PATH, dir: ownFfmpeg }));
+  const startEditor = () => runEditor(env, getMedia, shellReady, () => preparingFfmpeg);
   editorRestartsOnExit = editorRestarts({
     start: startEditor,
     onRetry: (wait) => log(`${new Date().toISOString()} Retrying Editor in ${wait / 1000} s\n`),

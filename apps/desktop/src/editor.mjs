@@ -81,17 +81,18 @@ async function takeOver(home, log) {
   }
 }
 
+/** @typedef {() => Promise<{ path: string, dir: string | null }>} MediaReady */
 /** @typedef {{ key?: string, vault?: string, creatorConfig?: NodeJS.ProcessEnv }} EditorSecrets */
 
 /**
  * `secrets`: Editor's own key, its service keys' vault and the optional creator settings (editor-secrets.mjs),
  * told to it when it asks, over this private channel only.
- * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, onOpen: (url: string) => void,
+ * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, getMedia?: MediaReady, cancelled?: () => boolean, onOpen: (url: string) => void,
  *           onBrowser: (state: { state: string, message?: string }) => void, onAsk?: AskHandler,
  *           onRelease?: (folder: string) => Promise<void> | void, log: (line: string) => void }} options
  * @returns {Promise<{ origin: string, pagesOrigin: string, key: string, child: Electron.UtilityProcess, readAccount: (options?: { fresh?: boolean }) => Promise<any> }>}
  */
-function fork({ port, env, secrets = null, onOpen, onBrowser, onAsk, onRelease, log }) {
+function fork({ port, env, secrets = null, getMedia, cancelled, onOpen, onBrowser, onAsk, onRelease, log }) {
   return new Promise((resolve, reject) => {
     const child = utilityProcess.fork(ENTRY, [], {
       serviceName: 'BobbyFilm Editor',
@@ -101,11 +102,19 @@ function fork({ port, env, secrets = null, onOpen, onBrowser, onAsk, onRelease, 
     child.stdout?.on('data', (d) => log(String(d)));
     child.stderr?.on('data', (d) => log(String(d)));
     let settled = false;
-    const timer = setTimeout(() => {
+    // Keep the original Editor start budget separate from any slow runtime probes.
+    let timer;
+    const abort = (error) => {
+      if (settled) return;
       settled = true;
+      clearTimeout(timer);
       child.kill();
-      reject(new Error('Editor did not start in time'));
-    }, START_WAIT_MS);
+      reject(error);
+    };
+    const runtime = Promise.resolve().then(getMedia);
+    void runtime.then(() => {
+      if (!settled) timer = setTimeout(() => abort(new Error('Editor did not start in time')), START_WAIT_MS);
+    }, abort);
     /* Electron follows a fatal error with exit. The full V8 report can contain the environment. */
     child.on('error', (type, location) => log(`${new Date().toISOString()} Editor ${type} at ${location}\n`));
     child.on('message', (message) => {
@@ -117,8 +126,12 @@ function fork({ port, env, secrets = null, onOpen, onBrowser, onAsk, onRelease, 
         settled = true;
         clearTimeout(timer);
         reject(Object.assign(new Error(message.message), { code: message.code }));
-      } else if (message?.type === 'secrets:read') child.postMessage({ type: 'secrets', ...(secrets ?? {}) });
-      else if (message?.type === 'open') onOpen(message.url);
+      } else if (message?.type === 'secrets:read') {
+        void runtime.then((media) => {
+          if (cancelled?.()) return abort(new Error('Editor startup cancelled'));
+          if (!settled) child.postMessage({ type: 'secrets', ...(secrets ?? {}), media });
+        }).catch(abort);
+      } else if (message?.type === 'open') onOpen(message.url);
       else if (message?.type === 'browser' || message?.type === 'ffmpeg') onBrowser(message);
       else if (message?.type === 'ask' || message?.type === 'ask-cancel') onAsk?.(message, (answer) => child.postMessage(answer));
       /* a folder about to be renamed: what the app runs in it stops first (editor-process.mjs release) */
@@ -148,7 +161,7 @@ function fork({ port, env, secrets = null, onOpen, onBrowser, onAsk, onRelease, 
  * Start the window's Editor. `onExit` hears when it stops after it had started (a crash): `restart()` starts it again.
  * `onAsk` answers Editor's questions for the person's agent (editor-process.mjs askAgent). `onRelease` stops what the
  * app runs in a project folder about to be renamed (editor-process.mjs release).
- * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, onOpen: (url: string) => void,
+ * @param {{ home: string, port: number, env: Record<string, string>, secrets?: EditorSecrets | null, getMedia?: MediaReady, cancelled?: () => boolean, onOpen: (url: string) => void,
  *           onBrowser: (state: { state: string, message?: string }) => void, onExit: (code: number) => void,
  *           onAsk?: AskHandler, onRelease?: (folder: string) => Promise<void> | void, log: (line: string) => void }} options
  */
