@@ -27,7 +27,7 @@ export const WANT = Object.freeze([
  * is, then every file's bytes, one after another. A file the archive leaves out (`unpacked`: what the app's Node
  * reads) is in app.asar.unpacked beside it.
  * @param {string} asar
- * @returns {{ data: Buffer, start: number, entries: Map<string, { offset: number, size: number, unpacked: boolean }> }}
+ * @returns {{ data: Buffer, start: number, entries: Map<string, { offset: number, size: number, unpacked: boolean, integrity?: { algorithm: string, hash: string } }> }}
  */
 export function readAsar(asar) {
   const data = readFileSync(asar);
@@ -35,13 +35,13 @@ export function readAsar(asar) {
   const headerSize = data.readUInt32LE(12);
   const header = JSON.parse(data.subarray(16, 16 + headerSize).toString('utf8'));
   const start = 8 + data.readUInt32LE(4);
-  /** @type {Map<string, { offset: number, size: number, unpacked: boolean }>} */
+  /** @type {Map<string, { offset: number, size: number, unpacked: boolean, integrity?: { algorithm: string, hash: string } }>} */
   const entries = new Map();
   const walk = (/** @type {any} */ node, /** @type {string} */ prefix) => {
     for (const [name, meta] of Object.entries(node.files ?? {})) {
       const path = `${prefix}${name}`;
       if (meta && typeof meta === 'object' && 'files' in meta) walk(meta, `${path}/`);
-      else entries.set(path, { offset: Number(meta.offset ?? 0), size: Number(meta.size ?? 0), unpacked: Boolean(meta.unpacked) });
+      else entries.set(path, { offset: Number(meta.offset ?? 0), size: Number(meta.size ?? 0), unpacked: Boolean(meta.unpacked), integrity: meta.integrity });
     }
   };
   walk(header, '');
