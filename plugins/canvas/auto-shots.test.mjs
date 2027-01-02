@@ -1,5 +1,5 @@
 import {execFileSync,spawnSync} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import { test } from 'node:test';
@@ -19,6 +19,8 @@ test('ignore a visual change inside speech, trim only verified quiet interiors',
   const words = [{token:'One.',start:.5,end:3},{token:'Two.',start:5,end:9}];
   const cuts = splitShots(scene,10,.5,[[3.1,4.9]],4,true,words);
   assert.deepEqual(cuts.map(c=>[c.start,c.end]),[[0,3.38],[4.62,10]]);
+  const preserved=splitShots(scene,10,.5,[[3.1,4.9]],4,true,words,true);
+  assert.deepEqual(preserved.map(c=>[c.start,c.end]),[[0,4],[4,10]]);
   const gesture = scene.map((s,i)=>i===8 ? {...s,change:22} : s);
   assert.deepEqual(splitShots(gesture,10,.5,[[3.1,4.9]],4,true,words).map(c=>[c.start,c.end]),[[0,4],[4,10]]);
   assert.match(cuts[0].description,/One\./);
@@ -45,4 +47,38 @@ test('long silent footage: refine both coarse scene boundaries without requestin
   assert.equal(result.shots[0].start,0);assert.equal(result.shots.at(-1).end,1200);
   assert(Math.abs(result.shots[1].start-400)<.01);assert(Math.abs(result.shots[2].start-800)<.01);
   assert(result.warnings.some(w=>w.includes('15')));
+});
+
+test('real stream timestamps block shifted English edits and keep small delays on the PCM clock', async t=>{
+  if (['ffmpeg','ffprobe'].some(tool=>spawnSync(tool,['-version'],{windowsHide:true}).status!==0)) return t.skip('needs FFmpeg');
+  const dir=mkdtempSync(join(tmpdir(),'bf-clock-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
+  class HttpError extends Error { constructor(status, message){super(message);this.status=status;} }
+  const calls=[];
+  const editor={HttpError,readable:(root,path)=>join(root,path),offlineWords:async tmp=>{
+    const raw=readFileSync(join(tmp,'speech.f32'));
+    const pcm=new Float32Array(raw.buffer,raw.byteOffset,raw.length/4);
+    const first=pcm.findIndex(f=>Math.abs(f)>.001)/16000;
+    calls.push(first);
+    return {words:[{start:first,end:first+.3,token:'one'},{start:1,end:1.3,token:'two'}]};
+  }};
+  const make=(file,video,audio)=>execFileSync('ffmpeg',['-v','error','-itsoffset',video,'-f','lavfi','-i','color=c=gray:s=128x128:r=10:d=4',
+    '-itsoffset',audio,'-f','lavfi','-i','anoisesrc=duration=3:sample_rate=16000:seed=987','-map','0:v','-map','1:a',
+    '-c:v','ffv1','-c:a','pcm_s16le',join(dir,file)],{windowsHide:true,timeout:30000});
+  const scan=(file,options={})=>autoShots(editor,dir,{paths:[file],english:true,preserveGaps:true,evidence:true,...options},new AbortController().signal);
+  make('late.mkv','0','0.5');
+  make('early.mkv','0.5','0');
+  make('small.mkv','0','0.035');
+  await assert.rejects(scan('late.mkv'),{status:422,message:/第 1 个素材.*晚500 毫秒.*关闭英文转写/});
+  await assert.rejects(scan('early.mkv',{evidence:false}),{status:422,message:/早500 毫秒/});
+  const inspected=await scan('late.mkv',{english:false});
+  assert.equal(inspected.shots[0].evidence.offsetMs,500);
+  assert(inspected.shots[0].evidence.issues.some(i=>i.code==='offset'));
+  const muted=await scan('early.mkv',{silentPaths:['early.mkv']});
+  assert.equal(muted.shots[0].evidence.offsetMs,-500);
+  assert.equal(calls.length,0);
+  const small=await scan('small.mkv');
+  assert.equal(calls.length,1);
+  assert(Math.abs(calls[0]-.035)<.001,'keep the first 35ms as silence');
+  assert.equal(small.shots[0].words[0].start,calls[0]);
 });

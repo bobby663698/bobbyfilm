@@ -56,8 +56,9 @@ import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/cl
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
 import { placeMedia, type SourceChoice } from '../lib/media-place';
-import { bindTeamCut, checkTransfer, type TeamSource, type TeamRequest } from 'bobbyfilm/editor';
+import { bindTeamCut, checkTransfer, type TeamRequest } from 'bobbyfilm/editor';
 import { draftVtt } from '../lib/canvas-captions';
+import { teamLayers, teamMedia } from '../lib/team-pack';
 import { canvasSequence } from '../lib/canvas-sequence';
 import { LibraryTrial, type TemplatePreviewState } from './library/LibraryTrial';
 import { useLibraryGeneration } from './library/useLibraryGeneration';
@@ -2181,7 +2182,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [planMedia, edit, pause, seek, t, toast, sayOtherSounds]);
   /* A canvas transfer is one edit: missing files or a locked destination must not leave a partial sequence. */
   const sendingFromCanvas = React.useRef(false);
-  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean, ranges?: Parameters<typeof canvasSequence>[3], after?: 'captions', english?: Parameters<typeof draftVtt>[1], background = false, team = false) => {
+  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean, ranges?: Parameters<typeof canvasSequence>[3], after?: 'captions', english?: Parameters<typeof draftVtt>[1], background = false, team?: TeamRequest) => {
     if (sendingFromCanvas.current) return;
     if (!count || list.length !== count || list.some(file => file.link?.missing)) { toast.show(t('plugin.cut.timeline.dropNotClip')); return; }
     const { film: current, rev } = film;
@@ -2211,11 +2212,13 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         : t(plan.error === 'locked' ? 'plugin.cut.timeline.trackLocked' : 'plugin.cut.timeline.dropNotClip'));
       return;
     }
+    // Resolve against the unshifted programme before creating any subtitle file.
+    const layers = team ? teamLayers(plan.ops,team) : [];
     let createdCaptions: string | undefined;
     sendingFromCanvas.current = true;
     try {
       if (english) {
-        const text = draftVtt(plan.ops,english);
+        const text = draftVtt(plan.ops,english,team?.styling);
         if (!text || english.some((s,i)=>list[i]?.mtimeMs !== s.mtimeMs)) {
           toast.show(language === 'zh-CN' ? '字幕和素材不匹配，请重新分析。' : 'Source changed. Please scan again.');
           return;
@@ -2231,9 +2234,16 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
           return;
         }
         createdCaptions = body.src;
+        // The media list can change while the caption file is being created.
+        if (team) {
+          const live=teamMedia(listingRef.current?.files ?? []);
+          try { checkTransfer(team,rev,live.sources,live.sounds); }
+          catch { throw Error('媒体已改变，未追加片段。字幕草稿保留在 '+body.src+'。'); }
+        }
         // Insert captions last so the new top track cannot shift destination indices.
-        plan.ops.push({ op:'captions', at:0, captions:{ src:body.src, kind:'captions', label } });
+        layers.push({ op:'captions', at:0, captions:{ src:body.src, kind:'captions', label } });
       }
+      plan.ops.push(...layers);
       let committedRev = '';
       const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop', true, undefined, rev, value => { committedRev = value; });
       if (failed) {
@@ -5952,25 +5962,27 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (!inFront) return;
     const state = () => {
       if (!inFrontRef.current || !film.rev || !film.film || film.film !== filmRef.current || !listing) throw Error('工程或素材仍在读取，请稍后再试。');
-      const sources: TeamSource[] = listing.files.filter(f=>f.kind==='video').map(f=>({
-        path:f.path, size:f.size, mtimeMs:f.mtimeMs, durationMs:f.durationMs, missing:!!f.link?.missing,
-      }));
-      return { rev:film.rev, sources };
+      return { rev:film.rev, ...teamMedia(listing.files) };
     };
     return bindTeamCut(projectId,{
       state,
+      preview(path) {
+        if (!inFrontRef.current) return '';
+        const file = listingRef.current?.files.find(f => f.kind==='video' && f.path===path && !f.link?.missing);
+        return file ? mediaSourcesRef.current.file(file) : '';
+      },
       seek(seconds) {
         if (!inFrontRef.current || !Number.isFinite(seconds)) return;
         showWorkbench('cut'); pause(); seek(seconds*1000);
       },
-      async append(req:TeamRequest) {
+      async append(request:TeamRequest) {
         const current=state();
-        checkTransfer(req,current.rev,current.sources);
+        const req=checkTransfer(request,current.rev,current.sources,current.sounds);
         const list=req.shots.map(s=>listing!.files.find(f=>f.path===s.path)!);
         const draft=req.captions ? req.shots.map((s,i)=>({
           path:s.path, mtimeMs:list[i]!.mtimeMs,start:s.start,end:s.end,words:s.words!,
         })) : undefined;
-        const result=await sendFromCanvas(list,list.length,true,req.shots.map(s=>({start:s.start,end:s.end})),undefined,draft,!req.follow,true);
+        const result=await sendFromCanvas(list,list.length,true,req.shots.map(s=>({start:s.start,end:s.end})),undefined,draft,!req.follow,req);
         if (!result) throw Error('时间线未写入。请检查锁轨、素材时长和工程版本。');
         return result;
       },

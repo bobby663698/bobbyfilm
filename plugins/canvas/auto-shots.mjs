@@ -3,6 +3,8 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm, readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { audioEvidence, peakFilter, pictureRect, shotEvidence } from './evidence.mjs';
+import { matchReferences } from './evidence-match.mjs';
 
 const side = 192, size = side * side, limit = 300;
 const still = /\.(jpe?g|png|bmp|webp|avif|tiff?)$/i;
@@ -33,17 +35,21 @@ cv.setNumThreads(2)
 os.chdir(cv.data.haarcascades) # OpenCV on Windows cannot open some non-ASCII absolute paths
 cascade = cv.CascadeClassifier('haarcascade_frontalface_default.xml')
 frames = np.frombuffer(sys.stdin.buffer.read(), np.uint8).reshape(-1,192,192)
-print(json.dumps([bool(len(cascade.detectMultiScale(cv.equalizeHist(f),1.12,5,minSize=(18,18)))) for f in frames]))
+print(json.dumps([np.asarray(cascade.detectMultiScale(cv.equalizeHist(f),1.12,5,minSize=(18,18))).tolist() for f in frames]))
 `;
-async function faces(data, signal) {
+async function vision(script, args, data, signal) {
   const config = process.env.BOBBYFILM_OFFLINE_AUDIO;
-  if (!config || !isAbsolute(config)) return null;
+  if (!config || !isAbsolute(config)) throw new Error('Local vision unavailable');
+  const { python } = JSON.parse((await readFile(config,'utf8')).replace(/^\uFEFF/, ''));
+  if (!isAbsolute(python)) throw new Error('Local vision unavailable');
+  return (await run(python, ['-I','-B','-c',script,...args], signal, data)).stdout;
+}
+async function faces(data, signal) {
   try {
-    const { python } = JSON.parse((await readFile(config,'utf8')).replace(/^\uFEFF/, ''));
-    if (!isAbsolute(python)) return null;
-    const { stdout } = await run(python, ['-I','-B','-c',detect], signal, data);
-    const hits = JSON.parse(stdout.toString());
-    if (Array.isArray(hits) && hits.length === data.length / size && hits.every(b => typeof b === 'boolean')) return hits;
+    const hits = JSON.parse((await vision(detect, [], data, signal)).toString());
+    const box = v => Array.isArray(v) && v.length===4 && v.every(n=>Number.isInteger(n)&&n>=0&&n<=side);
+    if (Array.isArray(hits) && hits.length === data.length / size &&
+      hits.every(row=>Array.isArray(row) && row.every(box))) return hits;
   } catch { signal.throwIfAborted(); }
   return null;
 }
@@ -64,7 +70,7 @@ export function features(frame, prev, face) {
     texture: edges / Math.max(1,active), bright: brightness / Math.max(1,active) };
 }
 
-export function splitShots(samples, seconds, step, pauses, budget, audio, words = []) {
+export function splitShots(samples, seconds, step, pauses, budget, audio, words = [], preserveGaps = false) {
   const candidates = [];
   // When word times exist, use only gaps between words. ASR alone must not erase audio.
   const speech = words.length > 1;
@@ -85,7 +91,7 @@ export function splitShots(samples, seconds, step, pauses, budget, audio, words 
     const to = Math.ceil(b / step) + 1;
     const stillGap = step <= .5 && to <= samples.length && to-from >= 2 &&
       samples.slice(from,to).every(f => f.change < 3);
-    const shorten = stillGap && quiet && gap >= 1.2 && gap <= 4 && a > 0.5 && b < seconds - 0.5;
+    const shorten = !preserveGaps && stillGap && quiet && gap >= 1.2 && gap <= 4 && a > 0.5 && b < seconds - 0.5;
     candidates.push({ left: shorten ? a + .28 : mid, right: shorten ? b - .28 : mid,
       score: bonus + 12 * Math.min(gap,4) + (samples[Math.floor(mid/step)]?.change ?? 0) });
   }
@@ -116,30 +122,48 @@ export function splitShots(samples, seconds, step, pauses, budget, audio, words 
   });
 }
 
-async function analyze(file, image, budget, signal, warnings, english, editor) {
+// Once decoded to raw PCM, a delayed first audio packet would otherwise be
+// indistinguishable from speech at time zero. Different editor/export code paths
+// handle large stream offsets differently, so do not promise automatic edits.
+class SpeechClockError extends Error {}
+
+function checkSpeechClock(video, audio, format) {
+  const delta = Math.round((Number(audio.start_time) - Number(video.start_time)) * 1000);
+  if (Math.abs(delta)>=100) {
+    throw new SpeechClockError('音频比画面'+(delta>0?'晚':'早')+Math.abs(delta)+' 毫秒');
+  }
+  // A separate earlier stream can move the entire A/V pair off the file clock.
+  const lead = Math.round((Number(video.start_time) - Number(format?.start_time)) * 1000);
+  if (Math.abs(lead)>=100) throw new SpeechClockError('画面与文件起点相差 '+Math.abs(lead)+' 毫秒');
+}
+
+async function analyze(file, image, budget, signal, warnings, english, editor, evidence, collect, preserveGaps) {
   const safe = ['-protocol_whitelist','file,pipe','-format_whitelist',
     'mov,matroska,webm,avi,mpeg,mpegts,ogg,image2,jpeg_pipe,png_pipe,webp_pipe,bmp_pipe,tiff_pipe'];
   // Avoid playlists, image sequences, and network protocols, even for a renamed file.
   if (image) safe.push('-f','image2','-pattern_type','none');
   const {stdout} = await run('ffprobe',['-v','error',...safe,'-show_entries',
-    'stream=codec_type,duration,width,height:format=duration','-of','json','-i',file],signal);
+    'stream=codec_type,duration,width,height,start_time,sample_rate:stream_side_data=rotation:stream_tags=rotate:format=duration,start_time','-of','json','-i',file],signal);
   const probe = JSON.parse(stdout.toString());
   const video = probe.streams.find(s => s.codec_type === 'video');
   if (!video || video.width*video.height > 64000000) throw new Error('Unsupported video');
   const seconds = image ? 0 : Math.floor(1000*(Number(video.duration)||Number(probe.format.duration)))/1000;
   if (!image && !(seconds > 0 && seconds <= 21600)) throw new Error('Invalid duration');
   const step = Math.max(.5, Math.ceil(seconds/(limit-1)*10)/10);
-  const audio = !image && probe.streams.some(s => s.codec_type === 'audio');
+  const audioStream = !image && probe.streams.find(s => s.codec_type === 'audio');
+  const audio = !!audioStream;
+  if (english && audio && seconds<=900) checkSpeechClock(video,audioStream,probe.format);
+  const soundFilter = 'silencedetect=noise=-36dB:d=0.35'+(evidence ? peakFilter(audioStream,seconds) : '');
   const filters = [...(seconds > step ? ['fps=1/'+step+':round=up'] : []),
     'scale=192:192:force_original_aspect_ratio=decrease:flags=fast_bilinear','pad=192:192:(ow-iw)/2:(oh-ih)/2','format=gray'];
   const {stdout:data,log} = await run('ffmpeg',['-nostdin','-v','info','-nostats','-threads','3',...safe,'-i',file,
     '-map','0:v:0','-an','-vf',filters.join(','),'-frames:v',image?'1':String(limit),'-threads','1','-f','rawvideo','pipe:1',
-    ...(audio ? ['-map','0:a:0','-vn','-af','silencedetect=noise=-36dB:d=0.35','-f','null','-'] : [])],signal);
+    ...(audio ? ['-map','0:a:0','-vn','-af',soundFilter,'-f','null','-'] : [])],signal);
   if (!data.length || data.length%size) throw new Error('No frames');
   const found = await faces(data, signal);
   if (!found) warnings.add('未启用本地人脸检测，仅按画面变化、纹理和停顿分析。');
   const frames = Array.from({length:data.length/size},(_,i)=>data.subarray(i*size,(i+1)*size));
-  const samples = frames.map((f,i)=>features(f,frames[i-1],!!found?.[i]));
+  const samples = frames.map((f,i)=>features(f,frames[i-1],!!found?.[i]?.length));
   const pauses = [...log.matchAll(/\[(?:Parsed_)?silencedetect[^\]]*\]\s+silence_end:\s*([\d.]+)\s*\|\s*silence_duration:\s*([\d.]+)/g)]
     .map(([,e,d])=>[Number(e)-Number(d), Number(e)]).filter(([a,b])=>a > 0 && b < seconds && b-a < 5);
   let words = [];
@@ -149,7 +173,9 @@ async function analyze(file, image, budget, signal, warnings, english, editor) {
       const temp = await mkdtemp(join(tmpdir(), 'bobbyfilm-words-'));
       try {
         await run('ffmpeg', ['-nostdin','-v','error',...safe,'-i',file,'-map','0:a:0','-vn','-t','900',
-          '-ac','1','-ar','16000','-f','f32le',join(temp,'speech.f32')],signal);
+          // Decode from the container's zero, retaining small codec delays and
+          // filling timestamp gaps before the recognizer loses packet timing.
+          '-af','aresample=16000:async=1:first_pts=0','-ac','1','-ar','16000','-f','f32le',join(temp,'speech.f32')],signal);
         const result = await editor.offlineWords(temp,signal);
         words = result.words.filter(w => Number.isFinite(w.start) && Number.isFinite(w.end) &&
           w.start >= 0 && w.end >= w.start && w.end <= seconds + .1 && typeof w.token === 'string');
@@ -159,7 +185,7 @@ async function analyze(file, image, budget, signal, warnings, english, editor) {
       else warnings.add('本机英文转写仅用于建议分镜，请核听专有名词和剪口。');
     }
   }
-  const cuts = splitShots(samples,seconds,step,pauses,budget,audio,words);
+  const cuts = splitShots(samples,seconds,step,pauses,budget,audio,words,preserveGaps);
   if (cuts.some((c,i)=>i && c.start > cuts[i-1].end)) warnings.add('已缩短较长的安静段，请核对口播和动作是否连贯。');
   // Sparse sampling keeps memory bounded on long recordings. Decode a small neighbourhood
   // again for visual scene boundaries only. Never move speech or silence-derived boundaries.
@@ -181,6 +207,15 @@ async function analyze(file, image, budget, signal, warnings, english, editor) {
     }
     if (approximate) warnings.add('部分长视频切点只按抽帧估算，请在剪辑中精调。');
   }
+  if (evidence) {
+    const context={samples,step,frames,boxes:found,rect:pictureRect(video),
+      sound:audioEvidence(log,video,audioStream,probe.format)};
+    for (const cut of cuts) {
+      const candidates=collect && found ? [] : undefined;
+      cut.evidence=shotEvidence(cut,context,candidates);
+      if (candidates) collect.set(cut.evidence,candidates);
+    }
+  }
   return cuts.map(c=>({...c,duration:seconds,...(words.length > 1 && {
     words:words.filter(w=>w.start >= c.start && w.start < c.end && w.token.trim()).map(w=>({
       token:w.token, start:w.start, end:Math.min(c.end,w.end),
@@ -189,11 +224,15 @@ async function analyze(file, image, budget, signal, warnings, english, editor) {
 }
 
 export async function autoShots(editor, root, request, signal) {
-  const {paths,maxShots = 16} = request ?? {};
+  const {paths,maxShots = 16,silentPaths = []} = request ?? {};
   if (!Array.isArray(paths) || !paths.length || paths.length > 32 || !Number.isInteger(maxShots) ||
       maxShots<1 || maxShots>64 || paths.some(p=>typeof p !== 'string' || p.length>2048 || !(still.test(p)||movie.test(p)))) {
     throw new editor.HttpError(400, '请选择 1 至 32 个项目内的视频或图片。');
   }
+  if (!Array.isArray(silentPaths) || silentPaths.length>paths.length ||
+      silentPaths.some(p=>!paths.includes(p))) throw new editor.HttpError(400,'细节素材必须来自所选文件。');
+  const evidence = request.evidence === true;
+  const collect = evidence && silentPaths.length ? new Map() : null;
   const files = paths.map(p=>editor.readable(root,p));
   const shots = [], warnings = new Set();
   let remaining = Math.max(paths.length,maxShots);
@@ -202,12 +241,26 @@ export async function autoShots(editor, root, request, signal) {
     try {
       if (!(await stat(file)).isFile()) throw new Error('Missing file');
       const budget = Math.ceil(remaining/(files.length-index));
-      const cut = await analyze(file,still.test(paths[index]),budget,signal,warnings,request.english === true,editor);
+      const image=still.test(paths[index]);
+      const cut = await analyze(file,image,budget,signal,warnings,
+        request.english===true && !silentPaths.includes(paths[index]),editor,evidence && !image,collect,request.preserveGaps===true);
       shots.push(...cut.map(c=>({...c,index,path:paths[index]})));
       remaining -= cut.length;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof SpeechClockError) throw new editor.HttpError(422,
+        '第 '+(index+1)+' 个素材的'+error.message+'。为避免误剪或字幕错位，已停止英文口播处理。请先校正音画起点并重新导入，或关闭英文转写再试。');
+      throw new editor.HttpError(422,'无法分析第 '+(index+1)+' 个素材，请检查文件、格式、时长和 FFmpeg。');
+    }
+  }
+  if (collect?.size) {
+    const frames=shots.flatMap(shot=>(collect.get(shot.evidence)??[]).map(frame=>({...frame,shot})));
+    try {
+      await matchReferences(frames,silentPaths,(script,args,data)=>vision(script,args,data,signal));
+      if (shots.some(s=>s.evidence?.reference)) warnings.add('局部相似可能来自共同背景，请核对商品和具体细节。');
     } catch {
       signal.throwIfAborted();
-      throw new editor.HttpError(422,'无法分析第 '+(index+1)+' 个素材，请检查文件、格式、时长和 FFmpeg。');
+      warnings.add('未能完成本机画面比对，未确认细节素材的相似性。');
     }
   }
   return {shots,warnings:[...warnings]};

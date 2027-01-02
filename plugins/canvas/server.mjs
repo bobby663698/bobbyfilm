@@ -44,6 +44,10 @@ export default (editor) => {
   };
   const board = (/** @type {string} */ id) => encodeURIComponent(id);
   return {
+    'GET /projects/:project/local-analysis': async ({ params }) => {
+      await root(params.project);
+      return { english: editor.offlineWordsReady?.() === true };
+    },
     'POST /projects/:project/auto-shots': async ({ req, res, params }) => analyzeRequest(editor, await root(params.project), req, res),
     'GET /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),
     'POST /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),

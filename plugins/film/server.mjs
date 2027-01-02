@@ -1265,8 +1265,10 @@ export default (editor) => {
     'GET /projects/:project/team-check': async ({ params }) => {
       const saved = await readProjectFilm(await root(params.project));
       return { rev:saved.rev, problems:saved.problems, tracks:(saved.value?.tracks ?? []).map(track=>({
-        captions:track.captions?.src, locked:!!track.locked,
-        clips:track.clips.map(clip=>({src:clip.src, at:clip.at ?? 0, time:clip.time})),
+        captions:track.captions?.src, locked:!!track.locked, hidden:!!track.hidden, muted:!!track.muted,
+        clips:track.clips.map(clip=>({src:clip.src, at:clip.at ?? 0, time:clip.time,volume:clip.volume,
+          disabled:!!clip.disabled,speed:clip.speed,reverse:!!clip.reverse,motion:!!clip.overrides?.some(value=>value && typeof value==='object' && 'fade' in value && Array.isArray(value.fade)),
+          cover:/object-fit\s*:\s*cover/i.test(clip.style??'')})),
       })) };
     },
     'GET /projects/:project/capability/clips': async ({ params }) => {
