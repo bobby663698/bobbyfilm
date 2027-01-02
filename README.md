@@ -1,24 +1,28 @@
-<p align="center">
-  <img src="docs/logo-light.svg#gh-light-mode-only" alt="BobbyFilm" height="48">
-  <img src="docs/logo-dark.svg#gh-dark-mode-only" alt="BobbyFilm" height="48">
-</p>
-<p align="center">The open source AI video agent.</p>
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh-CN.md">简体中文</a> |
-  <a href="README.zh-TW.md">繁體中文</a> |
-  <a href="README.ja.md">日本語</a>
-</p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
+  <img src="docs/site/showreel.svg" alt="BobbyFilm · Edit alongside an AI agent on one timeline." width="100%">
 </p>
 
-[![BobbyFilm: an agent makes a film while you watch, then you change it by hand](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
+<h2 align="center">Edit alongside an AI agent on one timeline.</h2>
 
----
+<p align="center">
+  <a href="https://github.com/bobby663698/bobbyfilm/releases/latest"><strong>Get BobbyFilm ↗</strong></a> &nbsp;·&nbsp; <a href="docs/bobbyfilm.webp">Watch the demo</a> &nbsp;·&nbsp; <a href="https://github.com/bobby663698/bobbyfilm/releases">Releases</a> &nbsp;·&nbsp; <a href="https://github.com/bobby663698/bobbyfilm/issues">Report an issue</a>
+</p>
 
-### About
+## First cut
+
+Open the desktop app, import your clips, then give the agent a specific edit.
+
+> Keep the original sound. Start with a wide shot, cut to the lighthouse, and hold on the light for two seconds.
+
+Check the cut in the timeline. Adjust the timing, review your captions and export a preview.
+
+**Try a local rough cut in R39.** Open a project and choose **执行 → 先出方案** in the chat panel. Pick the videos, check the proposed time ranges and confirm to append them. **成果** keeps the task record and links to project history. The five roles in **我的智能体** share 13 skills. Free-form model instructions stay in a draft until you send them.
+
+[Developer setup](CONTRIBUTING.md) · [Project format](plugins/film/SPEC.md) · [License](LICENSE)
+
+## About
 
 BobbyFilm turns any coding agent into a video agent, with editors to change anything it makes.
 
@@ -35,10 +39,13 @@ yourself.
   volume and fades, crop, grade and cut out the background, and edit subtitles and voice-over. Your edits land in the
   same files, and the agent builds on them.
 
-### Installation
+## Installation
 
-**Desktop app.** [Download it for macOS or Windows](https://github.com/bobby663698/bobbyfilm/releases/latest). Everything
-you need comes with it, down to a built-in agent, and it works with Claude Code or Codex if you already use them.
+**Desktop app**  [Open the latest release ↗](https://github.com/bobby663698/bobbyfilm/releases/latest)
+
+Expand **Assets** and choose the installer for your system. For Windows x64, look for `bobbyfilm-Setup-x64.exe`. Other platforms depend on the release.
+
+> Agent, model and export options vary by installation. Check what your provider receives and charges before sending media.
 
 **Your own coding agent.** Add the skill (needs Node 22.2+ and ffmpeg), then ask for a film:
 
@@ -53,13 +60,13 @@ bobbyfilm skill add bobby663698/bobbyfilm
 From [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) (BobbyFilm skills):
 
 ```bash
-codex plugin marketplace add bobbyfilm/bobbyfilm
+codex plugin marketplace add bobby663698/bobbyfilm
 codex plugin add bobbyfilm@bobbyfilm
 ```
 
-Claude Code: `/plugin marketplace add bobbyfilm/bobbyfilm`, then `/plugin install bobbyfilm`.
+Claude Code: `/plugin marketplace add bobby663698/bobbyfilm`, then `/plugin install bobbyfilm`.
 
-### Editors
+## Editors
 
 Each editor is a different way to work on the same film, and in every one you and the agent work together. BobbyFilm
 comes with four, and more official editors are in development for different kinds of people: simple enough for anyone
@@ -78,7 +85,7 @@ anyone can build one and share it.
 All four share one library: your own footage in folders, linked rather than copied and found again when you move it,
 alongside BobbyFilm's free music, sound effects, voices and stickers.
 
-### Community
+## Community
 
 The Community is an open standard for everything you can add to BobbyFilm, and anyone can build for it.
 
@@ -88,12 +95,9 @@ The Community is an open standard for everything you can add to BobbyFilm, and a
 - **Assets** are music, sound effects, transitions, effects, text styles, stickers and templates.
 - **Examples** are complete projects to learn from and remix.
 
-Each is a plain folder. Add one from the Community window in BobbyFilm, or build your own:
-[make a plugin](plugins/README.md) or [write a skill](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/skills/), then
-share it, your assets or a finished film from BobbyFilm's Community page; BobbyFilm's reviewers read it before it is
-listed ([how sharing works](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/)).
+Each is a plain folder. Add one from the Community window, [build a plugin](plugins/README.md) or [write a skill](skills/bobbyfilm/SKILL.md). Projects and drafts stay on this computer by default. To submit work for review, connect to a shared directory and check the [sharing and permissions guide](docs/CREATOR_DIRECTORY.md) (in Chinese).
 
-### How it works
+## How it works
 
 A film is a folder with a `bobbyfilm.html`: tracks of clips, styled with CSS.
 
@@ -125,11 +129,16 @@ window.bobby = {
 size, BobbyFilm saves it in the clip's `overrides` rather than in the page's code. The agent can rewrite the page and
 your changes still apply. The full format is in [SPEC.md](plugins/film/SPEC.md).
 
-### Contributing
+## Contributing
 
 To run BobbyFilm from source or send a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in
 [Issues](https://github.com/bobby663698/bobbyfilm/issues) with the report from Settings → Developer → Copy report, and
 security issues as [SECURITY.md](SECURITY.md) describes.
+
+<details>
+<summary>Windows build notes in Chinese · Windows 构建与验证</summary>
+
+以下保留历史构建记录，脚本和验收项目随版本变化，请以当前分支的 [开发指南](CONTRIBUTING.md) 为准。
 
 ### 完整版（原版 Editor + 智能体对话栏）
 
@@ -142,7 +151,7 @@ cd apps/desktop
 corepack pnpm exec vite build --config shell/vite.config.ts   # 出 shell/dist（Editor + chat 同页）
 corepack pnpm exec electron .                                  # 起窗口，本机验证
 cd ../.. && python scripts/release_win.py                      # 出 Windows 安装包
-python verify_app.py .                              # 完整版 21 项验收
+# 历史脚本（本分支未附带） python verify_app.py .                              # 完整版 21 项验收
 node scripts/check-all.mjs                          # 发布前的全部检查（一句话跑完）
 ```
 
@@ -204,7 +213,7 @@ corepack pnpm install --frozen-lockfile   # 安装 workspace 依赖
 node scripts/fetch_electron.mjs           # 取 Electron Windows 运行时
 node scripts/build_shell.mjs              # 构建新编辑器界面到 dist/
 python scripts/pack.py                    # 产出 release/bobbyfilm-win-x64-v1.0.0.zip
-python verify_features.py .    # 44 项功能与品牌清零验收
+# 历史脚本（本分支未附带） python verify_features.py .    # 44 项功能与品牌清零验收
 ```
 
 桌面壳入口 `apps/desktop/src/main.mjs`（见 `apps/desktop/package.json` 的 `main`），界面由 `apps/desktop/shell/` 构建，
@@ -220,3 +229,5 @@ python verify_features.py .    # 44 项功能与品牌清零验收
 
 规格见 `docs/SPEC.md`，功能对照表见 `FEATURES.md`，智能体手册见 `AGENTS.md`，
 模型密钥在 `models.json` 里自填、直连服务商。
+
+</details>

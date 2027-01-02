@@ -1,24 +1,28 @@
-<p align="center">
-  <img src="docs/logo-light.svg#gh-light-mode-only" alt="BobbyFilm" height="48">
-  <img src="docs/logo-dark.svg#gh-dark-mode-only" alt="BobbyFilm" height="48">
-</p>
-<p align="center">オープンソースの AI 動画エージェント。</p>
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh-CN.md">简体中文</a> |
-  <a href="README.zh-TW.md">繁體中文</a> |
-  <a href="README.ja.md">日本語</a>
-</p>
+<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>日本語</strong></p>
 
 <p align="center">
-  <a href="https://github.com/bobby663698/bobbyfilm"><img alt="Visit our website" src="docs/buttons/website.svg" /></a>
+  <img src="docs/site/showreel.svg" alt="BobbyFilm · AI と同じタイムラインで、一緒に動画を編集。" width="100%">
 </p>
 
-[![BobbyFilm：エージェントが動画を作るのを見守り、そのあと自分の手で直す](docs/bobbyfilm.webp)](https://github.com/bobby663698/bobbyfilm)
+<h2 align="center">AI と同じタイムラインで、一緒に動画を編集。</h2>
 
----
+<p align="center">
+  <a href="https://github.com/bobby663698/bobbyfilm/releases/latest"><strong>デスクトップ版 ↗</strong></a> &nbsp;·&nbsp; <a href="docs/bobbyfilm.webp">操作デモ</a> &nbsp;·&nbsp; <a href="https://github.com/bobby663698/bobbyfilm/releases">リリース一覧</a> &nbsp;·&nbsp; <a href="https://github.com/bobby663698/bobbyfilm/issues">問題を報告</a>
+</p>
 
-### 概要
+## 最初の編集を試す
+
+デスクトップ版に素材を読み込み、チャットで編集したい内容を伝えます。
+
+> 元の音声は残して。海岸の全景から灯台に切り替え、最後の灯りをあと 2 秒長く見せて。
+
+タイムラインでカットを再生し、長さと字幕を調整してからプレビューを書き出します。
+
+**R39 でローカルのラフカットを試す。** プロジェクトを開き、チャット欄で「执行 → 先出方案」を選びます。動画を選び、各カットの開始・終了時刻を確認してから追加します。「成果」で作業記録と変更履歴を確認できます。「我的智能体」には 5 部門と 13 種類のスキルがあります。自由記述の指示は下書きで確認してから送信できます。
+
+[開発ガイド](CONTRIBUTING.md) · [プロジェクト形式](plugins/film/SPEC.md) · [ライセンス](LICENSE)
+
+## 概要
 
 BobbyFilm は、どんなコーディングエージェントも動画エージェントに変えます。エージェントが作ったものは、エディターで何でも直せます。
 
@@ -28,9 +32,13 @@ BobbyFilm は、どんなコーディングエージェントも動画エージ�
 - **何でも指し示す。** クリップ、ある瞬間、タイムラインの一区間、画面の一点、字幕の一行、キャンバス上のカード。指して望みを伝えれば、エージェントはどこのことかを正確に理解します。
 - **手で直す。** ショットの中のどの要素も、移動・拡大縮小・回転でき、テキストの打ち直し、色・フォント・サイズの変更、アニメーションの追加も、単語単位までできます。タイムラインでは、クリップのトリミング・分割・並べ替え、速度・音量・フェードの調整、クロップ、カラーグレーディング、背景の切り抜き、字幕とナレーションの編集ができます。あなたの編集は同じファイルに保存され、エージェントはその上に作業を重ねます。
 
-### インストール
+## インストール
 
-**デスクトップ版。** [macOS 版または Windows 版をダウンロード](https://github.com/bobby663698/bobbyfilm/releases/latest)。必要なものは内蔵エージェントまですべて同梱。Claude Code や Codex をすでに使っているなら、そのまま組み合わせて使えます。
+**デスクトップ版**  [最新リリースを開く ↗](https://github.com/bobby663698/bobbyfilm/releases/latest)
+
+**Assets** からお使いのシステムに合うファイルを選びます。Windows x64 用は `bobbyfilm-Setup-x64.exe` です。他の環境についてはリリースごとの配布内容をご確認ください。
+
+> 利用できるモデルや書き出し機能は環境により異なります。外部サービスの料金と送信される素材は事前に確認してください。
 
 **手持ちのコーディングエージェント。** スキルを追加して（Node 22.2+ と ffmpeg が必要）、動画を頼みましょう。
 
@@ -40,7 +48,7 @@ bobbyfilm skill add bobby663698/bobbyfilm
 
 > 私の CLI のローンチ動画を、音楽付きで 20 秒で作って。
 
-### エディター
+## エディター
 
 どのエディターも同じ動画に取り組むための別々の方法で、どのエディターでもあなたとエージェントが一緒に作業します。BobbyFilm には 4 つのエディターが付属し、さまざまな人に向けた公式エディターをさらに開発中です。誰でもすぐ使えるシンプルなものから、望む人のためのプロ向けワークベンチまで。エディターはコミュニティのオープン標準に沿っているので、誰でも作って共有できます。
 
@@ -51,7 +59,7 @@ bobbyfilm skill add bobby663698/bobbyfilm
 
 4 つのエディターは 1 つのライブラリを共有します。自分の素材はフォルダで整理され、コピーではなくリンクで扱うので、移動しても見つけ直せます。その隣には、BobbyFilm の無料の音楽、効果音、声、ステッカーが並びます。
 
-### コミュニティ
+## コミュニティ
 
 コミュニティは、BobbyFilm に追加できるあらゆるもののためのオープン標準で、誰でも作って参加できます。
 
@@ -60,9 +68,9 @@ bobbyfilm skill add bobby663698/bobbyfilm
 - **アセット**は、音楽、効果音、トランジション、エフェクト、テキストスタイル、ステッカー、テンプレートです。
 - **サンプル**は、学んだりリミックスしたりできる完成済みのプロジェクトです。
 
-どれもただのフォルダです。BobbyFilm のコミュニティウィンドウから追加するか、自分で作りましょう。[プラグインを作る](plugins/README.md)、[スキルを書く](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/skills/)、[アセットを共有する](https://github.com/bobby663698/bobbyfilm/blob/main/docs/community/)、または完成した動画をサンプルとして共有し、[BobbyFilm コミュニティ](https://github.com/bobby663698/bobbyfilm/) に登録します。
+どれも通常のフォルダーです。コミュニティ画面から追加したり、自分で[プラグイン](plugins/README.md)や[スキル](skills/bobbyfilm/SKILL.md)を作成したりできます。初期設定ではこの端末だけに保存されます。共有ディレクトリに接続すると審査に提出できます。共有前に[作品の出典と許諾](docs/CREATOR_DIRECTORY.md)（中国語）をご確認ください。
 
-### 仕組み
+## 仕組み
 
 動画は `bobbyfilm.html` を含むフォルダです。中身はクリップを並べたトラックで、CSS でスタイルを付けます。
 
@@ -90,7 +98,7 @@ window.bobby = {
 
 **あなたの変更は消えません。** テキスト、色、位置、サイズなど、ショットの中を手で変更すると、BobbyFilm はそれをページのコードではなくクリップの `overrides` に保存します。エージェントがページを書き直しても、あなたの変更はそのまま適用されます。形式の全容は [SPEC.md](plugins/film/SPEC.md) にあります。
 
-### コントリビュート
+## コントリビュート
 
 ソースから BobbyFilm を動かしたり、プルリクエストを送ったりするには、[CONTRIBUTING.md](CONTRIBUTING.md) を読んでください。バグは「設定 → 開発者 → レポートをコピー」で得られるレポートを添えて [Issues](https://github.com/bobby663698/bobbyfilm/issues) へ、セキュリティの問題は [SECURITY.md](SECURITY.md) の手順で報告してください。
 

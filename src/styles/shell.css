@@ -15,8 +15,7 @@ button { cursor: pointer; }
              background: var(--bg-titlebar); border-bottom: 1px solid var(--frame-line); }
 .bf-brand { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 14px; letter-spacing: -.02em; }
 .bf-brand span:last-child { color: var(--accent); }
-.bf-brand-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
-                 background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 13px; }
+.bf-brand-mark { display: block; width: 22px; height: 22px; }
 .bf-topbar-divider { width: 1px; height: 18px; background: var(--frame-line); margin: 0 4px; }
 .bf-project-title { font-size: 13px; color: var(--text-muted); max-width: 220px;
                     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

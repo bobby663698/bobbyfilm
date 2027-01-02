@@ -9,20 +9,27 @@
   html, body { height: 100%; margin: 0; }
   body { display: grid; place-items: center; background: radial-gradient(circle at 24% 18%, #d3e6e2 0%, #e9e9eb 46%, #dcdce2 100%); color: #161619; font: 14px/1.5 -apple-system, system-ui, sans-serif; -webkit-app-region: drag; user-select: none; cursor: default; }
   @media (prefers-color-scheme: dark) { body { background: radial-gradient(circle at 24% 18%, #16322f 0%, #111114 46%, #1a1a20 100%); color: #ebebed; } }
-  #root { width: 100%; padding: 0 32px; box-sizing: border-box; }
-  h1 { font-size: 16px; font-weight: 650; letter-spacing: .01em; margin: 0 0 6px; }
-  p { margin: 0 0 16px; opacity: .62; }
+  #root { width: min(100%, 354px); padding: 0 32px; box-sizing: border-box; }
+  .identity { display: flex; align-items: center; gap: 13px; margin-bottom: 18px; }
+  h1 { font-size: 19px; font-weight: 650; letter-spacing: .01em; margin: 0 0 6px; }
+  p { margin: 0; opacity: .62; }
   .bar { position: relative; height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 12%, transparent); }
-  .bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 2px; background: #007d72; animation: slide 1.2s ease-in-out infinite; }
+  .bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 2px; background: linear-gradient(90deg,#08b391,#24b8cd); animation: slide 1.2s ease-in-out infinite; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
-  @media (prefers-reduced-motion: reduce) { .bar::after { animation-duration: 3.6s; } }
+  @media (prefers-reduced-motion: reduce) { .bar::after { width: 100%; animation: none; } }
 </style>
 </head>
 <body>
 <!-- The real first frame while Editor is starting: shown until the projects page takes over. -->
 <div id="root">
-  <h1 id="title">BobbyFilm</h1>
-  <p id="detail">正在启动…</p>
+  <div class="identity">
+    <svg width="46" height="46" viewBox="0 0 128 128" aria-hidden="true">
+      <rect width="128" height="128" rx="29" fill="#09171B"/>
+      <path fill="#50F0C2" d="M29 96V30Q29 21 38 21H68C86 21 98 31 98 45C98 53 94 59 87 63L79 68L55 53Q50 50 50 56V82Z"/>
+      <path fill="#4BDFFF" d="M31 102L91 65C99 69 103 75 103 83C103 98 91 107 73 107H39Q33 107 31 102Z"/>
+    </svg>
+    <div><h1 id="title">BobbyFilm</h1><p id="detail">正在启动…</p></div>
+  </div>
   <div class="bar" role="progressbar" aria-busy="true" aria-label="BobbyFilm"></div>
 </div>
 <script>

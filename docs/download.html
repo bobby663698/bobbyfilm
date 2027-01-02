@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071116">
+  <meta name="description" content="通过 GitHub Releases 获取 BobbyFilm，查看安装方法、文件校验和更新记录。">
+  <title>下载与历史版本 · BobbyFilm</title>
+  <link rel="icon" type="image/svg+xml" href="brand-mark.svg">
+  <link rel="stylesheet" href="site/project.css">
+
+</head>
+<body>
+  <header>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <nav aria-label="主导航">
+        <a href="index.html">项目首页</a>
+        <a href="workflow.html">剪辑流程</a>
+        <a href="download.html" aria-current="page">下载与版本</a>
+      </nav>
+      <a class="repo" href="https://github.com/bobby663698/bobbyfilm">GitHub <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+  </header>
+  <main>
+    <div class="shell">
+      <section class="intro">
+        <div class="label" lang="en">Downloads &amp; releases</div>
+        <h1>获取 BobbyFilm</h1>
+        <p>从 GitHub Releases 查看已发布版本、更新说明和安装文件。这里始终指向公开发行记录。</p>
+      </section>
+      <section class="install">
+        <div class="package">
+          <img alt="" src="brand-mark.svg" width="70" height="70">
+          <h2>Windows 桌面版</h2>
+          <p>在最新版本页展开 Assets。使用 64 位 Windows 时，选择 <code>bobbyfilm-Setup-x64.exe</code>。请以当期发布页列出的系统和文件为准。</p>
+          <div class="actions"><a class="btn" href="https://github.com/bobby663698/bobbyfilm/releases/latest">前往最新发行版 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a></div>
+          <a class="inline" href="https://github.com/bobby663698/bobbyfilm/releases">查看历史版本与更新记录 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
+        </div>
+        <div>
+          <h3>安装前常见问题</h3>
+          <details open>
+            <summary>安装包和 ZIP 有什么区别？</summary>
+            <p>首次使用优先选安装包。若发布页同时提供 Windows 便携包，可以完整解压后运行。GitHub 自动生成的 Source code 是源码，需要自行构建。</p>
+          </details>
+          <details>
+            <summary>如何确认文件下载完整？</summary>
+            <p>如果发布页附有 <code>SHA256SUMS.txt</code>，用 PowerShell 在下载目录运行 <code>Get-FileHash .\bobbyfilm-Setup-x64.exe</code>，核对同一版本、同一文件的完整哈希值。</p>
+          </details>
+          <details>
+            <summary>升级前要做什么？</summary>
+            <p>保存工程，备份项目文件夹和链接的外部素材，再退出应用。升级后先复查旧项目的媒体路径和时间线。</p>
+          </details>
+          <details>
+            <summary>能在其他系统上使用吗？</summary>
+            <p>请检查发行版的 Assets 是否提供对应平台的安装文件。开发者也可以阅读<a class="inline" href="https://github.com/bobby663698/bobbyfilm/blob/main/CONTRIBUTING.md">源码运行指南 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>。</p>
+          </details>
+        </div>
+      </section>
+      <section class="callout">
+        <div class="titlebar"><h2>装好以后，先剪四个镜头。</h2><a class="inline" href="workflow.html">试试分镜练习 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a></div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <a href="https://github.com/bobby663698/bobbyfilm/blob/main/LICENSE">MIT 许可证</a>
+      <div class="links">
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.md" lang="en">English</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.zh-TW.md" lang="zh-TW">繁體中文</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.ja.md" lang="ja">日本語</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/issues">反馈问题</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/SECURITY.md">安全报告</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

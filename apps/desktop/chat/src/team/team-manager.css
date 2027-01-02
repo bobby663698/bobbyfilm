@@ -1,0 +1,109 @@
+/* Uses the editor's theme tokens, scoped by the desktop chat layer. */
+.bf-team-manager {
+  -webkit-app-region: no-drag;
+  display: flex; flex-direction: column;
+  position: fixed; inset: 0; margin: auto; padding: 0;
+  width: min(810px, calc(100vw - 40px)); height: min(740px, calc(100dvh - 68px));
+  max-width: 100vw; max-height: 100dvh; pointer-events: auto;
+  border: 1px solid var(--border-strong); border-radius: 16px;
+  overflow: hidden; background: var(--bg-raised); color: var(--text);
+  font: 13px/1.5 var(--font-sans, sans-serif);
+  box-shadow: var(--shadow-lg);
+}
+.bf-team-manager:not([open]) { display: none }
+.bf-team-manager::backdrop { background: rgb(4 12 16 / .5); }
+.bf-team-manager * { box-sizing:border-box; }
+.bf-team-manager h2 { color: var(--text); font-size: 18px; font-weight: 600; margin:0; }
+.bf-team-manager strong { font-size: 14px; font-weight:600; }
+.bf-team-manager small { font-size:12px; color:var(--text-faint); overflow-wrap:anywhere; }
+.bf-team-manager p { font-size:13px; color:var(--text-muted); margin:3px 0; line-height:1.65; overflow-wrap:anywhere; }
+.bf-team-manager em { color:var(--warn); font-style:normal; font-size:12px; }
+.bf-team-manager svg { width:16px; height:16px; flex:none; stroke-width:1.75; vertical-align:middle; }
+.bf-team-manager small svg { margin-right:5px; display:inline; color:var(--accent); }
+.bf-team-manager button {
+  border:1px solid transparent; border-radius:8px; background:transparent; padding:0 9px;
+  min-height:32px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  font:inherit; color:var(--text-muted); gap:6px; cursor:pointer; white-space:nowrap; transition:background .15s;
+}
+.bf-team-manager button:hover:enabled { background:var(--bg-hover); color:var(--text); }
+.bf-team-manager button:disabled { opacity:.45; cursor:not-allowed; }
+.bf-team-manager :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.bf-team-manager .tm-primary { padding:0 13px; color:var(--on-accent); background:var(--accent); font-weight:600; }
+.bf-team-manager .tm-primary:hover:enabled { background:color-mix(in srgb,var(--accent) 86%,var(--text));color:var(--on-accent); }
+.bf-team-manager .tm-end { margin-inline-start:auto; }
+.bf-team-manager header, .bf-team-manager nav, .bf-team-manager .tm-bar, .bf-team-manager footer {
+  display:flex; align-items:center; padding:0 24px; gap:8px; flex:none;
+}
+.bf-team-manager header { min-height:65px; }
+.bf-team-manager header .tm-total { color:var(--text-faint); font-size:12px; margin-inline-start:5px; }
+.bf-team-manager nav { border-bottom:1px solid var(--border); gap:22px; }
+.bf-team-manager nav button { border-radius:0; padding:0 2px 9px; border-bottom:2px solid transparent; }
+.bf-team-manager nav button[aria-pressed="true"] { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
+.bf-team-manager nav .tm-end { font-size:12px; margin-bottom:8px; color:var(--text-muted); }
+.bf-team-manager .tm-bar { padding-block:13px; gap:4px; }
+.bf-team-manager .tm-query { flex:1; min-width:0; display:flex; align-items:center; gap:8px; margin-right:8px; background:var(--bg-field); border-radius:8px; padding:0 11px; color:var(--text-muted); }
+.bf-team-manager .tm-query input { background:none; height:34px; min-width:0; width:100%; color:var(--text); }
+.bf-team-manager .tm-query:focus-within { outline:1px solid var(--accent); }
+.bf-team-manager .tm-query input:focus-visible { outline:none; }
+.bf-team-manager .tm-alert { display:flex; align-items:center; gap:9px; padding:10px 24px; background:var(--bg-field); color:var(--accent); overflow-wrap:anywhere; max-height:100px; overflow:auto; }
+.bf-team-manager .tm-bad { color:var(--err); }
+.bf-team-manager .tm-content { min-height:0; flex:1; overflow:auto; overscroll-behavior:contain; padding:0 24px 12px; }
+.bf-team-manager article { padding:15px 0; display:flex; align-items:center; gap:14px; border-top:1px solid var(--border); }
+.bf-team-manager .tm-symbol { align-self:flex-start; margin-top:2px; flex:none; width:34px; height:34px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center; border-radius:10px; }
+.bf-team-manager .tm-symbol svg { width:18px; height:18px; }
+.bf-team-manager .tm-entry { flex:1; min-width:0; overflow-wrap:anywhere; }
+.bf-team-manager .tm-title { display:flex; align-items:center; gap:9px; }
+.bf-team-manager .tm-title button { min-height:23px; font-size:11px; border-radius:6px; padding:0 6px; gap:5px; color:var(--text-muted); }
+.bf-team-manager .tm-title button[aria-checked="true"] { color:var(--accent); }
+.bf-team-manager .tm-title i { width:6px; height:6px; background:currentColor; border-radius:100%; }
+.bf-team-manager .tm-actions { flex:none; display:flex; gap:4px; }
+.bf-team-manager .tm-actions button:last-child { border-color:var(--border-strong); color:var(--text); }
+.bf-team-manager .tm-actions svg { width:14px; height:14px; }
+.bf-team-manager .tm-entry p { margin:4px 0; }
+.bf-team-manager footer { border-top:1px solid var(--border); background:var(--bg-panel); min-height:58px; }
+.bf-team-manager footer span { font-size:12px; color:var(--text-faint); }
+.bf-team-manager .tm-form { padding:10px 0; display:flex; flex-direction:column; gap:15px; }
+.bf-team-manager .tm-form label { display:flex; flex-direction:column; gap:6px; font-weight:500; }
+.bf-team-manager .tm-name { display:flex; gap:20px; align-items:center; }
+.bf-team-manager .tm-name label:first-child { flex:1; min-width:0; }
+.bf-team-manager .tm-name .tm-checkbox { align-self:flex-end; min-height:36px; }
+.bf-team-manager .tm-form .tm-checkbox { flex-direction:row; align-items:center; gap:9px; cursor:pointer; }
+.bf-team-manager .tm-form .tm-checkbox span { min-width:0; overflow-wrap:anywhere; }
+.bf-team-manager .tm-checkbox small { display:block; }
+.bf-team-manager .tm-form input[type="checkbox"] { appearance:auto; width:15px; height:15px; flex:none; accent-color:var(--switch-on); cursor:pointer; }
+.bf-team-manager .tm-form input:disabled { cursor:default; opacity:.45; }
+.bf-team-manager .tm-form input:not([type="checkbox"]), .bf-team-manager .tm-form select, .bf-team-manager .tm-form textarea {
+  width:100%; min-width:0; padding:8px 10px; background:var(--bg-field); color:var(--text); font:inherit;
+  border:1px solid var(--border); border-radius:8px;
+}
+.bf-team-manager .tm-form select { appearance:auto; }
+.bf-team-manager .tm-form option { color:var(--text); background:var(--bg-raised); }
+.bf-team-manager .tm-form textarea { resize:vertical; min-height:67px; }
+.bf-team-manager .tm-pair { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.bf-team-manager .tm-pair label { min-width:0; }
+.bf-team-manager .tm-form p { font-size:12px; margin-top:-5px; }
+.bf-team-manager .tm-form fieldset { border:0; border-top:1px solid var(--border); padding:9px 0 0; margin:0; }
+.bf-team-manager .tm-form legend { color:var(--text); font-weight:600; padding-right:12px; }
+.bf-team-manager .tm-checks { display:flex; gap:20px; flex-wrap:wrap; padding:4px 0 14px; }
+.bf-team-manager .tm-skills { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; margin-bottom:12px; }
+.bf-team-manager .tm-skills label { border-radius:7px; padding:8px; }
+.bf-team-manager .tm-skills label:hover { background:var(--bg-hover); }
+.bf-team-manager .tm-skills label:has(input:checked) { background:var(--accent-soft); }
+@media (max-width:700px) {
+  .bf-team-manager { width:calc(100vw - 20px); height:calc(100dvh - 24px); }
+  .bf-team-manager header, .bf-team-manager nav, .bf-team-manager .tm-bar, .bf-team-manager footer, .bf-team-manager .tm-content { padding-inline:15px; }
+  .bf-team-manager .tm-skills { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bf-team-manager .tm-bar button span { display:none; }
+  .bf-team-manager .tm-bar button { padding:0 7px; }
+  .bf-team-manager .tm-actions { flex-direction:column; }
+  .bf-team-manager article { gap:9px; }
+}
+@media (max-width:500px) {
+  .bf-team-manager .tm-symbol { display:none; }
+  .bf-team-manager .tm-pair { grid-template-columns:1fr; }
+  .bf-team-manager .tm-query { margin-right:0; }
+  .bf-team-manager footer button { padding-inline:6px; }
+  .bf-team-manager .tm-checks { gap:8px; }
+  .bf-team-manager .tm-title { flex-wrap:wrap; gap:3px; }
+  .bf-team-manager .tm-actions button { min-height:34px; }
+}

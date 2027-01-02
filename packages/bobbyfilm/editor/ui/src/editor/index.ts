@@ -517,3 +517,5 @@ export { revealInLibrary } from '@/lib/library-reveal';
 export { frameUrl } from '@/lib/file-refs';
 
 export { useBeautyPresets, type BeautyPreset, type BeautyPresetsStore } from '@/lib/beauty-presets';
+
+export { bindTeamCut, checkTransfer, type TeamRequest, type TeamSource } from '../lib/team-cut';

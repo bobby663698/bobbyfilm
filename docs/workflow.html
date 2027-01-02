@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071116">
+  <meta name="description" content="用四个镜头体验从画布到时间线，再到审片的制作过程。">
+  <title>剪辑流程 · BobbyFilm</title>
+  <link rel="icon" type="image/svg+xml" href="brand-mark.svg">
+  <link rel="stylesheet" href="site/project.css">
+<script defer src="site/shots.js"></script>
+</head>
+<body>
+  <header>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <nav aria-label="主导航">
+        <a href="index.html">项目首页</a>
+        <a href="workflow.html" aria-current="page">剪辑流程</a>
+        <a href="download.html">下载与版本</a>
+      </nav>
+      <a class="repo" href="https://github.com/bobby663698/bobbyfilm">GitHub <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+  </header>
+  <main>
+    <div class="shell">
+      <section class="intro">
+        <div class="label" lang="en">A short film in four shots</div>
+        <h1>四个镜头，讲一座灯塔。</h1>
+        <p>选一个镜头，看看景别和字幕怎样改变叙事。这是可交互的分镜示意，打开桌面版就能用自己的素材来剪。</p>
+      </section>
+      <section class="flow" aria-label="分镜练习">
+        <div>
+          <div class="composer" data-shot="0">
+            <div class="take">
+              <img src="site/harbor.svg" alt="夕阳下，一座灯塔立在海边的山崖上。">
+              <output aria-live="polite">太阳快要落山了。</output>
+            </div>
+            <div class="info">
+              <span id="name">01　交代环境</span>
+              <b id="time">00:00 — 00:04</b>
+            </div>
+            <div role="group" aria-label="选择分镜" class="sequence">
+              <button type="button" aria-pressed="true" data-label="01　交代环境" data-time="00:00 — 00:04" data-line="太阳快要落山了。">01 远景</button>
+              <button type="button" aria-pressed="false" data-label="02　靠近海面" data-time="00:04 — 00:07" data-line="最后一艘船还在海上。">02 日落</button>
+              <button type="button" aria-pressed="false" data-label="03　给出回应" data-time="00:07 — 00:10" data-line="岸上的灯，亮了。">03 塔灯</button>
+              <button type="button" aria-pressed="false" data-label="04　回到全景" data-time="00:10 — 00:15" data-line="今夜，它还在这里等。">04 暮色</button>
+            </div>
+          </div>
+          <noscript><p>启用 JavaScript 即可切换示例镜头。</p></noscript>
+        </div>
+        <ol>
+          <li id="plan"><span class="num">01</span><div><h3>在画布上安排顺序</h3><p>把海岸全景、日落和灯塔放在一起。先让观众知道身在何处，再把视线引向远处的灯光。</p></div></li>
+          <li id="edit"><span class="num">02</span><div><h3>在时间线上调节停留</h3><p>先看一遍粗剪，再试着让最后一个镜头多留两秒。选中字幕，避开灯塔和海面上的反光。</p></div></li>
+          <li id="check"><span class="num">03</span><div><h3>回看剪口，导出一版</h3><p>从镜头切换前一秒开始播放，检查画面和声音。若字幕消失得太快，拖长它的时段，再检查一次。</p></div></li>
+        </ol>
+      </section>
+      <section class="callout">
+        <div class="titlebar">
+          <h2>换成你的素材试试</h2>
+          <a class="btn" href="download.html">获取桌面版 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a>
+        </div>
+        <p>使用外部智能体或生成服务前，先检查所选模型、可能发送的素材和费用。具体功能以安装版本和本机配置为准。</p>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <a href="https://github.com/bobby663698/bobbyfilm/blob/main/LICENSE">MIT 许可证</a>
+      <div class="links">
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.md" lang="en">English</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.zh-TW.md" lang="zh-TW">繁體中文</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.ja.md" lang="ja">日本語</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/issues">反馈问题</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/SECURITY.md">安全报告</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

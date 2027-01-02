@@ -5,10 +5,11 @@
  * and writes the same file as it is, nothing taught. A project's subtitles from before (its voices' transcripts, shown
  * by the style in `.bobbyfilm/subtitles.json`) become one here: the lines as the film plays them, the style as CSS.
  */
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { CLIPS_NOTE, SPEECH_NOTE, SUBTITLE_LAYOUT_NOTE, subtitleLayout, subtitleLayoutNote, clipsNote, cueEscape, cuePlain, madeOfSpeech, readVtt, speechClips, speechNote, timedText, untouchedSpeech, vttTime, writeVtt } from '../lib/captions.mjs';
-import { writeAtomic } from 'bobbyfilm/kernel/server/atomic';
+import { removeFile, tempPath, toldPlaced, toldWrite, writeAtomic, writingSession } from 'bobbyfilm/kernel/server/atomic';
+import { publishCaption } from './movie-pair.mjs';
 import { CONNECT_TRANSLATOR, filmCaptions, readSubtitleStyle } from './captions.mjs';
 import { editProjectFilm, readProjectFilm } from './film.mjs';
 import { FILM_SUBTITLE_DEFAULT, filmSubtitlePieces, filmSubtitleShown, isFilmSubtitleLanguage, subtitleStyleVtt } from './film-subtitle.mjs';
@@ -21,10 +22,14 @@ import { editorWrote } from './person-edits.mjs';
 /** Where Editor puts a caption track's file it makes. */
 export const CAPTIONS_FOLDER = 'captions';
 
+function captionPath(/** @type {string} */ root, /** @type {string} */ src) {
+  try { return inside(root, src); } catch (e) { throw e instanceof FileError ? new HttpError(400, e.message) : e; }
+}
+
 /** The file of a caption track, inside the project: a WebVTT file (`.vtt`), never in Editor's own folder. */
 function captionFile(/** @type {string} */ root, /** @type {unknown} */ src) {
   if (typeof src !== 'string' || !/\.vtt$/i.test(src)) throw new HttpError(400, 'a caption track is a WebVTT file: captions/….vtt');
-  try { return inside(root, src); } catch (e) { throw e instanceof FileError ? new HttpError(400, e.message) : e; }
+  return captionPath(root, src);
 }
 
 /**
@@ -101,11 +106,7 @@ export async function captionTrackRoutes(req, res, root, rest, url, { translate 
     const { name, text } = /** @type {{ name?: unknown, text?: unknown }} */ (await readJson(req));
     const made = importedVtt(typeof text === 'string' ? text : '');
     if (made == null) throw new HttpError(400, 'This is not a WebVTT or SRT file with captions in it.');
-    const src = await freeSrc(root, name);
-    const file = captionFile(root, src);
-    await mkdir(dirname(file), { recursive: true });
-    await writeAtomic(file, made);
-    json(res, 200, { src, text: made });
+    json(res, 200, await createTrack(root, name, made));
     return true;
   }
   if (rest === 'caption-tracks/sync' && req.method === 'POST') {
@@ -137,7 +138,7 @@ export async function captionTrackRoutes(req, res, root, rest, url, { translate 
       throw new HttpError(502, String(/** @type {Error} */ (e)?.message ?? e));
     }
     if (!Array.isArray(got) || got.length !== lines.length || got.some((x) => typeof x !== 'string')) throw new HttpError(502, 'The translation came back with the wrong number of lines; nothing was kept. Try again.');
-    const out = await freeSrc(root, typeof name === 'string' && name.trim() ? name : `${String(src ?? 'captions').replace(/^.*\//, '').replace(/\.vtt$/i, '')}.${language}`);
+    const out = typeof name === 'string' && name.trim() ? name : `${String(src ?? 'captions').replace(/^.*\//, '').replace(/\.vtt$/i, '')}.${language}`;
     /* the same cues, at the same times and places, in the same look: only the words are the other language's, and they
        are no longer Editor's words of what is said (a translation is not made again of the speech) */
     const notes = vtt.notes.filter((n) => !n.startsWith(SPEECH_NOTE) && !n.startsWith(CLIPS_NOTE));
@@ -147,10 +148,7 @@ export async function captionTrackRoutes(req, res, root, rest, url, { translate 
       const words = got[i].trim();
       return { ...c, text: !words ? c.text : timed(c.text) ? timedText(words, c.start, c.end) : cueEscape(words) };
     }) });
-    const file = captionFile(root, out);
-    await mkdir(dirname(file), { recursive: true });
-    await writeAtomic(file, made);
-    json(res, 200, { src: out, text: made });
+    json(res, 200, await createTrack(root, out, made));
     return true;
   }
   return false;
@@ -171,12 +169,39 @@ export function importedVtt(text) {
   return srt ? writeVtt({ ...vtt, cues: vtt.cues.map((c, i) => ({ ...c, id: `c${i + 1}`, text: c.text.replace(/\{\\[^}]*\}/g, '').trim() })) }) : body;
 }
 
-/** A caption track's file not taken yet: captions/<name>.vtt, a number added when that one is. @param {string} root @param {unknown} name */
-async function freeSrc(root, name) {
+/**
+ * Stage the complete WebVTT once. The folder listing only skips known names. The exclusive link
+ * (or exclusive copy on volumes without hard links) decides who owns a name, even across processes.
+ * @param {string} root @param {unknown} name @param {string} text
+ */
+async function createTrack(root, name, text) {
   const base = (typeof name === 'string' && name.trim() ? name.trim() : 'captions').replace(/[\\/:*?"<>|]+|^\.+/g, '-').slice(0, 60);
-  let src = `${CAPTIONS_FOLDER}/${base}.vtt`;
-  for (let n = 2; await readFile(join(root, src)).then(() => true, () => false); n++) src = `${CAPTIONS_FOLDER}/${base}-${n}.vtt`;
-  return src;
+  const dir = captionPath(root, CAPTIONS_FOLDER);
+  await mkdir(dir, { recursive: true });
+  const taken = new Set(await readdir(dir));
+  const bytes = Buffer.from(text);
+  const session = writingSession();
+  const part = tempPath(join(dir, '.captions'));
+  const handle = await open(part, 'wx');
+  try {
+    try { await handle.writeFile(bytes); } finally { await handle.close(); }
+    for (let n = 1; ; n++) {
+      const filename = base + (n === 1 ? '' : '-' + n) + '.vtt';
+      if (taken.has(filename)) continue;
+      const src = CAPTIONS_FOLDER + '/' + filename;
+      const file = captionFile(root, src);
+      await toldWrite(file, bytes, { follows: false, ...(session ? { session } : {}) });
+      try { await publishCaption(part, file); }
+      catch (e) {
+        if (/** @type {NodeJS.ErrnoException} */ (e).code === 'EEXIST') continue;
+        throw e;
+      }
+      await toldPlaced(file);
+      return { src, text };
+    }
+  } finally {
+    await removeFile(part, { force: true });
+  }
 }
 
 /** Clip ids asked for: a list of strings, else null (all of them). @param {unknown} v */
@@ -204,12 +229,7 @@ async function speechVtt(root, clips = null) {
  * @param {string} root @param {unknown} name @param {readonly string[] | null} [clips]
  */
 async function subtitlesTrack(root, name, clips = null) {
-  const src = await freeSrc(root, name);
-  const text = await speechVtt(root, clips);
-  const file = captionFile(root, src);
-  await mkdir(dirname(file), { recursive: true });
-  await writeAtomic(file, text);
-  return { src, text };
+  return createTrack(root, name, await speechVtt(root, clips));
 }
 
 /**

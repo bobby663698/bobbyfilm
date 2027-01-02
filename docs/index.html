@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071116">
+  <meta name="description" content="用画布安排分镜，在时间线上与智能体一起剪辑、调色、添加字幕，审片后导出视频。">
+  <title>BobbyFilm · 开源 AI 视频编辑器</title>
+  <link rel="icon" type="image/svg+xml" href="brand-mark.svg">
+  <link rel="stylesheet" href="site/project.css">
+
+</head>
+<body>
+  <header>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <nav aria-label="主导航">
+        <a href="index.html" aria-current="page">项目首页</a>
+        <a href="workflow.html">剪辑流程</a>
+        <a href="download.html">下载与版本</a>
+      </nav>
+      <a class="repo" href="https://github.com/bobby663698/bobbyfilm">GitHub <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="scene"></div>
+      <div class="shell">
+        <div class="label" lang="en">Open source video editor</div>
+        <h1>故事由你讲，<br><span>和 AI 一起剪。</span></h1>
+        <p>在 BobbyFilm 里，把素材交给智能体粗剪。<br>在同一条时间线上，亲手定下每个剪口。</p>
+        <div class="actions">
+          <a class="btn" href="download.html">获取桌面版 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a>
+          <a class="btn ghost" href="workflow.html">看剪辑流程 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></a>
+        </div>
+      </div>
+    </section>
+    <div class="shell">
+      <div class="rod">
+        <a href="workflow.html#plan"><span class="num">01</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg><b>画布分镜</b><small>把零散的素材排成一个故事。</small></a>
+        <a href="workflow.html#edit"><span class="num">02</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg><b>时间线精剪</b><small>按镜头调节节奏、字幕和声音。</small></a>
+        <a href="workflow.html#check"><span class="num">03</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg><b>审片与导出</b><small>标出问题位置，确认后再导出。</small></a>
+      </div>
+      <section class="block split">
+        <div class="description">
+          <div class="label" lang="en">Inside BobbyFilm</div>
+          <h2>想改哪里，<br>就指给它看。</h2>
+          <p>选中一段画面或一句字幕，在对话里说出修改要求。想把某一帧多留半秒？直接拖动片段边缘，再播放一次。</p>
+          <a class="inline" href="bobbyfilm.webp">打开完整操作演示 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </div>
+        <a class="showcase" href="bobbyfilm.webp" aria-label="查看 BobbyFilm 编辑器操作演示">
+          <img src="bobbyfilm.webp" width="1600" height="900" alt="BobbyFilm 编辑器中的素材、预览画面、时间线和智能体对话栏" loading="lazy">
+        </a>
+      </section>
+      <section class="block guides">
+        <div class="titlebar">
+          <h2>从这里开始</h2>
+          <a class="inline" href="https://github.com/bobby663698/bobbyfilm">在 GitHub 查看源码 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+        </div>
+        <div class="guide">
+          <a href="https://github.com/bobby663698/bobbyfilm/blob/main/docs/MODELS.md"><h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg> 连接模型</h3><p>查看自有模型和本地智能体的接入方式，按需配置服务。</p></a>
+          <a href="https://github.com/bobby663698/bobbyfilm/blob/main/docs/EXPORT.md"><h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="M12 21c-3-2-6-3-10-3V3c5 0 8 1 10 3 2-2 5-3 10-3v15c-4 0-7 1-10 3ZM12 6v15"/></svg> 导出指南</h3><p>了解画幅、帧率和渲染选项，找到导出的成片。</p></a>
+          <a href="https://github.com/bobby663698/bobbyfilm/blob/main/CONTRIBUTING.md"><h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"/></svg> 参与开发</h3><p>了解如何运行源码、提交修改和反馈问题。</p></a>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div class="shell">
+      <a href="index.html" class="brand"><img src="brand-mark.svg" width="35" height="35" alt="">BobbyFilm</a>
+      <a href="https://github.com/bobby663698/bobbyfilm/blob/main/LICENSE">MIT 许可证</a>
+      <div class="links">
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.md" lang="en">English</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.zh-TW.md" lang="zh-TW">繁體中文</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/README.ja.md" lang="ja">日本語</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/issues">反馈问题</a>
+        <a href="https://github.com/bobby663698/bobbyfilm/blob/main/SECURITY.md">安全报告</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1261,6 +1261,14 @@ export default (editor) => {
        multicam/anim/perf/version/assist/...). They never write a film; a caller that needs an edit passes returned
        ops to the ordinary edit route. The name is validated inside the bridge; unknown names are refused. */
     'GET /projects/:project/capabilities': async () => ({ names: capabilityNames() }),
+    // A separate, read-only view of the file on disk, independent of the chat and the pending edit model.
+    'GET /projects/:project/team-check': async ({ params }) => {
+      const saved = await readProjectFilm(await root(params.project));
+      return { rev:saved.rev, problems:saved.problems, tracks:(saved.value?.tracks ?? []).map(track=>({
+        captions:track.captions?.src, locked:!!track.locked,
+        clips:track.clips.map(clip=>({src:clip.src, at:clip.at ?? 0, time:clip.time})),
+      })) };
+    },
     'GET /projects/:project/capability/clips': async ({ params }) => {
       const now = await readProjectFilm(await root(params.project));
       return { rev: now.rev, clips: now.value ? clipsOf(now.value) : [], applyable: APPLYABLE };

@@ -469,7 +469,11 @@ export function DesktopHeader({ frame, navigation, menu, home = false, children 
         sidebar.showPreview();
         sidebar.focusFirst();
       }}>
-      <span className={tabStyles.cornerIcon} aria-hidden />
+      <svg className={tabStyles.cornerIcon} width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+        <rect x="1.75" y="3.25" width="16.5" height="13.5" rx="2.75" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M7 3.75V16.25" stroke="currentColor" strokeWidth="1.5" />
+        <path className={tabStyles.cornerArrow} d="M11.5 7.25 14.25 10 11.5 12.75" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </button>
     </Tooltip>
     <SideSteps disabled={frame.layoutEditing} className={tabStyles.steps} style={stepsPlace} />

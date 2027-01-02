@@ -223,6 +223,10 @@ export async function analyzeRequest(editor,root,req,res) {
   running++;
   try {
     return await autoShots(editor,root,request,AbortSignal.any([controller.signal,AbortSignal.timeout(600000)]));
+  } catch (error) {
+    // A client that pressed Stop has already closed the response.
+    if (controller.signal.aborted && res.destroyed) return { cancelled:true };
+    throw error;
   } finally {
     running--;
     res.off('close',cancel);

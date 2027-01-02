@@ -6,6 +6,7 @@
  * (its undo steps forgotten, the files read again).
  */
 import * as React from 'react';
+import { ListChecks } from 'lucide-react';
 import { projectEvents } from '@/api';
 import { editorHost } from '@/lib/host';
 import { openProject } from '@/lib/navigate';
@@ -51,7 +52,21 @@ export function useHistoryWindow(projectId: string, { available, projectName, on
     void settleWorkbenches();
     setOpen((v) => !v);
   }, []);
-  const button = available ? <ProjectHistoryButton open={open} onClick={toggle} className={className} /> : null;
+  React.useEffect(() => {
+    const show = (event: Event) => {
+      if (available && (event as CustomEvent).detail === projectId) {
+        void settleWorkbenches();
+        setOpen(true);
+      }
+    };
+    window.addEventListener('bf-team-history', show);
+    return () => window.removeEventListener('bf-team-history', show);
+  }, [projectId, available]);
+  const button = available ? <>
+    {'bobbyfilmDesktop' in window && <button type="button" title="工作成果" aria-label="工作成果" className={className}
+      onClick={() => window.dispatchEvent(new CustomEvent('bf-team-records', { detail: projectId }))}><ListChecks size={16}/></button>}
+    <ProjectHistoryButton open={open} onClick={toggle} className={className} />
+  </> : null;
   const over = (
     <ProjectHistoryControls projectId={projectId} projectName={projectName} history={history} open={open && available}
       onClose={() => setOpen(false)}

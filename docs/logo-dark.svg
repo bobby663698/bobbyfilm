@@ -1,10 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="420" height="88" viewBox="0 0 420 88" role="img" aria-label="BobbyFilm"><title>BobbyFilm</title>
-  <g fill="#ffffff">
-    <rect x="6" y="18" width="52" height="52" rx="11"/>
-    <rect x="16" y="27" width="9" height="9" rx="2" fill="#fff" opacity=".92"/>
-    <rect x="38" y="27" width="9" height="9" rx="2" fill="#fff" opacity=".92"/>
-    <rect x="16" y="52" width="9" height="9" rx="2" fill="#fff" opacity=".92"/>
-    <rect x="38" y="52" width="9" height="9" rx="2" fill="#fff" opacity=".92"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="88" viewBox="0 0 360 88" role="img" aria-label="BobbyFilm">
+  <title>BobbyFilm</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#163438"/><stop offset=".65" stop-color="#09171B"/><stop offset="1" stop-color="#071115"/>
+    </linearGradient>
+    <linearGradient id="in" x1=".9" y1="0" x2="0" y2="1">
+      <stop stop-color="#9AFFD9"/><stop offset=".48" stop-color="#50F0C2"/><stop offset="1" stop-color="#1CCFAB"/>
+    </linearGradient>
+    <linearGradient id="out" x1="1" y1=".75" x2="0" y2=".75">
+      <stop stop-color="#73EDFF"/><stop offset=".56" stop-color="#4BDFFF"/><stop offset="1" stop-color="#1499CF"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(6 6) scale(.59375)">
+  <rect x="1" y="1" width="126" height="126" rx="29" fill="url(#tile)" stroke="#406262" stroke-width="1.5"/>
+  <path fill="url(#in)" d="M29 96V30Q29 21 38 21H68C86 21 98 31 98 45C98 53 94 59 87 63L79 68L55 53Q50 50 50 56V82Z"/>
+  <path fill="url(#out)" d="M31 102L91 65C99 69 103 75 103 83C103 98 91 107 73 107H39Q33 107 31 102Z"/>
   </g>
-  <text x="74" y="60" font-family="'Arial Black','Helvetica Neue',Arial,sans-serif" font-size="42" font-weight="900" letter-spacing="-1.5" fill="#ffffff">BobbyFilm</text>
+  <text x="101" y="61" textLength="243" lengthAdjust="spacingAndGlyphs" font-family="Inter,Segoe UI,Helvetica Neue,Arial,sans-serif" font-size="49" font-weight="700" letter-spacing="-1.9" fill="#F6FBFC">BobbyFilm</text>
 </svg>

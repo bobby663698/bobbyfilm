@@ -56,6 +56,7 @@ import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/cl
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
 import { placeMedia, type SourceChoice } from '../lib/media-place';
+import { bindTeamCut, checkTransfer, type TeamSource, type TeamRequest } from 'bobbyfilm/editor';
 import { draftVtt } from '../lib/canvas-captions';
 import { canvasSequence } from '../lib/canvas-sequence';
 import { LibraryTrial, type TemplatePreviewState } from './library/LibraryTrial';
@@ -1077,7 +1078,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
    */
   const filmEdit = film.edit;
   const filmRecord = film.record;
-  const edit = React.useCallback(async (ops: Op[], label?: string, quiet?: boolean, outside?: OutsideStep, strictBase?: string): Promise<string | null> => {
+  const edit = React.useCallback(async (ops: Op[], label?: string, quiet?: boolean, outside?: OutsideStep, strictBase?: string, committed?: (rev:string)=>void): Promise<string | null> => {
     stageControl.current?.flushPending();
     /* a text of the library put in without a box of its own would be laid out over the whole picture, its words in
        the middle of an empty page as big as the frame: it gets its catalog shape's box (libraryBox) */
@@ -1093,7 +1094,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     /* the caption tracks' cues are clips of the timeline (lib/caption-blocks): what an edit does to them is written to
        their files first, and is one undo step with what it does to bobbyfilm.html */
     const current = filmRef.current;
-    if (!current || outside || !current.tracks.some((tr) => tr.captions)) return filmEdit(ops, label, quiet, outside, strictBase);
+    if (!current || outside || !current.tracks.some((tr) => tr.captions)) return filmEdit(ops, label, quiet, outside, strictBase, committed);
     const split = cueEditOf(current as never, ops, (src) => captionTrackNow(projectId, src), copiedClips.get()?.cues ?? NO_CUES);
     if (!split) return t('plugin.cut.captionTrack.onlyCues');
     if (strictBase !== undefined && !split.ops.length) return t('plugin.cut.timeline.dropNotClip');
@@ -1114,7 +1115,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       followSelection();
       return null;
     }
-    const why = await filmEdit(filmOps, label, quiet, cues ?? undefined, strictBase);
+    const why = await filmEdit(filmOps, label, quiet, cues ?? undefined, strictBase, committed);
     if (why && cues) await cues.undo();
     if (!why) followSelection();
     return why;
@@ -2180,7 +2181,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [planMedia, edit, pause, seek, t, toast, sayOtherSounds]);
   /* A canvas transfer is one edit: missing files or a locked destination must not leave a partial sequence. */
   const sendingFromCanvas = React.useRef(false);
-  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean, ranges?: Parameters<typeof canvasSequence>[3], after?: 'captions', english?: Parameters<typeof draftVtt>[1]) => {
+  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean, ranges?: Parameters<typeof canvasSequence>[3], after?: 'captions', english?: Parameters<typeof draftVtt>[1], background = false, team = false) => {
     if (sendingFromCanvas.current) return;
     if (!count || list.length !== count || list.some(file => file.link?.missing)) { toast.show(t('plugin.cut.timeline.dropNotClip')); return; }
     const { film: current, rev } = film;
@@ -2210,6 +2211,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         : t(plan.error === 'locked' ? 'plugin.cut.timeline.trackLocked' : 'plugin.cut.timeline.dropNotClip'));
       return;
     }
+    let createdCaptions: string | undefined;
     sendingFromCanvas.current = true;
     try {
       if (english) {
@@ -2224,19 +2226,28 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
         }).catch(()=>null);
         const body = await res?.json().catch(()=>null);
         if (!res?.ok || !body?.src || current !== filmRef.current) {
+          if (team && body?.src) throw Error('工程已改变，未追加片段。字幕草稿保留在 '+body.src+'。');
           toast.show(body?.error ?? t('plugin.cut.timeline.editFail'));
           return;
         }
+        createdCaptions = body.src;
         // Insert captions last so the new top track cannot shift destination indices.
         plan.ops.push({ op:'captions', at:0, captions:{ src:body.src, kind:'captions', label } });
       }
-      const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop', true, undefined, rev);
-      if (failed) { toast.show(failed); return; }
+      let committedRev = '';
+      const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop', true, undefined, rev, value => { committedRev = value; });
+      if (failed) {
+        toast.show(failed);
+        if (team && createdCaptions) throw Error('时间线提交失败，请核对独立字幕草稿 '+createdCaptions+'。');
+        return;
+      }
       sayOtherSounds(list);
       if (!show) { toast.show(t('plugin.cut.canvas.added')); return; }
       toast.show(t('plugin.cut.canvas.cut.sent').replace('{n}', String(list.length)));
       if (after === 'captions') openTool.current(after);
-      else showWorkbench('cut');
+      else if (!background) showWorkbench('cut');
+      const first = plan.ops.find(op=>op.op==='insert');
+      return { rev: committedRev, at: first?.op === 'insert' && typeof first.at === 'number' ? first.at : 0, captions: createdCaptions };
     } finally { sendingFromCanvas.current = false; }
   }, [edit, film.film, film.rev, language, planMedia, projectId, sayOtherSounds, t, toast]); // eslint-disable-line react-hooks/exhaustive-deps
   /*
@@ -5937,6 +5948,34 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   const forShell = React.useRef({ sendFromCanvas, listing });
   const openTool = React.useRef<(tool: 'captions' | 'review' | 'export') => void>(() => {});
   forShell.current = { sendFromCanvas, listing };
+  React.useEffect(() => {
+    if (!inFront) return;
+    const state = () => {
+      if (!inFrontRef.current || !film.rev || !film.film || film.film !== filmRef.current || !listing) throw Error('工程或素材仍在读取，请稍后再试。');
+      const sources: TeamSource[] = listing.files.filter(f=>f.kind==='video').map(f=>({
+        path:f.path, size:f.size, mtimeMs:f.mtimeMs, durationMs:f.durationMs, missing:!!f.link?.missing,
+      }));
+      return { rev:film.rev, sources };
+    };
+    return bindTeamCut(projectId,{
+      state,
+      seek(seconds) {
+        if (!inFrontRef.current || !Number.isFinite(seconds)) return;
+        showWorkbench('cut'); pause(); seek(seconds*1000);
+      },
+      async append(req:TeamRequest) {
+        const current=state();
+        checkTransfer(req,current.rev,current.sources);
+        const list=req.shots.map(s=>listing!.files.find(f=>f.path===s.path)!);
+        const draft=req.captions ? req.shots.map((s,i)=>({
+          path:s.path, mtimeMs:list[i]!.mtimeMs,start:s.start,end:s.end,words:s.words!,
+        })) : undefined;
+        const result=await sendFromCanvas(list,list.length,true,req.shots.map(s=>({start:s.start,end:s.end})),undefined,draft,!req.follow,true);
+        if (!result) throw Error('时间线未写入。请检查锁轨、素材时长和工程版本。');
+        return result;
+      },
+    });
+  },[projectId,inFront,listing,film.rev,film.film,sendFromCanvas,showWorkbench,pause,seek]);
   /* what others put in the film (bobbyfilm/editor addTo: the canvas's file, or its cut, then the film shown), by path;
      the links to the film it shows (lib/links: a clip, a moment, a stretch, as the app's commands they stand for); and
      the app's commands that are the edit's (bobbyfilm/editor onCommand) */

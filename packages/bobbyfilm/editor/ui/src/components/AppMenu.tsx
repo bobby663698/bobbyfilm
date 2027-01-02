@@ -10,7 +10,7 @@
  * used then). What they saved is the Community's (its Saved).
  */
 import React from 'react';
-import { Check, ChevronRight, ChevronsUpDown, LogIn, LogOut, MessageSquare, Plus, Settings2, Star, UserRound, Users, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronsUpDown, LogIn, LogOut, MessageSquare, Plus, Settings2, Star, UserRound, Users, X } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { useClickOpen } from '@/lib/click-open';
 import { editorHost } from '@/lib/host';
@@ -49,11 +49,12 @@ function AccountMark({ sidebar }: { sidebar: boolean }) {
   const picture = profile?.avatar ?? own?.profile?.avatar;
   const avatar = name || picture
     ? <Avatar src={picture} name={name ?? ''} size={sidebar ? 28 : 24} />
-    : <UserRound size={sidebar ? 16 : 14} aria-hidden />;
+    : sidebar ? <BrandLogo size={28} /> : <UserRound size={14} aria-hidden />;
   if (!sidebar) return avatar;
   return <>
     <span className={styles.sidebarAvatar}>{avatar}</span>
     <span className={styles.sidebarName}>{name || t('settings.account.local')}</span>
+    <ChevronDown className={styles.sidebarDisclosure} size={15} strokeWidth={2} aria-hidden />
   </>;
 }
 

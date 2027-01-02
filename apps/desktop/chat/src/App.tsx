@@ -18,6 +18,10 @@ import { chatReferencesText, toChatQuoteItems, withChatReferences, type ChatQuot
 import { ConversationMenuProvider, type ConversationTarget } from '@/components/ConversationMenu';
 import type { ProjectVersion } from '@/components/project-version';
 import { ProjectStarters } from '@/components/ProjectStarters';
+import { UsersRound as TeamIcon } from 'lucide-react';
+import { TeamDesk, type DeskHandle } from './team/TeamDesk';
+import { getRoles, skillTitle } from './team/registry';
+import { mention } from './team/dispatch';
 import { HomeChat } from '@/components/HomeChat';
 import { AttachmentPreview, type AttachmentPreviewItem } from '@/components/AttachmentPreview';
 import { ModelPopover } from '@/components/ModelPopover';
@@ -230,6 +234,8 @@ const noPlacementChange = () => () => {};
 function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { project: Project; banners: React.ReactNode; selection: ReferenceSelection | null; assetsOpen: boolean; assetsOverlay: boolean }) {
   const t = useT();
   const projectKey = project.path;
+  const desk = React.useRef<DeskHandle>(null);
+  const [teamPanel, setTeamPanel] = React.useState(false);
 
   /* ── sessions: the one list of the project's record (lib/chat-store), never a copy of it here, which a change
      made from would write over conversations it did not have ── */
@@ -376,6 +382,8 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     return { agent: isAgentId(id) ? AGENT_DEFINITIONS[id].name : id === 'byok' ? t('composer.agentOwnKey') : 'BobbyFilm', ...(mark ? { mark } : {}) };
   }, [t]);
   const agentPrefs = conversationPrefs(la.prefs, overrides?.agentPrefs);
+  const teamOptions = agentOptions({ ...la, prefs: agentPrefs }, agent);
+  const teamModel = agentModelSummary(teamOptions, effectivePrefs(agentPrefs, agent, la.roster, teamOptions)).model;
   /** the agent or an option changed in the menu: kept on this conversation, once it has said something (a new one
       takes the pick); not a use of it, so it keeps its place in the list */
   const keepOnSession = React.useCallback((patch: (s: ProjectSessionItem) => Partial<ProjectSessionItem>) => {
@@ -1257,6 +1265,20 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
   function submitWithQuotes(quoteDraftItems: readonly ChatQuoteDraftItem[]): boolean {
     const chatQuotes = toChatQuoteItems(quoteDraftItems);
     const draftText = latestDraft.current;
+    const request = mention(draftText, getRoles());
+    if (request) {
+      if (!chatRestored || !desk.current) return false;
+      if (chatQuotes.length || followUpRefs.length || pendingDrops.current.size) {
+        setFollowUpError('部门任务只接收文字。请先移除附件、引用和技能，再从执行面板选择工程素材。');
+        return false;
+      }
+      if (!desk.current.open(request.id, request.text)) return false;
+      latestDraft.current = '';
+      composerRef.current?.clear();
+      setFollowUp('');
+      setFollowUpError(null);
+      return true;
+    }
     if ((!draftText.trim() && !chatQuotes.length) || !chatRestored || !navigator.onLine) return false;
     if (pendingDrops.current.size) { setFollowUpError(t('composer.filesPending')); return false; }
     const attached = attachmentsInText(composerFiles.files, followUpRefs);
@@ -1345,7 +1367,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
     || !nativeRecovery || shownSessionItem?.agentSessions?.[agent]);
   const stopLabel = t('composer.stopTask');
   const sendLabel = t(continuing ? 'composer.continueTask' : 'project.sendFollowUp');
-  const canSend = followUpFilled && chatRestored && online;
+  const canSend = followUpFilled && chatRestored && (online || !!mention(followUp, getRoles()));
   const continueTask = () => {
     if (!asset || !canContinue || resumeRequests.current.has(asset.id)) return;
     const restart = () => {
@@ -1676,6 +1698,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
               {addItem(<Paperclip aria-hidden />, t('project.addAttachment'), () => attachInputRef.current?.click(), attachKeys)}
               {app.pickFolder ? addItem(<Folder aria-hidden />, t('project.addFolder'), () => void attachFolder()) : null}
               <div role="separator" className="bf-menu-sep" />
+              {addItem(<TeamIcon aria-hidden />, '指派剪辑团队', () => desk.current?.open(), '@部门')}
               {addItem(<BookOpenText aria-hidden />, t('project.addSkillRef'), () => typeTrigger('/'), '/')}
             </div>
           </Popover>
@@ -1806,7 +1829,19 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
                   onPinSession={onPinSession}
                   onArchiveSession={onArchiveSession}
                 />, managerSlot.node)}
-                <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                <TeamDesk ref={desk} session={sessionId} project={project} agent={agent} model={teamModel ?? ''} busy={!!runningHere.length}
+                  turns={opLog} hide={assetsOverlay} onPanel={setTeamPanel}
+                  delegate={(role, words) => {
+                    if (!composerRef.current || latestDraft.current.trim() || followUpRefs.length || pendingDrops.current.size || quoteDrafts.length)
+                      throw Error('请先处理当前对话草稿或附件。');
+                    const pills = role.skills.map(name => skillPill({ name, title: skillTitle(name), description: '' }));
+                    const header = '【' + role.name + '】' + role.duty + '\n' +
+                      (role.permissions.edit ? '按要求处理工程，先说明改动。' : '仅分析，不修改工程。') +
+                      '仅使用本机资源，不付费、不联网、不发布。\n';
+                    composerRef.current.setText(header + words + '\n' + pills.map(p => promptReferenceToken(p.id)).join(' '), pills);
+                    requestAnimationFrame(() => composerRef.current?.focus());
+                  }} />
+                <div style={teamPanel ? { display: 'none' } : undefined} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
                   {/* the first message well below the session bar, as a chat app opens a conversation; the last well above
                       the composer, room for the way back to it */}
                   <div
@@ -1859,7 +1894,7 @@ function ChatPane({ project, banners, selection, assetsOpen, assetsOverlay }: { 
               </div>
 
               {/* Measure the whole footer so the drawer keeps its controls clear of the return action and composer. */}
-              <div ref={composerBlockRef} className={`relative flex shrink-0 flex-col px-4 pb-1.5 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[var(--chat-column)] ${assetsOverlay ? 'bg-[linear-gradient(to_bottom,transparent_var(--back-row,0px),var(--bg-panel)_var(--back-row,0px))]' : ''}`}>
+              <div ref={composerBlockRef} style={teamPanel && !assetsOverlay && !spendAsk && !localTurn?.state.question && !localTurn?.state.permission ? { display: 'none' } : undefined} className={`relative flex shrink-0 flex-col px-4 pb-1.5 [&>*]:mx-auto [&>*]:w-full [&>*]:max-w-[var(--chat-column)] ${assetsOverlay ? 'bg-[linear-gradient(to_bottom,transparent_var(--back-row,0px),var(--bg-panel)_var(--back-row,0px))]' : ''}`}>
                 {assetsOverlay ? (
                   /* 4 px over the button, 8 under it: the drawer's foot beside it is set to meet its middle (Editor LibraryDrawer footInset) */
                   <div ref={backRowRef} className="flex justify-center pb-2 pt-1">

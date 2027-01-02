@@ -69,24 +69,10 @@
 }
 .cornerButton:is(:hover, :focus-visible) { background: var(--bg-hover); }
 .cornerButton:active { background: var(--bg-pressed); }
-.cornerIcon {
-  position: relative;
-  width: 16px;
-  height: 13px;
-  border: 1.25px solid currentColor;
-  pointer-events: none;
-  border-radius: 3px;
-}
-.cornerIcon::before {
-  content: '';
-  position: absolute;
-  inset-block: 2px;
-  inset-inline-start: 2px;
-  width: 1.25px;
-  border-radius: 2px;
-  background: currentColor;
-}
-.cornerButton[aria-expanded='true'] .cornerIcon::before { width: 3px; }
+.cornerIcon { display: block; pointer-events: none; }
+.cornerArrow { transform-origin: 12.875px 10px; }
+.cornerButton[aria-expanded='true'] .cornerArrow { transform: scaleX(-1); }
+.cornerButton:is(:hover, :focus-visible) .cornerArrow { color: var(--accent); }
 .cornerButton:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .cornerButton:disabled { opacity: .45; }
 /* The conversation's title at the left of its strip, clear of the window's controls and the sidebar button when the
