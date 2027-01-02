@@ -11,7 +11,8 @@ const keys = ['brightness', 'contrast', 'saturate'] as const;
 const button = 'rounded-md border border-[var(--border)] px-2 py-1 text-[12px] hover:bg-[var(--bg-hover)] disabled:opacity-50';
 // Remember unresolved choices when the dialog is closed and reopened in this window.
 const outstanding = new Set<string>();
-type Row = { locked?: number; id: string; status: string; count: number; receipt?: string | null };
+type Retry = { batch: string; scope: RefineScope; atMs: number | null; values: typeof zero; started: number };
+type Row = { locked?: number; id: string; status: string; count: number; receipt?: string | null; retry?: Retry };
 interface Preview {
   values: typeof zero;
   scope: RefineScope;
@@ -45,6 +46,7 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
   const [pending, setPending] = React.useState<Preview | null>(null);
   const [attempted, setAttempted] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState('');
+  const [stopping, setStopping] = React.useState(false);
   const [unresolved, setUnresolved] = React.useState<string[]>([]);
   React.useLayoutEffect(()=>{
     setUnresolved(targets.map(t=>t.id).filter(id=>outstanding.has(id)));
@@ -62,7 +64,14 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
   const ids = targets.map(r=>r.id);
   const failed = targets.filter(({id}) => attempted.includes(id) && ['failed','conflict','review'].includes(rows[id]?.status) && !rows[id]?.receipt).map(r=>r.id);
   const invalidate = () => { setPending(null); setCount(''); setError(''); };
-  const merge = (items: Row[]) => setRows(old=>({...old,...Object.fromEntries(items.map(row=>[row.id,row]))}));
+  const merge = (items: Row[]) => {
+    for (const row of items) {
+      if(row.status==='applied') outstanding.delete(row.id);
+      else if(row.receipt || row.status==='cancelled') outstanding.delete(row.id);
+    }
+    setUnresolved(ids.filter(id=>outstanding.has(id)));
+    setRows(old=>({...old,...Object.fromEntries(items.map(row=>[row.id,row]))}));
+  };
   const run = async (name: string, action: (signal: AbortSignal)=>Promise<void>) => {
     if (gate.current) return;
     gate.current = true;
@@ -84,7 +93,7 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
     } finally {
       gate.current = false;
       if (!control.signal.aborted) {
-        setBusy(''); onBusy(false);
+        setBusy(''); setStopping(false); onBusy(false);
         requestAnimationFrame(() => {
           // The button that launched the action may have been removed or disabled.
           if (confirmation.current) {
@@ -113,31 +122,55 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
     return ()=>window.clearTimeout(timer);
   },[handoff]);
   const explicit = () => {invalidate();setAttempted([]);};
-  const preview = (subset: string[], retry=false) => void run('generating', async signal=>{
+  const preview = (subset: string[], retry=false, recovered?: Retry) => void run('generating', async signal=>{
     invalidate();
-    const atMs = scope==='current-clip' ? Math.round(Number(seconds)*1000) : 0;
-    if((scope==='single'||scope==='current-clip') && subset.length!==1 ||
-      scope==='current-clip' && (!/^\d+(?:\.\d{1,3})?$/.test(seconds)||!Number.isSafeInteger(atMs))){
+    const targetScope=recovered ? (recovered.scope==='batch'?'selected':recovered.scope) : scope;
+    const time=recovered ? String((recovered.atMs??0)/1000) : seconds;
+    const atMs = targetScope==='current-clip' ? Math.round(Number(time)*1000) : 0;
+    if((targetScope==='single'||targetScope==='current-clip') && subset.length!==1 ||
+      targetScope==='current-clip' && (!/^\d+(?:\.\d{1,3})?$/.test(time)||!Number.isSafeInteger(atMs))){
       setError(words.timing);return;
     }
-    subset.forEach(id=>outstanding.add(id));
+    if(recovered) {
+      setValues(recovered.values);
+      setScope(targetScope);
+      setSeconds(time);
+      setCommand('');
+    }
+    // A full-batch request includes prior successes for validation, never as pending changes.
+    for (const id of subset) {
+      if (rows[id]?.receipt) outstanding.delete(id);
+      else outstanding.add(id);
+    }
     setUnresolved(ids.filter(id=>outstanding.has(id)));
     setAttempted(subset);
-    setSelected(subset);
-    const payload = {ids:subset, batchIds:retry ? subset : ids, scope, atMs, ...(spoken ? {command} : {values})};
+    setSelected(subset.filter(id=>!rows[id]?.receipt));
+    const payload = {ids:subset, batchIds:retry ? subset : ids, scope:targetScope, atMs,
+      ...(recovered ? {values:recovered.values} : spoken ? {command} : {values})};
     const plan = await film.request<Preview>('batch-refine/preview', {method:'POST',json:payload,signal});
     if (signal.aborted) return;
+    // A receipt may have gone stale since the panel opened.
+    const pendingIds = plan.items.filter(row=>!row.receipt && row.status!=='applied').map(row=>row.id);
+    pendingIds.forEach(id=>outstanding.add(id));
+    setSelected(pendingIds);
     merge(plan.items);
     setPending(plan);
   });
+  const stop = async () => {
+    if(!pending?.token || stopping)return;
+    setStopping(true);
+    try {
+      await film.post('batch-refine/cancel',{token:pending.token});
+    } catch {
+      if(gate.current) { setError(x('requestError')); setStopping(false); }
+    }
+  };
   const confirm = () => {
     if (!pending?.token || count !== String(pending.ready.length)) return;
     void run('applying', async () => {
       const result = await film.post<{items:Row[]}>('batch-refine/confirm', {
         token:pending.token, ids:pending.ready, count:Number(count),
       });
-      for (const row of result.items) if(row.status==='applied') outstanding.delete(row.id);
-      setUnresolved(ids.filter(id=>outstanding.has(id)));
       merge(result.items);
       setSelected([]);
       invalidate();
@@ -150,6 +183,11 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
   });
   const team = pending?.ready.length ?? 0;
   const dirty = spoken || keys.some(k=>values[k]!==0);
+  // Reopening only offers a fresh comparison. A retry never inherits unrelated batches or cancelled rows.
+  const recovered = !handoff && !dirty && !selected.length && !attempted.length
+    ? Object.values(rows).flatMap(r=>r.retry ? [r.retry] : []).sort((a,b)=>b.started-a.started)[0]
+    : undefined;
+  const previous = recovered ? ids.filter(id=>rows[id]?.retry?.batch===recovered.batch) : [];
   const chosen = scope==='batch' ? ids : selected;
   const adjustments = pending?.values ?? (spoken ? zero : values);
   const first = targets.find(target=>target.id===pending?.first)?.name;
@@ -230,6 +268,10 @@ export function BatchRefinePanel({ targets, onBusy, onPending, initialAtMs, init
         <button type="button" className={button} disabled={!!busy||!dirty} onClick={()=>{explicit();setValues(zero);setCommand('');}}>{x('reset')}</button>
         {!!failed.length && <button type="button" className={button} disabled={!!busy||!dirty}
           onClick={()=>preview(failed,true)}>{x('retry').replace('{n}', String(failed.length))}</button>}
+        {recovered && previous.length>0 && <button type="button" className={button} disabled={!!busy}
+          onClick={()=>preview(previous,true,recovered)}>{x('retry').replace('{n}',String(previous.length))}</button>}
+        {busy==='applying' && <button type="button" className={button} disabled={stopping}
+          onClick={()=>void stop()}>{x(stopping?'stopping':'stop')}</button>}
       </div>
       {pending?.pair && <div>
         <div className="mb-1 break-words font-medium">{first} · {words[pending.scope]} · {words.summary}</div>

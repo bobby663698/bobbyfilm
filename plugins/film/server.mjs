@@ -573,7 +573,14 @@ export default (editor) => {
       try { return await batchRefine.preview(await editor.readJson(req), controller.signal); }
       finally { res.off('close', disconnect); }
     },
-    'POST /batch-refine/confirm': async ({ req }) => batchRefine.confirm(await editor.readJson(req)),
+    'POST /batch-refine/confirm': async ({ req, res }) => {
+      const controller = new AbortController();
+      const disconnect = () => { if (!res.writableFinished) controller.abort(); };
+      res.once('close', disconnect);
+      try { return await batchRefine.confirm(await editor.readJson(req), controller.signal); }
+      finally { res.off('close', disconnect); }
+    },
+    'POST /batch-refine/cancel': async ({ req }) => batchRefine.cancel(await editor.readJson(req)),
     'POST /batch-refine/undo': async ({ req }) => batchRefine.undo(await editor.readJson(req)),
     /* exports (what one asks: see exports.mjs). GET also says where they go by default, what this machine encodes and
        how many subtitle cues the film has (the subtitle choices need some), and how big the project and its parts are */
@@ -893,9 +900,9 @@ export default (editor) => {
     },
     'POST /projects/:project/edit': async ({ req, params }) => {
       const at = await root(params.project);
-      const { base = null, ops, undo } = /** @type {{ base?: string | null, ops?: import('./lib/film-core.mjs').Op[], undo?: boolean }} */ (await editor.readJson(req));
+      const { base = null, ops, undo, strictBase } = /** @type {{ base?: string | null, ops?: import('./lib/film-core.mjs').Op[], undo?: boolean, strictBase?: boolean }} */ (await editor.readJson(req));
       try {
-        return await editProjectFilm(at, base, ops ?? [], { undo: undo === true });
+        return await editProjectFilm(at, base, ops ?? [], { undo: undo === true, strictBase: strictBase === true });
       } catch (e) {
         if (!(e instanceof EditError)) throw e;
         /* the person's view is out of date or the edit cannot be: the film as it is now goes with the reason */

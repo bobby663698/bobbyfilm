@@ -173,6 +173,8 @@ export type SkillEntry = {
 /** an example film's part, as its index names it (`S2-Hook`), from and to in seconds */
 export type ExampleSegment = { title: string; from: number; to: number };
 export type Example = {
+  source?: 'openfilm' | 'bobbyfilm';
+  remixable?: boolean;
   id: string; title: string; description: string; poster: string | null; video: string | null; duration: number | null; url: string;
   category: string | null; segments: ExampleSegment[]; at?: string;
   /** the Community's own tags, models, spoken language and licence, as listed in its index */

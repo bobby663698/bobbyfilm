@@ -44,6 +44,7 @@
  * release pipeline.
  */
 import { execFileSync } from 'node:child_process';
+import { copyRuntime, checkRuntime } from './runtime-files.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -52,6 +53,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkSignedNode, fetchNode, nodeEntitlements, nodeSignedByItsMakers } from './bundled-node.mjs';
 import { feedOf, updatesUrl } from './feed.mjs';
 import { extractCli } from './extract-cli.mjs';
+import { prepareUiInstaller } from './editor-ui-upgrade.mjs';
 import { programFiles, unlistedProgramFiles } from './installer-files.mjs';
 import { NODE_ENTRIES, nodeProgramFiles, unpackPatterns } from './node-programs.mjs';
 import { lockedOverrides, versionsOffLock } from './locked-versions.mjs';
@@ -100,6 +102,9 @@ const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
 /* BOBBYFILM_RESUME_BUILD=1: keep the stage made by an earlier run and go straight to electron-builder. */
 const resume = process.env.BOBBYFILM_RESUME_BUILD === '1';
 const runtime = join(work, 'runtime');
+const nsisInclude = join(work, 'installer-ui.nsh');
+const stagedUi = join(stage, 'node_modules/bobbyfilm/editor/ui/dist');
+const releaseUi = join(work, 'editor-ui');
 let unpacked = [];
 if (!resume) {
 /* 1. the window's page, and Editor's editor for the package */
@@ -107,8 +112,11 @@ if (!resume) {
    folder is the one thing a build must not do on its own (it removes what is there when it fails). */
 const vite = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
 run(process.execPath, [vite, 'build', '--config', 'shell/vite.config.ts', '--emptyOutDir=false', '--logLevel', 'warn'], { cwd: desktop });
-/* the old assets stay: a Editor already running from this checkout keeps loading the pages it has open */
-run(process.execPath, [vite, 'build', '--config', 'editor/ui/vite.config.ts', '--emptyOutDir=false', '--logLevel', 'warn'], { cwd: protocol });
+/* The running Editor keeps its checkout assets. Build Windows UI into its own clean release folder:
+   an old lazy chunk in the checkout is not a file to ship, or a reason to keep it on an upgrade. */
+if (win && existsSync(releaseUi)) renameSync(releaseUi, releaseUi + '.old-' + Date.now());
+run(process.execPath, [vite, 'build', '--config', 'editor/ui/vite.config.ts', ...(win ? ['--outDir', releaseUi] : []),
+  '--emptyOutDir=false', '--logLevel', 'warn'], { cwd: protocol });
 
 /* 2. the stage */
 /* Only what is made again is cleared: the stage (the app's own files) and the output (the installer). The runtime
@@ -162,6 +170,10 @@ const offLock = versionsOffLock(lockedTree, join(stage, 'node_modules'));
 if (offLock.length) {
   throw new Error(`The installer's packages are not the lockfile's:\n${offLock.map((p) => `  ${p.name} ${p.version} (locked: ${p.locked.join(', ')})`).join('\n')}`);
 }
+if (win) {
+  if (existsSync(stagedUi)) renameSync(stagedUi, join(work, 'npm-ui.old-' + Date.now()));
+  cpSync(releaseUi, stagedUi, { recursive: true });
+}
 /* the build's product file */
 cpSync(productFile, join(stage, 'node_modules/bobbyfilm/product.json'));
 
@@ -182,7 +194,7 @@ const localFfmpeg = process.env.BOBBYFILM_FFMPEG_DIR;
 if (localFfmpeg && existsSync(localFfmpeg)) {
   /* BOBBYFILM_FFMPEG_DIR: ffmpeg.exe + ffprobe.exe already on this computer (no download) */
   const from = realpathSync(localFfmpeg);
-  cpSync(from, join(runtime, 'ffmpeg'), { recursive: true });
+  copyRuntime(from, join(runtime, 'ffmpeg'));
   console.log(`ffmpeg from ${from}`);
 } else if (!skipFfmpeg && ffmpegDownloadable(platform, arch)) await fetchFfmpeg(join(runtime, 'ffmpeg'), { platform, arch, license: true });
 else if (!skipFfmpeg) console.warn(`No ffmpeg build for ${platform}-${arch}: this app downloads none either; people install their own.`);
@@ -192,7 +204,7 @@ if (localBrowsers && existsSync(localBrowsers)) {
      cpSync on a symlink source tries to create a symlink at the destination and fails with EEXIST when a runtime
      folder from an earlier build is already there. */
   const from = realpathSync(localBrowsers);
-  cpSync(from, join(runtime, 'ms-playwright'), { recursive: true });
+  copyRuntime(from, join(runtime, 'ms-playwright'));
   console.log(`browsers from ${from}`);
 } else if (!skipBrowser) {
   run(process.execPath, [join(stage, 'node_modules/playwright-core/cli.js'), 'install', 'chromium-headless-shell'], {
@@ -214,6 +226,8 @@ if (win && !skipGit) {
 } else {
   unpacked = nodeProgramFiles(stage, NODE_ENTRIES);
 }
+
+checkRuntime(runtime);
 
 /* 3. the app */
 const builder = require('electron-builder');
@@ -255,7 +269,7 @@ await builder.build({
       artifactName: `${NAME.replace(' ', '-')}-Setup-\${arch}.\${ext}`,
     },
     nsis: {
-      include: join(desktop, 'build/installer.nsh'),
+      include: nsisInclude,
       /* electron-builder leaves these out of its archive and adds them back apart, skipping node_modules: the
          library's previews (node_modules/bobbyfilm/library/.../preview.mp4) would never reach the computer */
       preCompressedFileExtensions: null,
@@ -386,6 +400,7 @@ async function windowsAfterPack(context) {
   await windowsResources(context);
   const { files, bytes, out: cli } = extractCli(context.appOutDir);
   console.log(`CLI: ${files} files / ${(bytes / 1024 / 1024).toFixed(1)} MB -> ${cli}`);
+  prepareUiInstaller(context.appOutDir, resume && !existsSync(releaseUi) ? stagedUi : releaseUi, nsisInclude);
   requireListedProgramFiles(context);
 }
 

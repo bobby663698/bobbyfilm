@@ -39,3 +39,24 @@ test('broken storage and subscribers behave', () => {
   sync.failure('offline', 20);
   assert.equal(calls, 2);
 });
+
+test('new films persist until seen, deduplicate and ignore first load, reordering and offline results', () => {
+  const storage = mem();
+  const sync = createCommunitySync(storage);
+  sync.success(1, ['mia.one', 'mia.two']);
+  assert.deepEqual(sync.get().unseenFilms, []);
+  sync.success(2, ['mia.two', 'mia.one', 'mia.one']);
+  assert.deepEqual(sync.get().unseenFilms, []);
+  sync.success(3, ['mia.three', 'mia.three', 'mia.two']);
+  sync.failure('offline', 4);
+  const restarted = createCommunitySync(storage);
+  assert.deepEqual(restarted.get().unseenFilms, ['mia.three']);
+  restarted.success(5, ['mia.one', 'mia.three', 'mia.four']);
+  assert.deepEqual(restarted.get().unseenFilms, ['mia.three', 'mia.four']);
+  restarted.seen('mia.three');
+  assert.deepEqual(restarted.get().unseenFilms, ['mia.four']);
+  restarted.success(6, ['mia.four', 'mia.three']);
+  assert.deepEqual(restarted.get().unseenFilms, ['mia.four']);
+  restarted.seen();
+  assert.deepEqual(createCommunitySync(storage).get().unseenFilms, []);
+});

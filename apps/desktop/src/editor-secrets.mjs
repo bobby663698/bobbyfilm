@@ -15,6 +15,19 @@ import { join } from 'node:path';
 
 export const SECRETS_FILE = 'editor-secrets';
 
+/** Consume the launcher's explicit settings before any child inherits them. They stay in memory, separate
+ * from the saved vault. The creator service itself validates the URL and key, including an absent key.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {NodeJS.ProcessEnv}
+ */
+export function takeCreatorConfig(env, localOnly = false) {
+  const { BOBBYFILM_CREATORS_URL, BOBBYFILM_CREATOR_KEY } = env;
+  delete env.BOBBYFILM_CREATORS_URL;
+  delete env.BOBBYFILM_CREATOR_KEY;
+  if (localOnly || !BOBBYFILM_CREATORS_URL?.trim()) return {};
+  return { BOBBYFILM_CREATORS_URL, BOBBYFILM_CREATOR_KEY };
+}
+
 /**
  * @param {{ dataDir: string, available: boolean, seal: (text: string) => Buffer, unseal: (data: Buffer) => string,
  *   log?: (line: string) => void }} options

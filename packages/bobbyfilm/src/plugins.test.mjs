@@ -19,6 +19,8 @@ process.env.BOBBYFILM_BUNDLED_SKILLS ||= mkdtempSync(join(tmpdir(), 'bf-plugins-
 test('the cut, the canvas and the browser come with BobbyFilm and are on until the person says; the choice is kept by plugin', () => {
   const h = home();
   assert.deepEqual(workbenchesOn(h), ['cut', 'canvas', 'browser']);
+  const handlers = pluginStates(h).filter((p) => p.handles).map((p) => [p.workbench, p.handles]);
+  assert.deepEqual(handlers, [['cut', ['open-cut-tool']], ['canvas', ['take-workflow']]]);
   assert.deepEqual(pluginStates(h).filter((p) => p.workbench).map((p) => [p.id, p.on]), [['cut', true], ['canvas', true], ['browser', true]]);
   setPluginOn('canvas', false, h);
   assert.deepEqual(workbenchesOn(h), ['cut', 'browser']);

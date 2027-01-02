@@ -2,7 +2,7 @@
 // in host.mjs); the file's own elements are the clips: an <iframe> a web page, a <video>, an <img> a still, an
 // <audio> a sound for the mix. Where each plays and sits is what film-doc.mjs reads in the file, the same reading
 // Editor plays and exports by; how each looks is the file's own CSS. Track 0, the first <section>, is on top.
-import { MEDIA_RATE_MAX, MEDIA_RATE_MIN, MediaTrimError, registerEffects, clipEnd, clipFade, clipLevels, clipOutsideRanges, clipSpan, clipSpeed, clipTag, declarations, fadeGain, filmHead, fittedFade, keyframeBlocks, kindOf, lastMediaSeek, lutsOf, mediaPlays, pictureLutsOf, parseFilm, pictureRect, readFilmFile, sourceAt, srcHref, steadyOf } from './film-doc.mjs';
+import { MEDIA_RATE_MAX, MEDIA_RATE_MIN, MediaTrimError, registerEffects, clipEnd, clipFade, clipLevels, clipOutsideRanges, clipSpan, clipSpeed, clipTag, declarations, fadeGain, filmHead, fittedFade, frameCutRate, keyframeBlocks, kindOf, lastMediaSeek, lutsOf, mediaPlays, pictureLutsOf, parseFilm, pictureRect, readFilmFile, sourceAt, srcHref, steadyOf } from './film-doc.mjs';
 import { macHeic } from './media-kind.mjs';
 import { override, restore } from './overrides.mjs';
 import { CAPTION_BASE_CSS, cueCss, cueLayout, cueNodes, cuePlain, readVtt, regionBox, subtitleLayout } from './captions.mjs';
@@ -511,9 +511,10 @@ async function showVideoAt(c, t, frame = null, packet = null, limits = null) {
     return false;
   }
   const host = v.ownerDocument.defaultView.filmHost;
-  // Keep the host setter unchanged for page videos and ordinary clips. A millisecond
-  // can cross into the next NTSC packet, e.g. at 1/30 on 30000/1001 footage.
-  const precise = host?.reuseWakeFrame && packet?.windowsNtsc && !c.gradedSrc && t > 0;
+  // Match the direct decoder on retimed cuts. The host's normal millisecond
+  // can cross the next packet even on an integer-rate speed curve.
+  const precise = t > 0 && ((host?.reuseWakeFrame && packet?.windowsNtsc && !c.gradedSrc)
+    || (host?.seekNudge > 1e-6 && c.span?.speed !== 1 && c.row && frameCutRate(c.row) > 0));
   const nudge = precise ? 1e-6 : host?.seekNudge;
   const exactPresentation = host?.pictureClock || precise;
   const callback = typeof v.requestVideoFrameCallback === 'function';

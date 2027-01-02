@@ -20,6 +20,7 @@ import { ago } from './CommunitySocial';
 import { MakerMark } from './CommunityHome';
 import { MakerPicture, compactCount } from './WorkPage';
 import { CardPicture } from './CardPicture';
+import { canReuse } from '@/lib/creator-directory';
 import styles from './FilmCard.module.css';
 
 /** Whose it is: their picture and name (the verified tick is on profiles only). */
@@ -117,10 +118,10 @@ export function FilmThumb({ film, radius = 8 }: { film: FilmExample; radius?: nu
 let resting: number | undefined;
 function readAhead(film: FilmExample, language: string) {
   const entry = filmEntry(film);
-  if (entry) commentsApi.readAhead(entry);
+  if (entry && film.source !== 'openfilm') commentsApi.readAhead(entry);
   preconnect(film.playback?.master);
   window.clearTimeout(resting);
-  resting = window.setTimeout(() => { void readFilmReadme(film.id, language).catch(() => {}); warmStream(film.playback?.master); }, 120);
+  resting = window.setTimeout(() => { if (canReuse(film)) void readFilmReadme(film.id, language).catch(() => {}); warmStream(film.playback?.master); }, 120);
 }
 /* the pointer gone, or the film opened: what was to be read once it rested is not (its page asks for what it needs,
    and a preview read now would share the connection with the film's start) */
@@ -140,6 +141,7 @@ export function FilmCard({ film, own = false }: { film: FilmExample; own?: boole
       <span className={styles.title}>{title}</span>
       <span className={styles.meta}>
         {owner ? <FilmBy owner={owner} /> : null}
+        {film.source === 'openfilm' && <span className={styles.kind}>OpenFilm</span>}
         {kind ? <>{owner ? <span className={styles.dot} aria-hidden>·</span> : null}<span className={styles.kind}>{kind}</span></> : null}
         <Likes film={film} />
       </span>

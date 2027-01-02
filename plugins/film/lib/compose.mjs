@@ -28,7 +28,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, wr
 import { availableParallelism, freemem, tmpdir } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { extname, join } from 'node:path';
-import { clipFade, clipSpan, fadeGain, fittedFade, kindOf, lutsOf, readFilmFile, srcHref } from './film-doc.mjs';
+import { clipFade, clipSpan, fadeGain, fittedFade, frameCutRate, kindOf, lutsOf, readFilmFile, srcHref } from './film-doc.mjs';
 import { prepareWindowsFilters, rejectWindowsFilter, windowsTurnFilter } from './windows-filters.mjs';
 import { neutralDisplay, nv12Fit, residentDelivery } from './windows-resident.mjs';
 /** @typedef {import('./windows-filters.mjs').WindowsFilterMode} WindowsFilterMode */
@@ -68,7 +68,7 @@ export async function warmMain10(file, signal) {
  *   file: string | null, from: number, speed: number, box: { x: number, y: number, w: number, h: number }, own: { w: number, h: number },
  *   fit: string, position: [Offset, Offset] | null, filter: string | null, why: string[], look: { kind: Kind, cube: string } | null,
  *   cudaSource?: boolean, cudaResident?: boolean,
- *   packetClock?: import('./rate.mjs').PacketClock, regularAVC?: boolean, p010Turn?: Turn, nv12?: boolean, pixelSizeVerified?: boolean, repeatsCaptureFrames?: boolean, shown?: { kind: Kind, cube: string } | null, played?: { kind: Kind, cube: string } | null, motion?: Motion | null }} Layer
+ *   packetClock?: import('./rate.mjs').PacketClock, retimedCut?: boolean, regularAVC?: boolean, p010Turn?: Turn, nv12?: boolean, pixelSizeVerified?: boolean, repeatsCaptureFrames?: boolean, shown?: { kind: Kind, cube: string } | null, played?: { kind: Kind, cube: string } | null, motion?: Motion | null }} Layer
  *   a picture clip that is drawn; one that is composed here has a `look` (and no `why`). Footage a render's browser is
  *   given as a copy it shows as it is (seekable.mjs asIsCopies) has that copy's look too (`shown`): checked in the look
  *   of the file as the film's page plays it, it is composed in the copy's (composeFilm), that one kept as `played`
@@ -467,6 +467,7 @@ export async function composeLayers(film, { root, entry, browser, renderer = '',
     if (f.kind === 'video') {
       const cut = clipSpan(row, f.native ?? NaN);
       layer.from = cut.from; layer.speed = cut.speed;
+      if (cut.speed !== 1 && frameCutRate(row)) layer.retimedCut = true;
       const luts = lutsOf(row);
       if (luts.length) {
         let copy = null;
@@ -1374,7 +1375,7 @@ export function composeGraph(plan, film, { size, scale, rate, decoding = [], pic
   if (joined) {
     const { box, look, file, lengths } = joined;
     for (const [i, cut] of cuts.entries()) {
-      const frames = footageFrames(file, { want: cut.want, speed: cut.layer.speed, frames: lengths[i], packetClock: cut.layer.packetClock }, rate, decoding);
+      const frames = footageFrames(file, { want: cut.want, speed: cut.layer.speed, frames: lengths[i], packetClock: cut.layer.packetClock, retimedCut: cut.layer.retimedCut }, rate, decoding);
       inputs.push(...decoder, ...(nv12 ? ['-hwaccel_output_format', device] : []), ...frames.input);
       chains.push(`${frames.chain(i)}${nv12 ? ',hwdownload,format=nv12' : ''}[p${i}]`);
     }
@@ -1410,7 +1411,7 @@ export function composeGraph(plan, film, { size, scale, rate, decoding = [], pic
     const fit = `scale=${at0.w}:${at0.h}:flags=bilinear,${crop}`;
     const once = moved?.once ?? 'format=gbrp', each = moved?.each ? `${moved.each},` : '';
     if (l.kind === 'video') {
-      const frames = footageFrames(/** @type {string} */ (l.file), { want: p.want, speed: l.speed, frames: p.frames, packetClock: l.packetClock }, rate, decoding);
+      const frames = footageFrames(/** @type {string} */ (l.file), { want: p.want, speed: l.speed, frames: p.frames, packetClock: l.packetClock, retimedCut: l.retimedCut }, rate, decoding);
       // Keep the seek lead and frames skipped by a speed-up on the device. Only the selected
       // pictures leave CUDA or D3D11. Keep the same crop, color conversion and
       // browser LUT for every adapter, including the CPU retry.
@@ -1545,7 +1546,7 @@ export function residentGraph(plan, size, scale, rate, decoding, compare = false
   const p = plan.pieces[0], l = p.layer;
   if (p.first || p.frames !== plan.frames || !l.file || !l.p010Turn || !residentFit(l, size, scale) ||
       !(compare ? plan.frames === 1 : l.cudaResident)) return null;
-  const frames = footageFrames(l.file, { want: p.want, speed: l.speed, frames: p.frames, packetClock: l.packetClock }, rate, decoding);
+  const frames = footageFrames(l.file, { want: p.want, speed: l.speed, frames: p.frames, packetClock: l.packetClock, retimedCut: l.retimedCut }, rate, decoding);
   // The device turn consumes the source display matrix. With a single
   // input FFmpeg can propagate that matrix through -map_metadata -1 and
   // make players rotate the upright output a second time.

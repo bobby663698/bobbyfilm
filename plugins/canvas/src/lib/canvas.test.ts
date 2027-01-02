@@ -1,8 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  asksSame, askKey, canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, mergeCanvasDocsDetailed, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, resolveMergeConflicts, undo, withVersion,
+  asksSame, askKey, canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, mergeCanvasDocsDetailed, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, resolveMergeConflicts, undo, withVersion, withinCanvasLimits,
 } from './canvas.ts';
+
+test('a workflow must fit the board after placement, before the storage layer can truncate it', () => {
+  const nodes = Array.from({ length: 2000 }, (_, i) => ({ id: String(i), x: 1e6, y: -1e6, text: 'shot' }));
+  const edges = Array.from({ length: 4000 }, (_, i) => ({ id: String(i), from: '0', to: '1' }));
+  assert.equal(withinCanvasLimits({ nodes, edges }), true);
+  assert.equal(withinCanvasLimits({ nodes: [...nodes, { id: 'extra', x: 0, y: 0, text: '' }], edges }), false);
+  assert.equal(withinCanvasLimits({ nodes, edges: [...edges, { id: 'extra', from: '1', to: '2' }] }), false);
+  for (const offset of [{ x: 1, y: 0 }, { x: 0, y: -1 }, { x: Infinity, y: 0 }]) {
+    const copy = copyOf({ nodes, edges: [] }, new Set(['0']), offset);
+    assert.equal(withinCanvasLimits(copy), false);
+  }
+});
 
 test('a first-frame model with mixed references can send a lone reference video from canvas', () => {
   const spec = { frames: 'first' as const, refs: 9, clip: true, voice: true, seconds: [5, 30] as [number, number], referenceMaxSeconds: 15 };

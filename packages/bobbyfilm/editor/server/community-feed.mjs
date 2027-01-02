@@ -30,10 +30,10 @@ export class FeedError extends Error {
 /**
  * A page of the Community's films or posts, as `query` asks (URLSearchParams of what the bobbyfilm asked; at most fifty per page).
  * @param {URLSearchParams} query
- * @param {{ fetch?: typeof fetch, base?: () => string, tag?: () => string | null }} [o]
+ * @param {{ fetch?: typeof fetch, base?: () => string, tag?: () => string | null, requireFresh?: boolean }} [o]
  * @returns {Promise<{ items: unknown[], next: string | null, total: number }>}
  */
-export async function readFeed(query, { fetch: get = serviceFetch, base = communityService, tag = indexTag } = {}) {
+export async function readFeed(query, { fetch: get = serviceFetch, base = communityService, tag = indexTag, requireFresh = false } = {}) {
   const asked = new URLSearchParams();
   for (const [name, value] of query) {
     const rule = /** @type {Record<string, RegExp>} */ (ASKED)[name];
@@ -52,7 +52,13 @@ export async function readFeed(query, { fetch: get = serviceFetch, base = commun
     throw Object.assign(new Error(`BobbyFilm's service answered ${res.status}`), { status: res.status === 404 ? 404 : 502 });
   }
   const page = /** @type {{ items?: unknown, next?: unknown, total?: unknown }} */ (await res.json());
-  const raw = Array.isArray(page.items) ? page.items.slice(0, 50) : [];
+  const stale = (res.headers.get('x-bobbyfilm-edge') ?? res.headers.get('x-openfilm-edge')) === 'stale';
+  // An offline empty page must not advance pagination to its end. Cached
+  // entries are still useful for browsing, not for granting import access.
+  if (!Array.isArray(page?.items) || (stale && (requireFresh || !page.items.length))) {
+    throw Object.assign(new Error('Community page unavailable'), { status: 503 });
+  }
+  const raw = page.items.slice(0, 50);
   return {
     items: kind === 'films' ? readExamples({ examples: raw }) : readTutorials({ tutorials: raw }),
     next: typeof page.next === 'string' && /^\d{1,6}$/.test(page.next) ? page.next : null,

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { approvedWords, trustKeysForTests, trustedWords } from '../../src/trust.mjs';
-import { revokedNow, findSkill, listSkills, offeredSkills, pluginRuns, pluginTrusted, setPluginRuns, trustedNow, usableSkills } from '../../src/skills.mjs';
+import { revokedNow, findSkill, listSkills, offeredSkills, pluginRuns, pluginTrusted, setPluginRuns, skillDigest, trustedNow, usableSkills } from '../../src/skills.mjs';
 import { autoUpdateSkills, autoUpdates, communitySources, compareVersions, entrySources, hostedCommit, indexEntries, rollbackSkill, setAutoUpdate, setCommunitySources, skillVersions, updateAdds, catalogSkills, installSkill, installedStanding, manifestFiles, readCatalog, readDiscover, refreshCatalog, uninstallSkill } from './skill-catalog.mjs';
 
 /** A fake GitHub: its API lists a folder's files at a commit, its raw host sends each. `repos[commit]` → { path: text } */
@@ -187,6 +187,46 @@ test('the index\'s revoked list is kept as read, so a withdrawal holds offline, 
   writeFileSync(join(root, 'index.json'), JSON.stringify({ version: 1, skills: [] }));
   await refreshCatalog();
   assert.deepEqual(revokedNow(), []);
+});
+
+test('a withdrawn target is never offered or installed, but a clean replacement and reinstatement still work', async t => {
+  const root = isolated(t);
+  const uid = 'bobbyfilm/demo';
+  const files = { [A]: skill('1.0.0', 'First.'), [B]: skill('1.1.0', 'Next.') };
+  const gh = await github(files);
+  t.after(gh.close);
+  const read = async (commit, revoked = []) => {
+    const version = commit === A ? '1.0.0' : '1.1.0';
+    writeFileSync(join(root, 'index.json'), JSON.stringify({ version: 1, revoked,
+      skills: [{ ...entry(commit, version), files: manifest(files[commit]) }] }));
+    return refreshCatalog({ hosts: gh.hosts });
+  };
+  const withdrawn = { uid, reason: 'broken' };
+  const blocked = { status: 403, message: /withdrawn/ };
+  await read(A, [withdrawn]);
+  await assert.rejects(installSkill(uid), blocked);
+  assert.equal(listSkills().length, 0);
+  await read(A);
+  await installSkill(uid);
+  await read(B);
+  const digest = skillDigest(catalogSkills()[0].folder);
+  for (const rule of [withdrawn, { ...withdrawn, commits: [B] }, { ...withdrawn, uid:'other/copy', digests:[digest] }]) {
+    const catalog = await read(B, [rule]);
+    assert.equal(installedStanding(catalog).get(uid)?.update, undefined);
+    assert.deepEqual(await autoUpdateSkills(catalog), []);
+    await assert.rejects(installSkill(uid), blocked);
+    assert.equal(listSkills()[0].version, '1.0.0');
+  }
+  // A withdrawal of the installed version must still allow its replacement.
+  const repaired = await read(B, [{ ...withdrawn, commits: [A] }]);
+  assert.equal(installedStanding(repaired).get(uid)?.update?.version, '1.1.0');
+  assert.equal((await autoUpdateSkills(repaired))[0].version, '1.1.0');
+  await assert.rejects(rollbackSkill(uid, '1.0.0'), blocked);
+  assert.equal(listSkills()[0].version, '1.1.0');
+  assert.equal(autoUpdates(uid), true);
+  await read(B);
+  assert.equal((await rollbackSkill(uid, '1.0.0')).version, '1.0.0');
+  assert.equal((await installSkill(uid)).version, '1.1.0');
 });
 
 /** A key of the test's own taken as BobbyFilm's (src/trust.mjs), and what it signs. */

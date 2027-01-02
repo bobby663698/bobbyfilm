@@ -233,6 +233,7 @@
         "es": "Quien genera imágenes, planos y personajes"
       },
       "workbench": "canvas",
+      "handles": ["take-workflow"],
       "kept": true,
       "fixedLayout": true,
       "web": true,

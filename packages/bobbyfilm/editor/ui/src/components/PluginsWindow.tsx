@@ -8,6 +8,7 @@
  */
 import { articleTitle, useArticle } from '@/lib/community-tutorials';
 import { useCommunityService } from '@/lib/community-service';
+import { prepareDraft, type Workflow } from '@/lib/creator-directory';
 import { useCurrentAccount } from '@/lib/community-profiles';
 import { useCommunitySearch } from '@/lib/community-search';
 import { watchCommunity } from '@/lib/community-live';
@@ -50,6 +51,18 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
   /* the search: what is typed (`query`, its quick results under the field while `menuOpen`), and what was asked for
      with Enter or "See all results" (`committed`: the page of everything that matches) */
   const [committed, setCommitted] = React.useState('');
+  React.useEffect(() => {
+    if (!editorHost || !projectId) return;
+    const share = (event:Event) => {
+      const flow = (event as CustomEvent<Workflow>).detail;
+      if (!flow || flow.version !== 1 || !Array.isArray(flow.nodes) || !Array.isArray(flow.edges)) return;
+      prepareDraft(flow);
+      setQuery(''); setCommitted('');
+      openPlugins({line:'featured'});
+    };
+    window.addEventListener('bobbyfilm:share-workflow',share);
+    return () => window.removeEventListener('bobbyfilm:share-workflow',share);
+  },[projectId]);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const results = useCommunitySearch(open ? (host && menuOpen ? query : committed).trim() : '');
   React.useEffect(() => { if (open) { setQuery(asked ?? ''); setCommitted(asked ?? ''); setMenuOpen(false); } }, [open, asked]);
@@ -181,7 +194,7 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
         onEscape={() => { if (menuOpen) { setMenuOpen(false); return true; } if (page) { showPluginsPage(null); return true; } if (committed) { leaveSearch(); return true; } return false; }}>
         <CommunityFrame home={own ?? t('assetDrawer.pluginsWindow')} bare={own !== null || line === 'write'}
           /* one's own page: back to it from a work opened in it (a film, a pack, a skill), which stays in it */
-          onHome={goHome} canPublish={service !== 'unavailable'}
+          onHome={goHome} canPublish={service === 'available'}
           crumbs={own !== null ? [...editorWay, ...(page ? [{ label: pageTitle ?? t('desktopNavigation.libDetails') }] : [])]
             : committed && !page ? [{ label: t('communityHome.searchCrumb') }]
             : buildCrumbs()}
@@ -231,7 +244,7 @@ export function PluginsWindow({ projectId, onWorkbenchOn, onShowWorkbench }: { p
           </LargeDialogGroup>
           {/* sharing what one made; adding what is elsewhere */}
           <div className="mt-auto flex flex-col gap-0.5 border-t border-[var(--border)] pt-3">
-            {place('publish', <Upload {...ICON} />, t('assetDrawer.place_publish'))}
+            {service === 'available' && place('publish', <Upload {...ICON} />, t('assetDrawer.place_publish'))}
             <LargeDialogPlace icon={<Plus {...ICON} />} active={line === 'sources'} onClick={addMenu}>{t('assetDrawer.addMenu')}</LargeDialogPlace>
           </div>
           {menu ? <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} /> : null}

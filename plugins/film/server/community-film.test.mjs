@@ -462,7 +462,7 @@ test('a film that is not the one listed, or not whole, is not kept: nothing is l
   for (const path of ['../outside.txt', '.git/config', 'a/../../b', 'node_modules/x.js']) {
     await assert.rejects(fetchHostedProject({ ...film, manifest: null }, { library: lib, fetch: hosting({ title: 'x', files: escaping(path) }) }), /not a film/, path);
   }
-  await failing({ title: 'x', files: files.slice(1) }, FILM, (e) => e.code === 'not-a-project');
+  await failing({ title: 'x', files: files.slice(1) }, FILM, (e) => e.code === 'failed' && /not the one the Community lists/.test(e.message));
   await failing(new Response(null, { status: 404 }), FILM, (e) => e.code === 'access' && /no longer in the Community/.test(e.message));
   await failing({ title: 'x', files }, {}, (e) => e.code === 'network');
   await assert.rejects(fetchHostedProject(film, { library: lib, maxBytes: 5, fetch: hosting({ title: 'x', files }) }), (e) => e.code === 'too-big');
@@ -479,7 +479,7 @@ test('the examples index: a film shared from BobbyFilm is one of the examples, u
   assert.deepEqual(examples.map((e) => e.id), ['mika.rain-night', 'noor.other']);
   assert.deepEqual(examples[0], {
     id: 'mika.rain-night', title: '雨夜', description: 'Rain.', poster: 'https://service.test/v1/community/films/mika/rain-night/poster', posterSha256: 'c'.repeat(64), video: null, duration: 42.3,
-    url: `https://service.test/v1/community/films/mika/rain-night#${digest}`, category: 'music-video', segments: [], owner: 'mika', shared: true, license: 'CC-BY-4.0',
+    url: `https://service.test/v1/community/films/mika/rain-night#${digest}`, category: 'music-video', segments: [], owner: 'mika', shared: true, source: 'bobbyfilm', license: 'CC-BY-4.0',
     contents: { parts: ['edit'], files: 3, bytes: 99 },
   });
   /* the address it is fetched at is one a fetch takes as a listed film's */

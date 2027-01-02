@@ -523,6 +523,9 @@ export const es: Words = {
     toggleSelect: 'Seleccionar elemento',
   },
   batchRefine: {
+    stop: "Detener los ajustes pendientes",
+    stopping: "Deteniendo…",
+    cancelled: "Cancelado",
     lockedCount: "Se omitieron {n} clips bloqueados",
     resolve: "Quedan {n} vídeos. Revisa la vista previa o descarta los ajustes.",
     discard: "Descartar ajustes pendientes",

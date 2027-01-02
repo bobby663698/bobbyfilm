@@ -8,7 +8,7 @@ import React from 'react';
 import { Background, BackgroundVariant, useReactFlow, useStore } from '@xyflow/react';
 import {
   AudioLines, Clapperboard, Grid3x3, Hand, History, Image as ImageIcon, Keyboard, LayoutTemplate, ListTree, Map as MapIcon, MousePointer2, Palette, Scissors, Search,
-  Shapes, Spline, Type as TypeIcon, Upload, UserRound, Video, X,
+  Columns3, LockKeyhole, Maximize2, MessageSquare, Minus, Plus, Redo2, Shapes, Spline, Sparkles, Type as TypeIcon, Undo2, Upload, UserRound, Video, Workflow, X,
 } from 'lucide-react';
 import { useKeyHint, useT, useVideoPlayback } from 'bobbyfilm/editor/react';
 import type { MediaSources, ProjectFile as WorkspaceResource } from 'bobbyfilm/editor';
@@ -16,9 +16,10 @@ import { Popover, Tooltip } from 'bobbyfilm/editor/ui';
 import type { BoardNode, MakeData, SpawnKind } from './board';
 import { KIND_ICON, MAKE_ICON } from './nodes';
 import { MENU, MENU_ICON, MENU_ROW, MENU_TITLE } from './menu-style';
+import type { CanvasMode } from './StoryPanel';
+import styles from './canvas-tools.module.css';
 
 const MOD = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
-const OPT = MOD === '⌘' ? '⌥' : 'Alt+';
 /** a panel's button, and one switched on: a clearly lighter ground */
 const TOOL = 'flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--cv-ink)] transition hover:bg-[var(--cv-float-hover)]';
 const ON = '!bg-[var(--cv-on)] !text-[var(--cv-ink)]';
@@ -68,28 +69,72 @@ function BrandCursor() {
   );
 }
 
-/**
- * What an empty board says, in its middle: "double-click the canvas", a cursor double-clicking, "to add a node". The
- * cursor moves only once the board has been shown a moment (`shown`): its first frame with the rings and the shadow is
- * costly, and drawn with the board it slowed the canvas's first showing.
- */
-export function EmptyBoard({ shown }: { shown: boolean }) {
+/** Keep the board behind this welcome usable for drops, pans, selections and double clicks. */
+export function EmptyBoard({ onUpload, onGenerate, onMode }: {
+  onUpload: () => void;
+  onGenerate: () => void;
+  onMode: (mode: CanvasMode) => void;
+}) {
   const t = useT();
-  const [moving, setMoving] = React.useState(false);
-  React.useEffect(() => {
-    if (!shown) { setMoving(false); return; }
-    const timer = window.setTimeout(() => setMoving(true), 600);
-    return () => window.clearTimeout(timer);
-  }, [shown]);
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-4 text-[16px] tracking-[0.02em] text-[var(--cv-ink-2)]">
-      <span>{t('plugin.canvas.canvas.empty.before')}</span>
-      <span className="relative flex h-[30px] w-[30px] items-center justify-center">
-        {moving ? <span className="cv-dblclick-ring" /> : null}
-        {moving ? <span className="cv-dblclick-ring cv-dblclick-ring-2" /> : null}
-        <span className={moving ? 'cv-dblclick-arrow' : 'flex'}><BrandCursor /></span>
+    <div className={styles.welcome}>
+      <h2><BrandCursor />{t('plugin.canvas.canvas.studio.title')}</h2>
+      <p>{t('plugin.canvas.canvas.studio.intro')}</p>
+      <div className={styles.actions}>
+        <button type="button" onClick={onUpload}><Upload size={17} />{t('plugin.canvas.canvas.studio.import')}</button>
+        <button type="button" onClick={onGenerate}><Sparkles size={17} />{t('plugin.canvas.canvas.studio.generate')}</button>
+        <button type="button" onClick={() => onMode('story')}><Columns3 size={17} />{t('plugin.canvas.canvas.studio.plan')}</button>
+        <button type="button" onClick={() => onMode('workflow')}><Workflow size={17} />{t('plugin.canvas.canvas.studio.use')}</button>
+      </div>
+      <span className={styles.gestures}>{t('plugin.canvas.canvas.studio.gestures')}</span>
+    </div>
+  );
+}
+
+const MODES = [['free', Shapes], ['story', Columns3], ['workflow', Workflow]] as const;
+
+export function ModeBar({ mode, onMode, chat, onRefer }: {
+  mode: CanvasMode;
+  onMode: (mode: CanvasMode) => void;
+  chat?: { open: boolean; toggle: () => void };
+  onRefer?: () => void;
+}) {
+  const t = useT();
+  return (
+    <div className={styles.modes} role="group" aria-label={t('plugin.canvas.canvas.studio.modes')}>
+      {MODES.map(([value, Icon]) => (
+        <Tooltip key={value} label={t(`plugin.canvas.canvas.studio.${value}Hint`)} side="bottom">
+          <button type="button" data-canvas-mode={value} aria-pressed={value === mode} aria-label={t(`plugin.canvas.canvas.studio.${value}`)}
+            onClick={() => onMode(value)}><Icon size={15} /><span>{t(`plugin.canvas.canvas.studio.${value}`)}</span></button>
+        </Tooltip>
+      ))}
+      {chat || onRefer ? (
+        <Tooltip label={t(onRefer ? 'plugin.canvas.host.refer' : 'plugin.canvas.canvas.studio.chat')} side="bottom">
+          <button type="button" aria-label={t(onRefer ? 'plugin.canvas.host.refer' : 'plugin.canvas.canvas.studio.chat')}
+            aria-pressed={onRefer ? undefined : chat?.open} onClick={onRefer ?? chat?.toggle}>
+            <MessageSquare size={15} /><span>{t(onRefer ? 'plugin.canvas.host.refer' : 'plugin.canvas.canvas.studio.chat')}</span>
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
+/** The public example is read-only. Its controls only affect the view, never the document. */
+export function PreviewBar() {
+  const t = useT();
+  const flow = useReactFlow();
+  const zoom = useStore((s) => s.transform[2]);
+  return (
+    <div className={styles.preview}>
+      <span className={styles.badge}><LockKeyhole size={13} />{t('plugin.canvas.canvas.studio.readOnly')}</span>
+      <span className={styles.previewHint}>{t('plugin.canvas.gallery.canvasHint')}</span>
+      <span className={styles.previewZoom}>
+        <button type="button" aria-label={t('plugin.canvas.canvas.zoom.out')} className={SMALL} onClick={() => void flow.zoomOut()}><Minus size={14} /></button>
+        <button type="button" aria-label={t('plugin.canvas.canvas.zoom.actual')} className={SMALL} onClick={() => void flow.zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+        <button type="button" aria-label={t('plugin.canvas.canvas.zoom.in')} className={SMALL} onClick={() => void flow.zoomIn()}><Plus size={14} /></button>
+        <button type="button" aria-label={t('plugin.canvas.canvas.fit')} className={SMALL} onClick={() => void flow.fitView({ padding: 0.15, maxZoom: 1 })}><Maximize2 size={14} /></button>
       </span>
-      <span>{t('plugin.canvas.canvas.empty.after')}</span>
     </div>
   );
 }
@@ -130,7 +175,7 @@ export function BottomToolbar({ onKind, onUpload, onTemplates, onLibrary, onChar
   const t = useT();
   const [library, setLibrary] = React.useState(false);
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center">
+    <div data-canvas-dock="" className={`${styles.dock} pointer-events-none absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center`}>
       <div className="pointer-events-auto flex items-center gap-0.5 rounded-[14px] border-[0.5px] !border-[var(--cv-bar-line)] bg-[var(--cv-bar)] p-1.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.5)]">
         {KINDS.map(([kind, Icon, label]) => (
           <Tooltip key={kind} label={t(label)} side="top">
@@ -173,11 +218,11 @@ export function BottomToolbar({ onKind, onUpload, onTemplates, onLibrary, onChar
   );
 }
 
-/**
- * The bar at the board's bottom left: the keys, and one button for the tool in use, select (V) or the hand (H),
- * while it is the hand; a click takes the other.
- */
-export function ToolCorner({ tool, onTool }: { tool: 'select' | 'hand'; onTool: (tool: 'select' | 'hand') => void }) {
+/** Both choices remain visible, including the temporary hand while Space is held. */
+export function ToolCorner({ tool, onTool, undo, redo, canRefer }: {
+  tool: 'select' | 'hand'; onTool: (tool: 'select' | 'hand') => void;
+  undo?: () => void; redo?: () => void; canRefer: boolean;
+}) {
   const t = useT();
   const [keys, setKeys] = React.useState(false);
   const keysButton = React.useRef<HTMLButtonElement>(null);
@@ -198,25 +243,27 @@ export function ToolCorner({ tool, onTool }: { tool: 'select' | 'hand'; onTool: 
   /* the keys, in four columns: making, zooming, moving the board, and the rest */
   const columns: Array<[string, Array<[string, string]>]> = [
     [t('plugin.canvas.canvas.keys.make'), [
-      [t('plugin.canvas.canvas.groupThem'), `${MOD} G`], [t('plugin.canvas.canvas.ungroup'), `${MOD} ⇧ G`], [t('plugin.canvas.canvas.keys.wire'), `${MOD} L`], [t('plugin.canvas.canvas.duplicate'), `${MOD} D`],
-      [t('plugin.canvas.canvas.make.run'), `${MOD} Enter`], [t('plugin.canvas.canvas.keys.add'), 'Tab · /'], [t('plugin.canvas.host.refer'), `${MOD} L`],
+      [t('plugin.canvas.canvas.groupThem'), `${MOD}G`], [t('plugin.canvas.canvas.ungroup'), `${MOD}⇧G`], [t('plugin.canvas.canvas.duplicate'), `${MOD}D`],
+      [t('plugin.canvas.canvas.make.run'), `${MOD}Enter`], [t('plugin.canvas.canvas.keys.add'), 'Tab · /'],
+      ...(canRefer ? [[t('plugin.canvas.host.refer'), `${MOD}L`] as [string, string]] : []),
     ]],
-    [t('plugin.canvas.canvas.keys.zoom'), [[t('plugin.canvas.canvas.zoom.in'), `${MOD} +`], [t('plugin.canvas.canvas.zoom.out'), `${MOD} −`], [t('plugin.canvas.canvas.fit'), `${MOD} 0`], [t('plugin.canvas.canvas.keys.pinch'), '⌘ + scroll']]],
-    [t('plugin.canvas.canvas.keys.move'), [[t('plugin.canvas.canvas.keys.space'), 'Space'], [t('plugin.canvas.canvas.keys.scroll'), '↕ ↔'], [t('plugin.canvas.canvas.keys.select'), 'V'], [t('plugin.canvas.canvas.keys.hand'), 'H']]],
+    [t('plugin.canvas.canvas.keys.zoom'), [[t('plugin.canvas.canvas.zoom.in'), `${MOD}+`], [t('plugin.canvas.canvas.zoom.out'), `${MOD}−`],
+      [t('plugin.canvas.canvas.fit'), `${MOD}0`], [t('plugin.canvas.canvas.zoom.actual'), `${MOD}1`], [t('plugin.canvas.canvas.studio.focus'), 'F'],
+      [t('plugin.canvas.canvas.keys.pinch'), '↕']]],
+    [t('plugin.canvas.canvas.keys.move'), [[t('plugin.canvas.canvas.keys.space'), 'Space'], [t('plugin.canvas.canvas.keys.scroll'), '↔'], [t('plugin.canvas.canvas.keys.select'), 'V'], [t('plugin.canvas.canvas.keys.hand'), 'H']]],
     [t('plugin.canvas.canvas.keys.other'), [
       [t('plugin.canvas.canvas.keys.undo'), `${MOD} Z`], [t('plugin.canvas.canvas.keys.redo'), `${MOD} ⇧ Z`], [t('plugin.canvas.canvas.copy'), `${MOD} C`], [t('plugin.canvas.canvas.paste'), `${MOD} V`],
       [t('plugin.canvas.canvas.selectAll'), `${MOD} A`], [t('plugin.canvas.canvas.keys.find'), `${MOD} F`], [t('plugin.canvas.canvas.remove'), '⌫'],
       ...(hint('work-mode') ? [[t('plugin.canvas.canvas.toEdit'), hint('work-mode')!] as [string, string]] : []),
     ]],
   ];
-  const other = tool === 'select' ? 'hand' : 'select';
   return (
     <>
       {/* the keys over the board's bottom toolbar, in the middle */}
       {keys ? (
-        <div className="pointer-events-none absolute bottom-[74px] left-1/2 z-30 w-[min(860px,calc(100%-24px))] -translate-x-1/2">
+        <div className={`${styles.help} pointer-events-none absolute bottom-[74px] left-1/2 z-30 w-[min(940px,calc(100%-24px))] -translate-x-1/2`}>
           <div ref={keysPanel} role="dialog" aria-label={t('plugin.canvas.canvas.keys.title')}
-            className="cv-pop pointer-events-auto relative grid grid-cols-4 gap-6 rounded-[12px] bg-[var(--cv-float)] p-5 shadow-[var(--cv-float-shadow)]">
+            className="cv-pop nowheel pointer-events-auto relative grid gap-6 overflow-y-auto rounded-[12px] bg-[var(--cv-float)] p-5 shadow-[var(--cv-float-shadow)]">
             <button type="button" aria-label={t('plugin.canvas.canvas.outline.close')} onClick={() => setKeys(false)} className="absolute right-3 top-3 text-[var(--cv-ink-2)] hover:text-[var(--cv-ink)]"><X size={15} /></button>
             {columns.map(([title, rows]) => (
               <div key={title}>
@@ -232,17 +279,21 @@ export function ToolCorner({ tool, onTool }: { tool: 'select' | 'hand'; onTool: 
           </div>
         </div>
       ) : null}
-      <div className={`${CORNER} left-2`}>
+      <div className={`${CORNER} ${styles.tools} left-2`}>
         <Tooltip label={t('plugin.canvas.canvas.keys.title')} side="top">
           <button ref={keysButton} type="button" aria-label={t('plugin.canvas.canvas.keys.title')} aria-expanded={keys} onClick={() => setKeys((v) => !v)} className={`${SMALL} ${keys ? ON : ''}`}><Keyboard {...SMALL_ICON} /></button>
         </Tooltip>
         <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--cv-bar-line)]" />
-        {/* one button: it shows the tool in use, and a click takes the other */}
-        <Tooltip label={t(`plugin.canvas.canvas.keys.${other}`)} shortcut={other === 'select' ? 'V' : 'H'} side="top">
-          <button type="button" aria-label={t(`plugin.canvas.canvas.keys.${tool}`)} onClick={() => onTool(other)} className={`${SMALL} ${ON}`}>
-            <span key={tool} className="cv-swap flex">{tool === 'select' ? <MousePointer2 {...SMALL_ICON} /> : <Hand {...SMALL_ICON} />}</span>
-          </button>
-        </Tooltip>
+        {([['select', MousePointer2, 'V'], ['hand', Hand, 'H']] as const).map(([key, Icon, shortcut]) =>
+          <Tooltip key={key} label={t(`plugin.canvas.canvas.keys.${key}`)} shortcut={shortcut} side="top">
+            <button type="button" aria-pressed={tool === key} aria-label={t(`plugin.canvas.canvas.keys.${key}`)} onClick={() => onTool(key)} className={`${SMALL} ${tool === key ? ON : ''}`}><Icon {...SMALL_ICON} /></button>
+          </Tooltip>)}
+        <span className={styles.history}>
+          {([['undo', Undo2, undo, `${MOD}Z`], ['redo', Redo2, redo, `${MOD}⇧Z`]] as const).map(([key, Icon, act, shortcut]) =>
+            <Tooltip key={key} label={t(`plugin.canvas.canvas.keys.${key}`)} shortcut={shortcut} side="top">
+              <button type="button" disabled={!act} aria-label={t(`plugin.canvas.canvas.keys.${key}`)} onClick={act} className={`${SMALL} disabled:opacity-35`}><Icon {...SMALL_ICON} /></button>
+            </Tooltip>)}
+        </span>
       </div>
     </>
   );
@@ -252,11 +303,13 @@ export function ToolCorner({ tool, onTool }: { tool: 'select' | 'hand'; onTool: 
  * The bar at the board's bottom right: the list of what is on the board, the overview map, the wires shown or hidden,
  * snapping to the grid, how far it is zoomed.
  */
-export function CornerBar({ outline, onOutline, map, onMap, wires, onWires, snap, onSnap }: {
+export function CornerBar({ outline, onOutline, map, onMap, wires, onWires, snap, onSnap, onFit, onFocus }: {
   outline: boolean; onOutline: () => void;
   map: boolean; onMap: () => void;
   wires: boolean; onWires: () => void;
   snap: boolean; onSnap: () => void;
+  onFocus?: () => void;
+  onFit: () => void;
 }) {
   const t = useT();
   const flow = useReactFlow();
@@ -267,7 +320,7 @@ export function CornerBar({ outline, onOutline, map, onMap, wires, onWires, snap
   const keys = 'of-menu-hint [font-family:inherit]';
   const act = (run: () => void) => () => { run(); setOpen(false); };
   return (
-    <div className={`${CORNER} right-2`}>
+    <div className={`${CORNER} ${styles.navigation} right-2`}>
       <Tooltip label={t('plugin.canvas.canvas.outline.title')} shortcut={`${MOD}F`} side="top">
         <button type="button" aria-label={t('plugin.canvas.canvas.outline.title')} onClick={onOutline} className={`${SMALL} ${outline ? ON : ''}`}><ListTree {...SMALL_ICON} /></button>
       </Tooltip>
@@ -289,10 +342,14 @@ export function CornerBar({ outline, onOutline, map, onMap, wires, onWires, snap
         <div className={`${MENU} w-[220px]`}>
           <button type="button" className={row} onClick={act(() => { void flow.zoomIn({ duration: 150 }); })}>{t('plugin.canvas.canvas.zoom.in')}<kbd className={keys}>{MOD}+</kbd></button>
           <button type="button" className={row} onClick={act(() => { void flow.zoomOut({ duration: 150 }); })}>{t('plugin.canvas.canvas.zoom.out')}<kbd className={keys}>{MOD}−</kbd></button>
-          <button type="button" className={row} onClick={act(() => { void flow.fitView({ padding: 0.2, maxZoom: 1, duration: 200 }); })}>{t('plugin.canvas.canvas.fit')}<kbd className={keys}>{MOD}0</kbd></button>
-          <button type="button" className={row} onClick={act(() => { void flow.zoomTo(1, { duration: 150 }); })}>{t('plugin.canvas.canvas.zoom.actual')}<kbd className={keys}>{OPT}0</kbd></button>
+          <button type="button" className={row} onClick={act(onFit)}>{t('plugin.canvas.canvas.fit')}<kbd className={keys}>{MOD}0</kbd></button>
+          <button type="button" className={row} onClick={act(() => { void flow.zoomTo(1, { duration: 150 }); })}>{t('plugin.canvas.canvas.zoom.actual')}<kbd className={keys}>{MOD}1</kbd></button>
+          {onFocus ? <button type="button" className={row} onClick={act(onFocus)}>{t('plugin.canvas.canvas.studio.focus')}<kbd className={keys}>F</kbd></button> : null}
         </div>
       </Popover>
+      <Tooltip label={t('plugin.canvas.canvas.fit')} shortcut={`${MOD}0`} side="top">
+        <button type="button" className={SMALL} aria-label={t('plugin.canvas.canvas.fit')} onClick={onFit}><Maximize2 {...SMALL_ICON} /></button>
+      </Tooltip>
     </div>
   );
 }
@@ -346,7 +403,7 @@ export function Outline({ nodes, fileOf, sources, onShow, onClose }: {
   const chip = (on: boolean) => `h-6 shrink-0 rounded-full px-2.5 text-[12px] transition ${on ? 'bg-[var(--cv-invert)] text-[var(--cv-on-invert)]' : 'bg-[var(--cv-float-hover)] text-[var(--cv-ink-2)] hover:text-[var(--cv-ink)]'}`;
   const named = (c: Category) => t(c === 'note' ? 'plugin.canvas.canvas.kinds.note' : c === 'group' ? 'plugin.canvas.canvas.group' : `plugin.canvas.canvas.outline.kind.${c}`);
   return (
-    <div className="pointer-events-auto absolute bottom-[60px] right-2 top-3 z-20 flex w-[320px] flex-col overflow-hidden rounded-[12px] bg-[var(--cv-float)] shadow-[var(--cv-float-shadow)]">
+    <div data-canvas-outline="" className={`${styles.outline} nowheel pointer-events-auto absolute bottom-[60px] right-2 top-[60px] z-20 flex w-[320px] flex-col overflow-hidden rounded-[12px] bg-[var(--cv-float)] shadow-[var(--cv-float-shadow)]`}>
       <div className="flex items-center gap-1 py-2 pl-3.5 pr-2">
         <span className="text-[13px] font-medium text-[var(--cv-ink)]">{t('plugin.canvas.canvas.outline.title')}</span>
         <span className="flex-1" />

@@ -242,6 +242,7 @@
         "es": "Todo el que hace vídeos"
       },
       "workbench": "cut",
+      "handles": ["open-cut-tool"],
       "start": true,
       "web": true,
       "fixedLayout": true,

@@ -1,15 +1,18 @@
 // Make the v1.9.5 NSIS installer directly from the already-built win-unpacked (10:51),
 // skipping Vite/npm pack when a later full rebuild hit a Windows rename EPERM on out\win-unpacked.
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { prepareUiInstaller } from './editor-ui-upgrade.mjs';
 
-const root = 'D:/bobbyfilm';
-const desktop = join(root, 'apps/desktop');
+const desktop = dirname(dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(join(desktop, 'scripts/release.mjs'));
 const electronVersion = require('electron/package.json').version;
 const builder = require('electron-builder');
 
 const prepackaged = join(desktop, '.release/win-x64/out/win-unpacked');
+const include = join(desktop, '.release/win-x64/installer-ui.nsh');
+prepareUiInstaller(prepackaged, join(desktop, '.release/win-x64/app/node_modules/bobbyfilm/editor/ui/dist'), include);
 process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
 process.env.ELECTRON_BUILDER_BINARIES_MIRROR = 'https://npmmirror.com/mirrors/electron-builder-binaries/';
 
@@ -27,7 +30,7 @@ await builder.build({
       artifactName: 'bobbyfilm-Setup-${arch}.${ext}',
     },
     nsis: {
-      include: join(desktop, 'build/installer.nsh'),
+      include,
       preCompressedFileExtensions: null,
       oneClick: false,
       allowToChangeInstallationDirectory: true,

@@ -6,7 +6,6 @@
  */
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { chromium } from 'playwright-core';
 import { guard } from './browser-memory.mjs';
 import { engineArgs } from './engine.mjs';
 
@@ -79,6 +78,9 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
      0.2), the one-prompt example takes 1.4 times as long to export, with one browser or five, and every frame of
      every such page changes once. A canvas that must repeat exactly asks for the CPU itself:
      `getContext('2d', { willReadFrequently: true })`, the same pixels as the switch gives */
+  const generation = browserGeneration;
+  const { chromium } = await import('playwright-core');
+  if (generation !== browserGeneration) throw new Error('Browser launch cancelled');
   const featuresOf = (/** @type {string} */ a) => (a.startsWith('--enable-features=') ? a.slice('--enable-features='.length).split(',').filter(Boolean) : []);
   const features = [...(process.env.PLAYWRIGHT_LEGACY_SCREENSHOT ? [] : ['CDPScreenshotNewSurface']), ...extra.flatMap(featuresOf)];
   const softwareGpu = ['1', 'true', 'yes'].includes(String(process.env.BOBBYFILM_SOFTWARE_GPU ?? '').toLowerCase());
@@ -99,7 +101,12 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
       : switches;
     /* a switch of no meaning to Chromium, so its process (and every one it starts) is found to be watched */
     const marker = `--bobbyfilm-browser=${randomUUID()}`;
+    if (generation !== browserGeneration) throw new Error('Browser launch cancelled');
     const browser = await chromium.launch({ ...(channel ? { channel } : {}), headless: !headed, args: [...drawing, marker], ...(env ? { env } : {}) });
+    if (generation !== browserGeneration) {
+      await browser.close().catch(() => {});
+      throw new Error('Browser launch cancelled');
+    }
     guard(browser, marker);
     DRAWING.set(browser, drawing.filter((a) => DRAWING_SWITCH.test(a)));
     return browser;
@@ -113,6 +120,10 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
     : process.platform === 'win32' ? await onWindows(open)
     : process.platform === 'linux' ? await onLinux(open)
     : await open([]);
+  if (generation !== browserGeneration) {
+    await browser.close().catch(() => {});
+    throw new Error('Browser launch cancelled');
+  }
   LIVE.add(browser);
   browser.on('disconnected', () => LIVE.delete(browser));
   return browser;
@@ -435,8 +446,11 @@ export const graphicsStuck = (drawing) => (process.platform === 'win32' ? onWind
 
 /** Every browser launch() opened and that is still open. */
 const LIVE = new Set();
+// Invalidate launches still loading Playwright or testing a drawing backend. Later exports get a new generation.
+let browserGeneration = 0;
 /** Close them all: what waits on one (a render, a poster) fails at once instead of never answering. */
 export async function closeBrowsers() {
+  browserGeneration++;
   await Promise.allSettled([...LIVE].map((b) => b.close()));
 }
 

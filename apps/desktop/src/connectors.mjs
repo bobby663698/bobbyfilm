@@ -37,8 +37,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { McpClient, StreamableHttpTransport } from '@earendil-works/pi-mcp';
-import { McpOAuthProvider, OAuthCallbackServer, adaptOAuthProvider, authorizeMcp } from '@earendil-works/pi-mcp/oauth';
 import { headersWith, valuesFor } from 'bobbyfilm/user-config';
 import { createPrograms, findApp, installNeed, runOf, setUp } from './local-programs.mjs';
 
@@ -111,6 +109,13 @@ export function createConnectors(o) {
   const failed = new Map();
   /** @type {Map<string, Promise<string | null>>} a refresh under way, shared by the requests waiting for it */
   const refreshing = new Map();
+  // A previous sign-in may complete after its replacement. Only its own handle may be cleared.
+  function beginSigning(id, cancel) {
+    refreshing.delete(id);
+    const request = { cancel };
+    signing.set(id, request);
+    return () => { if (signing.get(id) === request) signing.delete(id); };
+  }
   /** @type {Set<string>} tools the person allowed always while the app runs, `<connector>/<tool>` */
   const allowed = new Set();
   const changed = () => { try { o.onChange?.(); } catch { /* a listener's own trouble */ } };
@@ -179,10 +184,10 @@ export function createConnectors(o) {
   };
 
   /** The OAuth provider of one connector, its state in the kept file (`opened`: the browser may be opened by it). */
-  const providerOf = (def, redirectUrl, opened) => {
+  const providerOf = (McpOAuthProvider, def, redirectUrl, opened, active) => {
     const store = {
-      load: () => read(def.id)?.oauth,
-      save: (state) => { const kept = read(def.id) ?? {}; write(def.id, { ...kept, url: def.url, redirectUrl, oauth: state }); },
+      load: () => active() ? read(def.id)?.oauth : undefined,
+      save: (state) => { if (!active()) return; const kept = read(def.id) ?? {}; write(def.id, { ...kept, url: def.url, redirectUrl, oauth: state }); },
     };
     return new McpOAuthProvider({
       serverUrl: def.url, redirectUrl,
@@ -190,7 +195,7 @@ export function createConnectors(o) {
         response_types: ['code'], token_endpoint_auth_method: 'none' },
       store,
       onRedirect: (url) => {
-        if (!opened.value) throw new Error('signed out');
+        if (!opened.value || !active()) throw new Error('signed out');
         /* the page is the service's to name: one that is not a web page is never handed to the system to open */
         if (!signInPage(url)) throw new Error(`The service's sign-in page is not a web address (${url.protocol}), so BobbyFilm did not open it.`);
         return o.openExternal(url.href);
@@ -200,6 +205,8 @@ export function createConnectors(o) {
 
   /** The tools a connected server offers, as its page lists them (read-only ones apart from those that change things). */
   const toolsOf = async (def, provider) => {
+    const { McpClient, StreamableHttpTransport } = await import('@earendil-works/pi-mcp');
+    const { adaptOAuthProvider } = await import('@earendil-works/pi-mcp/oauth');
     const client = new McpClient({ name: 'BobbyFilm', version: '1' });
     await client.connect(new StreamableHttpTransport({ url: def.url, headers: headersOf(def, null), authProvider: adaptOAuthProvider(provider), openGetStream: false, fetch: doFetch }));
     try {
@@ -220,22 +227,28 @@ export function createConnectors(o) {
     const runsOut = kept.oauth.tokensExpireAt ?? Infinity;
     if (!force && runsOut - EARLY_MS > Date.now()) return tokens.access_token;
     if (!refreshing.has(id)) {
-      refreshing.set(id, (async () => {
+      const active = () => refreshing.get(id) === pending;
+      const pending = (async () => {
         if (!kept.oauth.tokens.refresh_token) { write(id, { ...kept, expired: true }); changed(); return null; }
         /* refreshed in place: the flow uses the refresh token, never the browser here */
         write(id, { ...kept, oauth: { ...kept.oauth, tokensExpireAt: 0 } });
-        const provider = providerOf(def, kept.redirectUrl, { value: false });
         try {
+          const { McpOAuthProvider, authorizeMcp } = await import('@earendil-works/pi-mcp/oauth');
+          if (!active()) return null;
+          const provider = providerOf(McpOAuthProvider, def, kept.redirectUrl, { value: false }, active);
           const done = await authorizeMcp(provider, { serverUrl: def.url, fetch: doFetch });
+          if (!active()) return null;
           if (done !== 'AUTHORIZED') throw new Error('signed out');
           return read(id)?.oauth?.tokens?.access_token ?? null;
         } catch (e) {
+          if (!active()) return null;
           log(`connector ${id}: refresh refused (${e instanceof Error ? e.message : e})`);
           write(id, { ...(read(id) ?? kept), expired: true });
           changed();
           return null;
         }
-      })().finally(() => refreshing.delete(id)));
+      })().finally(() => { if (active()) refreshing.delete(id); });
+      refreshing.set(id, pending);
     }
     return refreshing.get(id);
   };
@@ -421,10 +434,13 @@ export function createConnectors(o) {
     signing.get(id)?.cancel();
     failed.delete(id);
     let cancelled = false;
-    signing.set(id, { cancel: () => { cancelled = true; } });
+    const finish = beginSigning(id, () => { cancelled = true; });
     changed();
-    const client = new McpClient({ name: 'BobbyFilm', version: '1' });
+    let client;
     try {
+      const { McpClient, StreamableHttpTransport } = await import('@earendil-works/pi-mcp');
+      if (cancelled) throw new Error('cancelled');
+      client = new McpClient({ name: 'BobbyFilm', version: '1' });
       if (!def.url) throw new Error(`${name} has no address.`);
       const values = valuesFor(def.asks ?? {}, given);
       await client.connect(new StreamableHttpTransport({ url: def.url, headers: headersWith(def.headers, values), openGetStream: false, fetch: doFetch }));
@@ -442,8 +458,8 @@ export function createConnectors(o) {
       if (!cancelled) { failed.set(id, { error }); log(`connector ${id}: not connected (${said})`); }
       return { ok: false, error, ...(cancelled ? { cancelled: true } : {}), ...(refused ? { refused: /** @type {const} */ (true) } : {}) };
     } finally {
-      await client.close().catch(() => {});
-      signing.delete(id);
+      await client?.close().catch(() => {});
+      finish();
       changed();
     }
   }
@@ -459,7 +475,7 @@ export function createConnectors(o) {
     signing.get(id)?.cancel();
     failed.delete(id);
     const abort = new AbortController();
-    signing.set(id, { cancel: () => abort.abort() });
+    const finish = beginSigning(id, () => { abort.abort(); void programs.stop(id); });
     changed();
     /** @type {string | undefined} */
     let download;
@@ -486,9 +502,11 @@ export function createConnectors(o) {
       const ready = await setUp(def.local, found.app, { env: found.run.env, signal: abort.signal, log });
       if (!ready.ok) throw new Error(ready.error);
       /* started afresh, with what was just put in */
+      abort.signal.throwIfAborted();
       await programs.stop(id);
+      abort.signal.throwIfAborted();
       const { tools, client } = await programs.ready(id, found.run);
-      if (abort.signal.aborted) { await programs.stop(id); throw new Error('cancelled'); }
+      abort.signal.throwIfAborted();
       write(id, { local: true, app: found.app, ...(found.version ? { version: found.version } : {}), list: tools, tools: tools.map(toolOf),
         server: client.serverInfo?.title ?? client.serverInfo?.name, instructions: client.instructions ?? '', allow: def.local.allow ?? [], connectedAt: Date.now() });
       log(`connector ${id}: connected, ${found.app ?? found.run.command}${found.version ? ` ${found.version}` : ''}, ${tools.length} tools`);
@@ -499,7 +517,7 @@ export function createConnectors(o) {
       if (!cancelled) { failed.set(id, { error, ...(download ? { download } : {}) }); log(`connector ${id}: not connected (${error})`); }
       return { ok: false, error, ...(cancelled ? { cancelled: true } : {}), ...(download && !cancelled ? { download } : {}) };
     } finally {
-      signing.delete(id);
+      finish();
       changed();
     }
   }
@@ -540,12 +558,15 @@ export function createConnectors(o) {
       failed.delete(id);
       const abort = new AbortController();
       let callback = null;
-      signing.set(id, { cancel: () => { abort.abort(); void callback?.close(); } });
+      const finish = beginSigning(id, () => { abort.abort(); void callback?.close(); });
       changed();
       try {
+        const { McpOAuthProvider, OAuthCallbackServer, authorizeMcp } = await import('@earendil-works/pi-mcp/oauth');
+        abort.signal.throwIfAborted();
         callback = await OAuthCallbackServer.listen({ host: '127.0.0.1', ...(o.callbackHost ? { redirectHost: o.callbackHost } : {}), timeoutMs: SIGN_IN_MS, renderPage: callbackPage });
+        abort.signal.throwIfAborted();
         rmSync(file(id), { force: true });
-        const provider = providerOf(def, callback.redirectUrl, { value: true });
+        const provider = providerOf(McpOAuthProvider, def, callback.redirectUrl, { value: true }, () => !abort.signal.aborted);
         const first = await authorizeMcp(provider, { serverUrl: def.url, fetch: doFetch, signal: abort.signal });
         if (first === 'REDIRECT') {
           const answer = await callback.waitForCallback(await provider.state());
@@ -553,7 +574,9 @@ export function createConnectors(o) {
           const done = await authorizeMcp(provider, { serverUrl: def.url, authorizationCode: answer.code, ...(answer.iss ? { iss: answer.iss } : {}), fetch: doFetch, signal: abort.signal });
           if (done !== 'AUTHORIZED') throw new Error('The service did not let BobbyFilm in.');
         }
+        abort.signal.throwIfAborted();
         const offered = await toolsOf(def, provider);
+        abort.signal.throwIfAborted();
         write(id, { ...read(id), url: def.url, ...offered, connectedAt: Date.now(), expired: false });
         log(`connector ${id}: signed in, ${offered.tools.length} tools`);
         return { ok: true };
@@ -563,7 +586,7 @@ export function createConnectors(o) {
         if (!cancelled) { failed.set(id, { error }); log(`connector ${id}: sign-in failed (${error})`); }
         return { ok: false, error, ...(cancelled ? { cancelled: true } : {}) };
       } finally {
-        signing.delete(id);
+        finish();
         await callback?.close().catch(() => {});
         changed();
       }
@@ -577,6 +600,7 @@ export function createConnectors(o) {
       if (!ID.test(id)) return;
       signing.get(id)?.cancel();
       failed.delete(id);
+      refreshing.delete(id);
       void programs.stop(id);
       for (const key of allowed) if (key.startsWith(`${id}/`)) allowed.delete(key);
       rmSync(file(id), { force: true });
@@ -603,6 +627,7 @@ export function createConnectors(o) {
     door: openDoor,
 
     async close() {
+      refreshing.clear();
       for (const s of signing.values()) s.cancel();
       await programs.close();
       await new Promise((done) => (server ? server.close(() => done(undefined)) : done(undefined)));

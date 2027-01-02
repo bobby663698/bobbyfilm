@@ -44,6 +44,7 @@
   !insertmacro ${DO} "seed-projects.cmd"
   !insertmacro ${DO} "resources\黑屏诊断.cmd"
   !insertmacro ${DO} "resources\app.asar"
+  !insertmacro ${DO} "resources\editor-ui.sha256"
   !insertmacro ${DO} "community-url.txt"
   !insertmacro ${DO} "resources\app-update.yml"
   !insertmacro ${DO} "resources\elevate.exe"
@@ -66,6 +67,42 @@
 !ifndef BOBBYFILM_OLD_DIR
   !define BOBBYFILM_OLD_DIR ".bobbyfilm-old"
 !endif
+
+# Reject links in every directory leading to a UI asset. FileExists alone follows junctions.
+!macro BobbyFilmCheckUiPath PATH
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${PATH}") i .r1'
+  ${If} $1 <> -1
+    IntOp $1 $1 & 0x410
+    ${If} $1 <> 0x10
+      Abort "Unsafe UI folder: $INSTDIR\${PATH}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro BobbyFilmCheckUiRoot NAME
+  !insertmacro BobbyFilmCheckUiPath "${NAME}"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules\bobbyfilm"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules\bobbyfilm\editor"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules\bobbyfilm\editor\ui"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules\bobbyfilm\editor\ui\dist"
+  !insertmacro BobbyFilmCheckUiPath "${NAME}\node_modules\bobbyfilm\editor\ui\dist\assets"
+!macroend
+
+!macro BobbyFilmCheckUiFolders
+  Push $1
+  !insertmacro BobbyFilmCheckUiPath "."
+  !insertmacro BobbyFilmCheckUiPath "resources"
+  !insertmacro BobbyFilmCheckUiRoot "resources\app.asar.unpacked"
+  !insertmacro BobbyFilmCheckUiRoot "resources\cli"
+  Pop $1
+!macroend
+
+!macro BobbyFilmRetireAsset NAME HASH
+  Push "${NAME}"
+  Push "${HASH}"
+  Call BobbyFilmRetireIfUnchanged
+!macroend
 
 !ifdef BUILD_UNINSTALLER
   # Moves a program file out of the way before an update: a file that is still in use stops the update here ($R0 names
@@ -97,6 +134,27 @@
           ${If} ${Errors}
             StrCpy $R0 "$INSTDIR\${NAME}"
           ${EndIf}
+          !if "${NAME}" == "resources\app.asar.unpacked"
+          !define BOBBYFILM_RESTORE_UI
+          !else if "${NAME}" == "resources\cli"
+          !define BOBBYFILM_RESTORE_UI
+          !endif
+          !ifdef BOBBYFILM_RESTORE_UI
+            # Put the prior UI back before extraction. Only the named, unchanged retired files
+            # may go after extraction. Do not throw away a locally modified or unknown asset.
+            !define BF_UI_PARENT "${NAME}\node_modules\bobbyfilm\editor\ui"
+            ${If} $R0 == 0
+            ${AndIf} ${FileExists} "$INSTDIR\${BOBBYFILM_OLD_DIR}\${BF_UI_PARENT}\dist\*.*"
+              ClearErrors
+              CreateDirectory "$INSTDIR\${BF_UI_PARENT}"
+              Rename "$INSTDIR\${BOBBYFILM_OLD_DIR}\${BF_UI_PARENT}\dist" "$INSTDIR\${BF_UI_PARENT}\dist"
+              ${If} ${Errors}
+                StrCpy $R0 "$INSTDIR\${BF_UI_PARENT}\dist"
+              ${EndIf}
+            ${EndIf}
+            !undef BF_UI_PARENT
+            !undef BOBBYFILM_RESTORE_UI
+          !endif
         ${EndIf}
       ${EndIf}
     !endif
@@ -127,6 +185,15 @@
         ${EndIf}
       ${EndIf}
     !endif
+    !if "${NAME}" == "resources\app.asar.unpacked"
+      ${If} ${isUpdated}
+        StrCpy $R1 0
+      ${EndIf}
+    !else if "${NAME}" == "resources\cli"
+      ${If} ${isUpdated}
+        StrCpy $R1 0
+      ${EndIf}
+    !endif
     ${If} $R1 == 1
       RMDir /r "$INSTDIR\${NAME}"
     ${EndIf}
@@ -146,6 +213,7 @@
   !macro customRemoveFiles
     InitPluginsDir
     ${If} ${isUpdated}
+      !insertmacro BobbyFilmCheckUiFolders
       StrCpy $R0 0
       CreateDirectory "$INSTDIR\${BOBBYFILM_OLD_DIR}\resources"
       CreateDirectory "$INSTDIR\${BOBBYFILM_OLD_DIR}\resources\runtime"
@@ -259,6 +327,10 @@
       Push $1
       Push $2
       Push $3
+      Push "$INSTDIR\${BOBBYFILM_OLD_DIR}$0"
+      Call un.BobbyFilmIsOwnFolder
+      Pop $3
+      StrCmp $3 "1" 0 restore_return
       StrCpy $3 "$INSTDIR\${BOBBYFILM_OLD_DIR}$0\*.*"
       FindFirst $1 $2 $3
       restore_loop:
@@ -279,6 +351,10 @@
           Goto restore_loop
       restore_done:
         FindClose $1
+        # Only empty, non-redirected folders created by this attempt can go. A failed restore
+        # leaves a non-empty stash, so the next installer stops before touching its contents.
+        RMDir "$INSTDIR\${BOBBYFILM_OLD_DIR}$0"
+      restore_return:
         StrCpy $0 0
         Pop $3
         Pop $2
@@ -335,13 +411,57 @@
     FunctionEnd
     SetOverwrite lastused
 
+    # $0 holds one of the two fixed asset roots. The names and SHA-256 values are compiled into
+    # Setup from reviewed releases, never read from the writable installation.
+    !ifmacrodef BobbyFilmRetiredAssets
+      Function BobbyFilmRetireIfUnchanged
+        Pop $2
+        Pop $3
+        StrCpy $3 "$0\$3"
+        System::Call 'kernel32::GetFileAttributesW(w r3) i .r1'
+        IntOp $1 $1 & 0x410
+        ${If} $1 == 0
+          ${StdUtils.HashFile} $1 "SHA2-256" "$3"
+          ${If} $1 == $2
+            ClearErrors
+            Delete "$3"
+            ${If} ${Errors}
+              DetailPrint "Old UI file still in use: $3"
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+      FunctionEnd
+
+      Function BobbyFilmRetireUiAssets
+        !insertmacro BobbyFilmRetiredAssets
+      FunctionEnd
+    !endif
+
     # Runs before the install section, where electron-builder runs the registered uninstaller of the version it
     # replaces, for this person and (elevated) for an installation for all users.
     Section "-Keep what is beside BobbyFilm"
       SectionIn RO
-      # a stash left by an interrupted earlier update is not the user's property
-      IfFileExists "$INSTDIR\${BOBBYFILM_OLD_DIR}\*.*" 0 +2
-        RMDir /r "$INSTDIR\${BOBBYFILM_OLD_DIR}"
+      !insertmacro BobbyFilmCheckUiFolders
+      # Never erase a previous interrupted update or follow a link in its place.
+      Push $1
+      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${BOBBYFILM_OLD_DIR}") i .r1'
+      ${If} $1 <> -1
+        Abort "Previous update still present in $INSTDIR\${BOBBYFILM_OLD_DIR}"
+      ${EndIf}
+      # The distribution contains a default community URL. A configured URL belongs to this installation.
+      System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\community-url.txt") i .r1'
+      ${If} $1 <> -1
+        IntOp $1 $1 & 0x410
+        ${If} $1 <> 0
+          Abort "Unsafe community-url.txt"
+        ${EndIf}
+        InitPluginsDir
+        System::Call 'kernel32::CopyFileW(w "$INSTDIR\community-url.txt", w "$PLUGINSDIR\bf-community-url.txt", i 1) i .r1'
+        ${If} $1 = 0
+          Abort "Could not preserve community-url.txt"
+        ${EndIf}
+      ${EndIf}
+      Pop $1
       Push $0
       !insertmacro BobbyFilmUseThisUninstaller HKCU
       !insertmacro BobbyFilmUseThisUninstaller HKLM
@@ -355,6 +475,29 @@
 !ifndef BUILD_UNINSTALLER
   # Once the new files are in place, the old version set aside by the uninstaller is no longer needed.
   !macro customInstall
+    ${If} ${FileExists} "$PLUGINSDIR\bf-community-url.txt"
+      Push $1
+      System::Call 'kernel32::CopyFileW(w "$PLUGINSDIR\bf-community-url.txt", w "$INSTDIR\community-url.txt", i 0) i .r1'
+      ${If} $1 = 0
+        Abort "Could not restore community-url.txt"
+      ${EndIf}
+      Pop $1
+    ${EndIf}
+    !ifmacrodef BobbyFilmRetiredAssets
+      !insertmacro BobbyFilmCheckUiFolders
+      Push $0
+      Push $1
+      Push $2
+      Push $3
+      StrCpy $0 "$INSTDIR\resources\app.asar.unpacked\node_modules\bobbyfilm\editor\ui\dist\assets"
+      Call BobbyFilmRetireUiAssets
+      StrCpy $0 "$INSTDIR\resources\cli\node_modules\bobbyfilm\editor\ui\dist\assets"
+      Call BobbyFilmRetireUiAssets
+      Pop $3
+      Pop $2
+      Pop $1
+      Pop $0
+    !endif
     IfFileExists "$INSTDIR\${BOBBYFILM_OLD_DIR}\*.*" 0 +2
       RMDir /r "$INSTDIR\${BOBBYFILM_OLD_DIR}"
     ClearErrors

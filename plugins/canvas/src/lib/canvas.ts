@@ -71,6 +71,12 @@ export interface CanvasEdge { id: string; from: string; to: string; order?: numb
 
 export interface CanvasDoc { nodes: CanvasNode[]; edges: CanvasEdge[] }
 
+/** Match boards.mjs after placement and merging. Reject a partial import before the server trims excess nodes. */
+export function withinCanvasLimits(doc: CanvasDoc): boolean {
+  return doc.nodes.length <= 2000 && doc.edges.length <= 4000 &&
+    doc.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y) && Math.abs(n.x) <= 1e6 && Math.abs(n.y) <= 1e6);
+}
+
 /**
  * How big a card is drawn, at 100%: a picture's or a clip's is CARD_H high and as wide as its shape makes it (16:9,
  * MAKE_W); words, a sound and a cut are a box of their own. A new text is square until written in.

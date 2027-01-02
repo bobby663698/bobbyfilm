@@ -37,6 +37,8 @@ import { CollectionGrid } from './FilmCollections';
 import { useCollections } from '@/lib/film-collections';
 import type { FilmExample, PictureLook } from '@/lib/film-pages';
 import styles from './CommunityHome.module.css';
+import { CreatorDirectory, type DirectoryProps } from './CreatorDirectory';
+import { useCommunityService } from '@/lib/community-service';
 
 export interface HeroTile {
   key: string; kind: 'film' | 'post' | 'plugin' | 'skill' | 'pack' | 'asset'; title: string; description: string; owner?: string; length?: string | null;
@@ -126,7 +128,7 @@ function PostColumn({ articles, say: _say }: { articles: CommunityTutorial[]; sa
 }
 
 const HERO_KINDS = {
-  film: { icon: FILM_ICON, label: 'communityHome.heroFilm', action: 'film.watch' },
+  film: { icon: FILM_ICON, label: 'communityHome.films', action: 'film.watch' },
   post: { icon: ARTICLE_ICON, label: 'communityHome.heroPost', action: 'communityHome.heroRead' },
   plugin: { icon: PLUGIN_ICON, label: 'communityHome.heroPlugin', action: 'communityHome.heroDetails' },
   skill: { icon: SKILL_ICON, label: 'communityHome.heroSkill', action: 'communityHome.heroDetails' },
@@ -309,6 +311,8 @@ function FeaturedCreatorCard({ name, count }: { name: string; count: number }) {
 /** The way to publish, at the page's foot. */
 function PublishBand({ onPublish }: { onPublish: () => void }) {
   const t = useT();
+  const service = useCommunityService();
+  if (service !== 'available') return null;
   return (
     <section className={styles.publish}>
       <span className={styles.publishMark}><Upload size={18} strokeWidth={1.8} aria-hidden /></span>
@@ -318,7 +322,8 @@ function PublishBand({ onPublish }: { onPublish: () => void }) {
   );
 }
 
-export function CommunityHome({ status, waiting = false, heroSlides, heroTiles, films, plugins, skills, assets, makers, homeOrder, posts = [] }: {
+export function CommunityHome({ directory, status, waiting = false, heroSlides, heroTiles, films, plugins, skills, assets, makers, homeOrder, posts = [] }: {
+  directory: DirectoryProps;
   status: React.ReactNode;
   /** new callers pass ready-made slides; old callers pass a flat row of tiles (converted below) */
   heroSlides?: readonly HeroSlide<HeroTile>[]; heroTiles?: readonly LegacyHeroTile[];
@@ -375,8 +380,10 @@ export function CommunityHome({ status, waiting = false, heroSlides, heroTiles, 
         {heroFirst ? sections.hero : null}
         {lead}
         {status}
-        {order.slice(heroFirst ? 1 : 0).map((id) => <React.Fragment key={id}>{sections[id]}</React.Fragment>)}
-        <PublishBand onPublish={() => showPluginsLine('publish')} />
+        <CreatorDirectory {...directory}>
+          {order.slice(heroFirst ? 1 : 0).map((id) => <React.Fragment key={id}>{sections[id]}</React.Fragment>)}
+          <PublishBand onPublish={() => showPluginsLine('publish')} />
+        </CreatorDirectory>
       </div>
     </div>
   );

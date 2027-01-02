@@ -466,7 +466,7 @@ export async function loginShellEnvironment(options = {}) {
 }
 
 /** What scripts/start.mjs passes on to Electron besides the OS identity: this app's own switches. */
-export const LAUNCHER_FLAGS = ['BOBBYFILM_DESKTOP_FLAVOR', 'BOBBYFILM_DEV_LANE', 'BOBBYFILM_DESKTOP_CAPTURE', 'BOBBYFILM_EXAMPLES_INDEX', 'BOBBYFILM_COMMUNITY_LIBRARY_URL', 'BOBBYFILM_API_URL', 'ELECTRON_ENABLE_LOGGING', 'ELECTRON_ENABLE_STACK_DUMPING'];
+export const LAUNCHER_FLAGS = ['BOBBYFILM_DESKTOP_FLAVOR', 'BOBBYFILM_DEV_LANE', 'BOBBYFILM_DESKTOP_CAPTURE', 'BOBBYFILM_EXAMPLES_INDEX', 'BOBBYFILM_COMMUNITY_LIBRARY_URL', 'BOBBYFILM_API_URL', 'BOBBYFILM_OFFLINE_AUDIO', 'ELECTRON_ENABLE_LOGGING', 'ELECTRON_ENABLE_STACK_DUMPING'];
 
 /** Electron's environment when run from source: the OS identity, the login shell's PATH, LAUNCHER_FLAGS. */
 export function launcherEnvironment(source, path) {

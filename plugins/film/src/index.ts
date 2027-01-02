@@ -95,8 +95,8 @@ export const filmApi = {
   film: (id: string, signal?: AbortSignal) => projectCalls.read(id, signal) as Promise<ProjectFilm>,
   /** the film changed by ops from the revision `base` (`undo`: the edit puts back an earlier one: Editor keeps the
       person's edits over an agent's writes until then) */
-  edit: (id: string, base: string | null, ops: FilmOp[], undo = false) =>
-    film().post<{ text: string; rev: string; value: FilmOfApi; doc: FilmOfApi; rebased: boolean }>(`${p(id)}/edit`, { base, ops, ...(undo ? { undo: true } : {}) }),
+  edit: (id: string, base: string | null, ops: FilmOp[], undo = false, strictBase = false) =>
+    film().post<{ text: string; rev: string; value: FilmOfApi; doc: FilmOfApi; rebased: boolean }>(`${p(id)}/edit`, { base, ops, ...(undo ? { undo: true } : {}), ...(strictBase ? { strictBase: true } : {}) }),
   /** the film started as it is, empty, in a project with no film yet: bobbyfilm.html written (nothing done to one with a film) */
   startFilm: (id: string) => film().post<{ rev: string }>(`${p(id)}/film`),
   get readPage() { return projectCalls.readPage; },

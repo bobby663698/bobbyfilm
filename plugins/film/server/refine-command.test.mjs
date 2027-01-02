@@ -15,6 +15,9 @@ const initial='<section><video id="v1" src="take.mp4#t=0,3"></video><video id="v
 const batchIds=['p','q','r'];
 async function setup(t) {
   const dir=await mkdtemp(join(tmpdir(),'bf-command-'));
+  const prior=process.env.BOBBYFILM_USER_DATA;
+  process.env.BOBBYFILM_USER_DATA=join(dir,'userdata');
+  t.after(()=>{if(prior===undefined)delete process.env.BOBBYFILM_USER_DATA;else process.env.BOBBYFILM_USER_DATA=prior;});
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const file=id=>join(dir,id,'bobbyfilm.html');
   const text=id=>readFile(file(id),'utf8');
