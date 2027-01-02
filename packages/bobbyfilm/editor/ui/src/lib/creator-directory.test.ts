@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  batchUpdateAllowed,
+  updateOffers,
+  seeUpdates,
+  readSeenUpdates,
+  offerId,
   canReuse,
   catalog,
   selectEntries,
@@ -9,7 +14,33 @@ import {
   type Filter,
   type Directory,
 } from './creator-directory.ts';
-import type { Example } from './project-sources';
+import type { Example, SkillEntry } from './project-sources';
+
+test('installed update reminders identify the exact offer, exclude withdrawals and require individual review', () => {
+  const old: SkillEntry = {
+    uid:'s/one', name:'one', source:'official', description:'', scripts:0, installed:true, version:'1.0.0',
+    update:{ version:'1.1.0', commit:'a' },
+  };
+  const plugin: SkillEntry = { ...old, uid:'s/two', page:true, update:{...old.update!, unsigned:true} };
+  const offers = updateOffers([old,plugin,old,
+    {...old, uid:'s/disabled', revoked:{reason:'rights'}},
+    {...old, uid:'s/hidden', installed:false},
+    {...old, uid:'s/removed', update:undefined},
+    {...old, uid:'s/private', source:'mine'},
+  ], k=>k.name,k=>!!k.page);
+  assert.deepEqual(offers.map(o=>[o.uid,o.plugin,o.review]), [['s/one',false,false],['s/two',true,true]]);
+  assert.equal(batchUpdateAllowed(old), true);
+  assert.equal(batchUpdateAllowed(plugin), false);
+  assert.equal(batchUpdateAllowed({...old, update:{...old.update!, needsBobbyFilm:'5.0.0'}}), false);
+  assert.equal(batchUpdateAllowed({...old, update:{...old.update!, adds:{program:true}}}), false);
+  let stored = 'invalid data';
+  const storage = {getItem:()=>stored, setItem:(_key:string,v:string)=>{stored=v;}};
+  assert.equal(readSeenUpdates(storage).size,0);
+  seeUpdates(offers,storage);
+  const read = readSeenUpdates(storage);
+  assert.equal(offers.every(o=>read.has(offerId(o))), true);
+  assert.equal(read.has(offerId({...offers[0]!,commit:'b'})), false);
+});
 
 const film = (id: string, at?: string): Example => ({
   id,

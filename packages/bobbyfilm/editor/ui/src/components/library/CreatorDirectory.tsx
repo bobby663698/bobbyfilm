@@ -16,6 +16,10 @@ import {
   selectEntries,
   sendMedia,
   updatedPosts,
+  type UpdateOffer,
+  readSeenUpdates,
+  seeUpdates,
+  offerId,
   confirmedWorkflow,
   type Directory,
   type View,
@@ -33,7 +37,7 @@ export interface DirectoryProps {
   projectId: string | null;
   featured: ReadonlySet<string>;
   likes: Record<string, number>;
-  updates: { uid: string; title: string; version: string; plugin: boolean }[];
+  updates: UpdateOffer[];
 }
 function Dialog({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
   const ref = React.useRef<HTMLDialogElement>(null);
@@ -117,6 +121,13 @@ function DirectoryView({
   const films = useFilms();
   const target = targetFor(usePlugins(), 'take-workflow');
   const [data, setData] = React.useState<Directory | null>(null);
+  const [seen, setSeen] = React.useState(() => readSeenUpdates());
+  const unseen = updates.filter(offer => !seen.has(offerId(offer)));
+  const newPlugins = unseen.filter(offer => offer.plugin).length;
+  const inspectUpdates = () => {
+    setSeen(seeUpdates(updates));
+    show('updates');
+  };
   const [fresh, setFresh] = React.useState<string[]>([]);
   const [syncedAt, setSyncedAt] = React.useState<Date | null>(null);
   const previous = React.useRef<Directory | null>(null);
@@ -485,7 +496,7 @@ function DirectoryView({
           <div className={styles.spacer} />
           {chooseShelf}
           {updates.length > 0 && (
-            <button type="button" onClick={() => show('updates')}>
+            <button type="button" onClick={inspectUpdates}>
               {panels.updates} · {updates.length}
             </button>
           )}
@@ -514,6 +525,17 @@ function DirectoryView({
             {data?.local ? l('本地收录', 'Add locally') : l('投稿', 'Submit')}
           </button>
         </nav>
+        {unseen.length > 0 && (
+          <div role="status" data-creator-updates="">
+            <button type="button" className={styles.notice} onClick={inspectUpdates}>
+              <Bell size={14} />
+              {l('发现新版本', 'New versions')} · {[
+                newPlugins ? kinds.plugin + ' × ' + newPlugins : '',
+                unseen.length > newPlugins ? kinds.skill + ' × ' + (unseen.length - newPlugins) : '',
+              ].filter(Boolean).join(' · ')}
+            </button>
+          </div>
+        )}
         {data && !data.local && syncedAt && (
           <button
             type="button"
@@ -839,7 +861,7 @@ function DirectoryView({
                 </button>
               </form>
             ) : panel === 'updates' ? (
-              updates.map((u) => (
+              !updates.length ? <p>{l('暂无可用更新', 'No updates available')}</p> : updates.map((u) => (
                 <button
                   key={u.uid}
                   onClick={() => {
@@ -847,7 +869,8 @@ function DirectoryView({
                     showPluginsLine('tools', u.plugin ? 'editors' : 'skills');
                   }}
                 >
-                  {u.plugin ? kinds.plugin : kinds.skill} · {u.title} → {u.version}
+                  {u.plugin ? kinds.plugin : kinds.skill} · {u.title} {u.installed} → {u.version}
+                  {u.review && <small>{l('请检查权限或兼容性', 'Check permissions or compatibility')}</small>}
                 </button>
               ))
             ) : panel === 'inbox' ? (

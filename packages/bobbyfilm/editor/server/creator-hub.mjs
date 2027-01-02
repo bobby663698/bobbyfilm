@@ -284,13 +284,13 @@ export function creatorStore(dir, local = false) {
 
 // Explicit enrollment. Only this separate service sees the invitation keys.
 // The editor never sends its own API key, project details or cookies here.
-export function serveCreators(dir, members) {
-  const act = creatorStore(dir);
+export function validateMembers(members) {
   requireThat(
     Array.isArray(members) &&
       members.length &&
       members.every(
         (m) =>
+          m && (m.disabled === undefined || typeof m.disabled === 'boolean') && (m.moderator === undefined || typeof m.moderator === 'boolean') &&
           typeof m.key === 'string' &&
           /^[A-Za-z0-9_-]{32,128}$/.test(m.key) &&
           typeof m.id === 'string' &&
@@ -298,9 +298,16 @@ export function serveCreators(dir, members) {
       )
   );
   for (const field of ['key', 'id']) requireThat(new Set(members.map((m) => m[field])).size === members.length);
+  return members;
+}
+
+export function serveCreators(dir, members) {
+  const act = creatorStore(dir);
+  const load = typeof members === 'function' ? members : () => members;
+  validateMembers(load());
   return createServer(async (req, res) => {
     try {
-      const member = members.find((m) => 'Bearer ' + m.key === req.headers.authorization);
+      const member = validateMembers(load()).find((m) => !m.disabled && 'Bearer ' + m.key === req.headers.authorization);
       requireThat(member, 401);
       const media = /^\/v1\/creators\/media(?:\/([a-f0-9-]{36}))?$/.exec(req.url);
       if (media)

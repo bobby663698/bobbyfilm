@@ -221,9 +221,9 @@ export function SkillPage({ skill, setSkills, projectId, onBack, onTry, onOn, on
   ) : !skill.waits && !skill.revoked ? (
     <WorkButton kind="secondary" onClick={() => turn(Boolean(skill.off))}>{t(skill.off ? 'assetDrawer.manageOn' : 'assetDrawer.manageOff')}</WorkButton>
   ) : null;
-  const updating = installed && skill.update ? (skill.update.needsbobbyfilm
+  const updating = installed && skill.update ? (skill.update.needsBobbyFilm
     /* it needs a newer bobbyfilm: said where the update would be, nothing to press */
-    ? <WorkButton kind="secondary" disabled>{t('gallery.verNeeds').replace('{version}', skill.update.needsbobbyfilm)}</WorkButton>
+    ? <WorkButton kind="secondary" disabled>{t('gallery.verNeeds').replace('{version}', skill.update.needsBobbyFilm)}</WorkButton>
     : <WorkButton kind="secondary" busy={working === 'updating'} onClick={() => (skill.update?.adds ? setGrowing(true) : update())} disabled={working !== null}>
       <RefreshCw size={14} strokeWidth={1.9} aria-hidden />{working === 'updating' ? t('gallery.updating') : t('gallery.update').replace('{version}', skill.update.version)}</WorkButton>) : null;
   const moreItems: ContextMenuEntry[] = [

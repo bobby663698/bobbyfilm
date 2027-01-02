@@ -1,4 +1,56 @@
 import type { FilmExample as Example } from './film-pages';
+import type { SkillEntry } from './project-sources';
+
+export type UpdateOffer = {
+  uid: string;
+  title: string;
+  plugin: boolean;
+  installed?: string;
+  version: string;
+  commit: string;
+  review: boolean;
+};
+
+export function batchUpdateAllowed(item: SkillEntry) {
+  const next = item.update;
+  return !!(next && !item.revoked && !next.adds && !next.unsigned && !next.needsBobbyFilm);
+}
+
+// Only installed, actionable catalog offers. Never derive executable updates from user posts.
+export function updateOffers(
+  skills: readonly SkillEntry[],
+  title: (item: SkillEntry) => string,
+  isPlugin: (item: SkillEntry) => boolean
+): UpdateOffer[] {
+  const offers = new Map<string, UpdateOffer>();
+  for (const item of skills) {
+    const next = item.update;
+    if (!next || item.core || item.revoked || item.installed === false || item.source !== 'official') continue;
+    offers.set(item.uid, {
+      uid: item.uid, title: title(item), plugin: isPlugin(item), installed: item.version,
+      version: next.version, commit: next.commit, review: !!(next.adds || next.needsBobbyFilm || next.unsigned),
+    });
+  }
+  return [...offers.values()];
+}
+
+const updateSeenKey = 'bobbyfilm.community.update-seen.v1';
+export const offerId = (offer: UpdateOffer) => JSON.stringify([offer.uid, offer.version, offer.commit]);
+
+export function readSeenUpdates(storage?: Pick<Storage, 'getItem'>): Set<string> {
+  try {
+    const items = JSON.parse((storage ?? globalThis.localStorage).getItem(updateSeenKey) ?? '[]');
+    if (Array.isArray(items)) return new Set(items.filter(item => typeof item === 'string').slice(0, 500));
+  } catch { /* unavailable or invalid */ }
+  return new Set();
+}
+
+export function seeUpdates(offers: UpdateOffer[], storage?: Pick<Storage, 'setItem'>) {
+  const ids = offers.map(offerId);
+  try { (storage ?? globalThis.localStorage).setItem(updateSeenKey, JSON.stringify(ids.slice(0, 500))); }
+  catch { /* still mark read in this window */ }
+  return new Set(ids);
+}
 
 export type Kind = 'film' | 'workflow' | 'template' | 'plugin' | 'skill' | 'asset';
 export interface Workflow {

@@ -147,7 +147,7 @@ export type SkillEntry = {
   /** an installed one of Discover's: a newer version there, or no longer there at all (it still works here) */
   update?: { version: string; commit: string; adds?: { scripts?: number; network?: string[]; page?: true; program?: true; element?: true };
     /** what changed, as its maker says; the BobbyFilm it needs, when this one is older (it cannot go in until then) */
-    notes?: string; needsbobbyfilm?: string }; retired?: true;
+    notes?: string; unsigned?: true; needsBobbyFilm?: string }; retired?: true;
   /** retired, and the Community says this listed one takes its place: what moving to it takes (each of these waits for
    *  the person: it brings more, is not signed, needs a newer BobbyFilm, is another maker's, or this one was withdrawn),
    *  and whether the person has it already */

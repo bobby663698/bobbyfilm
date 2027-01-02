@@ -32,6 +32,7 @@ import { CommunitySearchMenu } from './CommunitySearchMenu';
 import { orderSearchGroups, searchHits, type CommunitySearchState, type SearchCreator } from '@/lib/community-search';
 import { ExamplePage } from './ExamplePage';
 import { isPlugin, pluginOfSkill } from '@/lib/project-plugins';
+import { batchUpdateAllowed, updateOffers } from '@/lib/creator-directory';
 import { communityOf, forgetSeenSkills, makerOf, ownerOf, seenCatalog, seenExamples, seenFeatured, seenSkills, sourcesApi, SourceError, watchSkills, type Example, type SelfUpdate, type SkillEntry } from '@/lib/project-sources';
 import { featuredFirst, shelvesShown, type Featured, type ShelfThing } from '@/lib/community-featured';
 import { ConfirmDialog } from '../ConfirmDialog';
@@ -131,6 +132,7 @@ const FRESH_MS = 60 * 1000;
 /* Discover could not be read when last asked, while Editor is open */
 let discoverFailed: 'failed' | 'partial' | null = null;
 let discoverRequest = 0;
+let lastSkillsRead: string | undefined;
 
 /** One of an agent's own skills, and whether bobbyfilm lets it in. */
 type AgentSkill = { name: string; description: string; allowed: boolean };
@@ -168,7 +170,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   const sync = useCommunitySync();
   const indexEra = useCommunityIndexEra();
   const skillsRevision = useSkillsRevision();
-  const lastSkillsRead = React.useRef(skillsRevision);
+
   /* drawn as the desktop sidebar's page (components/CommunityFrame): its first page and its own places are laid out
      as a community of makers' work is (library/CommunityHome) */
   const inPage = useInSidePage();
@@ -207,10 +209,10 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
     let live = true;
     const request = ++discoverRequest;
     setDiscover(seenCatalog() ? 'read' : 'reading');
-    const skillsChanged = Boolean(lastSkillsRead.current && lastSkillsRead.current !== skillsRevision);
-    lastSkillsRead.current = skillsRevision;
+    const skillsChanged = Boolean(skillsRevision && lastSkillsRead !== skillsRevision);
+    // Remember only successful catalog reads. A failed or stale response must not suppress the next check.
     void sourcesApi.readDiscover(retry || skillsChanged ? 0 : FRESH_MS).then(
-      () => { if (request !== discoverRequest) return; discoverFailed = null; if (live) setDiscover('read'); },
+      () => { if (request !== discoverRequest) return; lastSkillsRead = skillsRevision; discoverFailed = null; if (live) setDiscover('read'); },
       (e) => { if (request !== discoverRequest) return; discoverFailed = e instanceof SourceError && e.code === 'partial' ? 'partial' : 'failed'; if (live) setDiscover(discoverFailed); },
     );
     return () => { live = false; };
@@ -393,7 +395,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   };
   /* to its newer version, as its page does it; one that asks for more than it had is updated from its page, where that is said */
   const updateOne = (skill: SkillEntry) => {
-    if (skill.update?.adds) { open(skill.uid); return; }
+    if (skill.update?.adds || skill.update?.unsigned) { open(skill.uid); return; }
     setInstalling(skill.uid);
     setError(null);
     void sourcesApi.updateSkill(skill.uid).then(() => sourcesApi.skills(projectId).then(setSkills),
@@ -401,7 +403,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
   };
   /* every update that can be taken as it is (none asking for more, none needing a newer bobbyfilm), one after another */
   const updateAll = (list: readonly SkillEntry[]) => {
-    const plain = list.filter((k) => k.update && !k.update.adds && !k.update.needsbobbyfilm);
+    const plain = list.filter(batchUpdateAllowed);
     if (!plain.length) return;
     setInstalling(plain[0]!.uid);
     setError(null);
@@ -621,7 +623,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
       title={title} summary={words(k).summary} onOpen={() => open(k.uid)} by={publisher(k)} dim={here && Boolean(k.off)}
       meta={onShelf && !plugin ? t('assetDrawer.featuredKind_skill') : metaOf(plugin ? undefined : t(`assetDrawer.skillCat_${categoryOfSkill(k)}`), counts)}
       action={!here ? step(t('gallery.install'), title, () => consent.ask(k, () => install(k)), { busy: installing === k.uid, disabled: installing != null })
-        : k.update && !k.update.needsbobbyfilm && !k.revoked ? <UpdatePill label={`${t('assetDrawer.update')} ${title}`} busy={installing === k.uid} disabled={installing != null} onClick={() => updateOne(k)} />
+        : k.update && !k.update.needsBobbyFilm && !k.revoked ? <UpdatePill label={`${t('assetDrawer.update')} ${title}`} busy={installing === k.uid} disabled={installing != null} onClick={() => updateOne(k)} />
         : k.off ? step(t('assetDrawer.manageOn'), title, () => turnSkill(k, true))
         : k.revoked || k.waits ? <StateMark />
         : bench ? openBench(bench, title)
@@ -988,13 +990,13 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
         ) : null}
         {tools && updates.length ? (
           <Shelf title={t('assetDrawer.updates')}>
-            {updates.filter((k) => !k.update!.adds && !k.update!.needsbobbyfilm).length > 1 ? (
+            {updates.filter(batchUpdateAllowed).length > 1 ? (
               <div className="mb-3 flex justify-end"><UpdatePill label={t('assetDrawer.updateAll')} text={t('assetDrawer.updateAll')} busy={installing != null} onClick={() => updateAll(updates)} /></div>
             ) : null}
             <GroupList items={updates.map((k): GroupItem => ({
               key: `update:${k.uid}`, icon: <SkillMark skill={k} size={36} />, title: words(k).title, onOpen: () => open(k.uid),
               summary: k.update!.notes ? t('gallery.verNotes').replace('{version}', k.update!.version).replace('{notes}', k.update!.notes) : t('gallery.updateOut').replace('{version}', k.update!.version),
-              control: k.update!.needsbobbyfilm ? <span className="text-[12.5px] text-[var(--text-faint)]">{t('gallery.verNeeds').replace('{version}', k.update!.needsbobbyfilm)}</span> : <AddButton label={t('assetDrawer.update')} text={t('assetDrawer.update')} busy={installing === k.uid}
+              control: k.update!.needsBobbyFilm ? <span className="text-[12.5px] text-[var(--text-faint)]">{t('gallery.verNeeds').replace('{version}', k.update!.needsBobbyFilm)}</span> : <AddButton label={t('assetDrawer.update')} text={t('assetDrawer.update')} busy={installing === k.uid}
                 onClick={() => updateOne(k)} />,
             }))} />
           </Shelf>
@@ -1209,7 +1211,7 @@ export function PluginsPane({ line, sub = null, query, onQuery, projectId, opene
         <CommunityHome status={status} heroTiles={featuredFirst(tiles, tile => tile.key, picked).slice(0, 10)}
           directory={{projectId,featured:featuredKeys,
             likes:Object.fromEntries(examples.map(film => [film.id, social.counts[filmKey(film)]?.likes ?? 0])),
-            updates:listed.flatMap(k => k.update && !k.revoked ? [{uid:k.uid, title:words(k).title, version:k.update.version, plugin:isPlugin(k)}] : [])}}
+            updates:updateOffers(skills, k => words(k).title, isPlugin)}}
           films={films.slice(0, 4).map(film => <ExampleTile key={film.id} example={film} kind={exampleKind(film.category)} />)}
           plugins={homePlugins}
           skills={sortedSkills.slice(0, 6).map(catalogCard)}
