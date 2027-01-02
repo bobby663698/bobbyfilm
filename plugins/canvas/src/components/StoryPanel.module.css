@@ -137,6 +137,7 @@
 }
 .thumb img { width: 100%; height: 100%; object-fit: contain; }
 .panel .shotText { display: block; }
+.panel .preview { width: 100%; max-height: 200px; object-fit: contain; border-radius: 7px; }
 .panel .shotText > * { display: block; }
 .panel .shotText small { font-size: 10px; }
 .panel .choice {

@@ -1076,7 +1076,7 @@
     "studio": {
       "newGroup": "Locate new group",
       "title": "Plan your shots",
-      "intro": "Arrange media and connect AI nodes. Send the storyboard to the timeline when the order feels right.",
+      "intro": "Import footage, choose Local scan in the storyboard, then review and send shots to Cut. Or start an AI workflow for images, video and narration.",
       "import": "Import media",
       "generate": "Generate image",
       "plan": "Plan shots",
@@ -1087,7 +1087,7 @@
       "story": "Storyboard",
       "workflow": "AI workflow",
       "freeHint": "Arrange media, references and notes freely",
-      "storyHint": "Sequence shots and send them to the timeline",
+      "storyHint": "Scan footage locally, arrange clips and send them to the timeline",
       "workflowHint": "Connect AI nodes and reuse templates",
       "chat": "AI chat",
       "readOnly": "Read-only",

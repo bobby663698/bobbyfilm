@@ -74,6 +74,11 @@ test('a voice-over storyboard creates one source slot, distinct visual chains an
   assert.deepEqual(steps.map(n => n.prompt), ['A','B','C','']);
   assert.ok(steps.every(n => !n.path && !n.versions));
   assert.equal(opened.nodes.filter(inputSlot).length, 1);
+  const narrated = workflowDoc(shotWorkflow('Demo', ['A'], '9:16', false, true, 'Look here.'))!;
+  const script = narrated.nodes.find(n => n.text === 'Look here.')!;
+  const targets = narrated.edges.filter(e => e.from === script.id).map(e => narrated.nodes.find(n => n.id === e.to)?.make);
+  assert.deepEqual(targets, ['tts']);
+  assert.ok(!JSON.stringify(shotWorkflow('Demo', ['A'], '9:16', false, false, 'Look here.')).includes('Look here.'));
 });
 
 test('all six project starters produce editable local graphs with a cut and replaceable sources', () => {

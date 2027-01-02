@@ -56,6 +56,7 @@ import { pluginStates, pluginsDir } from '../../src/plugins.mjs';
 import { loadedServer } from './plugin-hooks.mjs';
 import { recordProblem } from '../../src/problems.mjs';
 import { inside, readable } from './files.mjs';
+import { offlineAudio } from './offline-audio.mjs';
 import { HttpError, json, readJson } from './http.mjs';
 import { readPrefs } from './prefs.mjs';
 import { projectMissing } from './project-presence.mjs';
@@ -70,6 +71,7 @@ export const PLUGIN_SERVER = 'server.mjs';
  *   id: string, folder: string,
  *   project: (id: string, options?: { discover?: boolean }) => Promise<{ id: string, name: string, path: string }>,
  *   inside: typeof inside, readable: typeof readable,
+ *   offlineWords?: (dir: string, signal: AbortSignal) => ReturnType<typeof offlineAudio>,
  *   emit: (root: string, data: unknown) => void,
  *   projectCoverChanged: (id: string) => void,
  *   exampleFolder: (id: string) => Promise<string>,
@@ -129,6 +131,7 @@ export function createPluginServers({ emit, exampleFolder, projectCoverChanged, 
         return { id: found, name, path };
       },
       inside, readable,
+      offlineWords: (dir, signal) => offlineAudio(dir, signal, { op: 'asr' }),
       emit: (root, data) => emit(root, { type: 'plugin', plugin: id, data }),
       exampleFolder, projectCoverChanged,
       prefs: readPrefs,

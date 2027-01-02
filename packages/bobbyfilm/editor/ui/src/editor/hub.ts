@@ -9,6 +9,11 @@ import type { EditorCommand } from '@/lib/host';
 import { claimantOf, matchesPattern, parseLink } from '@/lib/links';
 import { plainReference, type Reference } from '@/lib/references';
 
+/** Source in/out points in seconds, aligned to paths (including repeated sources). */
+export type EnglishDraft = readonly {path:string; mtimeMs:number; start:number; end:number;
+  words: readonly {token:string; start:number; end:number}[]}[];
+type SourceRanges = readonly ({ start: number; end: number } | null)[];
+
 /** Several told of a change, each until it stops listening. */
 function listeners<T>() {
   const set = new Set<(value: T) => void>();
@@ -38,7 +43,7 @@ export type WorkbenchCommand = EditorCommand | { type: 'take-example'; example: 
 /** What a workbench lets others ask of it while it is in the page. Each is optional. */
 export interface Workbench {
   /** Files of the project put into it, by their paths in the project's folder. `show`: it is shown after. */
-  add?: (paths: readonly string[], options: { show: boolean }) => void;
+  add?: (paths: readonly string[], options: { show: boolean; ranges?: SourceRanges; english?: EnglishDraft; after?: 'captions' }) => void;
   /** A command meant for it alone. */
   command?: (command: WorkbenchCommand) => void;
   /**
@@ -95,13 +100,13 @@ export interface Workbench {
   restored?: () => void;
 }
 
-type Ask = { add: readonly string[]; show: boolean } | { command: WorkbenchCommand } | { link: string };
+type Ask = { add: readonly string[]; show: boolean; ranges?: SourceRanges; english?: EnglishDraft; after?: 'captions' } | { command: WorkbenchCommand } | { link: string };
 const provided = new Map<string, Workbench>();
 /** What was asked of a workbench not there yet, in order: given to it once it is. */
 const waiting = new Map<string, Ask[]>();
 
 function give(workbench: Workbench, ask: Ask): void {
-  if ('add' in ask) workbench.add?.(ask.add, { show: ask.show });
+  if ('add' in ask) workbench.add?.(ask.add, { show: ask.show, ...(ask.english && { english: ask.english }), ...(ask.after && { after: ask.after }), ...(ask.ranges && { ranges: ask.ranges }) });
   else if ('link' in ask) workbench.show?.(ask.link);
   else workbench.command?.(ask.command);
 }
@@ -148,8 +153,8 @@ export const fileTakers = {
 };
 
 /** Put files of the project into the workbench `name` (its `add`); kept until it is there. */
-export function addTo(name: string, paths: readonly string[], options: { show?: boolean } = {}): void {
-  ask(name, { add: [...paths], show: Boolean(options.show) });
+export function addTo(name: string, paths: readonly string[], options: { show?: boolean; ranges?: SourceRanges; english?: EnglishDraft; after?: 'captions' } = {}): void {
+  ask(name, { add: [...paths], show: Boolean(options.show), ...(options.english && { english: structuredClone(options.english) }), ...(options.after && { after: options.after }), ...(options.ranges && { ranges: structuredClone(options.ranges) }) });
 }
 
 /** The shell's: a command meant for the workbench `name` alone; kept until it is there. */

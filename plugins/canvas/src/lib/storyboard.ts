@@ -9,11 +9,15 @@ export function resolveCut(doc: CanvasDoc, target: string | undefined, files: re
   const rows = inputs.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(e => {
     const node = byId.get(e.from);
     const file = node?.path ? media.get(node.path) : undefined;
-    return { id: e.from, node, file };
+    const r = node?.range;
+    const broken = r && (file?.kind !== 'video' || !(r.start >= 0 && r.end > r.start) ||
+      (file.durationMs != null && file.durationMs > 0 && Math.round(r.end * 1000) > Math.round(file.durationMs)));
+    return { id: e.from, node, file: broken ? undefined : file };
   });
   const ready = rows.flatMap(row => row.file ? [row.file] : []);
   const sequence = ready.length && ready.length === inputs.length ? ready : null;
-  return { media, rows, ready, sequence };
+  const ranges = rows.some(row => row.node?.range) ? rows.map(row => row.node?.range ?? null) : undefined;
+  return { media, rows, ready, sequence, ranges };
 }
 
 export function arrangeShots(doc: CanvasDoc, selected: ReadonlySet<string>) {
@@ -59,6 +63,44 @@ export function replaceShotFile(doc: CanvasDoc, cut: string, from: string, path:
 const roles = ['person', 'detail', 'context', 'other'] as const;
 type Role = typeof roles[number];
 export type Suggestion = { index: number; role: Role; description: string };
+export type LocalShot = Suggestion & { path: string; start: number; end: number; duration: number; words?: {token:string; start:number; end:number}[] };
+
+/** Never interpret a failed video probe as an untrimmed still. */
+export function validAnalysis(value: unknown, files: readonly ProjectFile[]): value is { shots: LocalShot[]; warnings: string[] } {
+  const result = value as { shots?: LocalShot[]; warnings?: unknown[] } | null;
+  if (!result || !Array.isArray(result.shots) || result.shots.length > 64 ||
+    !Array.isArray(result.warnings) || result.warnings.some(w => typeof w !== 'string')) return false;
+  if (!files.length || new Set(result.shots.map(shot => shot?.index)).size !== files.length) return false;
+  return result.shots.every(shot => {
+    if (!shot || !Number.isInteger(shot.index) || !roles.includes(shot.role) || typeof shot.description !== 'string') return false;
+    const file = files[shot.index];
+    if (!file || shot.path !== file.path || ![shot.start, shot.end, shot.duration].every(Number.isFinite)) return false;
+    if (shot.words !== undefined && (!Array.isArray(shot.words) || !shot.words.every(w=> w && typeof w.token === 'string' &&
+      Number.isFinite(w.start) && Number.isFinite(w.end) && w.start >= shot.start && w.end <= shot.end && w.end >= w.start))) return false;
+    return file.kind === 'image' ? shot.start === 0 && shot.end === 0 && shot.duration === 0 :
+      file.kind === 'video' && shot.start >= 0 && shot.end > shot.start && shot.end <= shot.duration + 0.001;
+  });
+}
+
+/** A fresh node for each interval. Changing the order or removing a shot leaves the source cards intact. */
+export function localSequence(doc: CanvasDoc, shots: readonly LocalShot[], labels: Record<Role, string>, name: string,
+  clearSpot: (width: number, height: number) => { x: number; y: number }) {
+  const columns = Math.min(8, Math.ceil(Math.sqrt(shots.length)));
+  const w = columns * 366 + 420, h = Math.ceil(shots.length / columns) * 262 + 130;
+  const parent = canvasId('n');
+  const group: CanvasNode = { id: parent, ...clearSpot(w, h), group: name, color: 'blue', w, h };
+  const cards = shots.map(({ path, role, start, end }, i) => ({
+    id: canvasId('n'), parent, path, x: 32 + i % columns * 366, y: 76 + Math.floor(i / columns) * 262, w: 320, h: 180,
+    title: [labels[role], ...(end ? [spanLabel({ start, end })] : []), path.split('/').pop()].join(' · ').slice(0, 120),
+    ...(end ? { range: { start, end } } : {}),
+  }));
+  const id = canvasId('n');
+  const cut = { id, parent, x: w - 384, y: 76, cut: true as const, w: 350, h: 300 };
+  return orderForCut({ nodes: [...doc.nodes, group, ...cards, cut], edges: doc.edges }, id, cards.map(c => c.id), cut);
+}
+export function spanLabel(span: { start: number; end: number }) {
+  return span.start.toFixed(2) + '–' + span.end.toFixed(2) + ' s';
+}
 const array = (text: string): unknown[] => {
   try {
     const parsed = JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, ''));

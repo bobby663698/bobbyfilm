@@ -108,7 +108,15 @@ export function parseCanvas(raw) {
     const named = title ? { title } : {};
     if (MAKE_KINDS.includes(String(n.make))) out.nodes.push({ ...box, ...parent, ...named, ...readMake(n), make: String(n.make) });
     else if (n.cut === true) out.nodes.push({ ...box, ...parent, cut: true });
-    else if (projectPath(n.path)) out.nodes.push({ ...box, ...parent, ...named, path: /** @type {string} */ (n.path) });
+    else if (projectPath(n.path)) {
+      const r = n.range;
+      const part = isRecord(r) && typeof r.start === 'number' && typeof r.end === 'number'
+        && r.start >= 0 && Number.isFinite(r.end) && r.end > r.start
+        ? { range: { start: r.start, end: r.end } }
+        // Keep a broken trim distinguishable from a whole-file card, including across save/reopen.
+        : r === undefined ? {} : { range: { start: 0, end: 0 } };
+      out.nodes.push({ ...box, ...parent, ...named, path: /** @type {string} */ (n.path), ...part });
+    }
     else if (typeof n.text === 'string') {
       /* a note's color is a tint over its card: none is its own */
       const tint = n.color !== 'gray' && GROUP_COLORS.includes(String(n.color)) ? { color: String(n.color) } : {};
@@ -521,7 +529,8 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
         ...('group' in n ? ['group', 'color'] : []), ...('path' in n && !('make' in n) ? ['path'] : [])]);
       const odd = Object.keys(change).filter((k) => !allowed.has(k));
       if (odd.length) throw new CanvasOpError(`${step}: a ${kindOf(n)} node has no ${odd.join(', ')}; it has ${[...allowed].join(', ')}`);
-      const [kept] = parseCanvas({ nodes: [{ ...n, ...change }], edges: [] }).nodes;
+      const reset = change.path !== undefined && 'path' in n && change.path !== n.path ? { range: undefined } : {};
+      const [kept] = parseCanvas({ nodes: [{ ...n, ...change, ...reset }], edges: [] }).nodes;
       if (!kept) throw new CanvasOpError(`${step}: ${n.id} could not be kept so`);
       nodes[nodes.indexOf(n)] = { ...kept, ...(n.parent ? { parent: n.parent } : {}) };
     } else if (op.op === 'remove') {

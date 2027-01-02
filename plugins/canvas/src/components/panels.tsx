@@ -284,7 +284,7 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
       { key: 'ideas', icon: Lightbulb, label: t('plugin.canvas.canvas.assist.ideas'), about: t('plugin.canvas.canvas.assist.ideasAbout'), run: () => board.assist(id, file.path, 'ideas') },
       { key: 'text', icon: TypeIcon, label: t('plugin.canvas.canvas.marketing.editText'), about: t('plugin.canvas.canvas.marketing.editTextAbout'), run: () => board.assist(id, file.path, 'text') },
     ])] : []),
-    tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file)),
+    tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file, id)),
   ] : video ? [
     /* made from the clip by a model that does it: its own (Kling, Gemini, Luma, MiniMax, sync), else one that takes a clip as a reference */
     ...clipTools.map((c) => tool(c.key, t(`plugin.canvas.canvas.clipTools.${c.key}`), c.icon, c.run)),
@@ -299,8 +299,8 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
       { key: 'shotList', icon: Clapperboard, label: t('plugin.canvas.canvas.clipTools.shotList'), about: t('plugin.canvas.canvas.clipTools.shotListAbout'), run: () => board.clipAssist(id, file.path, 'shots') },
       { key: 'prompt', icon: FileText, label: t('plugin.canvas.canvas.clipTools.prompt'), about: t('plugin.canvas.canvas.clipTools.promptAbout'), run: () => board.clipAssist(id, file.path, 'prompt') },
     ])] : []),
-    tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file)),
-  ] : file.kind !== 'other' ? [tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file))] : [];
+    tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file, id)),
+  ] : file.kind !== 'other' ? [tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file, id))] : [];
   const kind: BarKind | null = file.kind === 'image' ? 'image' : video ? 'video' : null;
   const replaceLabel = file.kind === 'image' || file.kind === 'video' || file.kind === 'audio' ? t(`plugin.canvas.canvas.actions.replace.${file.kind}`) : null;
   const keys = kind ? barLayout(kind) : all.map((x) => x.key);
@@ -1601,10 +1601,13 @@ export function NotePanel({ id }: { id: string }) {
 export function CutPanel({ id, count }: { id: string; count: number }) {
   const t = useT();
   const board = useBoard();
+  const captionAction = useLanguage().startsWith('zh') ? '发送分镜并打开字幕' : 'Send shots and open captions';
   return (
     <NodeToolbar nodeId={id} isVisible={board.single === id && !board.readOnly} position={Position.Bottom} offset={14}>
       <div className={`nodrag nopan flex w-[min(420px,80vw)] items-center gap-3 p-3 ${CARD} cv-bar-bottom`}>
         <span className="min-w-0 flex-1 text-[12.5px] leading-snug text-[var(--cv-label)]">{count ? t('plugin.canvas.canvas.cut.how') : t('plugin.canvas.canvas.cut.waiting')}</span>
+        <button type="button" disabled={!count} aria-label={captionAction} title={captionAction}
+          className="h-9 rounded-full px-2 text-sm disabled:opacity-30" onClick={() => board.sendToFilm(id, 'captions')}>+ CC</button>
         <button type="button" disabled={!count} onClick={() => board.sendToFilm(id)}
           className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--primary)] px-4 text-[13px] font-medium text-[var(--on-primary)] transition hover:bg-[var(--primary-hover)] disabled:opacity-30">
           <Clapperboard size={14} />{t('plugin.canvas.canvas.cut.send')}

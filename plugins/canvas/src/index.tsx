@@ -95,10 +95,12 @@ function Canvas({ projectId, conversation }: { projectId: string; conversation: 
     <LoadBoundary title={t('plugin.canvas.canvas.loadFailed')} action={t('plugin.canvas.canvas.reload')}>
       {front ? <Provide workbench={workbench} /> : null}
       <React.Suspense fallback={<CanvasLoading />}>
-        <CanvasView shown={state.shown === 'canvas'} front={front} projectId={projectId} conversation={conversation} folder={state.folder} files={state.files} sources={state.sources} onAddToFilm={(file) => { addTo('cut', [file.path]); }}
+        <CanvasView shown={state.shown === 'canvas'} front={front} projectId={projectId} conversation={conversation} folder={state.folder} files={state.files} sources={state.sources} onAddToFilm={(file, range) => { addTo('cut', [file.path], range ? { ranges: [range] } : {}); }}
           onImportFiles={(dropped, progress = () => {}, into = 'assets') => project(projectId).importFiles(dropped, { into, onProgress: progress })} onOpenSettings={() => openSettings('models')}
           focus={focus} insert={insert} addFiles={addFiles} onRefer={refer ? (refs) => { for (const ref of refs) refer(nodeReference(ref, fileOfBoard(board.current))); } : undefined}
-          onSendToFilm={(list) => { addTo('cut', list.map((file) => file.path), { show: true }); }} onReveal={(path) => project(projectId).showFile(path)}
+          onSendToFilm={(list, ranges, after) => {
+            addTo('cut', list.map((file) => file.path), { show: true, ...(ranges && { ranges }), ...(after && { after }) });
+          }} onReveal={(path) => project(projectId).showFile(path)}
           {...(state.chat ? { chat: state.chat } : {})}
           onBoard={(id) => { board.current = id; }} restored={restored}
           onError={showError} onNotice={notice} />

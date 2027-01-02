@@ -56,6 +56,7 @@ import { attrsOf, pasteAttrs, type AttrGroup, type CopiedAttrs } from '../lib/cl
 import { cutPoints, nextCut } from '../lib/timeline-nav';
 import { anyLocked, lockedEdits } from '../lib/track-lock';
 import { placeMedia, type SourceChoice } from '../lib/media-place';
+import { draftVtt } from '../lib/canvas-captions';
 import { canvasSequence } from '../lib/canvas-sequence';
 import { LibraryTrial, type TemplatePreviewState } from './library/LibraryTrial';
 import { useLibraryGeneration } from './library/useLibraryGeneration';
@@ -2179,7 +2180,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [planMedia, edit, pause, seek, t, toast, sayOtherSounds]);
   /* A canvas transfer is one edit: missing files or a locked destination must not leave a partial sequence. */
   const sendingFromCanvas = React.useRef(false);
-  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean) => {
+  const sendFromCanvas = React.useCallback(async (list: WorkspaceResource[], count: number, show: boolean, ranges?: Parameters<typeof canvasSequence>[3], after?: 'captions', english?: Parameters<typeof draftVtt>[1]) => {
     if (sendingFromCanvas.current) return;
     if (!count || list.length !== count || list.some(file => file.link?.missing)) { toast.show(t('plugin.cut.timeline.dropNotClip')); return; }
     const { film: current, rev } = film;
@@ -2190,7 +2191,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       return;
     }
     // Single items honor the selected destination. A board appends to the end as one edit.
-    const plan = !show && count === 1 ? planMedia(list[0]!) : canvasSequence(list, tracks, stageRef.current);
+    const plan = !show && !ranges && count === 1 ? planMedia(list[0]!) : canvasSequence(list, tracks, stageRef.current, ranges);
     const target = 'track' in plan && typeof plan.track === 'number' ? current.tracks[plan.track] : undefined;
     if (target?.hidden || (target?.muted && list[0]?.kind !== 'image')) {
       toast.show(language === 'zh-CN' ? '请先在剪辑中显示目标轨并取消静音，再添加素材。' : 'Show and unmute the target track in Cut before adding this file.');
@@ -2211,14 +2212,33 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     }
     sendingFromCanvas.current = true;
     try {
+      if (english) {
+        const text = draftVtt(plan.ops,english);
+        if (!text || english.some((s,i)=>list[i]?.mtimeMs !== s.mtimeMs)) {
+          toast.show(language === 'zh-CN' ? '字幕和素材不匹配，请重新分析。' : 'Source changed. Please scan again.');
+          return;
+        }
+        const label = language === 'zh-CN' ? '英文字幕 · 本机草稿' : 'English · offline draft';
+        const res = await fetch(`/api/plugins/film/projects/${encodeURIComponent(projectId)}/caption-tracks/new`, {
+          method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({ name:label, text }),
+        }).catch(()=>null);
+        const body = await res?.json().catch(()=>null);
+        if (!res?.ok || !body?.src || current !== filmRef.current) {
+          toast.show(body?.error ?? t('plugin.cut.timeline.editFail'));
+          return;
+        }
+        // Insert captions last so the new top track cannot shift destination indices.
+        plan.ops.push({ op:'captions', at:0, captions:{ src:body.src, kind:'captions', label } });
+      }
       const failed = await edit(plan.ops, 'plugin.cut.history.stepDrop', true, undefined, rev);
       if (failed) { toast.show(failed); return; }
       sayOtherSounds(list);
       if (!show) { toast.show(t('plugin.cut.canvas.added')); return; }
       toast.show(t('plugin.cut.canvas.cut.sent').replace('{n}', String(list.length)));
-      showWorkbench('cut');
+      if (after === 'captions') openTool.current(after);
+      else showWorkbench('cut');
     } finally { sendingFromCanvas.current = false; }
-  }, [edit, film.film, film.rev, language, planMedia, sayOtherSounds, t, toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [edit, film.film, film.rev, language, planMedia, projectId, sayOtherSounds, t, toast]); // eslint-disable-line react-hooks/exhaustive-deps
   /*
    * A thing of Saved put on the timeline without a drag (its "+", Enter, the source viewer's `,` and `.`): brought into
    * the project first, then as a file of the project goes (`how`), or a clip as it was saved, at the playhead on the
@@ -5945,11 +5965,11 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       hover: (reference) => setChatFilmRef(filmRefOf(reference)),
       draft: (references, numbers) => setDraftMarks(draftMarksOf(references.map(filmRefOf), numbers)),
       frame: (reference) => { const ref = filmRefOf(reference); return ref ? filmFrame(ref) : null; },
-      add: (paths, { show }) => {
+      add: (paths, { show, ranges, after, english }) => {
         const { listing: listed } = forShell.current;
         const all = listed ? [...listed.files, ...listed.pages] : [];
         const files = paths.flatMap((path) => all.find((f) => f.path === path) ?? []);
-        void forShell.current.sendFromCanvas(files, paths.length, show);
+        void forShell.current.sendFromCanvas(files, paths.length, show, ranges, after, english);
       },
       settle: () => forHistory.current.settle(),
       restored: () => forHistory.current.restored(),

@@ -309,6 +309,7 @@ export const blocks = {
  * Editor's own requests are (`get`, `post`, `put`, `patch`, `delete`, each with the route's path), and what its server
  * code tells the project's pages (`events(projectId, listener)`).
  */
+export type { EnglishDraft } from './hub';
 export { addTo, onCommand, open, pluginApi, provide };
 
 /** Open the project's existing Cut panel. No transcription, export or review is automatically submitted. */

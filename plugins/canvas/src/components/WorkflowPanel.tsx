@@ -14,6 +14,7 @@ function ShotBuilder({ say, commit, projectId, doc, clearSpot, onError }: Studio
   const [ratio, setRatio] = React.useState('16:9');
   const [source, setSource] = React.useState(false);
   const [voice, setVoice] = React.useState(false);
+  const [script, setScript] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [draft, setDraft] = React.useState<string | null>(null);
   const stop = React.useRef<AbortController | null>(null);
@@ -40,12 +41,12 @@ function ShotBuilder({ say, commit, projectId, doc, clearSpot, onError }: Studio
   const lines = (draft ?? idea).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const name = say('分镜工作流', 'Shot workflow');
   const build = () => {
-    const data = workflowDoc(shotWorkflow(name, lines, ratio, source, voice));
+    const data = workflowDoc(shotWorkflow(name, lines, ratio, source, voice, script.trim()));
     if (!data) { onError(say('分镜内容超出限制，请缩短后再试。', 'Shorten the shot descriptions and try again.')); return; }
     const frame = data.nodes[0]!;
     Object.assign(frame, clearSpot(frame.w!, frame.h!));
     if (commit({ nodes: [...doc.nodes, ...data.nodes], edges: [...doc.edges, ...data.edges] }, new Set([frame.id]))) {
-      setDraft(null); setIdea('');
+      setDraft(null); setIdea(''); setScript('');
     }
   };
   return <details open={!doc.nodes.length}>
@@ -65,7 +66,10 @@ function ShotBuilder({ say, commit, projectId, doc, clearSpot, onError }: Studio
         <button className={s.secondary} aria-pressed={source} onClick={() => setSource(!source)}>{say('参考图', 'Reference')}</button>
         <button className={s.secondary} aria-pressed={voice} onClick={() => setVoice(!voice)}>{say('配音', 'Voice')}</button>
       </div>
-      <p>{say('每镜生成一组文字、图片与视频节点，再连到剪辑。可选共享参考图和独立配音稿，创建后手动运行。', 'Each line creates text, image and video nodes feeding the cut. Optional shared reference and voice script. Runs only when requested.')}</p>
+      {voice && <textarea aria-label={say('独立配音稿', 'Narration script')} value={script} maxLength={4000} rows={3}
+        placeholder={say('填写配音稿，或创建后在配音节点前补写。', 'Enter narration now or complete the script on the board.')}
+        onChange={e => setScript(e.target.value)} />}
+      <p>{say('每行建立文字 → 图片 → 视频。配音另接音轨。创建后按连线运行本组，核对分镜后选「发送分镜并打开字幕」。', 'Each line links text → image → video. Narration feeds a separate track. Run the group, review, then choose Send shots and open captions.')}</p>
       <button className={s.primary} data-workflow-create disabled={busy || !lines.length || lines.length > 16} onClick={build}>
         <Plus size={14} />{say('创建工作流', 'Build workflow')} · {lines.length}/16
       </button>

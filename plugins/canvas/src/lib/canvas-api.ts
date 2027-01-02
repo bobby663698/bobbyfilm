@@ -23,6 +23,8 @@ export interface CanvasMade { path: string; make: 'image' | 'video' | 'sfx' | 'm
 export type BoardPut = { nodes: unknown; edges: unknown; rev?: string; stale?: undefined } | { stale: true; canvas: { nodes: unknown; edges: unknown }; rev: string };
 
 export const canvasApi = {
+  autoShots: (id: string, paths: string[], maxShots: number, signal: AbortSignal, english = false) =>
+    canvas.request<unknown>(`${p(id)}/auto-shots`, { method: 'POST', json: { paths, maxShots, english }, signal }),
   /** a board (`.bobbyfilm/canvas.json` the first, `main`), read and written whole; `rev`, the revision read or written.
       `show`: the person has this board in front of them (opened or switched to): the board an agent's steps without
       one go to. A read for data leaves that as it was. */

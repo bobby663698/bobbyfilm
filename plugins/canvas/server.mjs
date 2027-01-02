@@ -20,6 +20,7 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { analyzeRequest } from './auto-shots.mjs';
 import { mergeBoard } from './board-merge.mjs';
 import { CANVAS_FILE, agentCanvasRoute, canvasRoute, readCanvas } from './boards.mjs';
 import { charactersRoute, projectCharactersRoute } from './characters.mjs';
@@ -43,6 +44,7 @@ export default (editor) => {
   };
   const board = (/** @type {string} */ id) => encodeURIComponent(id);
   return {
+    'POST /projects/:project/auto-shots': async ({ req, res, params }) => analyzeRequest(editor, await root(params.project), req, res),
     'GET /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),
     'POST /projects/:project/boards': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), 'canvases', url)),
     'GET /projects/:project/boards/:board': async ({ req, res, params, url }) => answered(await canvasRoute(req, res, await root(params.project), `canvas/${board(params.board)}`, url)),

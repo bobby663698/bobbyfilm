@@ -1113,7 +1113,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         if (!paths) return node;
         if (node.type === 'make') return { ...node, data: paths.reduce((data, path) => withVersion(data, { path, made: '' }), node.data) };
         /* a file node replaced: the new file is what it shows (the old one stays in the project, and an undo brings it back) */
-        if (node.type === 'file') return { ...node, data: { ...node.data, path: paths[paths.length - 1]! } };
+        if (node.type === 'file') return { ...node, data: { ...node.data, range: undefined, path: paths[paths.length - 1]! } };
         return node;
       }),
       ...added,
@@ -1996,7 +1996,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     showComposer: (id) => keepShown(id, true),
     reportError: onError,
     uploading: (id) => activeUploads.find((upload) => upload.version === id),
-    addToFilm: onAddToFilm,
+    addToFilm: (file, id) => {
+      const node = now.current.nodes.find(n => n.id === id);
+      onAddToFilm(file, node?.type === 'file' ? node.data.range : undefined);
+    },
     setData: (id, data) => {
       const node = now.current.nodes.find((n) => n.id === id);
       if (node?.type === 'make' && (data.make ?? node.data.make) === 'video' && data.opts?.ratio) lastVideoRatio.current = data.opts.ratio;
@@ -2132,11 +2135,11 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       willChange();
       setEdges((list) => [...list, { id: canvasId('e'), source: from.node, target: id, data: { order: nextOrder(docNow(), id) } }]);
     },
-    sendToFilm: (id) => {
+    sendToFilm: (id, after) => {
       if (!hasCut) { onNotice(t('plugin.canvas.canvas.cut.disabled')); return; }
-      const { sequence } = resolveCut(docNow(), id, files);
+      const { sequence, ranges } = resolveCut(docNow(), id, files);
       if (!sequence) { onNotice(t('plugin.canvas.canvas.cut.incomplete')); return; }
-      onSendToFilm(sequence);
+      onSendToFilm(sequence, ranges, after);
     },
     view: (path) => setViewing(path),
     ...(onReveal ? { reveal: onReveal } : {}),
@@ -2404,7 +2407,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         : { id: 'make', label: node.data.versions?.length ? t('plugin.canvas.canvas.make.again') : t('plugin.canvas.canvas.make.run'), icon: <Sparkles size={15} />, shortcut: `${MOD}↵`,
           disabled: !board.choices(node.data.make).length, hint: t('plugin.canvas.canvas.make.noService'), onSelect: () => { void makeNow(node.id); } }] : []),
       ...(node.type === 'cut' ? [{ id: 'send', label: t('plugin.canvas.canvas.cut.send'), icon: <Clapperboard size={15} />, onSelect: () => board.sendToFilm(node.id) }] : []),
-      ...(file && file.kind !== 'other' ? [{ id: 'film', label: t('plugin.canvas.canvas.addToFilm'), icon: <Clapperboard size={15} />, onSelect: () => onAddToFilm(file) }] : []),
+      ...(file && file.kind !== 'other' ? [{ id: 'film', label: t('plugin.canvas.canvas.addToFilm'), icon: <Clapperboard size={15} />, onSelect: () => board.addToFilm(file, node.id) }] : []),
       ...(file && !board.readOnly && (file.kind === 'image' || file.kind === 'video' || file.kind === 'audio') ? [{ id: 'replace', label: t(`plugin.canvas.canvas.actions.replace.${file.kind}`), icon: <Replace size={15} />, onSelect: () => board.upload(node.id, 'replace') }] : []),
       ...(file && onReveal ? [{ id: 'reveal', label: t('plugin.canvas.canvas.actions.reveal'), icon: <FolderSearch size={15} />, onSelect: () => onReveal(file.path) }] : []),
       ...(file ? [
@@ -2869,9 +2872,9 @@ export interface CanvasViewProps {
   /** the project's files (the Assets' listing) */
   files: readonly WorkspaceResource[];
   sources: MediaSources;
-  onAddToFilm: (file: WorkspaceResource) => void;
+  onAddToFilm: (file: WorkspaceResource, range?: { start: number; end: number }) => void;
   /** a cut's files onto the timeline, one after the other, in its order */
-  onSendToFilm: (files: WorkspaceResource[]) => void;
+  onSendToFilm: (files: WorkspaceResource[], ranges?: ({ start: number; end: number } | null)[], after?: 'captions') => void;
   /** files of this computer brought into the project, as the Assets bring them: their paths in it */
   /** files brought into the project: into assets/, or `into` another folder under it (the canvas's own work: `assets/.canvas`, which the library never lists) */
   onImportFiles: (files: File[], onProgress?: ImportProgress, into?: string) => Promise<string[]>;

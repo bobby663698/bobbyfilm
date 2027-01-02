@@ -30,6 +30,8 @@ export interface CanvasNode {
   text?: string;
   /** a file of the project, project-relative */
   path?: string;
+  /** Half-open source interval in seconds, scoped to this card even when several share the same video. */
+  range?: { start: number; end: number };
   /** a custom display title for a file, a making node or a note */
   title?: string;
   /** a group: its name; a group's or a note's color, one of GROUP_COLORS (a note: none, its card's own) */
@@ -122,7 +124,14 @@ export function readCanvasDoc(raw: unknown): CanvasDoc {
     const named = title ? { title } : {};
     if (make) nodes.push({ ...box, ...parent, ...named, ...readMake(n), make });
     else if (n.cut === true) nodes.push({ ...box, ...parent, cut: true });
-    else if (typeof n.path === 'string' && n.path) nodes.push({ ...box, ...parent, ...named, path: n.path });
+    else if (typeof n.path === 'string' && n.path) {
+      const r = n.range as Partial<NonNullable<CanvasNode['range']>> | undefined;
+      const part = r && num(r.start) && num(r.end) && r.start >= 0 && r.end > r.start
+        ? { range: { start: r.start, end: r.end } }
+        // Keep a broken trim distinguishable from a whole-file card, including across save/reopen.
+        : r === undefined ? {} : { range: { start: 0, end: 0 } };
+      nodes.push({ ...box, ...parent, ...named, path: n.path, ...part });
+    }
     else if (typeof n.text === 'string') {
       const tint = GROUP_COLORS.find((c) => c === n.color && c !== 'gray');
       const earlier = Array.isArray(n.versions) ? n.versions.filter((v): v is string => typeof v === 'string' && v.trim().length > 0) : [];
@@ -182,7 +191,7 @@ export function canvasKey(doc: CanvasDoc): string {
 }
 
 /** A node's fields that move together: where and how big a card is, and who put it there. */
-const NODE_UNITS: ReadonlyArray<readonly string[]> = [['x', 'y', 'w', 'h'], ['by']];
+const NODE_UNITS: ReadonlyArray<readonly string[]> = [['x', 'y', 'w', 'h'], ['by'], ['path', 'range']];
 /** A node's kind, as the board reads it: nodes of different kinds on the two sides are not merged field by field. */
 const kindOfNode = (n: CanvasNode): string => (n.group != null ? 'group' : n.cut ? 'cut' : n.make ? `make:${n.make}` : n.path != null ? 'file' : 'note');
 const sameValue = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);

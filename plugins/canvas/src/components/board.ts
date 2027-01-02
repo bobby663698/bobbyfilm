@@ -18,7 +18,7 @@ export function fileCardWidth(file?: WorkspaceResource | null) {
   return file?.kind === 'audio' ? AUDIO_W : cardWidth(file?.w && file.h ? `${file.w}:${file.h}` : undefined);
 }
 
-export type FileData = { path: string; title?: string; by?: CanvasNode['by']; upload?: UploadStatus };
+export type FileData = { path: string; range?: CanvasNode['range']; title?: string; by?: CanvasNode['by']; upload?: UploadStatus };
 /** `versions`: its earlier words, the ones its agent's writing took the place of (oldest first) */
 export type NoteData = { text: string; title?: string; color?: GroupColor; versions?: string[]; by?: CanvasNode['by'] };
 export type FrameData = { label: string; color: GroupColor };
@@ -61,7 +61,7 @@ export function toFlow(doc: CanvasDoc): { nodes: BoardNode[]; edges: Edge[] } {
       }
       if (n.cut) return { ...base, type: 'cut', width: n.w ?? CUT_W, height: n.h ?? CARD_H, data: { ...by } };
       /* a file is as its picture draws it until resized */
-      if (n.path != null) return { ...base, type: 'file', ...(n.w != null && n.h != null ? { width: n.w, height: n.h } : {}), data: { path: n.path, ...(n.title ? { title: n.title } : {}), ...by } };
+      if (n.path != null) return { ...base, type: 'file', ...(n.w != null && n.h != null ? { width: n.w, height: n.h } : {}), data: { path: n.path, ...(n.range && { range: n.range }), ...(n.title ? { title: n.title } : {}), ...by } };
       return { ...base, type: 'note', width: n.w ?? NOTE_W, height: n.h ?? NOTE_H, data: { text: n.text ?? '', ...(n.title ? { title: n.title } : {}), ...(n.color ? { color: n.color } : {}), ...(n.versions?.length ? { versions: n.versions } : {}), ...by } };
     }),
     edges: doc.edges.map((e) => ({ id: e.id, source: e.from, target: e.to, ...(e.order != null ? { data: { order: e.order } } : {}) })),
@@ -76,7 +76,7 @@ export function fromFlow(nodes: readonly BoardNode[], edges: readonly Edge[]): C
       const w = Math.round(n.width ?? n.measured?.width ?? (n.type === 'note' ? NOTE_W : n.type === 'cut' ? CUT_W : FILE_W));
       const h = () => Math.round(n.height ?? n.measured?.height ?? (n.type === 'note' ? NOTE_H : CARD_H));
       const by = 'by' in n.data && n.data.by ? { by: n.data.by } : {};
-      if (n.type === 'file') return { ...box, ...by, ...(n.width != null && n.height != null ? { w, h: h() } : {}), path: n.data.path, ...(n.data.title ? { title: n.data.title } : {}) };
+      if (n.type === 'file') return { ...box, ...by, ...(n.width != null && n.height != null ? { w, h: h() } : {}), path: n.data.path, ...(n.data.range && { range: n.data.range }), ...(n.data.title ? { title: n.data.title } : {}) };
       if (n.type === 'make') return { ...box, w, h: h(), ...n.data };
       if (n.type === 'cut') return { ...box, ...by, w, h: h(), cut: true as const };
       if (n.type === 'frame') return { id: n.id, x: box.x, y: box.y, ...(n.zIndex && n.zIndex > 0 ? { z: n.zIndex } : {}), w, h: h(), group: n.data.label, color: n.data.color };
@@ -518,7 +518,7 @@ export interface Board {
   files: readonly WorkspaceResource[];
   fileOf: (path: string) => WorkspaceResource | null;
   sources: MediaSources;
-  addToFilm: (file: WorkspaceResource) => void;
+  addToFilm: (file: WorkspaceResource, id: string) => void;
   setData: (id: string, data: Partial<FileData & NoteData & FrameData & MakeData>) => void;
   /** a node's card drawn this big */
   resize: (id: string, size: { w: number; h: number }) => void;
@@ -594,7 +594,7 @@ export interface Board {
   /** a node of the board, or a file of the project, wired into this one */
   wireIn: (id: string, from: { node: string } | { path: string }) => void;
   /** what a cut puts on the timeline, in its order */
-  sendToFilm: (id: string) => void;
+  sendToFilm: (id: string, after?: 'captions') => void;
   /** a file shown whole, over the board; shown in the Assets */
   view: (path: string) => void;
   reveal?: (path: string) => void;

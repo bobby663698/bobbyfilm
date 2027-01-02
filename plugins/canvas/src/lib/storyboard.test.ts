@@ -1,7 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inputsOf } from './canvas.ts';
-import { arrangeShots, orderForCut, proposeOrder, replaceShotFile, resolveCut } from './storyboard.ts';
+import { inputsOf, readCanvasDoc } from './canvas.ts';
+import { parseCanvas } from '../../boards.mjs';
+import { arrangeShots, localSequence, orderForCut, proposeOrder, replaceShotFile, resolveCut, validAnalysis } from './storyboard.ts';
+
+test('local analysis preserves distinct source windows through save, reopen, reorder, replacement and transfer', () => {
+  const path = 'assets/bag.mp4';
+  const file = { path, kind: 'video' as const, name: 'bag.mp4', dir: '', size: 180, mtimeMs: 1 };
+  const still = { ...file, kind: 'image' as const, path: 'assets/still.jpg' };
+  const files = [file, still];
+  const shot = { path, role: 'detail' as const, description: 'zipper', start: 2.5, end: 4, duration: 76, index: 0 };
+  const shots = [shot, { ...shot, path: still.path, index: 1, start: 0, end: 0, duration: 0 }, { ...shot, start: 68, end: 72 }];
+  assert.ok(validAnalysis({ shots, warnings: [] }, files));
+  for (const bad of [{ index: 1 }, { path: 'elsewhere' }, { end: 0 }, { start: NaN }, { end: 79 }, { start: -1 }, { role: 'wrong' }]) {
+    assert.equal(validAnalysis({ shots: [{ ...shot, ...bad }, shots[1]], warnings: [] }, files), false);
+  }
+  const original = { nodes: [{ id: 'orig', path, x: 0, y: 0 }], edges: [] };
+  const { doc, id } = localSequence(original, shots, { detail: 'Detail', person: 'Person', context: 'Context', other: 'Other' }, 'Rough cut', () => ({ x: 40, y: 500 }));
+  assert.equal(original.nodes.length, 1);
+  const saved = readCanvasDoc(JSON.parse(JSON.stringify(parseCanvas(doc))));
+  const initial = resolveCut(saved, id, files);
+  assert.deepEqual(initial.sequence, [file, still, file]);
+  const first = { start: 2.5, end: 4 }, last = { start: 68, end: 72 };
+  assert.deepEqual(initial.ranges, [first, null, last]);
+  for (const invalid of [null, {start: -1, end: 2}, {start: 3, end: 3}, {start: 4, end: 2}, {start: 'x'}]) {
+    const broken = { ...doc, nodes: doc.nodes.map(n=>n.id===initial.rows[0]!.id ? {...n, range:invalid} : n) };
+    assert.equal(resolveCut(readCanvasDoc(parseCanvas(broken)),id,files).sequence,null);
+  }
+  const order = initial.rows.map(row => row.id).reverse();
+  const changed = orderForCut(saved, id, order, { x: 0, y: 0 }).doc;
+  assert.deepEqual(resolveCut(changed, id, files).ranges, [last, null, first]);
+  const replaced = replaceShotFile(changed, id, order[0]!, still.path, { x: 50, y: 50 }).doc;
+  assert.deepEqual(resolveCut(replaced, id, files).ranges, [null, null, first]);
+  assert.equal(resolveCut(replaced, id, [still]).sequence, null);
+});
 
 test('every cut entry point requires one available project file for every original incoming wire', () => {
   const first = { id: 'source', x: 0, y: 0, path: 'assets/a.png' };

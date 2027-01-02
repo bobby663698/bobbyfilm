@@ -143,7 +143,7 @@ export function bindInput(doc: CanvasDoc, id: string, path: string): CanvasDoc {
 }
 
 /** An editable, unexecuted graph. Each line is one shot, with its own image, video and final cut wire. */
-export function shotWorkflow(name: string, lines: string[], ratio: string, withSource: boolean, withVoice: boolean): Workflow {
+export function shotWorkflow(name: string, lines: string[], ratio: string, withSource: boolean, withVoice: boolean, script = ''): Workflow {
   const nodes: Step[] = [];
   const edges: Workflow['edges'] = [];
   if (withSource) nodes.push({ kind: 'input', id: 'source', x: 0, y: 0 });
@@ -158,7 +158,7 @@ export function shotWorkflow(name: string, lines: string[], ratio: string, withS
   }
   if (withVoice) {
     const y = lines.length * 450;
-    nodes.push({ kind: 'note', id: 'script', x, y, text: '' }, { kind: 'tts', id: 'voice', x: x + 440, y });
+    nodes.push({ kind: 'note', id: 'script', x, y, text: script }, { kind: 'tts', id: 'voice', x: x + 440, y });
     edges.push({ from: 'script', to: 'voice', order: 0 }, { from: 'voice', to: 'cut', order: lines.length });
   }
   nodes.push({ id: 'cut', kind: 'cut', x: x + 1880, y: 0 });
