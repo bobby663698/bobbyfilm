@@ -1439,6 +1439,7 @@ async function start() {
   let firstPaint = Promise.resolve();
   if (!bootView && win && !quitting) {
     bootView = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    win.once('closed', hideBoot);
     bootView.setBackgroundColor(BACKGROUND[theme]);
     win.contentView.addChildView(bootView);
     const fitBoot = () => { if (!win || win.isDestroyed() || !bootView) return; const b = contentDimensions(); bootView.setBounds({ x: 0, y: 0, width: b.width, height: b.height }); };
@@ -1472,13 +1473,17 @@ async function start() {
   /* The window does not wait for the Community service to answer: it comes up beside the window, and the watcher
      below starts it again if it dies. Waiting for it here held the first visible frame back by up to 2 s. */
   const community = { address: communityAddress, node: appNode, log, dataDir: verification?.communityData };
-  void ensureCommunityService(community).then((service) => {
-    if (quitting) stopCommunityService(service.child);
-    else communityChild = service.child ?? null;
-  }).catch((error) => { log(`community: could not start: ${error?.message ?? error}\n`); });
-  /* the service is watched while the app runs: one that died is started again, so the community panels do not stay
-     empty until the app is restarted */
-  communityWatch = watchCommunityService(community, { isAlive: () => !quitting });
+  // The bundled proxy may start another Node process. Give the splash the first paint opportunity.
+  void firstPaint.then(() => {
+    if (quitting || !win || win.isDestroyed()) return;
+    void ensureCommunityService(community).then((service) => {
+      if (quitting) stopCommunityService(service.child);
+      else communityChild = service.child ?? null;
+    }).catch((error) => { log(`community: could not start: ${error?.message ?? error}\n`); });
+    /* the service is watched while the app runs: one that died is started again, so the community panels do not stay
+       empty until the app is restarted */
+    communityWatch = watchCommunityService(community, { isAlive: () => !quitting });
+  });
 
   /* Portable git shipped inside the installer (release.mjs): version history works on a computer with no git
      installed, and the `bobbyfilm` command uses the same program. */
@@ -1656,7 +1661,6 @@ async function wireDesktop(env, browsers, ownGit, ffmpegHere) {
   win.on('unmaximize', syncLayout);
   /* the taskbar button a turn's notification set flashing (noticeTurn) stops once the window is in front */
   if (!mac) win.on('focus', () => win?.flashFrame(false));
-  win.on('closed', hideBoot);
   /* what the pages drew into may be gone: each window's page checked for a picture once it is in front
      (page-presentation createPictureChecks), back from the Dock, the computer awake or unlocked, a screen added or
      taken away (a Mac with two graphics chips may change chip) */

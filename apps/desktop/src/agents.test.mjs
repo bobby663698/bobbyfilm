@@ -966,3 +966,15 @@ test('a connector\'s tool call is named by its service in the chat, whatever age
   assert.equal(call.length, 1);
   assert.deepEqual(withConnectorTitle({ sessionUpdate: 'tool_call', title: 'mcp__notion__search' }, []), { sessionUpdate: 'tool_call', title: 'mcp__notion__search' });
 });
+
+test('shutdown also closes a session still waiting on its first adapter import', async () => {
+  const session = new AgentSession({ agent: 'bobbyfilm', cwd: '.', harness: {} });
+  const ready = Promise.withResolvers();
+  session.openAdapter = async () => { await ready.promise; return 'pending'; };
+  const pending = session.open();
+  closeEverySession();
+  ready.resolve();
+  await pending;
+  assert.equal(session.closed, true);
+  await assert.rejects(session.open(), /Session closed/);
+});

@@ -35,7 +35,6 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, posix, win32 } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import * as acp from '@agentclientprotocol/sdk';
 import { PATH_SEP, childEnvironment, lastPathSource, loginShellEnvironment, loginShellVariables, shellSubset } from './environment.mjs';
 import { AGENT_PROGRAMS, HOME_BIN_CANDIDATES, antigravityVersion, chosenProgram, claudeUpdate, claudeVersion, codexAppCopies, codexVersion, desktopApp, detectAgentInstallation, installCommand, laterVersion, notTheAgent, searchReport } from './agent-installation.mjs';
 import { logSwitches } from './agent-logs.mjs';
@@ -681,6 +680,7 @@ export async function agentSignInMethods(id) {
   const shell = agentShell(id, await loginShellVariables());
   const cli = await findAgentCli(id, { pathDirs: shell.PATH.split(PATH_SEP) });
   if (!cli) return [];
+  const acp = await import('@agentclientprotocol/sdk');
   const launch = adapterLaunch(id, cli.path);
   const child = spawn(launch.cmd, launch.args, { ...OWN_GROUP, env: childEnvironment({ shell, extra: launch.env }), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   child.once('error', () => {});
@@ -1295,6 +1295,7 @@ export class AgentSession {
     if (!isChatAgent(opts.agent)) throw new Error(`Unknown agent: ${String(opts.agent)}`);
     if (HARNESS_AGENTS.includes(opts.agent) && !opts.harness) throw Object.assign(new Error('Connect this agent in Settings → Agents first.'), { code: 'not-ready' });
     this.opts = opts;
+    this.closed = false;
     /* the app's own agent runs Pi (pi-agent.mjs), the person's their own program through its adapter */
     this.spec = HARNESS_AGENTS.includes(opts.agent) ? { label: opts.agent === 'bobbyfilm' ? 'BobbyFilm' : 'Own key', env: () => ({}) } : AGENTS[opts.agent];
     this.sessionId = null;
@@ -1346,6 +1347,17 @@ export class AgentSession {
   }
 
   async open() {
+    // Closing the app must also catch sessions waiting on the shell or their first SDK import.
+    if (this.closed) throw new Error('Session closed');
+    LIVE.add(this);
+    try {
+      return await this.openAdapter();
+    } finally {
+      if (!this.child) LIVE.delete(this);
+    }
+  }
+
+  async openAdapter() {
     this.step = 'start';
     const shell = agentShell(this.opts.agent, await loginShellVariables({ staleOk: true }));
     const harness = this.opts.harness ?? null;
@@ -1398,13 +1410,16 @@ export class AgentSession {
     /* the others have no place for it: the session's first message carries it */
     this.instructions = harness || this.spec.systemPrompt ? null : instructions;
 
+    // Keep protocol setup out of the home page. Resolve it before starting a child.
+    const acp = await import('@agentclientprotocol/sdk');
+    if (this.closed) throw new Error('Session closed');
+    this.sessionMethods = acp.methods.agent.session;
     const script = harness ? onDisk(fileURLToPath(new URL('./pi-agent.mjs', import.meta.url))) : native ? null : adapterScript(this.spec.adapter);
     this.child = native
       ? spawn(native.cmd, native.args, { ...native.options, ...OWN_GROUP, cwd: this.opts.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
       : spawn(node.command, asNode(/** @type {string} */ (script)), { ...OWN_GROUP, cwd: this.opts.cwd, env, stdio: ['pipe', 'pipe', 'pipe', ...(harness ? ['pipe'] : [])], windowsHide: true });
     if (harness) this.child.stdio[KEYS_FD]?.end(JSON.stringify(harness.env ?? {}));
     this.child.stderr.on('data', (d) => { this.stderr = (this.stderr + String(d)).slice(-16_000); });
-    LIVE.add(this);
     this.child.once('exit', (code) => { LIVE.delete(this); this.exited = { code }; this.opts.onExit?.({ code, stderr: this.stderr }); });
     this.child.once('error', () => {});
 
@@ -1578,7 +1593,7 @@ export class AgentSession {
       setTimeout(() => giveUp(stallError(this.spec.label, stallMs)), 10_000).unref?.();
     }, Math.min(15_000, Math.max(50, stallMs / 4)));
     watch.unref?.();
-    const asking = this.conn.agent.request(acp.methods.agent.session.prompt, { sessionId: this.sessionId, prompt, ...meta })
+    const asking = this.conn.agent.request(this.sessionMethods.prompt, { sessionId: this.sessionId, prompt, ...meta })
       .catch(async (e) => {
         /* the app's own agent: a service with no balance left is said the same for every service, with its page */
         const own = this.opts.harness?.models?.find((m) => m.id === this.modelNow) ?? this.opts.harness?.models?.[0];
@@ -1617,14 +1632,14 @@ export class AgentSession {
 
   /** Stop this turn (it ends with stopReason 'cancelled'). */
   async cancel() {
-    if (this.sessionId) await this.conn.agent.notify(acp.methods.agent.session.cancel, { sessionId: this.sessionId }).catch(() => {});
+    if (this.sessionId) await this.conn.agent.notify(this.sessionMethods.cancel, { sessionId: this.sessionId }).catch(() => {});
   }
 
   /** An option the adapter reports in configOptions: the model, the reasoning effort, the mode. */
   async setConfigOption(configId, value) {
     if (this.legacy && configId === 'mode') return this.setMode(value);
     if (this.legacy && configId === 'model') return this.conn.agent.request('session/set_model', { sessionId: this.sessionId, modelId: value });
-    const r = await this.conn.agent.request(acp.methods.agent.session.setConfigOption, { sessionId: this.sessionId, configId, value }).catch((e) => { throw errorCause(e); });
+    const r = await this.conn.agent.request(this.sessionMethods.setConfigOption, { sessionId: this.sessionId, configId, value }).catch((e) => { throw errorCause(e); });
     this.noteModel(r?.configOptions);
     return r?.configOptions ? { ...r, configOptions: distinctOptions(r.configOptions) } : r;
   }
@@ -1636,7 +1651,7 @@ export class AgentSession {
   }
 
   async setMode(modeId) {
-    return this.conn.agent.request(acp.methods.agent.session.setMode, { sessionId: this.sessionId, modeId });
+    return this.conn.agent.request(this.sessionMethods.setMode, { sessionId: this.sessionId, modeId });
   }
 
   /** Resolves once its process has ended (after `close`), or `ms` later. */
@@ -1651,6 +1666,7 @@ export class AgentSession {
    * a few seconds at most, unless `now` (the app is quitting).
    */
   close({ now = false } = {}) {
+    this.closed = true;
     const end = () => {
       LIVE.delete(this);
       try { this.conn?.close(); } catch { /* gone already */ }
@@ -1661,7 +1677,7 @@ export class AgentSession {
     if (!id || now) return end();
     this.sessionId = null;
     const waited = new Promise((done) => { setTimeout(done, FORGET_MS).unref?.(); });
-    void Promise.race([this.conn.agent.request(acp.methods.agent.session.delete, { sessionId: id }).catch(() => {}), waited]).finally(end);
+    void Promise.race([this.conn.agent.request(this.sessionMethods.delete, { sessionId: id }).catch(() => {}), waited]).finally(end);
   }
 }
 
@@ -1700,7 +1716,7 @@ export function stopTree(child, { win = windows, spawnTaskkill = spawn } = {}) {
   try { child.kill('SIGTERM'); } catch { /* gone already */ }
 }
 
-/** Every agent process this app started and has not closed: a chat's, or one opened only to ask. */
+/** Every agent session this app is starting or has not closed: a chat's, or one opened only to ask. */
 const LIVE = new Set();
 
 /**

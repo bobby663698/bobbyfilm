@@ -13,7 +13,8 @@ import { execFile, spawn } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { McpClient, StdioTransport } from '@earendil-works/pi-mcp';
+/** @typedef {import('@earendil-works/pi-mcp').McpClient} McpClient */
+/** @typedef {import('@earendil-works/pi-mcp').StdioTransport} StdioTransport */
 import { findExecutable } from './agent-installation.mjs';
 
 /** how long a program is kept with no call */
@@ -236,7 +237,7 @@ export async function installNeed(local, command, { env, platform = process.plat
  *   onStart?: (id: string, offered: { tools: any[], server?: { name?: string, title?: string, version?: string }, instructions?: string }) => void }} [o]
  */
 export function createPrograms({ idleMs = IDLE_MS, log = () => {}, onStart } = {}) {
-  /** @type {Map<string, { key: string, ready: Promise<{ client: McpClient, tools: any[] }>, timer?: NodeJS.Timeout, calls: number, transport: StdioTransport }>} */
+  /** @type {Map<string, { key: string, ready: Promise<{ client: McpClient, tools: any[] }>, timer?: NodeJS.Timeout, calls: number, transport?: StdioTransport }>} */
   const running = new Map();
   const idle = (id) => {
     const p = running.get(id);
@@ -251,7 +252,7 @@ export function createPrograms({ idleMs = IDLE_MS, log = () => {}, onStart } = {
     running.delete(id);
     clearTimeout(p.timer);
     await p.ready.then(({ client }) => client.close(), () => {}).catch(() => {});
-    await p.transport.close().catch(() => {});
+    await p.transport?.close().catch(() => {});
   }
   /**
    * A program's client, started if it is not: `run` the command as it runs (findApp). Started again when its command
@@ -264,14 +265,21 @@ export function createPrograms({ idleMs = IDLE_MS, log = () => {}, onStart } = {
     if (had && had.key === key) return had;
     if (had) void stop(id);
     let stderr = '';
-    const transport = new StdioTransport({ command: run.command, args: run.args, env: run.env, inheritEnv: false, ...(run.cwd ? { cwd: run.cwd } : {}),
-      stderr: 'pipe', onStderr: (chunk) => { stderr = (stderr + chunk).slice(-4_000); } });
-    const client = new McpClient({ name: 'BobbyFilm', version: '1', requestTimeoutMs: START_MS });
     const t0 = performance.now();
+    // Install the shared record synchronously. A stop during import must not spawn a program.
     const ready = (async () => {
       try {
+        const { McpClient, StdioTransport } = await import('@earendil-works/pi-mcp');
+        if (running.get(id) !== record) throw new Error('cancelled');
+        const transport = new StdioTransport({ command: run.command, args: run.args, env: run.env, inheritEnv: false, ...(run.cwd ? { cwd: run.cwd } : {}),
+          stderr: 'pipe', onStderr: (chunk) => { stderr = (stderr + chunk).slice(-4_000); } });
+        const client = new McpClient({ name: 'BobbyFilm', version: '1', requestTimeoutMs: START_MS });
+        record.transport = transport;
+        client.onClose(() => { if (running.get(id) === record) { running.delete(id); clearTimeout(record.timer); log(`connector ${id}: its program ended`); } });
         await client.connect(transport);
+        if (running.get(id) !== record) throw new Error('cancelled');
         const tools = await client.listTools({ timeoutMs: START_MS });
+        if (running.get(id) !== record) throw new Error('cancelled');
         log(`connector ${id}: started in ${Math.round(performance.now() - t0)} ms, ${tools.length} tools`);
         try { onStart?.(id, { tools, server: client.serverInfo, instructions: client.instructions }); } catch { /* a listener's own trouble */ }
         return { client, tools };
@@ -280,11 +288,12 @@ export function createPrograms({ idleMs = IDLE_MS, log = () => {}, onStart } = {
         throw new Error(`its program did not start (${e instanceof Error ? e.message : e})${last ? `: ${last}` : ''}`);
       }
     })();
-    const record = { key, ready, calls: 0, transport };
+    const record = { key, ready, calls: 0, transport: undefined, timer: undefined };
     running.set(id, record);
-    /* one that ended (the person quit it, it failed) is started again when next asked for */
-    client.onClose(() => { if (running.get(id) === record) { running.delete(id); clearTimeout(record.timer); log(`connector ${id}: its program ended`); } });
-    ready.then(() => idle(id), () => { if (running.get(id) === record) running.delete(id); void transport.close().catch(() => {}); });
+    ready.then(() => { if (running.get(id) === record) idle(id); }, () => {
+      if (running.get(id) === record) running.delete(id);
+      void record.transport?.close().catch(() => {});
+    });
     return record;
   }
   return {
@@ -300,10 +309,11 @@ export function createPrograms({ idleMs = IDLE_MS, log = () => {}, onStart } = {
       clearTimeout(record.timer);
       try {
         const { client } = await record.ready;
+        if (running.get(id) !== record) throw new Error('cancelled');
         return await client.callTool(name, args, { timeoutMs });
       } finally {
         record.calls -= 1;
-        idle(id);
+        if (running.get(id) === record) idle(id);
       }
     },
     /** Whether a connector's program is running now. @param {string} id */
